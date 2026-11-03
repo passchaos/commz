@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const netz = @import("netz");
+const compression = @import("compression.zig");
 
 pub const frame_magic: u32 = 0x434D_5A54; // "CMZT"
 pub const frame_version: u16 = 1;
@@ -105,26 +106,53 @@ pub const Connection = struct {
 
     pub fn send(self: *Connection, kind: Kind, stream_id: u32, payload: []const u8) !void {
         if (payload.len > max_frame_bytes) return error.FrameTooLarge;
-        const header = FrameHeader{
+        var header = FrameHeader{
             .kind = @intFromEnum(kind),
             .stream_id = stream_id,
-            .payload_len = @intCast(payload.len),
         };
+        var transmitted = payload;
+        var compressed: ?[]u8 = null;
+        defer if (compressed) |bytes| self.allocator.free(bytes);
+        if (payload.len >= compression.threshold_bytes) {
+            compressed = try compression.compress(self.allocator, payload);
+            if (compressed) |bytes| {
+                transmitted = bytes;
+                header.flags |= flag_compressed;
+            }
+        }
+        header.payload_len = @intCast(transmitted.len);
         try self.writer.interface.writeAll(std.mem.asBytes(&header));
-        try self.writer.interface.writeAll(payload);
+        try self.writer.interface.writeAll(transmitted);
         try self.writer.interface.flush();
     }
 
     pub fn receive(self: *Connection) !Frame {
         var header_bytes: [frame_header_bytes]u8 = undefined;
         try self.reader.interface.readSliceAll(&header_bytes);
-        const header = std.mem.bytesToValue(FrameHeader, &header_bytes);
+        var header = std.mem.bytesToValue(FrameHeader, &header_bytes);
         try header.validate();
 
-        const payload = try self.allocator.alloc(u8, header.payload_len);
-        errdefer self.allocator.free(payload);
-        try self.reader.interface.readSliceAll(payload);
-        return .{ .header = header, .payload = payload };
+        const transmitted = try self.allocator.alloc(u8, header.payload_len);
+        self.reader.interface.readSliceAll(transmitted) catch |err| {
+            self.allocator.free(transmitted);
+            return err;
+        };
+
+        if (header.flags & flag_compressed != 0) {
+            const payload = compression.decompress(self.allocator, transmitted, max_frame_bytes) catch |err| {
+                self.allocator.free(transmitted);
+                return switch (err) {
+                    error.OutputTooLarge => error.FrameTooLarge,
+                    else => err,
+                };
+            };
+            self.allocator.free(transmitted);
+            header.payload_len = @intCast(payload.len);
+            header.flags &= ~flag_compressed;
+            return .{ .header = header, .payload = payload };
+        }
+
+        return .{ .header = header, .payload = transmitted };
     }
 };
 
@@ -175,12 +203,15 @@ test "transport: TCP loopback frame round trip" {
     const connection = try connect(std.testing.allocator, io, server.address(), 2_000_000_000);
     defer connection.deinit();
 
-    try connection.send(.data, 42, "hello tcp");
+    const payload = "commz tcp payload " ** 300;
+    try connection.send(.data, 42, payload);
     var frame = try connection.receive();
     defer frame.deinit(std.testing.allocator);
     try std.testing.expectEqual(Kind.data, std.enums.fromInt(Kind, frame.header.kind).?);
     try std.testing.expectEqual(@as(u32, 42), frame.header.stream_id);
-    try std.testing.expectEqualStrings("hello tcp", frame.payload);
+    try std.testing.expectEqualStrings(payload, frame.payload);
+    try std.testing.expectEqual(@as(u32, payload.len), frame.header.payload_len);
+    try std.testing.expectEqual(@as(u32, 0), frame.header.flags & flag_compressed);
 
     task.await(io);
     if (echo.err) |err| return err;

@@ -23,7 +23,7 @@ is complete unless the status table says so.** The source of truth is
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, liveliness heartbeat and deadline reporting; automatic liveliness enforcement absent |
 | `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, mDNS/SSDP responder/browser loops, UDP gossip, and durable metadata snapshots; broker descriptor persistence absent |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers validation, `cpz.rpc` question tracking; no generated schemas/full wire events or network transport |
-| `transport` | partial | TCP + HTTP/2 (h2c) + HTTP/3 over QUIC + WebTransport datagram frame adapters over `netz` + `zio`, with optional LZ4 frame compression; RDMA/DPDK absent |
+| `transport` | partial | TCP + HTTP/2 (h2c) + HTTP/3 over QUIC + WebTransport datagram frame adapters over `netz` + `zio`, all with optional LZ4 frame compression; RDMA/DPDK absent |
 | `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA allocation/copy/IPC handle and cross-process open via a helper process; NVSHMEM/NCCL/GPUDirect absent |
 | `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
 | `ros` | partial | Optional `r2z` bridge maps commz payloads to `std_msgs/ByteMultiArray`; built with `-Dros=true` |
@@ -188,10 +188,9 @@ This is not yet a full Cap'n Proto RPC dispatcher: generated interface schemas,
 - `transport.webtransport` carries one commz frame per WebTransport datagram,
   bounded to 4 KiB; it uses `netz`'s WebTransport runtime with generated ids and
   keys (no certificate verification in the local adapter).
-- HTTP/2/HTTP/3/WebTransport bodies optionally compress payloads >=256 bytes
-  with `vort` LZ4 frames; the compressed flag is cleared on decode and
-  `payload_len` is restored to the logical length. TCP frames remain
-  uncompressed.
+- TCP, HTTP/2, HTTP/3 and WebTransport frames optionally compress payloads
+  >=256 bytes with `vort` LZ4 frames; the compressed flag is cleared on decode
+  and `payload_len` is restored to the logical length.
 - RDMA/DPDK return `available == false` and are not implemented.
 
 ## Discovery (partial)
