@@ -57,6 +57,7 @@ pub const discovery = struct {
     pub const mdns = @import("discovery/mdns.zig");
     pub const ssdp = @import("discovery/ssdp.zig");
     pub const gossip = @import("discovery/gossip.zig");
+    pub const persist = @import("discovery/persist.zig");
     pub const Registry = registry.Registry;
     pub const Broker = broker.Broker;
     pub const BrokerClient = broker.Client;
@@ -93,6 +94,7 @@ comptime {
     _ = discovery.mdns;
     _ = discovery.ssdp;
     _ = discovery.gossip;
+    _ = discovery.persist;
     _ = rpc;
     _ = transport;
     _ = device;

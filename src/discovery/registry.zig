@@ -15,6 +15,7 @@ pub const Entry = struct {
     block_size: u64,
     block_count: u64,
     ring_capacity: u64,
+    generation: u64 = 0,
     qos: qos_mod.Qos,
 };
 

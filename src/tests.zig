@@ -23,6 +23,7 @@ test {
     _ = @import("discovery/udp.zig");
     _ = @import("discovery/ssdp.zig");
     _ = @import("discovery/gossip.zig");
+    _ = @import("discovery/persist.zig");
     _ = @import("rpc/root.zig");
     _ = @import("rpc/wire.zig");
     _ = @import("rpc/codec.zig");

@@ -21,7 +21,7 @@ is complete unless the status table says so.** The source of truth is
 | `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, descriptor-leak resistance |
 | `core/participant` | partial | Local topic ownership only |
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, liveliness heartbeat and deadline reporting; automatic liveliness enforcement absent |
-| `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, mDNS/SSDP responder/browser loops, and UDP gossip metadata; no durable registry |
+| `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, mDNS/SSDP responder/browser loops, UDP gossip, and durable metadata snapshots; broker descriptor persistence absent |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers validation, `cpz.rpc` question tracking; no generated schemas/full wire events or network transport |
 | `transport` | partial | TCP + HTTP/2 (h2c) + HTTP/3 over QUIC + WebTransport datagram frame adapters over `netz` + `zio`; RDMA/DPDK absent |
 | `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA allocation/copy/IPC handle and cross-process open via a helper process; NVSHMEM/NCCL/GPUDirect absent |
@@ -35,7 +35,7 @@ is complete unless the status table says so.** The source of truth is
 | 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
 | 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers validation; no generated `cpz` schema/`cpz.rpc` state machine |
 | 3. Cross-machine transport | Partial: TCP, HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport datagram adapters over `netz`+`zio`; TLS policy/compression absent |
-| 4. QoS/discovery | Partial: QoS policy + transient-local latch + liveliness/deadline reporting + local registry + UDS broker + mDNS/SSDP + UDP gossip; no durable registry or automatic liveliness enforcement |
+| 4. QoS/discovery | Partial: QoS policy + transient-local latch + liveliness/deadline reporting + local registry + UDS broker + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |
 | 5. Device | Partial: DMA-BUF (udmabuf/dma-heap) + CUDA alloc/copy/IPC handle and cross-process open; NVSHMEM/NCCL/GPUDirect absent |
 | 6. ROS2/Zenoh/record | Record partial (MCAP); ROS2 (`r2z`) and Zenoh adapters absent |
 | 7. Optional RDMA/DPDK | Not started |
@@ -121,23 +121,24 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 95 tests: ABI layout and hostile configuration, allocator
-exhaustion/stale handles/foreign handles, ring FIFO/full/empty/wrap, all three
-overflow policies, forged ring entries, polling timeout take, lifespan expiry,
-control-record validation, `SCM_RIGHTS` transfer, forked-child attach,
-cross-process publish/take, a four-producer MPMC fork stress test, crashed-owner
-reclaim, UDS server/client transfer, live/stale socket path handling,
-descriptor-count hostile records, fd-leak checks, keep-last depth, best-effort
-degradation, RPC unary/streaming/cancel/deadline/capability/codec paths, a forked
-RPC client, MCAP record/replay round trips, broker register/lookup/unregister
-with a usable transferred segment, a TCP loopback frame round trip, and a
-DMA-BUF descriptor crossing `SCM_RIGHTS` into a forked child, and MCAP file
-persistence, an mDNS announcement UDP round trip, and CUDA device
-allocation/copy/IPC-handle generation on a real GPU, and a multicast mDNS
-query/announce exchange, an SSDP search/response exchange, transient-local
-latching, liveliness/deadline reporting, and HTTP/2 h2c / HTTP/3 over QUIC /
-WebTransport frame round trips, gossip convergence between two UDP nodes, and CUDA IPC opening in a separately
-exec'd helper process.
+The current gate covers 97 tests:
+
+- ABI layout/validation, allocator exhaustion, stale/foreign/misaligned handles.
+- Ring FIFO/full/empty/wrap, all overflow policies, keep-last depth, best-effort
+  degradation, forged ring entries, timeout take, lifespan, transient-local
+  latch, liveliness/deadline reporting.
+- UDS control records, `SCM_RIGHTS` transfer, fd-leak resistance, live/stale
+  socket paths.
+- Forked-child attach, cross-process publish/take, four-producer MPMC stress,
+  crashed-owner reclaim.
+- RPC unary/streaming/cancel/deadline/capability/codec paths, forked RPC client,
+  `cpz.rpc` question tracking.
+- TCP, HTTP/2 h2c, HTTP/3 over QUIC and WebTransport loopback round trips.
+- mDNS codec/multicast, SSDP, broker register/lookup/unregister, gossip
+  convergence, registry metadata snapshot.
+- DMA-BUF `SCM_RIGHTS` transfer, CUDA allocation/copy/handle and cross-process
+  open via `execve`.
+- MCAP record/replay and file persistence.
 
 `docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
 
@@ -203,7 +204,9 @@ This is not yet a full Cap'n Proto RPC dispatcher: generated interface schemas,
   UDP transport, and unicast/multicast responder/browser helpers.
 - `discovery.gossip` exchanges bounded metadata over UDP and merges entries by
   name; two nodes converge in the tests. Gossip never carries segment descriptors.
-- A durable central registry is not implemented.
+- `discovery.persist` saves/loads registry metadata snapshots with a bounded
+  binary format. Descriptors/fds are not persisted; a loaded snapshot is
+  metadata-only and must be re-registered by a live owner.
 
 ## QoS semantics (partial)
 
