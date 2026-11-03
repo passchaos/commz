@@ -30,6 +30,7 @@ test {
     _ = @import("device/root.zig");
     _ = @import("device/types.zig");
     _ = @import("device/dmabuf.zig");
+    _ = @import("device/cuda_ipc.zig");
     _ = @import("ros/root.zig");
     _ = @import("zenoh/root.zig");
     _ = @import("record/root.zig");

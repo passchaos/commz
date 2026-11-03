@@ -12,6 +12,7 @@ pub const DeviceLinkKind = types.DeviceLinkKind;
 pub const validateHandle = types.validateHandle;
 
 pub const dmabuf = @import("dmabuf.zig");
+pub const cuda_ipc = @import("cuda_ipc.zig");
 pub const DmaBuf = dmabuf.DmaBuf;
 
 pub const Status = enum {
@@ -27,12 +28,12 @@ pub fn status() Status {
 pub fn available(kind: MemoryKind) bool {
     return switch (kind) {
         .dma_buf_fd => true,
+        .cuda_ipc_handle => cuda_ipc.available(),
         else => false,
     };
 }
 
-test "device: only DMA-BUF is currently available" {
+test "device: DMA-BUF is available and CUDA depends on the host runtime" {
     try std.testing.expect(available(.dma_buf_fd));
-    try std.testing.expect(!available(.cuda_ipc_handle));
     try std.testing.expect(!available(.nvshmem_ptr));
 }

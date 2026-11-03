@@ -24,7 +24,7 @@ is complete unless the status table says so.** The source of truth is
 | `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, and bounded mDNS codec/UDP transport; no multicast responder/SSDP/gossip |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers payload validation; no cpz codegen or network transport |
 | `transport` | partial | TCP bounded-frame adapter over `netz` + `zio`; QUIC/HTTP2/3/WebTransport/RDMA/DPDK absent |
-| `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA IPC/NVSHMEM/NCCL/GPUDirect absent |
+| `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA allocation/copy/IPC handle via dynamically loaded `libcudart`; NVSHMEM/NCCL/GPUDirect absent |
 | `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
 | `ros`, `zenoh` | scaffolded | No `r2z` bridge or Zenoh adapter |
 
@@ -109,7 +109,7 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 77 tests: ABI layout and hostile configuration, allocator
+The current gate covers 79 tests: ABI layout and hostile configuration, allocator
 exhaustion/stale handles/foreign handles, ring FIFO/full/empty/wrap, all three
 overflow policies, forged ring entries, polling timeout take, lifespan expiry,
 control-record validation, `SCM_RIGHTS` transfer, forked-child attach,
@@ -120,7 +120,8 @@ degradation, RPC unary/streaming/cancel/deadline/capability/codec paths, a forke
 RPC client, MCAP record/replay round trips, broker register/lookup/unregister
 with a usable transferred segment, a TCP loopback frame round trip, and a
 DMA-BUF descriptor crossing `SCM_RIGHTS` into a forked child, and MCAP file
-persistence, and an mDNS announcement UDP round trip.
+persistence, an mDNS announcement UDP round trip, and CUDA device
+allocation/copy/IPC-handle generation on a real GPU.
 
 `docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
 
@@ -197,8 +198,13 @@ There is no live recording daemon or diagnostics pipeline yet.
 - `MemoryHandle` uses `domain = .device`, `kind = .dma_buf_fd`, with offset/length
   and no host pointer.
 
-CUDA IPC, NVSHMEM/NCCL/GPUDirect and device topology discovery are not
-implemented. NVLink/NVSwitch are physical interconnects; commz only plans to
+`device.cuda_ipc` dynamically loads `libcudart` and exposes device allocation,
+host/device copies, `cudaIpcGetMemHandle` and `cudaIpcOpenMemHandle`/close.
+Allocation, copies and handle generation are tested on a real GPU. Opening a
+handle must happen in a process that initialized its own CUDA context; fork
+after CUDA initialization is not supported by the driver, so cross-process open
+requires a separately launched process. NVSHMEM/NCCL/GPUDirect and device
+topology discovery are not implemented. NVLink/NVSwitch are physical interconnects; commz only plans to
 adopt vendor APIs.
 
 ## Boundaries
