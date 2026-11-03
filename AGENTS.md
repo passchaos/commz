@@ -137,7 +137,7 @@ src/
 
 ## 当前待办
 
-- 将 `cpz` 生成 schema 与 `cpz.rpc` 状态机接入 `commz.rpc`，补齐 capability 生命周期与更完整的 cancel/streaming 测试。
+- 在 `commz.rpc` 中接入 `cpz` 生成 schema、完整 `cpz.rpc` wire event 解码、capability 生命周期/pipelining 与更完整的 cancel/streaming 测试。
 - 补齐 IPC 的 eventfd/zio wakeup、lease 协调与并发/崩溃压力测试。
 - 接入 `netz` QUIC/HTTP2/3/WebTransport + `vail` TLS + `vort` 压缩。
 - 实现 mDNS multicast responder/querier 与 SSDP；补齐 durability/liveliness。

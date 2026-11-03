@@ -22,7 +22,7 @@ is complete unless the status table says so.** The source of truth is
 | `core/participant` | partial | Local topic ownership only |
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort degradation and lifespan-on-take implemented; durability/liveliness/deadline not enforced |
 | `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, mDNS and SSDP codecs with responder/browser loops; no gossip/durable registry |
-| `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers payload validation; no cpz codegen or network transport |
+| `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers validation, `cpz.rpc` question tracking; no generated schemas/full wire events or network transport |
 | `transport` | partial | TCP bounded-frame adapter over `netz` + `zio`; QUIC/HTTP2/3/WebTransport/RDMA/DPDK absent |
 | `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA allocation/copy/IPC handle via dynamically loaded `libcudart`; NVSHMEM/NCCL/GPUDirect absent |
 | `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
@@ -155,10 +155,13 @@ query/announce exchange, and an SSDP search/response exchange.
 - Methods may require a capability id; mismatches are rejected before dispatch.
 - Payloads are validated according to `wire.Codec`: `raw`, Cap'n Proto flat
   messages (`cpz`), or FlatBuffers (`fbz`) before a handler sees them.
+- `Server` and `Client` maintain a `cpz.rpc.State` that tracks call questions:
+  `call` opens a question, a final reply resolves the answer, and `finish` +
+  forget reclaims the id. Timeout/cancel paths abandon and forget the question.
 
-This is not yet a Cap'n Proto RPC dispatcher: generated interface schemas and
-`cpz.rpc` wire events are not wired into the transport, and RPC over `netz` is
-absent.
+This is not yet a full Cap'n Proto RPC dispatcher: generated interface schemas,
+`cpz.rpc` wire-event decoding, capability lifetimes/pipelining and RPC over
+`netz` are still absent.
 
 ## Cross-machine transport (partial)
 

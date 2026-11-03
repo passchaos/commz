@@ -48,6 +48,9 @@ Build Summary: 6/6 steps succeeded; 61/61 tests passed
   request is rejected by the server with `deadline_exceeded`.
 - A real Cap'n Proto flat message validates through `cpz`; malformed Cap'n Proto
   and FlatBuffers payloads fail validation.
+- `cpz.rpc.State` tracks the call lifecycle: one open question after
+  `sendRequest`, zero after a final reply, server dispatch, cancel or deadline
+  abandonment.
 - A forked client attaches the three offered segments (`request`, `reply`,
   `control`) with `SCM_RIGHTS`, performs a unary call against the parent server,
   and exits successfully.
@@ -56,7 +59,8 @@ Build Summary: 6/6 steps succeeded; 61/61 tests passed
 
 - The client assumes one outstanding call at a time for reply matching; replies
   for other request ids are dropped.
-- No capability lifecycle, promise pipelining, or `cpz.rpc` state machine yet.
+- No capability lifecycle or promise pipelining. `cpz.rpc` question tracking is
+  wired, but full wire-event decoding and generated schemas are still absent.
 - No generated interface code; handlers receive raw payload bytes after codec
   validation.
 - Streaming cancel is checked between handler chunks, not preemptively inside a

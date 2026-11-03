@@ -24,6 +24,7 @@ const PublishResult = topic_mod.PublishResult;
 const service_mod = @import("service.zig");
 const wire = @import("wire.zig");
 const codec = @import("codec.zig");
+const cpz = @import("cpz");
 
 pub const Error = error{
     InvalidState,
@@ -200,6 +201,7 @@ pub const Server = struct {
     control_sub: Subscriber,
     reply_pub: Publisher,
     cancellations: CancelSet = .{},
+    tracker: cpz.rpc.State,
 
     pub fn create(
         allocator: std.mem.Allocator,
@@ -244,6 +246,7 @@ pub const Server = struct {
             .request_sub = undefined,
             .control_sub = undefined,
             .reply_pub = undefined,
+            .tracker = cpz.rpc.State.init(allocator),
         };
 
         server.request_topic = try Topic.create(allocator, .{
@@ -280,6 +283,7 @@ pub const Server = struct {
     }
 
     pub fn deinit(self: *Server) void {
+        self.tracker.deinit();
         self.control_topic.deinit();
         self.reply_topic.deinit();
         self.request_topic.deinit();
@@ -315,6 +319,8 @@ pub const Server = struct {
             self.cancellations.add(header.request_id);
             return true;
         }
+        self.openTracked(header.request_id);
+        defer self.completeTracked(header.request_id);
         if (header.deadline_ns != 0 and platform.epochNanos() > header.deadline_ns) {
             self.cancellations.remove(header.request_id);
             self.sendStatus(header.request_id, header.method_id, .deadline_exceeded);
@@ -412,6 +418,23 @@ pub const Server = struct {
         self.cancellations.remove(header.request_id);
     }
 
+    pub fn rpcState(self: *const Server) *const cpz.rpc.State {
+        return &self.tracker;
+    }
+
+    fn openTracked(self: *Server, request_id: u64) void {
+        const id: cpz.rpc.QuestionId = @truncate(request_id);
+        if (!self.tracker.canReuseQuestionId(id)) return;
+        self.tracker.apply(.{ .call = id }) catch {};
+    }
+
+    fn completeTracked(self: *Server, request_id: u64) void {
+        const id: cpz.rpc.QuestionId = @truncate(request_id);
+        self.tracker.apply(.{ .return_ = id }) catch {};
+        self.tracker.apply(.{ .finish = id }) catch {};
+        self.tracker.forgetQuestion(id) catch {};
+    }
+
     fn sendStatus(self: *Server, request_id: u64, method_id: u32, status: wire.Status) void {
         var replies = ReplySink{
             .publisher = self.reply_pub,
@@ -444,6 +467,7 @@ pub const Client = struct {
     reply_sub: Subscriber,
     control_pub: Publisher,
     next_request_id: std.atomic.Value(u64) = std.atomic.Value(u64).init(0),
+    tracker: cpz.rpc.State,
     options: CallOptions,
 
     /// Borrow topics owned by a same-process `Server`.
@@ -506,12 +530,14 @@ pub const Client = struct {
             .request_pub = request_topic.publisher(),
             .reply_sub = reply_topic.subscriber(),
             .control_pub = control_topic.publisher(),
+            .tracker = cpz.rpc.State.init(allocator),
             .options = options,
         };
         return client;
     }
 
     pub fn deinit(self: *Client) void {
+        self.tracker.deinit();
         if (self.owns_topics) {
             self.control_topic.deinit();
             self.reply_topic.deinit();
@@ -549,6 +575,7 @@ pub const Client = struct {
         @memcpy(loan.payload[wire.header_bytes..total], payload);
         try loan.setLength(total);
         try publishLoan(&self.request_pub, &loan);
+        self.openTracked(request_id);
         return request_id;
     }
 
@@ -557,14 +584,21 @@ pub const Client = struct {
     pub fn receiveReply(self: *Client, request_id: u64, out: []u8, timeout_ns: ?u64) Error!CallResult {
         const start = platform.epochNanos();
         while (true) {
-            const remaining = try deadlineRemaining(start, timeout_ns);
-            var entry = (try self.reply_sub.takeBlocking(remaining)) orelse return error.DeadlineExceeded;
+            const remaining = deadlineRemaining(start, timeout_ns) catch {
+                self.abandonTracked(request_id);
+                return error.DeadlineExceeded;
+            };
+            var entry = (try self.reply_sub.takeBlocking(remaining)) orelse {
+                self.abandonTracked(request_id);
+                return error.DeadlineExceeded;
+            };
             defer entry.release();
 
             const parsed = self.parseReply(entry.payload) orelse continue;
             if (parsed.header.request_id != request_id) continue;
             if (parsed.header.isMore()) continue;
 
+            self.completeTracked(request_id);
             return self.copyResult(parsed, out);
         }
     }
@@ -581,10 +615,12 @@ pub const Client = struct {
         const start = platform.epochNanos();
         while (true) {
             const remaining = deadlineRemaining(start, timeout_ns) catch {
+                self.abandonTracked(request_id);
                 self.cancel(request_id) catch {};
                 return error.DeadlineExceeded;
             };
             var entry = (try self.reply_sub.takeBlocking(remaining)) orelse {
+                self.abandonTracked(request_id);
                 self.cancel(request_id) catch {};
                 return error.DeadlineExceeded;
             };
@@ -594,10 +630,14 @@ pub const Client = struct {
             if (parsed.header.request_id != request_id) continue;
 
             if (!callback(ctx, &parsed.header, parsed.payload)) {
+                self.abandonTracked(request_id);
                 self.cancel(request_id) catch {};
                 return error.Cancelled;
             }
-            if (parsed.header.isFinal()) return;
+            if (parsed.header.isFinal()) {
+                self.completeTracked(request_id);
+                return;
+            }
         }
     }
 
@@ -625,6 +665,28 @@ pub const Client = struct {
         @memcpy(loan.payload[0..wire.header_bytes], std.mem.asBytes(&header));
         try loan.setLength(wire.header_bytes);
         try publishLoan(&self.control_pub, &loan);
+        self.abandonTracked(request_id);
+    }
+
+    pub fn rpcState(self: *const Client) *const cpz.rpc.State {
+        return &self.tracker;
+    }
+
+    fn openTracked(self: *Client, request_id: u64) void {
+        const id: cpz.rpc.QuestionId = @truncate(request_id);
+        if (!self.tracker.canReuseQuestionId(id)) return;
+        self.tracker.apply(.{ .call = id }) catch {};
+    }
+
+    fn completeTracked(self: *Client, request_id: u64) void {
+        const id: cpz.rpc.QuestionId = @truncate(request_id);
+        self.tracker.apply(.{ .return_ = id }) catch {};
+        self.tracker.apply(.{ .finish = id }) catch {};
+        self.tracker.forgetQuestion(id) catch {};
+    }
+
+    fn abandonTracked(self: *Client, request_id: u64) void {
+        self.completeTracked(request_id);
     }
 
     const ParsedReply = struct {
@@ -785,12 +847,15 @@ test "rpc: unary echo call round trip" {
     }
 
     const id = try pair.client.sendRequest(1, "ping", false);
+    try std.testing.expectEqual(@as(usize, 1), pair.client.rpcState().questionCount());
     try std.testing.expect(try pair.server.serveOnce(1_000_000));
+    try std.testing.expectEqual(@as(usize, 0), pair.server.rpcState().questionCount());
     var out: [64]u8 = undefined;
     const result = try pair.client.receiveReply(id, &out, 1_000_000);
     try std.testing.expectEqual(wire.Status.ok, result.status);
     try std.testing.expectEqual(@as(usize, 4), result.written);
     try std.testing.expectEqualStrings("ping", out[0..4]);
+    try std.testing.expectEqual(@as(usize, 0), pair.client.rpcState().questionCount());
 }
 
 test "rpc: method not found produces an error reply" {
@@ -850,8 +915,10 @@ test "rpc: streaming replies are delivered in order" {
     defer collector.chunks.deinit(std.testing.allocator);
 
     const id = try pair.client.sendRequest(2, "", true);
+    try std.testing.expectEqual(@as(usize, 1), pair.client.rpcState().questionCount());
     _ = try pair.server.serveOnce(1_000_000);
     try pair.client.receiveStreaming(id, &collector, Collector.cb, 1_000_000);
+    try std.testing.expectEqual(@as(usize, 0), pair.client.rpcState().questionCount());
     try std.testing.expectEqualStrings("one,two,three,", collector.chunks.items);
 }
 
@@ -886,10 +953,12 @@ test "rpc: cancel before dispatch produces a cancelled reply" {
 
     const id = try pair.client.sendRequest(2, "", true);
     try pair.client.cancel(id);
+    try std.testing.expectEqual(@as(usize, 0), pair.client.rpcState().questionCount());
     _ = try pair.server.serveOnce(1_000_000);
     var out: [64]u8 = undefined;
     const result = try pair.client.receiveReply(id, &out, 1_000_000);
     try std.testing.expectEqual(wire.Status.cancelled, result.status);
+    try std.testing.expectEqual(@as(usize, 0), pair.server.rpcState().questionCount());
 }
 
 test "rpc: expired request is rejected by the server" {
@@ -918,4 +987,5 @@ test "rpc: deadline expiry is reported on both sides" {
     const id = try pair.client.sendRequest(3, "x", false);
     var out: [64]u8 = undefined;
     try std.testing.expectError(error.DeadlineExceeded, pair.client.receiveReply(id, &out, 1_000_000));
+    try std.testing.expectEqual(@as(usize, 0), pair.client.rpcState().questionCount());
 }

@@ -25,7 +25,7 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "core/participant", .status = .partial, .notes = "local topic ownership only; no cross-process participant discovery yet" },
     .{ .name = "core/qos", .status = .partial, .notes = "policy values, overflow, history depth, best-effort degradation, lifespan-on-take; durability/liveliness/deadline not enforced" },
     .{ .name = "discovery", .status = .partial, .notes = "local registry + UDS broker with fd transfer + mDNS/SSDP codecs and responder/browser loops; no gossip/durable registry" },
-    .{ .name = "rpc", .status = .partial, .notes = "local request/reply, streaming, cancel, deadline, capability, raw/capnp/flatbuffers payload validation; no cpz codegen or network transport" },
+    .{ .name = "rpc", .status = .partial, .notes = "local request/reply, streaming, cancel, deadline, capability, raw/capnp/flatbuffers validation, cpz.rpc question tracking; no generated schemas/full wire events/network transport" },
     .{ .name = "transport", .status = .partial, .notes = "TCP bounded-frame adapter via netz+zio; QUIC/HTTP2/3/WebTransport/RDMA/DPDK absent" },
     .{ .name = "device", .status = .partial, .notes = "DMA-BUF via udmabuf/dma-heap + dynamically loaded CUDA alloc/copy/IPC handle; NVSHMEM/NCCL/GPUDirect absent" },
     .{ .name = "ros", .status = .scaffolded, .notes = "no r2z bridge" },
