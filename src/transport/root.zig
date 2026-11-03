@@ -25,6 +25,7 @@ pub const tcp = @import("tcp.zig");
 pub const http2 = @import("http2.zig");
 pub const http3 = @import("http3.zig");
 pub const webtransport = @import("webtransport.zig");
+pub const tls = @import("tls.zig");
 
 pub const Status = enum {
     scaffolded,

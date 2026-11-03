@@ -35,6 +35,7 @@ test {
     _ = @import("transport/http3.zig");
     _ = @import("transport/webtransport.zig");
     _ = @import("transport/compression.zig");
+    _ = @import("transport/tls.zig");
     _ = @import("device/root.zig");
     _ = @import("device/types.zig");
     _ = @import("device/dmabuf.zig");

@@ -39,6 +39,10 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    const vail_dep = b.dependency("vail", .{
+        .target = target,
+        .optimize = optimize,
+    });
 
     const commz = b.addModule("commz", .{
         .root_source_file = b.path("src/root.zig"),
@@ -52,6 +56,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "mcap", .module = mcap_dep.module("mcap") },
             .{ .name = "netz", .module = netz_dep.module("netz") },
             .{ .name = "vort", .module = vort_dep.module("vort") },
+            .{ .name = "vail", .module = vail_dep.module("vail") },
         },
     });
 
@@ -76,6 +81,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "mcap", .module = mcap_dep.module("mcap") },
                 .{ .name = "netz", .module = netz_dep.module("netz") },
                 .{ .name = "vort", .module = vort_dep.module("vort") },
+                .{ .name = "vail", .module = vail_dep.module("vail") },
             },
         }),
     });
