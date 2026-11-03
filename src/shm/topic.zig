@@ -23,6 +23,7 @@ pub const Error = error{
     PayloadTooLarge,
     NotPublished,
     QueueFull,
+    DeadlineMissed,
     InvalidDepth,
     InvalidDeadline,
     InvalidLifespan,
@@ -477,6 +478,14 @@ pub const Subscriber = struct {
         return self.topic.takeLatched();
     }
 
+    /// Wait up to the configured QoS deadline. Returns `DeadlineMissed` when
+    /// no sample arrives in time, or null when no deadline is configured and
+    /// the queue is empty.
+    pub fn takeDeadline(self: *Subscriber) Error!?Received {
+        const deadline = self.topic.qos.deadline_ns orelse return self.take();
+        return (try self.takeBlocking(deadline)) orelse error.DeadlineMissed;
+    }
+
     /// Block until a sample arrives or `timeout_ns` expires (null = wait
     /// forever). This is a bounded polling wait until zio/eventfd wakeups are
     /// wired into the IPC adapter. Returns null on timeout.
@@ -773,4 +782,23 @@ test "topic: heartbeat liveliness and deadline reporting" {
     try std.testing.expect(!topic.deadlineMissed(published_at));
     platform.sleepNanos(2_000_000);
     try std.testing.expect(topic.deadlineMissed(platform.epochNanos()));
+}
+
+test "topic: deadline QoS rejects an empty wait" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-deadline",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 4,
+        .qos = .{ .deadline_ns = 1_000_000 },
+    });
+    defer topic.deinit();
+
+    var subscriber = topic.subscriber();
+    try std.testing.expectError(error.DeadlineMissed, subscriber.takeDeadline());
+    var publisher = topic.publisher();
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("on-time"));
+    var received = (try subscriber.takeDeadline()).?;
+    defer received.release();
+    try std.testing.expectEqualStrings("on-time", received.payload);
 }

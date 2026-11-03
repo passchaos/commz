@@ -234,12 +234,40 @@ pub fn build(b: *std.Build) void {
     });
     const run_rpc_arrow_tests = b.addRunArtifact(rpc_arrow_tests);
 
+    const fbzc = fbz_dep.artifact("fbzc");
+    const run_fbzc = b.addRunArtifact(fbzc);
+    run_fbzc.addFileArg(b.path("schemas/ping.fbs"));
+    const ping_fbs = b.createModule(.{
+        .root_source_file = run_fbzc.captureStdOut(.{ .basename = "ping.fbs.zig" }),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "fbz", .module = fbz_dep.module("fbz") },
+        },
+    });
+    const rpc_flatbuffers_tests = b.addTest(.{
+        .name = "commz-rpc-flatbuffers-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/rpc_flatbuffers.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "commz", .module = commz },
+                .{ .name = "fbz", .module = fbz_dep.module("fbz") },
+                .{ .name = "ping_fbs", .module = ping_fbs },
+            },
+        }),
+    });
+    const run_rpc_flatbuffers_tests = b.addRunArtifact(rpc_flatbuffers_tests);
+
     const test_step = b.step("test", "Run commz unit and integration tests");
     test_step.dependOn(&run_rpc_capnp_tests.step);
     test_step.dependOn(&run_rpc_pbz_tests.step);
     test_step.dependOn(&run_rpc_grpc_tests.step);
     test_step.dependOn(&run_rpc_parquet_tests.step);
     test_step.dependOn(&run_rpc_arrow_tests.step);
+    test_step.dependOn(&run_rpc_flatbuffers_tests.step);
     test_step.dependOn(&run_unit_tests.step);
     test_step.dependOn(&run_integration_tests.step);
 

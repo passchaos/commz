@@ -30,18 +30,18 @@ zig build demo
 
 ```text
 Debug
-Build Summary: 11/11 steps succeeded; 86/86 tests passed
-+- run test commz-unit-tests 76 pass (76 total)
+Build Summary: 32/32 steps succeeded; 119/119 tests passed
++- run test commz-unit-tests 104 pass (104 total)
 +- run test commz-integration-tests 10 pass (10 total)
 
 ReleaseSafe
-Build Summary: 11/11 steps succeeded; 86/86 tests passed
-+- run test commz-unit-tests 76 pass (76 total)
+Build Summary: 32/32 steps succeeded; 119/119 tests passed
++- run test commz-unit-tests 104 pass (104 total)
 +- run test commz-integration-tests 10 pass (10 total)
 
 ReleaseFast
-Build Summary: 11/11 steps succeeded; 86/86 tests passed
-+- run test commz-unit-tests 76 pass (76 total)
+Build Summary: 32/32 steps succeeded; 119/119 tests passed
++- run test commz-unit-tests 104 pass (104 total)
 +- run test commz-integration-tests 10 pass (10 total)
 
 zig build demo
@@ -67,7 +67,8 @@ Unit tests (`src/tests.zig`, 54 cases):
   delivers it to a new subscriber; replacing/clearing the latch releases the
   extra block reference.
 - Liveliness heartbeats and deadline intervals are observable through
-  `livelinessAlive`/`deadlineMissed`.
+  `livelinessAlive`/`deadlineMissed`; `takeDeadline` returns `DeadlineMissed`
+  when the configured deadline expires with no sample.
 - QoS values reject zero depth and zero deadlines/lifespans/leases.
 - Control records reject bad magic/version/kind, too many descriptors, missing
   descriptors and mismatched layouts.

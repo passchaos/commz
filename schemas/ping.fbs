@@ -1,0 +1,6 @@
+namespace commz;
+table Ping {
+  value:uint32;
+  text:string;
+}
+root_type Ping;
