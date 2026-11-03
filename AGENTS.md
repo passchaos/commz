@@ -4,7 +4,7 @@
 
 `commz` 是 Project-Z 的统一通信层，目标是提供类似 iceoryx2 / Zenoh / ROS 的单机与跨机 IPC/RPC/transport 能力，并在同一套 endpoint/topic/service 语义下支持本地 zero-copy、跨机传输和异构设备内存。
 
-当前状态：本地 IPC MVP（shm arena + UDS + SCM_RIGHTS + loan/publish/take/release + lock-free ring + stale reclaim）已实现并有单元/多进程测试；本地 RPC 已具备 request/reply、server streaming、cancel、deadline、capability 与 raw/Cap'n Proto/FlatBuffers payload 校验，但尚未接入 cpz codegen/完整 RPC 状态机与跨机 transport；其余模块（跨机 transport、device、ROS2/Zenoh、record）仍为脚手架。状态以 `src/status.zig` 与 `README.md` 为准，不得声称未实现模块已完成。
+当前状态：本地 IPC MVP（shm arena + UDS + SCM_RIGHTS + loan/publish/take/release + lock-free ring + stale reclaim）已实现并有单元/多进程测试；本地 RPC 已具备 request/reply、server streaming、cancel、deadline、capability 与 raw/Cap'n Proto/FlatBuffers payload 校验，但尚未接入 cpz codegen/完整 RPC 状态机与跨机 transport；其余模块（跨机 transport、device、ROS2/Zenoh）仍为脚手架；`commz.record` 已有 MCAP 录制/回放，但尚无实时守护进程/诊断。状态以 `src/status.zig` 与 `README.md` 为准，不得声称未实现模块已完成。
 
 ## 目标能力
 

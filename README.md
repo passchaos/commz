@@ -25,7 +25,8 @@ is complete unless the status table says so.** The source of truth is
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers payload validation; no cpz codegen or network transport |
 | `transport` | scaffolded | Backend enum only; no `netz` integration |
 | `device` | scaffolded | Memory-domain types only; no DMA-BUF/CUDA adapter |
-| `ros`, `zenoh`, `record` | scaffolded | No `r2z` bridge, Zenoh adapter or MCAP recording |
+| `record` | partial | MCAP recording/replay via `mcap`; no live daemon or diagnostics |
+| `ros`, `zenoh` | scaffolded | No `r2z` bridge or Zenoh adapter |
 
 ## Local IPC design (implemented milestone)
 
@@ -108,15 +109,15 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 63 tests: ABI layout and hostile configuration, allocator
+The current gate covers 65 tests: ABI layout and hostile configuration, allocator
 exhaustion/stale handles/foreign handles, ring FIFO/full/empty/wrap, all three
 overflow policies, forged ring entries, polling timeout take, lifespan expiry,
 control-record validation, `SCM_RIGHTS` transfer, forked-child attach,
 cross-process publish/take, a four-producer MPMC fork stress test, crashed-owner
 reclaim, UDS server/client transfer, live/stale socket path handling,
 descriptor-count hostile records, fd-leak checks, keep-last depth, best-effort
-degradation, RPC unary/streaming/cancel/deadline/capability/codec paths, and a
-forked RPC client.
+degradation, RPC unary/streaming/cancel/deadline/capability/codec paths, a forked
+RPC client, and MCAP record/replay round trips.
 
 `docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
 
@@ -141,6 +142,19 @@ forked RPC client.
 This is not yet a Cap'n Proto RPC dispatcher: generated interface schemas and
 `cpz.rpc` wire events are not wired into the transport, and RPC over `netz` is
 absent.
+
+## Recording (partial)
+
+`commz.record` maps IPC samples to MCAP messages and back:
+
+- `Recorder` registers an optional schema and a channel, then writes
+  `log_time`/`publish_time` and the payload bytes for each taken sample.
+- `finish()` returns the complete MCAP byte buffer; the caller decides where to
+  persist it.
+- `Player` streams message records from a finished buffer with zero-copy payload
+  views; `replay()` publishes them back into a topic.
+
+There is no live recording daemon, file writer, or diagnostics pipeline yet.
 
 ## Boundaries
 

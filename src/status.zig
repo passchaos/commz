@@ -30,7 +30,7 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "device", .status = .scaffolded, .notes = "memory-domain types only; no DMA-BUF/CUDA adapter" },
     .{ .name = "ros", .status = .scaffolded, .notes = "no r2z bridge" },
     .{ .name = "zenoh", .status = .scaffolded, .notes = "no adapter" },
-    .{ .name = "record", .status = .scaffolded, .notes = "no MCAP recording" },
+    .{ .name = "record", .status = .partial, .notes = "MCAP recording and replay via mcap; no live subscription daemon or diagnostics" },
 };
 
 pub fn find(name: []const u8) ?ModuleStatus {
