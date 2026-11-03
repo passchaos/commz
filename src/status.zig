@@ -29,7 +29,7 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "transport", .status = .partial, .notes = "TCP + TLS + HTTP/2 (h2c) + HTTP/3 over QUIC + WebTransport frame adapters via netz+zio, optional LZ4 frame compression; production TLS trust policy and RDMA/DPDK absent" },
     .{ .name = "device", .status = .partial, .notes = "DMA-BUF via udmabuf/dma-heap + CUDA alloc/copy/IPC handle and cross-process open via helper process; NVSHMEM/NCCL/GPUDirect absent" },
     .{ .name = "ros", .status = .partial, .notes = "optional r2z ByteMultiArray bridge (-Dros=true); no services/actions/custom messages/QoS mapping" },
-    .{ .name = "zenoh", .status = .scaffolded, .notes = "no adapter" },
+    .{ .name = "zenoh", .status = .partial, .notes = "local key-expression adapter subset over commz IPC; no Zenoh wire protocol" },
     .{ .name = "record", .status = .partial, .notes = "MCAP recording, file persistence and replay via mcap; no live subscription daemon or diagnostics" },
 };
 

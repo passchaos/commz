@@ -27,7 +27,7 @@ is complete unless the status table says so.** The source of truth is
 | `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA allocation/copy/IPC handle and cross-process open via a helper process; NVSHMEM/NCCL/GPUDirect absent |
 | `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
 | `ros` | partial | Optional `r2z` bridge maps commz payloads to `std_msgs/ByteMultiArray`; built with `-Dros=true` |
-| `zenoh` | scaffolded | No Zenoh adapter |
+| `zenoh` | partial | Local key-expression adapter subset (`KeyExpr`, put/subscribe over commz IPC); no Zenoh wire protocol |
 
 ## Milestone progress
 
@@ -38,7 +38,7 @@ is complete unless the status table says so.** The source of truth is
 | 3. Cross-machine transport | Partial: TCP, TLS, HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport adapters over `netz`+`zio`, with LZ4 frame compression; production TLS trust policy and RDMA/DPDK absent |
 | 4. QoS/discovery | Partial: QoS policy + transient-local latch + liveliness/deadline reporting + local registry + UDS broker + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |
 | 5. Device | Partial: DMA-BUF (udmabuf/dma-heap) + CUDA alloc/copy/IPC handle and cross-process open; NVSHMEM/NCCL/GPUDirect absent |
-| 6. ROS2/Zenoh/record | Partial: MCAP recording/replay + optional `r2z` ByteMultiArray bridge; Zenoh adapter absent |
+| 6. ROS2/Zenoh/record | Partial: MCAP recording/replay + optional `r2z` ByteMultiArray bridge + local Zenoh key-expression adapter subset; no Zenoh wire protocol |
 | 7. Optional RDMA/DPDK | Not started |
 
 ## Local IPC design (implemented milestone)
@@ -122,7 +122,7 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 102 tests:
+The current gate covers 104 tests:
 
 - ABI layout/validation, allocator exhaustion, stale/foreign/misaligned handles.
 - Ring FIFO/full/empty/wrap, all overflow policies, keep-last depth, best-effort
@@ -136,6 +136,7 @@ The current gate covers 102 tests:
   `cpz.rpc` question tracking.
 - TCP, TLS, HTTP/2 h2c, HTTP/3 over QUIC and WebTransport loopback round trips,
   plus LZ4 frame compression round trips.
+- Zenoh key-expression matching and local put/subscribe over commz topics.
 - mDNS codec/multicast, SSDP, broker register/lookup/unregister, gossip
   convergence, registry metadata snapshot.
 - DMA-BUF `SCM_RIGHTS` transfer, CUDA allocation/copy/handle and cross-process
@@ -241,6 +242,20 @@ This is not yet a full Cap'n Proto RPC dispatcher: generated interface schemas,
   views; `replay()` publishes them back into a topic.
 
 There is no live recording daemon or diagnostics pipeline yet.
+
+## Zenoh adapter subset (partial)
+
+`commz.zenoh` is a local adapter subset, not the Zenoh wire protocol:
+
+- `KeyExpr` supports literal segments, `*` (one segment) and `**` (recursive).
+- `Session.put(key, payload)` maps a literal key to a `zn/<key>` commz topic.
+- `Session.subscribe(pattern, callback)` registers a wildcard pattern;
+  `Session.poll()` consumes queued samples and dispatches them to matching
+  subscriptions.
+- Keys are limited to 60 bytes so the derived topic name stays within 64 bytes.
+
+There is no Zenoh protocol bridge, peer discovery, session/resource model or
+network interoperability yet.
 
 ## ROS2 bridge (optional, partial)
 
