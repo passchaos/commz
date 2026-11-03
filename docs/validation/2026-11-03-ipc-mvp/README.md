@@ -30,19 +30,19 @@ zig build demo
 
 ```text
 Debug
-Build Summary: 6/6 steps succeeded; 43/43 tests passed
-+- run test commz-unit-tests 36 pass (36 total)
-+- run test commz-integration-tests 7 pass (7 total)
+Build Summary: 6/6 steps succeeded; 47/47 tests passed
++- run test commz-unit-tests 39 pass (39 total)
++- run test commz-integration-tests 8 pass (8 total)
 
 ReleaseSafe
-Build Summary: 6/6 steps succeeded; 43/43 tests passed
-+- run test commz-unit-tests 36 pass (36 total)
-+- run test commz-integration-tests 7 pass (7 total)
+Build Summary: 6/6 steps succeeded; 47/47 tests passed
++- run test commz-unit-tests 39 pass (39 total)
++- run test commz-integration-tests 8 pass (8 total)
 
 ReleaseFast
-Build Summary: 6/6 steps succeeded; 43/43 tests passed
-+- run test commz-unit-tests 36 pass (36 total)
-+- run test commz-integration-tests 7 pass (7 total)
+Build Summary: 6/6 steps succeeded; 47/47 tests passed
++- run test commz-unit-tests 39 pass (39 total)
++- run test commz-integration-tests 8 pass (8 total)
 
 zig build demo
 topic=demo/topic segment=<random> payload=hello queued=0
@@ -50,7 +50,7 @@ topic=demo/topic segment=<random> payload=hello queued=0
 
 ## What the tests prove
 
-Unit tests (`src/tests.zig`, 36 cases):
+Unit tests (`src/tests.zig`, 39 cases):
 
 - ABI sizes/alignments/field offsets are fixed; hostile block/ring/layout
   configurations are rejected.
@@ -59,13 +59,15 @@ Unit tests (`src/tests.zig`, 36 cases):
 - Ring preserves FIFO order, reports full/empty, and wraps without corruption.
 - Topic round-trips payload bytes zero-copy; forged ring entries are rejected.
 - `drop_newest`, `drop_oldest` and `block` overflow policies behave as specified.
+- Polling `takeBlocking` returns queued data immediately and times out on an
+  empty queue; lifespan expiry drops old samples on take.
 - QoS values reject zero depth and zero deadlines/lifespans/leases.
 - Control records reject bad magic/version/kind, too many descriptors, missing
   descriptors and mismatched layouts.
 - Descriptor passing works over a socket pair.
 - Participant/registry ownership and duplicate-name handling work.
 
-Integration tests (`test/integration.zig`, 7 cases, real `fork` + `SCM_RIGHTS`):
+Integration tests (`test/integration.zig`, 8 cases, real `fork` + `SCM_RIGHTS`):
 
 1. A live segment transferred with `SCM_RIGHTS` attaches in a forked child and
    preserves segment id, name and layout.
@@ -81,6 +83,8 @@ Integration tests (`test/integration.zig`, 7 cases, real `fork` + `SCM_RIGHTS`):
    unchanged over 64 iterations (no descriptor leak).
 7. A smuggled descriptor with `fd_count = 0`, and a record claiming a descriptor
    with none attached, are both rejected without leaking fds.
+8. Four forked producers each publish 64 samples into one ring (256 total); the
+   parent consumes all of them with no drops and verifies per-producer counts.
 
 ## Known limits
 

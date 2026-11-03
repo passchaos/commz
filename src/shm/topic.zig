@@ -8,6 +8,7 @@
 
 const std = @import("std");
 const abi = @import("../abi.zig");
+const platform = @import("../platform.zig");
 const qos_mod = @import("../core/qos.zig");
 const Segment = @import("segment.zig").Segment;
 const segment_mod = @import("segment.zig");
@@ -232,7 +233,7 @@ pub const Publisher = struct {
         if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.loaned)) return error.InvalidState;
         try self.topic.arena.markPublished(sample.handle);
 
-        const timestamp_ns: u64 = @import("../platform.zig").epochNanos();
+        const timestamp_ns: u64 = platform.epochNanos();
         return self.enqueue(sample, .{
             .handle = sample.handle,
             .kind = .data,
@@ -317,26 +318,59 @@ pub const Publisher = struct {
 pub const Subscriber = struct {
     topic: *Topic,
 
+    /// Take the next valid sample. Samples older than the QoS lifespan are
+    /// released and counted as dropped. Returns null when the queue is empty.
     pub fn take(self: *Subscriber) Error!?Received {
-        const entry = self.topic.ring.tryPop() orelse return null;
+        while (true) {
+            const entry = self.topic.ring.tryPop() orelse return null;
 
-        const block = self.topic.arena.validate(entry.handle) catch |err| {
-            _ = self.topic.segment.header.dropped_count.fetchAdd(1, .acq_rel);
-            return err;
-        };
-        if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.published)) {
-            _ = self.topic.segment.header.dropped_count.fetchAdd(1, .acq_rel);
-            return error.NotPublished;
+            const block = self.topic.arena.validate(entry.handle) catch |err| {
+                _ = self.topic.segment.header.dropped_count.fetchAdd(1, .acq_rel);
+                return err;
+            };
+            if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.published)) {
+                _ = self.topic.segment.header.dropped_count.fetchAdd(1, .acq_rel);
+                return error.NotPublished;
+            }
+
+            if (self.topic.qos.lifespan_ns) |lifespan| {
+                const now = platform.epochNanos();
+                if (now > entry.timestamp_ns and now - entry.timestamp_ns > lifespan) {
+                    self.topic.arena.release(entry.handle) catch {};
+                    _ = self.topic.segment.header.dropped_count.fetchAdd(1, .acq_rel);
+                    continue;
+                }
+            }
+
+            return .{
+                .topic = self.topic,
+                .handle = entry.handle,
+                .payload = self.topic.arena.payloadAtConst(entry.handle.offset, entry.handle.length),
+                .kind = entry.kind,
+                .flags = entry.flags,
+                .timestamp_ns = entry.timestamp_ns,
+            };
         }
+    }
 
-        return .{
-            .topic = self.topic,
-            .handle = entry.handle,
-            .payload = self.topic.arena.payloadAtConst(entry.handle.offset, entry.handle.length),
-            .kind = entry.kind,
-            .flags = entry.flags,
-            .timestamp_ns = entry.timestamp_ns,
-        };
+    /// Block until a sample arrives or `timeout_ns` expires (null = wait
+    /// forever). This is a bounded polling wait until zio/eventfd wakeups are
+    /// wired into the IPC adapter. Returns null on timeout.
+    pub fn takeBlocking(self: *Subscriber, timeout_ns: ?u64) Error!?Received {
+        const start = platform.epochNanos();
+        var spins: usize = 0;
+        while (true) {
+            if (try self.take()) |received| return received;
+            if (timeout_ns) |timeout| {
+                if (platform.epochNanos() -% start >= timeout) return null;
+            }
+            if (spins < 64) {
+                spins += 1;
+                platform.yieldNow();
+            } else {
+                platform.sleepNanos(100_000);
+            }
+        }
     }
 };
 
@@ -449,4 +483,57 @@ test "topic: forged ring entry is rejected without touching the payload" {
     };
     try topic.ring.tryPush(.{ .handle = forged, .kind = .data, .flags = 0, .timestamp_ns = 0 });
     try std.testing.expectError(error.StaleHandle, subscriber.take());
+}
+
+test "topic: takeBlocking returns immediately when data is queued" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-blocking",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 4,
+    });
+    defer topic.deinit();
+
+    var publisher = topic.publisher();
+    var subscriber = topic.subscriber();
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("ready"));
+
+    var received = (try subscriber.takeBlocking(10_000_000)).?;
+    defer received.release();
+    try std.testing.expectEqualStrings("ready", received.payload);
+}
+
+test "topic: takeBlocking times out on an empty queue" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-timeout",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 4,
+    });
+    defer topic.deinit();
+
+    var subscriber = topic.subscriber();
+    const start = platform.epochNanos();
+    try std.testing.expectEqual(@as(?Received, null), try subscriber.takeBlocking(2_000_000));
+    try std.testing.expect(platform.epochNanos() - start >= 1_000_000);
+}
+
+test "topic: lifespan expiry drops the sample on take" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-lifespan",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 4,
+        .qos = .{ .lifespan_ns = 1_000 },
+    });
+    defer topic.deinit();
+
+    var publisher = topic.publisher();
+    var subscriber = topic.subscriber();
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("old"));
+    platform.sleepNanos(2_000_000);
+
+    try std.testing.expectEqual(@as(?Received, null), try subscriber.take());
+    try std.testing.expectEqual(@as(u64, 1), topic.stats().dropped_total);
+    try std.testing.expectEqual(@as(u64, 0), topic.stats().queued);
 }

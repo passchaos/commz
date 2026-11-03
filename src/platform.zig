@@ -34,6 +34,18 @@ pub fn randomU64() u64 {
     return epochNanos() ^ (@as(u64, pid()) << 32);
 }
 
+pub fn sleepNanos(ns: u64) void {
+    var ts: std.c.timespec = .{
+        .sec = @intCast(ns / 1_000_000_000),
+        .nsec = @intCast(ns % 1_000_000_000),
+    };
+    _ = std.c.nanosleep(&ts, null);
+}
+
+pub fn yieldNow() void {
+    std.Thread.yield() catch {};
+}
+
 /// Process liveness via `pidfd_open`, which does not send a signal and avoids
 /// pid-reuse races compared with `kill(pid, 0)`. Older kernels fall back to
 /// signal 0 when `pidfd_open` is unavailable.

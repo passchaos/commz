@@ -310,3 +310,74 @@ test "integration: descriptor without record and record without descriptor are r
 
     try std.testing.expectEqual(baseline, countOpenFds());
 }
+
+test "integration: four forked producers publish into one MPMC ring" {
+    const producers = 4;
+    const per_producer = 64;
+    const total = producers * per_producer;
+
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "it-mpmc",
+        .block_size = 256,
+        .block_count = 512,
+        .ring_capacity = 512,
+        .qos = .{ .overflow = .block },
+    });
+    defer topic.deinit();
+
+    var pids: [producers]std.c.pid_t = undefined;
+    var pairs: [producers][2]control.Connection = undefined;
+
+    for (0..producers) |producer| {
+        pairs[producer] = try control.socketPair();
+        const pid = std.c.fork();
+        if (pid < 0) {
+            pairs[producer][0].close();
+            pairs[producer][1].close();
+            return error.ForkFailed;
+        }
+        pids[producer] = pid;
+
+        if (pid == 0) {
+            pairs[producer][0].close();
+            const offer = pairs[producer][1].receiveOffer() catch std.c._exit(40);
+            var child_topic = Topic.attach(std.heap.c_allocator, offer.fd, .{ .overflow = .block }) catch std.c._exit(41);
+            var publisher = child_topic.publisher();
+            var index: usize = 0;
+            while (index < per_producer) : (index += 1) {
+                var buffer: [64]u8 = undefined;
+                const payload = std.fmt.bufPrint(buffer[0..], "p{d}-{d}", .{ producer, index }) catch std.c._exit(42);
+                const result = publisher.publishSlice(payload) catch std.c._exit(43);
+                if (result != .published) std.c._exit(44);
+            }
+            child_topic.deinit();
+            pairs[producer][1].close();
+            std.c._exit(0);
+        }
+
+        pairs[producer][1].close();
+        const offer = try offerFor(topic);
+        try pairs[producer][0].sendOffer(offer, topic.segmentFd());
+        pairs[producer][0].close();
+    }
+
+    for (pids) |pid| {
+        try std.testing.expectEqual(@as(c_int, 0), waitFor(pid));
+    }
+
+    var subscriber = topic.subscriber();
+    var per_child: [producers]usize = [_]usize{0} ** producers;
+    var taken: usize = 0;
+    while (taken < total) : (taken += 1) {
+        var received = (try subscriber.takeBlocking(5_000_000)) orelse return error.MissingSample;
+        defer received.release();
+        const payload = received.payload;
+        try std.testing.expect(payload.len >= 4);
+        try std.testing.expectEqual(@as(u8, 'p'), payload[0]);
+        const child = payload[1] - '0';
+        try std.testing.expect(child < producers);
+        per_child[child] += 1;
+    }
+    for (per_child) |count| try std.testing.expectEqual(per_producer, count);
+    try std.testing.expectEqual(@as(u64, 0), topic.stats().dropped_total);
+}

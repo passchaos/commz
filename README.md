@@ -17,10 +17,10 @@ is complete unless the status table says so.** The source of truth is
 | `shm/segment` | implemented | `memfd_create` + `mmap(MAP_SHARED)`, attach-by-fd, pidfd owner liveness, stale reclaim |
 | `shm/allocator` | implemented | Bounded intrusive free list, refcount + generation use-after-free guard |
 | `shm/ring` | implemented | Bounded Vyukov multi-producer/multi-consumer ring |
-| `shm/topic` | partial | loan/publish/take/release, drop-newest/drop-oldest/block overflow; no blocking wait/deadline yet |
+| `shm/topic` | partial | loan/publish/take/release, drop-newest/drop-oldest/block overflow, polling timeout take, lifespan expiry; no eventfd/zio wakeup |
 | `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, descriptor-leak resistance |
 | `core/participant` | partial | Local topic ownership only |
-| `core/qos` | partial | Policy values + overflow implemented; deadline/lifespan not enforced yet |
+| `core/qos` | partial | Policy values, overflow and lifespan-on-take implemented; deadline/liveliness not enforced yet |
 | `discovery/registry` | partial | Local in-process registry; no mDNS/SSDP/broker/gossip |
 | `rpc` | scaffolded | Types only; no transport |
 | `transport` | scaffolded | Backend enum only; no `netz` integration |
@@ -108,12 +108,13 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 43 tests: ABI layout and hostile configuration, allocator
+The current gate covers 47 tests: ABI layout and hostile configuration, allocator
 exhaustion/stale handles/foreign handles, ring FIFO/full/empty/wrap, all three
-overflow policies, forged ring entries, control-record validation, `SCM_RIGHTS`
-transfer, forked-child attach, cross-process publish/take, crashed-owner reclaim,
-UDS server/client transfer, live/stale socket path handling, descriptor-count
-hostile records, and fd-leak checks.
+overflow policies, forged ring entries, polling timeout take, lifespan expiry,
+control-record validation, `SCM_RIGHTS` transfer, forked-child attach,
+cross-process publish/take, a four-producer MPMC fork stress test, crashed-owner
+reclaim, UDS server/client transfer, live/stale socket path handling,
+descriptor-count hostile records, and fd-leak checks.
 
 `docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
 
