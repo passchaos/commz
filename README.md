@@ -23,7 +23,7 @@ is complete unless the status table says so.** The source of truth is
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, liveliness heartbeat and deadline reporting; automatic liveliness enforcement absent |
 | `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, mDNS and SSDP codecs with responder/browser loops; no gossip/durable registry |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers validation, `cpz.rpc` question tracking; no generated schemas/full wire events or network transport |
-| `transport` | partial | TCP + HTTP/2 (h2c) + HTTP/3 over QUIC frame adapters over `netz` + `zio`; WebTransport/RDMA/DPDK absent |
+| `transport` | partial | TCP + HTTP/2 (h2c) + HTTP/3 over QUIC + WebTransport datagram frame adapters over `netz` + `zio`; RDMA/DPDK absent |
 | `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA allocation/copy/IPC handle via dynamically loaded `libcudart`; NVSHMEM/NCCL/GPUDirect absent |
 | `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
 | `ros`, `zenoh` | scaffolded | No `r2z` bridge or Zenoh adapter |
@@ -34,7 +34,7 @@ is complete unless the status table says so.** The source of truth is
 | --- | --- |
 | 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
 | 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers validation; no generated `cpz` schema/`cpz.rpc` state machine |
-| 3. Cross-machine transport | Partial: TCP, HTTP/2 (h2c) and HTTP/3 over QUIC frame adapters over `netz`+`zio`; WebTransport/TLS/compression absent |
+| 3. Cross-machine transport | Partial: TCP, HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport datagram adapters over `netz`+`zio`; TLS policy/compression absent |
 | 4. QoS/discovery | Partial: QoS policy + transient-local latch + liveliness/deadline reporting + local registry + UDS broker + mDNS/SSDP; no gossip or automatic liveliness enforcement |
 | 5. Device | Partial: DMA-BUF (udmabuf/dma-heap) + CUDA alloc/copy/IPC handle; no cross-process CUDA open test, NVSHMEM/NCCL/GPUDirect |
 | 6. ROS2/Zenoh/record | Record partial (MCAP); ROS2 (`r2z`) and Zenoh adapters absent |
@@ -121,7 +121,7 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 89 tests: ABI layout and hostile configuration, allocator
+The current gate covers 91 tests: ABI layout and hostile configuration, allocator
 exhaustion/stale handles/foreign handles, ring FIFO/full/empty/wrap, all three
 overflow policies, forged ring entries, polling timeout take, lifespan expiry,
 control-record validation, `SCM_RIGHTS` transfer, forked-child attach,
@@ -135,8 +135,8 @@ DMA-BUF descriptor crossing `SCM_RIGHTS` into a forked child, and MCAP file
 persistence, an mDNS announcement UDP round trip, and CUDA device
 allocation/copy/IPC-handle generation on a real GPU, and a multicast mDNS
 query/announce exchange, an SSDP search/response exchange, transient-local
-latching, liveliness/deadline reporting, and HTTP/2 h2c / HTTP/3 over QUIC frame
-round trips.
+latching, liveliness/deadline reporting, and HTTP/2 h2c / HTTP/3 over QUIC /
+WebTransport frame round trips.
 
 `docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
 
@@ -181,7 +181,10 @@ This is not yet a full Cap'n Proto RPC dispatcher: generated interface schemas,
 - `transport.http3` maps one commz frame to one HTTP/3 POST over QUIC and the
   response body, using `netz`'s handshake runtime with generated connection ids
   and keys (no certificate verification in the local adapter).
-- WebTransport/RDMA/DPDK return `available == false` and are not implemented.
+- `transport.webtransport` carries one commz frame per WebTransport datagram,
+  bounded to 4 KiB; it uses `netz`'s WebTransport runtime with generated ids and
+  keys (no certificate verification in the local adapter).
+- RDMA/DPDK return `available == false` and are not implemented.
 
 ## Discovery (partial)
 
