@@ -23,6 +23,7 @@ pub const Config = struct {
 
 pub const tcp = @import("tcp.zig");
 pub const http2 = @import("http2.zig");
+pub const http3 = @import("http3.zig");
 
 pub const Status = enum {
     scaffolded,
@@ -36,14 +37,14 @@ pub fn status() Status {
 
 pub fn available(backend: Backend) bool {
     return switch (backend) {
-        .tcp, .http2 => true,
+        .tcp, .http2, .http3 => true,
         else => false,
     };
 }
 
-test "transport: TCP and HTTP/2 backends are currently available" {
+test "transport: TCP, HTTP/2 and HTTP/3 backends are currently available" {
     for (std.enums.values(Backend)) |backend| {
-        const expected = backend == .tcp or backend == .http2;
+        const expected = backend == .tcp or backend == .http2 or backend == .http3;
         try std.testing.expectEqual(expected, available(backend));
     }
 }

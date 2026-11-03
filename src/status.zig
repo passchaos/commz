@@ -26,7 +26,7 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "core/qos", .status = .partial, .notes = "policy values, overflow, history depth, best-effort, lifespan, transient-local durability, liveliness/deadline reporting; no automatic liveliness enforcement" },
     .{ .name = "discovery", .status = .partial, .notes = "local registry + UDS broker with fd transfer + mDNS/SSDP codecs and responder/browser loops; no gossip/durable registry" },
     .{ .name = "rpc", .status = .partial, .notes = "local request/reply, streaming, cancel, deadline, capability, raw/capnp/flatbuffers validation, cpz.rpc question tracking; no generated schemas/full wire events/network transport" },
-    .{ .name = "transport", .status = .partial, .notes = "TCP + HTTP/2 (h2c) frame adapters via netz+zio; QUIC/HTTP3/WebTransport/RDMA/DPDK absent" },
+    .{ .name = "transport", .status = .partial, .notes = "TCP + HTTP/2 (h2c) + HTTP/3 over QUIC frame adapters via netz+zio; WebTransport/RDMA/DPDK absent" },
     .{ .name = "device", .status = .partial, .notes = "DMA-BUF via udmabuf/dma-heap + dynamically loaded CUDA alloc/copy/IPC handle; NVSHMEM/NCCL/GPUDirect absent" },
     .{ .name = "ros", .status = .scaffolded, .notes = "no r2z bridge" },
     .{ .name = "zenoh", .status = .scaffolded, .notes = "no adapter" },

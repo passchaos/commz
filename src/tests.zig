@@ -30,6 +30,7 @@ test {
     _ = @import("transport/root.zig");
     _ = @import("transport/tcp.zig");
     _ = @import("transport/http2.zig");
+    _ = @import("transport/http3.zig");
     _ = @import("device/root.zig");
     _ = @import("device/types.zig");
     _ = @import("device/dmabuf.zig");

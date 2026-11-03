@@ -112,7 +112,7 @@ pub const Client = struct {
     }
 };
 
-fn encodeBody(allocator: std.mem.Allocator, header: FrameHeader, payload: []const u8) ![]u8 {
+pub fn encodeBody(allocator: std.mem.Allocator, header: FrameHeader, payload: []const u8) ![]u8 {
     if (payload.len > max_frame_bytes) return error.FrameTooLarge;
     var copy = header;
     copy.payload_len = @intCast(payload.len);
@@ -122,7 +122,7 @@ fn encodeBody(allocator: std.mem.Allocator, header: FrameHeader, payload: []cons
     return body;
 }
 
-fn decodeBody(allocator: std.mem.Allocator, body: []const u8) !Frame {
+pub fn decodeBody(allocator: std.mem.Allocator, body: []const u8) !Frame {
     if (body.len < frame_header_bytes) return error.TruncatedFrame;
     const header = std.mem.bytesToValue(FrameHeader, body[0..frame_header_bytes]);
     try header.validate();
