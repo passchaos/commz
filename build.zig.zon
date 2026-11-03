@@ -9,6 +9,7 @@
         .fbz = .{ .path = "../fbz" },
         .mcap = .{ .path = "../mcap" },
         .netz = .{ .path = "../netz" },
+        .r2z = .{ .path = "../r2z" },
     },
     .paths = .{
         "build.zig",

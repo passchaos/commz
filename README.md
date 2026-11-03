@@ -26,7 +26,8 @@ is complete unless the status table says so.** The source of truth is
 | `transport` | partial | TCP + HTTP/2 (h2c) + HTTP/3 over QUIC + WebTransport datagram frame adapters over `netz` + `zio`; RDMA/DPDK absent |
 | `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA allocation/copy/IPC handle and cross-process open via a helper process; NVSHMEM/NCCL/GPUDirect absent |
 | `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
-| `ros`, `zenoh` | scaffolded | No `r2z` bridge or Zenoh adapter |
+| `ros` | partial | Optional `r2z` bridge maps commz payloads to `std_msgs/ByteMultiArray`; built with `-Dros=true` |
+| `zenoh` | scaffolded | No Zenoh adapter |
 
 ## Milestone progress
 
@@ -37,7 +38,7 @@ is complete unless the status table says so.** The source of truth is
 | 3. Cross-machine transport | Partial: TCP, HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport datagram adapters over `netz`+`zio`; TLS policy/compression absent |
 | 4. QoS/discovery | Partial: QoS policy + transient-local latch + liveliness/deadline reporting + local registry + UDS broker + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |
 | 5. Device | Partial: DMA-BUF (udmabuf/dma-heap) + CUDA alloc/copy/IPC handle and cross-process open; NVSHMEM/NCCL/GPUDirect absent |
-| 6. ROS2/Zenoh/record | Record partial (MCAP); ROS2 (`r2z`) and Zenoh adapters absent |
+| 6. ROS2/Zenoh/record | Partial: MCAP recording/replay + optional `r2z` ByteMultiArray bridge; Zenoh adapter absent |
 | 7. Optional RDMA/DPDK | Not started |
 
 ## Local IPC design (implemented milestone)
@@ -233,6 +234,23 @@ This is not yet a full Cap'n Proto RPC dispatcher: generated interface schemas,
   views; `replay()` publishes them back into a topic.
 
 There is no live recording daemon or diagnostics pipeline yet.
+
+## ROS2 bridge (optional, partial)
+
+`commz.ros` maps commz topic payloads to `std_msgs/msg/ByteMultiArray` through
+`r2z`. It is built only when requested:
+
+```sh
+zig build test-ros -Dros=true
+```
+
+- `Bridge.publishRos` / `takeRosInto` publish and receive ByteMultiArray.
+- `pumpRosToCommz` / `pumpCommzToRos` move one sample between ROS and a commz
+  topic.
+- The test clears `CYCLONEDDS_URI` because the host environment points it at a
+  non-existent config file.
+- Zenoh bridging, ROS services/actions, QoS translation and custom ROS message
+  types are not implemented.
 
 ## Device memory (partial)
 

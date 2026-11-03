@@ -109,6 +109,41 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_unit_tests.step);
     test_step.dependOn(&run_integration_tests.step);
 
+    const enable_ros = b.option(bool, "ros", "Build the optional r2z ROS2 bridge") orelse false;
+    if (enable_ros) {
+        const r2z_dep = b.dependency("r2z", .{
+            .target = target,
+            .optimize = optimize,
+        });
+        const ros_module = b.addModule("commz_ros", .{
+            .root_source_file = b.path("src/ros/bridge.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "commz", .module = commz },
+                .{ .name = "r2z", .module = r2z_dep.module("r2z") },
+            },
+        });
+        const ros_tests = b.addTest(.{
+            .name = "commz-ros-tests",
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("test/ros.zig"),
+                .target = target,
+                .optimize = optimize,
+                .link_libc = true,
+                .imports = &.{
+                    .{ .name = "commz", .module = commz },
+                    .{ .name = "commz_ros", .module = ros_module },
+                },
+            }),
+        });
+        const run_ros_tests = b.addRunArtifact(ros_tests);
+        run_ros_tests.setEnvironmentVariable("CYCLONEDDS_URI", "");
+        const ros_test_step = b.step("test-ros", "Run the optional r2z ROS2 bridge test");
+        ros_test_step.dependOn(&run_ros_tests.step);
+    }
+
     const demo = b.addExecutable(.{
         .name = "commz-ipc-demo",
         .root_module = b.createModule(.{

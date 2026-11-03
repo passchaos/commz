@@ -1,5 +1,6 @@
-//! ROS2 compatibility scaffolding. `r2z` will own RMW bridge semantics; no
-//! bridge exists in the IPC milestone.
+//! ROS2 compatibility scaffolding. The default module has no bridge; an
+//! optional `r2z` ByteMultiArray bridge lives in `bridge.zig` and is built only
+//! with `-Dros=true`.
 
 const std = @import("std");
 
