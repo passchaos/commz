@@ -24,8 +24,8 @@ zig build test --summary all
 ## Results
 
 ```text
-Build Summary: 11/11 steps succeeded; 79/79 tests passed
-+- run test commz-unit-tests 69 pass (69 total)
+Build Summary: 18/18 steps succeeded; 95/95 tests passed
++- run test commz-unit-tests 85 pass (85 total)
 +- run test commz-integration-tests 10 pass (10 total)
 ```
 
@@ -39,7 +39,8 @@ Build Summary: 11/11 steps succeeded; 79/79 tests passed
 
 ## Known limits
 
-- `cudaIpcOpenMemHandle` is implemented but not exercised across processes.
-  CUDA contexts cannot survive `fork`; a separately launched process that calls
-  `cudaSetDevice` before opening is required.
+- `cudaIpcOpenMemHandle` is exercised across processes: the test spawns the
+  `commz-cuda-ipc-child` helper with `execve`, passes the handle and expected
+  pattern through the environment, and verifies the child reads `deadbeef`.
+  CUDA contexts cannot survive `fork`, so `exec` is required.
 - No NVSHMEM/NCCL/GPUDirect adapters or NVLink/XGMI/CXL topology model.

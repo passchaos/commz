@@ -176,3 +176,48 @@ test "cuda: zero-size allocation is rejected" {
     defer cuda.deinit();
     try std.testing.expectError(error.InvalidState, cuda.alloc(0));
 }
+
+test "cuda: IPC handle opens in a separately exec'd helper process" {
+    const helper_path = std.c.getenv("COMMZ_CUDA_IPC_HELPER") orelse return error.SkipZigTest;
+
+    var cuda = Cuda.init() catch return error.SkipZigTest;
+    defer cuda.deinit();
+    cuda.selectDevice(0) catch return error.SkipZigTest;
+
+    var buffer = cuda.alloc(std.heap.page_size_min) catch |err| switch (err) {
+        error.AllocationFailed => return error.SkipZigTest,
+        else => return err,
+    };
+    defer buffer.deinit();
+
+    const pattern = [_]u8{ 0xDE, 0xAD, 0xBE, 0xEF };
+    try buffer.write(&pattern);
+    const handle = try buffer.ipcHandle();
+
+    var handle_hex: [128]u8 = undefined;
+    encodeHex(&handle_hex, &handle.bytes);
+    var handle_env_buffer: [160]u8 = undefined;
+    const handle_env = try std.fmt.bufPrintZ(handle_env_buffer[0..], "COMMZ_CUDA_HANDLE_HEX={s}", .{handle_hex});
+    const expected_env: [:0]const u8 = "COMMZ_CUDA_EXPECTED_HEX=deadbeef";
+
+    var argv = [_]?[*:0]const u8{ helper_path, null };
+    var envp = [_]?[*:0]const u8{ handle_env.ptr, expected_env.ptr, null };
+
+    const pid = std.c.fork();
+    if (pid < 0) return error.ForkFailed;
+    if (pid == 0) {
+        _ = std.c.execve(helper_path, @ptrCast(&argv), @ptrCast(&envp));
+        std.c._exit(127);
+    }
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
+    if (status != 0) return error.ChildProcessFailed;
+}
+
+fn encodeHex(out: *[128]u8, bytes: *const [64]u8) void {
+    const digits = "0123456789abcdef";
+    for (bytes, 0..) |byte, index| {
+        out[2 * index] = digits[byte >> 4];
+        out[2 * index + 1] = digits[byte & 0x0F];
+    }
+}

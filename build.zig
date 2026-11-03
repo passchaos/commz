@@ -90,6 +90,21 @@ pub fn build(b: *std.Build) void {
     });
     const run_integration_tests = b.addRunArtifact(integration_tests);
 
+    const cuda_helper = b.addExecutable(.{
+        .name = "commz-cuda-ipc-child",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("examples/cuda_ipc_child.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "commz", .module = commz },
+            },
+        }),
+    });
+    b.installArtifact(cuda_helper);
+    run_unit_tests.step.dependOn(b.getInstallStep());
+    run_unit_tests.setEnvironmentVariable("COMMZ_CUDA_IPC_HELPER", b.pathJoin(&.{ b.install_prefix, "bin", "commz-cuda-ipc-child" }));
+
     const test_step = b.step("test", "Run commz unit and integration tests");
     test_step.dependOn(&run_unit_tests.step);
     test_step.dependOn(&run_integration_tests.step);
