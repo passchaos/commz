@@ -24,13 +24,13 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "ipc/control", .status = .implemented, .notes = "UDS control plane with SCM_RIGHTS and bounded versioned records" },
     .{ .name = "core/participant", .status = .partial, .notes = "local topic ownership only; no cross-process participant discovery yet" },
     .{ .name = "core/qos", .status = .partial, .notes = "policy values, overflow, history depth, best-effort degradation, lifespan-on-take; durability/liveliness/deadline not enforced" },
-    .{ .name = "discovery", .status = .partial, .notes = "local registry + UDS broker with fd transfer; mDNS/SSDP/gossip absent" },
+    .{ .name = "discovery", .status = .partial, .notes = "local registry + UDS broker with fd transfer + bounded mDNS codec/UDP; no multicast responder/SSDP/gossip" },
     .{ .name = "rpc", .status = .partial, .notes = "local request/reply, streaming, cancel, deadline, capability, raw/capnp/flatbuffers payload validation; no cpz codegen or network transport" },
     .{ .name = "transport", .status = .partial, .notes = "TCP bounded-frame adapter via netz+zio; QUIC/HTTP2/3/WebTransport/RDMA/DPDK absent" },
     .{ .name = "device", .status = .partial, .notes = "DMA-BUF via udmabuf/dma-heap; CUDA IPC/NVSHMEM/NCCL/GPUDirect absent" },
     .{ .name = "ros", .status = .scaffolded, .notes = "no r2z bridge" },
     .{ .name = "zenoh", .status = .scaffolded, .notes = "no adapter" },
-    .{ .name = "record", .status = .partial, .notes = "MCAP recording and replay via mcap; no live subscription daemon or diagnostics" },
+    .{ .name = "record", .status = .partial, .notes = "MCAP recording, file persistence and replay via mcap; no live subscription daemon or diagnostics" },
 };
 
 pub fn find(name: []const u8) ?ModuleStatus {

@@ -24,9 +24,9 @@ zig build test --summary all
 ## Results
 
 ```text
-Build Summary: 10/10 steps succeeded; 65/65 tests passed
-+- run test commz-unit-tests 56 pass (56 total)
-+- run test commz-integration-tests 9 pass (9 total)
+Build Summary: 11/11 steps succeeded; 73/73 tests passed
++- run test commz-unit-tests 63 pass (63 total)
++- run test commz-integration-tests 10 pass (10 total)
 ```
 
 ## What the tests prove
@@ -37,10 +37,11 @@ Build Summary: 10/10 steps succeeded; 65/65 tests passed
 - A schema record registers successfully and is skipped by the message reader.
 - Recording after `finish()` is rejected.
 - A non-MCAP buffer is rejected with `BadMagic`.
+- `saveToFile` persists a two-message MCAP file that parses back to `one`, `two`.
 
 ## Known limits
 
-- `Recorder` returns bytes in memory; there is no file writer/rotator.
+- `saveToFile` writes one file; there is no rotator or live daemon.
 - The MCAP writer uses the default (uncompressed) record path.
 - `Player` uses an arena for MCAP side-car metadata; message payloads remain
   zero-copy views into the caller's buffer.

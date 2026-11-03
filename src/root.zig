@@ -54,6 +54,7 @@ pub const ipc = struct {
 pub const discovery = struct {
     pub const registry = @import("discovery/registry.zig");
     pub const broker = @import("discovery/broker.zig");
+    pub const mdns = @import("discovery/mdns.zig");
     pub const Registry = registry.Registry;
     pub const Broker = broker.Broker;
     pub const BrokerClient = broker.Client;
@@ -87,6 +88,7 @@ comptime {
     _ = ipc.control;
     _ = discovery.registry;
     _ = discovery.broker;
+    _ = discovery.mdns;
     _ = rpc;
     _ = transport;
     _ = device;

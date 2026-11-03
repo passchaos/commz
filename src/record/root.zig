@@ -97,7 +97,25 @@ pub const Recorder = struct {
     pub fn bytes(self: *Recorder) []const u8 {
         return self.writer.bytes();
     }
+
+    /// Finish (if needed) and persist the MCAP stream to `path`.
+    pub fn saveToFile(self: *Recorder, path: [:0]const u8) !void {
+        if (!self.finished) _ = try self.finish();
+        try writeFileAll(path, self.writer.bytes());
+    }
 };
+
+fn writeFileAll(path: [:0]const u8, bytes: []const u8) !void {
+    const fd = std.c.open(path.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true }, @as(c_int, 0o644));
+    if (fd < 0) return error.OpenFailed;
+    defer _ = std.c.close(fd);
+    var offset: usize = 0;
+    while (offset < bytes.len) {
+        const written = std.c.write(fd, bytes[offset..].ptr, bytes.len - offset);
+        if (written <= 0) return error.WriteFailed;
+        offset += @intCast(written);
+    }
+}
 
 pub const Sample = struct {
     channel_id: mcap.ChannelId,
@@ -252,6 +270,33 @@ test "record: schema registration and finished-state rejection" {
     defer player.deinit();
     const sample = (try player.next()).?;
     try std.testing.expectEqualStrings("x", sample.data);
+}
+
+test "record: saveToFile persists a parseable MCAP file" {
+    var path_buffer: [128]u8 = undefined;
+    const path = try std.fmt.bufPrintZ(path_buffer[0..], "/tmp/commz-record-{d}.mcap", .{std.c.getpid()});
+    defer _ = std.c.unlink(path.ptr);
+
+    var recorder = try Recorder.init(std.testing.allocator, .{ .topic = "record/file" });
+    defer recorder.deinit();
+    try recorder.recordSample(1, "one");
+    try recorder.recordSample(2, "two");
+    try recorder.saveToFile(path);
+
+    const fd = std.c.open(path.ptr, .{ .ACCMODE = .RDONLY });
+    try std.testing.expect(fd >= 0);
+    defer _ = std.c.close(fd);
+    var file_bytes: [4096]u8 = undefined;
+    const read_count = std.c.read(fd, &file_bytes, file_bytes.len);
+    try std.testing.expect(read_count > 0);
+    const bytes: []const u8 = file_bytes[0..@intCast(read_count)];
+
+    var player = try Player.init(std.testing.allocator, bytes);
+    defer player.deinit();
+    const first = (try player.next()).?;
+    try std.testing.expectEqualStrings("one", first.data);
+    const second = (try player.next()).?;
+    try std.testing.expectEqualStrings("two", second.data);
 }
 
 test "record: bad magic is rejected" {
