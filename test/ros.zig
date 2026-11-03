@@ -58,3 +58,37 @@ test "ros: bridge maps ByteMultiArray to commz and back" {
     defer received.release();
     try std.testing.expectEqualStrings("to commz", received.payload);
 }
+
+test "ros: Trigger service bridge" {
+    const trigger = try commz_ros.service_bridge.TriggerBridge.init(
+        std.testing.allocator,
+        "/commz_trigger_test",
+        "commz_trigger_node",
+    );
+    defer trigger.deinit();
+
+    try trigger.sendRequest();
+    var served = false;
+    var attempts: usize = 0;
+    while (attempts < 500) : (attempts += 1) {
+        if (try trigger.serveOnce()) {
+            served = true;
+            break;
+        }
+        commz.platform.sleepNanos(10_000_000);
+    }
+    try std.testing.expect(served);
+
+    var out: [64]u8 = undefined;
+    var written: usize = 0;
+    var success: ?bool = null;
+    attempts = 0;
+    while (attempts < 500) : (attempts += 1) {
+        success = try trigger.takeResponse(&out, &written);
+        if (success != null) break;
+        commz.platform.sleepNanos(10_000_000);
+    }
+    try std.testing.expect(success != null);
+    try std.testing.expect(success.?);
+    try std.testing.expectEqualStrings("ok", out[0..written]);
+}

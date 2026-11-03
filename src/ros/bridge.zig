@@ -7,6 +7,8 @@ const r2z = @import("r2z");
 const commz = @import("commz");
 const topic_mod = commz.shm.topic;
 
+pub const service_bridge = @import("service_bridge.zig");
+
 pub const Error = error{
     RosUnavailable,
     PayloadTooLarge,

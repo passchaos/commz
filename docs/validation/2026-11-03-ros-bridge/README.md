@@ -8,8 +8,9 @@ This evidence covers the optional ROS2 bridge portion of milestone 6:
 - commz payload <-> `std_msgs/msg/ByteMultiArray` mapping
 - publish/take and pump between ROS and a commz topic
 
-It does **not** cover ROS services/actions, custom message types, QoS
-translation, Zenoh, or non-ByteMultiArray payloads.
+It also covers `std_srvs/srv/Trigger` send/serve/take through
+`service_bridge.TriggerBridge`. It does **not** cover ROS actions, custom
+message types, QoS translation, Zenoh, or non-ByteMultiArray/non-Trigger types.
 
 ## Commands
 
@@ -25,8 +26,8 @@ non-existent config file.
 ## Results
 
 ```text
-Build Summary: 10/10 steps succeeded; 1/1 tests passed
-+- run test commz-ros-tests 1 pass (1 total)
+Build Summary: 10/10 steps succeeded; 2/2 tests passed
++- run test commz-ros-tests 2 pass (2 total)
 ```
 
 Default gates remain `97/97` (Debug/ReleaseSafe/ReleaseFast); the ROS test is an
@@ -40,6 +41,8 @@ additional optional target.
   ByteMultiArray.
 - A ROS message (`to commz`) is pumped into the commz topic and taken by a
   commz subscriber.
+- A Trigger request is sent, served with `success=true/message="ok"`, and the
+  typed response is taken by the client.
 
 ## Known limits
 
