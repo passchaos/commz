@@ -17,10 +17,10 @@ is complete unless the status table says so.** The source of truth is
 | `shm/segment` | implemented | `memfd_create` + `mmap(MAP_SHARED)`, attach-by-fd, pidfd owner liveness, stale reclaim |
 | `shm/allocator` | implemented | Bounded intrusive free list, refcount + generation use-after-free guard |
 | `shm/ring` | implemented | Bounded Vyukov multi-producer/multi-consumer ring |
-| `shm/topic` | partial | loan/publish/take/release, overflow policies, keep-last depth, best-effort degradation, polling timeout take, deadline-missed take, lifespan expiry, transient-local latch, liveliness/deadline reporting; no eventfd/zio wakeup |
+| `shm/topic` | partial | loan/publish/take/release, overflow policies, keep-last depth, best-effort degradation, polling timeout take, deadline-missed take, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting; no eventfd/zio wakeup |
 | `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, descriptor-leak resistance |
 | `core/participant` | partial | Local topic ownership only |
-| `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, liveliness heartbeat/deadline reporting; automatic liveliness enforcement absent |
+| `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, automatic publish liveliness + manual heartbeat/lease expiry; no background liveliness timers |
 | `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, mDNS/SSDP responder/browser loops, UDP gossip, and durable metadata snapshots; broker descriptor persistence absent |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation (including full Arrow record-batch decode), `cpz.rpc` question tracking, generated cpz/pbz/fbz schemas, and a gRPC unary adapter over `netz`; no full wire events/capability lifetimes |
 | `transport` | partial | TCP, TLS (test identity + PEM cert/key/CA files), HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport frame adapters over `netz` + `zio`, all with optional LZ4 frame compression; RDMA/DPDK absent |
@@ -36,7 +36,7 @@ is complete unless the status table says so.** The source of truth is
 | 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
 | 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation (including full Arrow record-batch decode), `cpz.rpc` question tracking, generated cpz/pbz/fbz schemas, gRPC unary adapter and large-data payloads; no full wire events/capability lifetimes |
 | 3. Cross-machine transport | Partial: TCP, TLS (test identity + PEM cert/key/CA), HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport adapters over `netz`+`zio`, with LZ4 frame compression; RDMA/DPDK absent |
-| 4. QoS/discovery | Partial: QoS policy + transient-local latch + deadline-missed take + liveliness reporting + local registry + UDS broker with TTL purge + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |
+| 4. QoS/discovery | Partial: QoS policy + transient-local latch + deadline-missed take + automatic/manual liveliness reporting + local registry + UDS broker with TTL purge + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |
 | 5. Device | Partial: DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology + NVML probe, dynamic NCCL/NVSHMEM/GPUDirect adapters; vendor libraries absent on this host |
 | 6. ROS2/Zenoh/record | Partial: MCAP recording/replay + optional `r2z` ByteMultiArray, Trigger-service and Fibonacci-action bridges + local Zenoh key-expression adapter subset; no Zenoh wire protocol |
 | 7. Optional RDMA/DPDK | Not started |
@@ -255,13 +255,14 @@ lifetimes/pipelining are absent, and RPC over `netz` is not wired.
 - `durability = transient_local` latches the last published sample in the
   segment header with an extra block reference. New subscribers can call
   `Subscriber.takeLatched()`; `Topic.clearLatch()` releases it.
-- `Topic.heartbeat()` updates a liveliness timestamp; `livelinessAlive(lease)`
-  reports whether the lease is still valid.
+- `liveliness = automatic` refreshes the timestamp on every publish;
+  `Topic.heartbeat()` supports `manual_by_topic`/`manual_by_node`.
+  `livelinessAlive(lease)` and `livelinessExpired()` report lease validity.
 - `Topic.deadlineMissed(now)` reports whether the configured interval since the
   last publish has been exceeded; `Subscriber.takeDeadline()` enforces the
   deadline by returning `DeadlineMissed` when the wait expires.
-- Automatic liveliness enforcement (automatic heartbeat timers) and deadline
-  callbacks are not implemented.
+- Background liveliness timers and deadline callbacks are not implemented;
+  callers poll `livelinessExpired()`/`deadlineMissed()`.
 
 ## Recording (partial)
 

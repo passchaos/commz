@@ -217,6 +217,14 @@ pub const Topic = struct {
         return now >= last and now - last <= lease_ns;
     }
 
+    /// Report whether the configured liveliness lease has elapsed. Returns
+    /// false when no lease is configured. `automatic` liveliness is refreshed
+    /// on every publish; `manual_by_topic`/`manual_by_node` require `heartbeat`.
+    pub fn livelinessExpired(self: *const Topic) bool {
+        const lease = self.qos.liveliness_lease_ns orelse return false;
+        return !self.livelinessAlive(lease);
+    }
+
     /// Deadline is advisory: it reports whether the configured interval since
     /// the last publish has been exceeded.
     pub fn deadlineMissed(self: *const Topic, now_ns: u64) bool {
@@ -277,6 +285,9 @@ pub const Topic = struct {
 
     fn notePublished(self: *Topic, handle: abi.MessageHandle, timestamp_ns: u64) void {
         self.segment.header.last_publish_ns.store(timestamp_ns, .release);
+        if (self.qos.liveliness == .automatic) {
+            self.segment.header.liveliness_ns.store(timestamp_ns, .release);
+        }
         if (self.qos.durability == .transient_local) self.latch(handle);
     }
 
@@ -773,15 +784,22 @@ test "topic: heartbeat liveliness and deadline reporting" {
 
     topic.heartbeat();
     try std.testing.expect(topic.livelinessAlive(10_000_000));
+    try std.testing.expect(!topic.livelinessExpired());
     platform.sleepNanos(2_000_000);
     try std.testing.expect(!topic.livelinessAlive(1_000_000));
+    try std.testing.expect(topic.livelinessExpired());
 
+    // Automatic liveliness is refreshed by publish, without an explicit
+    // heartbeat.
     var publisher = topic.publisher();
     _ = try publisher.publishSlice("x");
     const published_at = platform.epochNanos();
+    try std.testing.expect(topic.livelinessAlive(1_000_000));
+    try std.testing.expect(!topic.livelinessExpired());
     try std.testing.expect(!topic.deadlineMissed(published_at));
     platform.sleepNanos(2_000_000);
     try std.testing.expect(topic.deadlineMissed(platform.epochNanos()));
+    try std.testing.expect(topic.livelinessExpired());
 }
 
 test "topic: deadline QoS rejects an empty wait" {
