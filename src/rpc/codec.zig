@@ -38,6 +38,19 @@ pub fn validate(codec: wire.Codec, bytes: []const u8) Error!void {
                 return error.InvalidPayload;
             batch.deinit(std.heap.page_allocator);
         },
+        .arrow => {
+            // Arrow IPC streams start with the continuation marker; files start
+            // and end with "ARROW1". Full record-batch decoding is delegated to
+            // boltha's IPC APIs in the application.
+            if (bytes.len < 8) return error.InvalidPayload;
+            const stream_marker = bytes[0..4];
+            const file_marker = bytes[0..6];
+            if (!std.mem.eql(u8, stream_marker, &.{ 0xff, 0xff, 0xff, 0xff }) and
+                !std.mem.eql(u8, file_marker, "ARROW1"))
+            {
+                return error.InvalidPayload;
+            }
+        },
     }
 }
 
