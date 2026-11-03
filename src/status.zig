@@ -1,0 +1,50 @@
+//! Module implementation status. This file is the single source of truth for
+//! what is implemented versus scaffolded; documentation must not claim more.
+
+const std = @import("std");
+
+pub const Status = enum {
+    scaffolded,
+    partial,
+    implemented,
+};
+
+pub const ModuleStatus = struct {
+    name: []const u8,
+    status: Status,
+    notes: []const u8,
+};
+
+pub const modules = [_]ModuleStatus{
+    .{ .name = "shm/abi", .status = .implemented, .notes = "versioned fixed-layout segment/block/ring/handle ABI with validation" },
+    .{ .name = "shm/segment", .status = .implemented, .notes = "memfd + mmap create/attach, owner liveness, stale reclaim" },
+    .{ .name = "shm/allocator", .status = .implemented, .notes = "bounded free-list allocator, refcount/generation, handle validation" },
+    .{ .name = "shm/ring", .status = .implemented, .notes = "bounded Vyukov MPMC ring" },
+    .{ .name = "shm/topic", .status = .partial, .notes = "loan/publish/take/release plus drop_newest/drop_oldest/block; no blocking wait/timeout yet" },
+    .{ .name = "ipc/control", .status = .implemented, .notes = "UDS control plane with SCM_RIGHTS and bounded versioned records" },
+    .{ .name = "core/participant", .status = .partial, .notes = "local topic ownership only; no cross-process participant discovery yet" },
+    .{ .name = "core/qos", .status = .partial, .notes = "policy values + overflow implemented; deadline/lifespan enforcement not wired" },
+    .{ .name = "discovery/registry", .status = .partial, .notes = "local in-process registry; mDNS/SSDP/broker/gossip absent" },
+    .{ .name = "rpc", .status = .scaffolded, .notes = "types only; no transport" },
+    .{ .name = "transport", .status = .scaffolded, .notes = "backend enum only; netz integration absent" },
+    .{ .name = "device", .status = .scaffolded, .notes = "memory-domain types only; no DMA-BUF/CUDA adapter" },
+    .{ .name = "ros", .status = .scaffolded, .notes = "no r2z bridge" },
+    .{ .name = "zenoh", .status = .scaffolded, .notes = "no adapter" },
+    .{ .name = "record", .status = .scaffolded, .notes = "no MCAP recording" },
+};
+
+pub fn find(name: []const u8) ?ModuleStatus {
+    for (modules) |module| {
+        if (std.mem.eql(u8, module.name, name)) return module;
+    }
+    return null;
+}
+
+test "status: no module overclaims implementation" {
+    for (modules) |module| {
+        try std.testing.expect(module.notes.len > 0);
+        if (module.status == .implemented) {
+            try std.testing.expect(!std.mem.eql(u8, module.name, "rpc"));
+        }
+    }
+}

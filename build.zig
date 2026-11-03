@@ -1,0 +1,86 @@
+const std = @import("std");
+const builtin = @import("builtin");
+
+const required_zig_version = "0.16.0";
+
+pub fn build(b: *std.Build) void {
+    comptime {
+        if (!std.mem.eql(u8, builtin.zig_version_string, required_zig_version)) {
+            @compileError("commz requires Zig " ++ required_zig_version ++ "; found " ++ builtin.zig_version_string);
+        }
+    }
+
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const test_filter = b.option([]const u8, "test-filter", "Only run tests whose name contains this substring");
+    const filters: []const []const u8 = if (test_filter) |filter| &.{filter} else &.{};
+
+    const zio_dep = b.dependency("zio", .{
+        .target = target,
+        .optimize = optimize,
+    });
+
+    const commz = b.addModule("commz", .{
+        .root_source_file = b.path("src/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{
+            .{ .name = "zio", .module = zio_dep.module("zio") },
+        },
+    });
+
+    const lib = b.addLibrary(.{
+        .name = "commz",
+        .root_module = commz,
+        .linkage = .static,
+    });
+    b.installArtifact(lib);
+
+    const unit_tests = b.addTest(.{
+        .name = "commz-unit-tests",
+        .filters = filters,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/tests.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+        }),
+    });
+    const run_unit_tests = b.addRunArtifact(unit_tests);
+
+    const integration_tests = b.addTest(.{
+        .name = "commz-integration-tests",
+        .filters = filters,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/integration.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "commz", .module = commz },
+            },
+        }),
+    });
+    const run_integration_tests = b.addRunArtifact(integration_tests);
+
+    const test_step = b.step("test", "Run commz unit and integration tests");
+    test_step.dependOn(&run_unit_tests.step);
+    test_step.dependOn(&run_integration_tests.step);
+
+    const demo = b.addExecutable(.{
+        .name = "commz-ipc-demo",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("examples/ipc_demo.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "commz", .module = commz },
+            },
+        }),
+    });
+    b.installArtifact(demo);
+    const run_demo = b.addRunArtifact(demo);
+    const demo_step = b.step("demo", "Run the local IPC demo");
+    demo_step.dependOn(&run_demo.step);
+}

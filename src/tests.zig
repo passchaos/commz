@@ -1,0 +1,35 @@
+//! Unit-test root. Importing the source files directly (rather than through the
+//! `commz` package module) makes Zig collect every module-level `test` block.
+
+const std = @import("std");
+
+test {
+    _ = @import("abi.zig");
+    _ = @import("platform.zig");
+    _ = @import("status.zig");
+    _ = @import("core/qos.zig");
+    _ = @import("core/types.zig");
+    _ = @import("core/endpoint.zig");
+    _ = @import("core/participant.zig");
+    _ = @import("core/service.zig");
+    _ = @import("shm/segment.zig");
+    _ = @import("shm/allocator.zig");
+    _ = @import("shm/ring.zig");
+    _ = @import("shm/topic.zig");
+    _ = @import("ipc/control.zig");
+    _ = @import("discovery/registry.zig");
+    _ = @import("rpc/root.zig");
+    _ = @import("transport/root.zig");
+    _ = @import("device/root.zig");
+    _ = @import("ros/root.zig");
+    _ = @import("zenoh/root.zig");
+    _ = @import("record/root.zig");
+}
+
+test "unit root: implementation status is explicit" {
+    const status = @import("status.zig");
+    try std.testing.expectEqual(status.Status.implemented, status.find("shm/abi").?.status);
+    try std.testing.expectEqual(status.Status.scaffolded, status.find("rpc").?.status);
+    try std.testing.expectEqual(status.Status.scaffolded, status.find("transport").?.status);
+    try std.testing.expectEqual(status.Status.scaffolded, status.find("device").?.status);
+}

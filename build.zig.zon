@@ -1,0 +1,19 @@
+.{
+    .name = .commz,
+    .version = "0.1.0",
+    .fingerprint = 0x5b79c86eb12bd580,
+    .minimum_zig_version = "0.16.0",
+    .dependencies = .{
+        .zio = .{ .path = "../zio" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "test",
+        "docs",
+        "examples",
+        "README.md",
+        ".gitignore",
+    },
+}

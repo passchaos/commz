@@ -1,0 +1,312 @@
+//! Multi-process and control-plane integration tests.
+//!
+//! These tests exercise the real boundary: memfd transfer via `SCM_RIGHTS`,
+//! fork, cross-process publish/take, owner crash + stale reclaim, and
+//! descriptor-leak resistance on hostile control records.
+
+const std = @import("std");
+const posix = std.posix;
+const commz = @import("commz");
+
+const control = commz.ipc.control;
+const Topic = commz.shm.Topic;
+
+const test_config: commz.shm.topic.CreateConfig = .{
+    .name = "it-topic",
+    .block_size = 1024,
+    .block_count = 16,
+    .ring_capacity = 8,
+};
+
+fn offerFor(topic: *Topic) !control.ControlMessage {
+    const header = topic.segment.header;
+    const layout = try commz.abi.Layout.compute(
+        header.block_size,
+        header.block_count,
+        header.ring_capacity,
+        std.heap.page_size_min,
+    );
+    return control.ControlMessage.initOffer(
+        topic.name(),
+        topic.segmentId(),
+        layout,
+        header.block_size,
+        header.block_count,
+        header.ring_capacity,
+        header.generation,
+    );
+}
+
+fn waitFor(pid: std.c.pid_t) c_int {
+    var status: c_int = -1;
+    _ = std.c.waitpid(pid, &status, 0);
+    return status;
+}
+
+fn countOpenFds() usize {
+    const dir = std.c.opendir("/proc/self/fd") orelse return 0;
+    defer _ = std.c.closedir(dir);
+    var count: usize = 0;
+    while (std.c.readdir(dir)) |entry| {
+        const name = entry.name[0..];
+        if (std.mem.eql(u8, name, ".") or std.mem.eql(u8, name, "..")) continue;
+        count += 1;
+    }
+    return count;
+}
+
+test "integration: SCM_RIGHTS transfers a live segment to a forked child" {
+    var topic = try Topic.create(std.testing.allocator, test_config);
+    defer topic.deinit();
+
+    var pair = try control.socketPair();
+    const pid = std.c.fork();
+    if (pid < 0) {
+        pair[0].close();
+        pair[1].close();
+        return error.ForkFailed;
+    }
+
+    if (pid == 0) {
+        pair[0].close();
+        const offer = pair[1].receiveOffer() catch std.c._exit(10);
+        var attached = Topic.attach(std.heap.c_allocator, offer.fd, .{}) catch std.c._exit(11);
+        const name_ok = std.mem.eql(u8, attached.name(), offer.name());
+        const id_ok = attached.segmentId() == offer.message.segment_id;
+        const blocks_ok = attached.stats().block_count == 16;
+        attached.deinit();
+        pair[1].close();
+        if (name_ok and id_ok and blocks_ok) std.c._exit(0);
+        if (!name_ok) std.c._exit(12);
+        if (!id_ok) std.c._exit(13);
+        std.c._exit(14);
+    }
+
+    pair[1].close();
+    defer pair[0].close();
+
+    const offer = try offerFor(topic);
+    try pair[0].sendOffer(offer, topic.segmentFd());
+    const status = waitFor(pid);
+    try std.testing.expectEqual(@as(c_int, 0), status);
+}
+
+test "integration: child publishes into the parent's segment" {
+    var topic = try Topic.create(std.testing.allocator, test_config);
+    defer topic.deinit();
+
+    var pair = try control.socketPair();
+    const pid = std.c.fork();
+    if (pid < 0) {
+        pair[0].close();
+        pair[1].close();
+        return error.ForkFailed;
+    }
+
+    if (pid == 0) {
+        pair[0].close();
+        const offer = pair[1].receiveOffer() catch std.c._exit(20);
+        var child_topic = Topic.attach(std.heap.c_allocator, offer.fd, .{}) catch std.c._exit(21);
+        var publisher = child_topic.publisher();
+        const result = publisher.publishSlice("from-child") catch std.c._exit(22);
+        const ok = switch (result) {
+            .published => true,
+            else => false,
+        };
+        child_topic.deinit();
+        pair[1].close();
+        std.c._exit(if (ok) 0 else 23);
+    }
+
+    pair[1].close();
+    defer pair[0].close();
+
+    const offer = try offerFor(topic);
+    try pair[0].sendOffer(offer, topic.segmentFd());
+    try std.testing.expectEqual(@as(c_int, 0), waitFor(pid));
+
+    var subscriber = topic.subscriber();
+    var received = (try subscriber.take()).?;
+    defer received.release();
+    try std.testing.expectEqualStrings("from-child", received.payload);
+    try std.testing.expectEqual(@as(u64, 0), topic.stats().queued);
+}
+
+test "integration: crashed owner segment is reclaimed and usable" {
+    var pair = try control.socketPair();
+    const pid = std.c.fork();
+    if (pid < 0) {
+        pair[0].close();
+        pair[1].close();
+        return error.ForkFailed;
+    }
+
+    if (pid == 0) {
+        pair[0].close();
+        var child_topic = Topic.create(std.heap.c_allocator, test_config) catch std.c._exit(30);
+        const offer = offerFor(child_topic) catch std.c._exit(31);
+        pair[1].sendOffer(offer, child_topic.segmentFd()) catch std.c._exit(32);
+        // Simulate a crash: no release, no deinit, no stale marker.
+        std.c._exit(33);
+    }
+
+    pair[1].close();
+    defer pair[0].close();
+
+    var offer = try pair[0].receiveOffer();
+    try std.testing.expectEqual(@as(c_int, 33 << 8), waitFor(pid));
+
+    var topic = try Topic.attach(std.testing.allocator, offer.fd, .{});
+    defer topic.deinit();
+    offer.fd = -1; // ownership moved to the topic
+
+    try std.testing.expect(topic.segment.isStale());
+    const before = topic.stats();
+    try topic.reclaim(false);
+    const after = topic.stats();
+    try std.testing.expect(after.segment_generation != before.segment_generation);
+    try std.testing.expectEqual(after.block_count, after.free_blocks);
+    try std.testing.expectEqual(@as(u64, 0), after.queued);
+
+    var publisher = topic.publisher();
+    try std.testing.expectEqual(commz.shm.PublishResult.published, try publisher.publishSlice("after-reclaim"));
+    var subscriber = topic.subscriber();
+    var received = (try subscriber.take()).?;
+    defer received.release();
+    try std.testing.expectEqualStrings("after-reclaim", received.payload);
+}
+
+test "integration: UDS server/client path transfers a segment" {
+    var path_buffer: [108]u8 = undefined;
+    const pid = std.c.getpid();
+    const path = try std.fmt.bufPrint(path_buffer[0..], "/tmp/commz-it-{d}.sock", .{pid});
+
+    var server = try control.Server.init(path);
+    defer server.deinit();
+
+    var client = try control.connect(path);
+    defer client.close();
+    var accepted = try server.accept();
+    defer accepted.close();
+
+    var topic = try Topic.create(std.testing.allocator, test_config);
+    defer topic.deinit();
+
+    const offer = try offerFor(topic);
+    try client.sendOffer(offer, topic.segmentFd());
+    var received = try accepted.receiveOffer();
+    defer received.close();
+    try std.testing.expectEqualStrings("it-topic", received.name());
+}
+
+test "integration: live server path is not hijacked and stale paths are replaced" {
+    var path_buffer: [108]u8 = undefined;
+    const pid = std.c.getpid();
+    const path = try std.fmt.bufPrint(path_buffer[0..], "/tmp/commz-live-{d}.sock", .{pid});
+
+    var first = try control.Server.init(path);
+    defer first.deinit();
+    try std.testing.expectError(error.AddressInUse, control.Server.init(path));
+    var probe = try control.connect(path);
+    probe.close();
+
+    // Close the listening fd without unlinking the path to simulate a crash.
+    _ = std.c.close(first.fd);
+    first.fd = -1;
+
+    var replacement = try control.Server.init(path);
+    defer replacement.deinit();
+    var client = try control.connect(path);
+    client.close();
+}
+
+fn rawSendWithFds(sock: posix.fd_t, message: control.ControlMessage, fds: []const posix.fd_t) !void {
+    const cmsg_align = @alignOf(std.posix.system.cmsghdr);
+    const data_offset = std.mem.alignForward(usize, @sizeOf(std.posix.system.cmsghdr), cmsg_align);
+    const payload_bytes = fds.len * @sizeOf(posix.fd_t);
+    var control_bytes: [64]u8 align(cmsg_align) = undefined;
+    @memset(&control_bytes, 0);
+
+    const cmsg: *std.posix.system.cmsghdr = @ptrCast(@alignCast(&control_bytes));
+    cmsg.* = .{
+        .len = data_offset + payload_bytes,
+        .level = std.posix.system.SOL.SOCKET,
+        .type = std.posix.system.SCM.RIGHTS,
+    };
+    var index: usize = 0;
+    while (index < fds.len) : (index += 1) {
+        const slot: *posix.fd_t = @ptrCast(@alignCast(control_bytes[data_offset + index * @sizeOf(posix.fd_t) ..].ptr));
+        slot.* = fds[index];
+    }
+
+    var iovec = [_]posix.iovec_const{.{
+        .base = @ptrCast(&message),
+        .len = @sizeOf(control.ControlMessage),
+    }};
+    var header: std.posix.system.msghdr_const = .{
+        .name = null,
+        .namelen = 0,
+        .iov = &iovec,
+        .iovlen = iovec.len,
+        .control = &control_bytes,
+        .controllen = data_offset + payload_bytes,
+        .flags = 0,
+    };
+    if (std.c.sendmsg(sock, &header, 0) < 0) return error.SendFailed;
+}
+
+test "integration: hostile descriptor counts do not leak fds" {
+    const baseline = countOpenFds();
+    var iteration: usize = 0;
+    while (iteration < 64) : (iteration += 1) {
+        var pair = try control.socketPair();
+        defer pair[0].close();
+        defer pair[1].close();
+
+        const fd_a = try posix.memfd_create("commz-leak-a", posix.MFD.CLOEXEC);
+        defer _ = std.c.close(fd_a);
+        const fd_b = try posix.memfd_create("commz-leak-b", posix.MFD.CLOEXEC);
+        defer _ = std.c.close(fd_b);
+
+        var message = control.ControlMessage{};
+        message.kind = @intFromEnum(control.Kind.heartbeat);
+        message.fd_count = 2; // declares more descriptors than are allowed
+        @memcpy(message.name[0..7], "leak-me");
+        try rawSendWithFds(pair[0].fd, message, &.{ fd_a, fd_b });
+        try std.testing.expectError(error.TooManyDescriptors, pair[1].receive());
+    }
+    try std.testing.expectEqual(baseline, countOpenFds());
+}
+
+test "integration: descriptor without record and record without descriptor are rejected" {
+    const baseline = countOpenFds();
+    {
+        var pair = try control.socketPair();
+        defer pair[0].close();
+        defer pair[1].close();
+
+        const fd = try posix.memfd_create("commz-missing-record", posix.MFD.CLOEXEC);
+        defer _ = std.c.close(fd);
+
+        var message = control.ControlMessage{};
+        message.kind = @intFromEnum(control.Kind.heartbeat);
+        message.fd_count = 0;
+        @memcpy(message.name[0..2], "hm");
+        try pair[0].send(message, fd); // smuggled descriptor, record claims none
+        try std.testing.expectError(error.UnexpectedDescriptor, pair[1].receive());
+
+        const offer = try control.ControlMessage.initOffer(
+            "hm",
+            1,
+            try commz.abi.Layout.compute(1024, 8, 4, std.heap.page_size_min),
+            1024,
+            8,
+            4,
+            1,
+        );
+        try pair[0].send(offer, null); // claims a descriptor but sends none
+        try std.testing.expectError(error.MissingDescriptor, pair[1].receive());
+    }
+
+    try std.testing.expectEqual(baseline, countOpenFds());
+}

@@ -1,0 +1,452 @@
+//! Topic data plane: loan -> publish -> take -> release over a shared-memory
+//! segment and ring.
+//!
+//! The queue owns one reference per published block. `take` transfers that
+//! reference to the subscriber, and `release` drops it. Dropping a sample due
+//! to overflow releases the queue reference immediately. Every operation
+//! validates the handle before touching shared memory.
+
+const std = @import("std");
+const abi = @import("../abi.zig");
+const qos_mod = @import("../core/qos.zig");
+const Segment = @import("segment.zig").Segment;
+const segment_mod = @import("segment.zig");
+const allocator_mod = @import("allocator.zig");
+const ring_mod = @import("ring.zig");
+const Arena = allocator_mod.Arena;
+const Ring = ring_mod.Ring;
+const RingEntry = ring_mod.Entry;
+
+pub const Error = error{
+    InvalidState,
+    PayloadTooLarge,
+    NotPublished,
+    QueueFull,
+    InvalidDepth,
+    InvalidDeadline,
+    InvalidLifespan,
+    InvalidLivelinessLease,
+} || allocator_mod.Error || ring_mod.Error || segment_mod.Error;
+
+pub const CreateConfig = struct {
+    name: []const u8 = "commz.topic",
+    segment_id: u32 = 0,
+    block_size: u64 = 4096,
+    block_count: u64 = 256,
+    ring_capacity: u64 = 64,
+    qos: qos_mod.Qos = .{},
+};
+
+pub const PublishResult = union(enum) {
+    published,
+    dropped_newest,
+    dropped_oldest,
+    would_block,
+};
+
+pub const LoanState = enum {
+    loaned,
+    published,
+    cancelled,
+    dropped,
+};
+
+pub const Loan = struct {
+    topic: *Topic,
+    handle: abi.MessageHandle,
+    payload: []u8,
+    state: LoanState = .loaned,
+
+    /// Set the logical payload length. The capacity is fixed by the block size.
+    pub fn setLength(self: *Loan, length: u64) Error!void {
+        if (self.state != .loaned) return error.InvalidState;
+        if (length > self.payload.len) return error.PayloadTooLarge;
+        self.handle.length = length;
+    }
+
+    /// View of the logical payload after `setLength`.
+    pub fn slice(self: *Loan) []u8 {
+        return self.payload[0..@intCast(self.handle.length)];
+    }
+
+    pub fn capacity(self: *const Loan) usize {
+        return self.payload.len;
+    }
+};
+
+pub const Received = struct {
+    topic: *Topic,
+    handle: abi.MessageHandle,
+    payload: []const u8,
+    kind: abi.MessageKind,
+    flags: u32,
+    timestamp_ns: u64,
+    released: bool = false,
+
+    pub fn release(self: *Received) void {
+        if (self.released) return;
+        self.released = true;
+        self.topic.arena.release(self.handle) catch {};
+    }
+};
+
+pub const Stats = struct {
+    segment_id: u32,
+    segment_generation: u64,
+    block_count: u64,
+    block_size: u64,
+    free_blocks: u64,
+    outstanding_blocks: u64,
+    published_total: u64,
+    dropped_total: u64,
+    queued: u64,
+    ring_capacity: u64,
+};
+
+pub const Topic = struct {
+    allocator: std.mem.Allocator,
+    segment: Segment,
+    arena: Arena,
+    ring: Ring,
+    qos: qos_mod.Qos,
+
+    /// Create a topic in a fresh memfd segment. The returned pointer is stable;
+    /// endpoints keep a borrowed reference to it.
+    pub fn create(allocator: std.mem.Allocator, config: CreateConfig) Error!*Topic {
+        try config.qos.validate();
+
+        const topic = try allocator.create(Topic);
+        errdefer allocator.destroy(topic);
+
+        topic.* = undefined;
+        topic.allocator = allocator;
+        topic.segment = try Segment.create(.{
+            .name = config.name,
+            .segment_id = config.segment_id,
+            .block_size = config.block_size,
+            .block_count = config.block_count,
+            .ring_capacity = config.ring_capacity,
+        });
+        errdefer topic.segment.deinit();
+        topic.arena = Arena.init(&topic.segment);
+        topic.ring = try Ring.init(&topic.segment);
+        topic.qos = config.qos;
+        return topic;
+    }
+
+    /// Attach to a segment received over a control plane. The topic takes
+    /// ownership of `fd` on success.
+    pub fn attach(allocator: std.mem.Allocator, fd: std.posix.fd_t, qos: qos_mod.Qos) Error!*Topic {
+        try qos.validate();
+
+        const topic = try allocator.create(Topic);
+        errdefer allocator.destroy(topic);
+
+        topic.* = undefined;
+        topic.allocator = allocator;
+        topic.segment = try Segment.attach(fd);
+        errdefer topic.segment.deinit();
+        topic.arena = Arena.init(&topic.segment);
+        topic.ring = try Ring.init(&topic.segment);
+        topic.qos = qos;
+        return topic;
+    }
+
+    pub fn deinit(self: *Topic) void {
+        self.segment.deinit();
+        self.allocator.destroy(self);
+    }
+
+    pub fn name(self: *const Topic) []const u8 {
+        return self.segment.name();
+    }
+
+    pub fn segmentId(self: *const Topic) u32 {
+        return self.segment.segmentId();
+    }
+
+    pub fn segmentFd(self: *const Topic) std.posix.fd_t {
+        return self.segment.fd;
+    }
+
+    pub fn publisher(self: *Topic) Publisher {
+        return .{ .topic = self };
+    }
+
+    pub fn subscriber(self: *Topic) Subscriber {
+        return .{ .topic = self };
+    }
+
+    pub fn markStale(self: *Topic) void {
+        self.segment.markStale();
+    }
+
+    /// Reset a crashed topic's queue and arena. Refuses when the owner is alive
+    /// unless `force` is set.
+    pub fn reclaim(self: *Topic, force: bool) segment_mod.Error!void {
+        try self.segment.reclaim(force);
+    }
+
+    pub fn stats(self: *const Topic) Stats {
+        const header = self.segment.header;
+        return .{
+            .segment_id = header.segment_id,
+            .segment_generation = header.generation,
+            .block_count = header.block_count,
+            .block_size = header.block_size,
+            .free_blocks = header.free_count.load(.acquire),
+            .outstanding_blocks = header.loan_count.load(.acquire),
+            .published_total = header.published_count.load(.acquire),
+            .dropped_total = header.dropped_count.load(.acquire),
+            .queued = self.ring.len(),
+            .ring_capacity = header.ring_capacity,
+        };
+    }
+};
+
+pub const Publisher = struct {
+    topic: *Topic,
+
+    pub fn loan(self: *Publisher) Error!Loan {
+        const allocation = try self.topic.arena.alloc();
+        return .{
+            .topic = self.topic,
+            .handle = allocation.handle,
+            .payload = allocation.payload,
+        };
+    }
+
+    pub fn cancel(self: *Publisher, sample: *Loan) void {
+        if (sample.state != .loaned) return;
+        self.topic.arena.cancel(sample.handle) catch {};
+        sample.state = .cancelled;
+    }
+
+    /// Publish a loan. On `would_block` the loan remains valid and the caller
+    /// must retry or cancel it.
+    pub fn publish(self: *Publisher, sample: *Loan) Error!PublishResult {
+        if (sample.state != .loaned) return error.InvalidState;
+        if (sample.handle.length > self.topic.arena.payloadCapacity()) return error.PayloadTooLarge;
+
+        const block = try self.topic.arena.validate(sample.handle);
+        if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.loaned)) return error.InvalidState;
+        try self.topic.arena.markPublished(sample.handle);
+
+        const timestamp_ns: u64 = @import("../platform.zig").epochNanos();
+        return self.enqueue(sample, .{
+            .handle = sample.handle,
+            .kind = .data,
+            .flags = 0,
+            .timestamp_ns = timestamp_ns,
+        });
+    }
+
+    fn enqueue(self: *Publisher, sample: *Loan, entry: RingEntry) Error!PublishResult {
+        switch (self.topic.qos.overflow) {
+            .block => {
+                self.topic.ring.tryPush(entry) catch |err| switch (err) {
+                    error.Full => {
+                        try self.topic.arena.revertPublished(sample.handle);
+                        return .would_block;
+                    },
+                    else => return err,
+                };
+                sample.state = .published;
+                return .published;
+            },
+            .drop_newest => {
+                self.topic.ring.tryPush(entry) catch |err| switch (err) {
+                    error.Full => {
+                        self.topic.arena.release(sample.handle) catch {};
+                        _ = self.topic.segment.header.dropped_count.fetchAdd(1, .acq_rel);
+                        sample.state = .dropped;
+                        return .dropped_newest;
+                    },
+                    else => return err,
+                };
+                sample.state = .published;
+                return .published;
+            },
+            .drop_oldest => {
+                var dropped = false;
+                var spin: usize = 0;
+                while (true) : (spin += 1) {
+                    self.topic.ring.tryPush(entry) catch |err| switch (err) {
+                        error.Full => {
+                            if (self.topic.ring.tryPop()) |old| {
+                                self.topic.arena.release(old.handle) catch {};
+                                _ = self.topic.segment.header.dropped_count.fetchAdd(1, .acq_rel);
+                                dropped = true;
+                                continue;
+                            }
+                            // A concurrent consumer drained the ring; retry the
+                            // push a bounded number of times before giving up.
+                            if (spin > 64) {
+                                try self.topic.arena.revertPublished(sample.handle);
+                                return .would_block;
+                            }
+                            std.atomic.spinLoopHint();
+                            continue;
+                        },
+                        else => return err,
+                    };
+                    sample.state = .published;
+                    return if (dropped) .dropped_oldest else .published;
+                }
+            },
+        }
+    }
+
+    /// Convenience helper for small payloads. Copies into a loan and publishes.
+    pub fn publishSlice(self: *Publisher, bytes: []const u8) Error!PublishResult {
+        var sample = try self.loan();
+        if (bytes.len > sample.capacity()) {
+            self.cancel(&sample);
+            return error.PayloadTooLarge;
+        }
+        @memcpy(sample.payload[0..bytes.len], bytes);
+        try sample.setLength(bytes.len);
+        const result = self.publish(&sample) catch |err| {
+            self.cancel(&sample);
+            return err;
+        };
+        return result;
+    }
+};
+
+pub const Subscriber = struct {
+    topic: *Topic,
+
+    pub fn take(self: *Subscriber) Error!?Received {
+        const entry = self.topic.ring.tryPop() orelse return null;
+
+        const block = self.topic.arena.validate(entry.handle) catch |err| {
+            _ = self.topic.segment.header.dropped_count.fetchAdd(1, .acq_rel);
+            return err;
+        };
+        if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.published)) {
+            _ = self.topic.segment.header.dropped_count.fetchAdd(1, .acq_rel);
+            return error.NotPublished;
+        }
+
+        return .{
+            .topic = self.topic,
+            .handle = entry.handle,
+            .payload = self.topic.arena.payloadAtConst(entry.handle.offset, entry.handle.length),
+            .kind = entry.kind,
+            .flags = entry.flags,
+            .timestamp_ns = entry.timestamp_ns,
+        };
+    }
+};
+
+test "topic: loan/publish/take/release keeps payload bytes zero-copy" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-roundtrip",
+        .block_size = 1024,
+        .block_count = 8,
+        .ring_capacity = 4,
+    });
+    defer topic.deinit();
+
+    var publisher = topic.publisher();
+    var subscriber = topic.subscriber();
+
+    var loan = try publisher.loan();
+    const bytes = "hello commz";
+    @memcpy(loan.payload[0..bytes.len], bytes);
+    try loan.setLength(bytes.len);
+    try std.testing.expectEqual(PublishResult.published, try publisher.publish(&loan));
+
+    var received = (try subscriber.take()).?;
+    defer received.release();
+    try std.testing.expectEqualStrings(bytes, received.payload);
+    try std.testing.expectEqual(abi.MessageKind.data, received.kind);
+
+    try std.testing.expectEqual(@as(?Received, null), try subscriber.take());
+    try std.testing.expectEqual(@as(u64, 0), topic.stats().queued);
+}
+
+test "topic: drop_newest frees the rejected loan and counts the drop" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-drop-newest",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 2,
+        .qos = .{ .overflow = .drop_newest },
+    });
+    defer topic.deinit();
+
+    var publisher = topic.publisher();
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("a"));
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("b"));
+    try std.testing.expectEqual(PublishResult.dropped_newest, try publisher.publishSlice("c"));
+    try std.testing.expectEqual(@as(u64, 1), topic.stats().dropped_total);
+    try std.testing.expectEqual(@as(u64, 2), topic.stats().queued);
+}
+
+test "topic: drop_oldest evicts the oldest sample" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-drop-oldest",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 2,
+        .qos = .{ .overflow = .drop_oldest },
+    });
+    defer topic.deinit();
+
+    var publisher = topic.publisher();
+    var subscriber = topic.subscriber();
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("old"));
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("mid"));
+    try std.testing.expectEqual(PublishResult.dropped_oldest, try publisher.publishSlice("new"));
+    try std.testing.expectEqual(@as(u64, 1), topic.stats().dropped_total);
+
+    var first = (try subscriber.take()).?;
+    defer first.release();
+    try std.testing.expectEqualStrings("mid", first.payload);
+    var second = (try subscriber.take()).?;
+    defer second.release();
+    try std.testing.expectEqualStrings("new", second.payload);
+}
+
+test "topic: block policy leaves the loan retryable" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-block",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 2,
+        .qos = .{ .overflow = .block },
+    });
+    defer topic.deinit();
+
+    var publisher = topic.publisher();
+    var subscriber = topic.subscriber();
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("a"));
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("b"));
+    try std.testing.expectEqual(PublishResult.would_block, try publisher.publishSlice("c"));
+
+    var received = (try subscriber.take()).?;
+    received.release();
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("d"));
+}
+
+test "topic: forged ring entry is rejected without touching the payload" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-forged",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 4,
+    });
+    defer topic.deinit();
+
+    var subscriber = topic.subscriber();
+    const forged = abi.MessageHandle{
+        .segment_id = topic.segmentId(),
+        .generation = 1,
+        .offset = topic.segment.header.data_offset,
+        .length = 8,
+    };
+    try topic.ring.tryPush(.{ .handle = forged, .kind = .data, .flags = 0, .timestamp_ns = 0 });
+    try std.testing.expectError(error.StaleHandle, subscriber.take());
+}
