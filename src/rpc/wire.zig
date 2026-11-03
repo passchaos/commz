@@ -13,6 +13,7 @@ pub const Codec = enum(u8) {
     capnp = 1,
     flatbuffers = 2,
     protobuf = 3,
+    parquet = 4,
 };
 
 pub const RequestFlags = struct {

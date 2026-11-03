@@ -47,6 +47,10 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    const boltha_dep = b.dependency("boltha", .{
+        .target = target,
+        .optimize = optimize,
+    });
 
     const commz = b.addModule("commz", .{
         .root_source_file = b.path("src/root.zig"),
@@ -62,6 +66,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "vort", .module = vort_dep.module("vort") },
             .{ .name = "vail", .module = vail_dep.module("vail") },
             .{ .name = "pbz", .module = pbz_dep.module("pbz") },
+            .{ .name = "boltha", .module = boltha_dep.module("boltha") },
         },
     });
 
@@ -88,6 +93,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "vort", .module = vort_dep.module("vort") },
                 .{ .name = "vail", .module = vail_dep.module("vail") },
                 .{ .name = "pbz", .module = pbz_dep.module("pbz") },
+                .{ .name = "boltha", .module = boltha_dep.module("boltha") },
             },
         }),
     });
@@ -198,10 +204,26 @@ pub fn build(b: *std.Build) void {
     });
     const run_rpc_grpc_tests = b.addRunArtifact(rpc_grpc_tests);
 
+    const rpc_parquet_tests = b.addTest(.{
+        .name = "commz-rpc-parquet-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/rpc_parquet.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "commz", .module = commz },
+                .{ .name = "boltha", .module = boltha_dep.module("boltha") },
+            },
+        }),
+    });
+    const run_rpc_parquet_tests = b.addRunArtifact(rpc_parquet_tests);
+
     const test_step = b.step("test", "Run commz unit and integration tests");
     test_step.dependOn(&run_rpc_capnp_tests.step);
     test_step.dependOn(&run_rpc_pbz_tests.step);
     test_step.dependOn(&run_rpc_grpc_tests.step);
+    test_step.dependOn(&run_rpc_parquet_tests.step);
     test_step.dependOn(&run_unit_tests.step);
     test_step.dependOn(&run_integration_tests.step);
 

@@ -13,6 +13,7 @@
         .vort = .{ .path = "../vort" },
         .vail = .{ .path = "../vail" },
         .pbz = .{ .path = "../pbz" },
+        .boltha = .{ .path = "../boltha" },
     },
     .paths = .{
         "build.zig",

@@ -22,7 +22,7 @@ is complete unless the status table says so.** The source of truth is
 | `core/participant` | partial | Local topic ownership only |
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, liveliness heartbeat and deadline reporting; automatic liveliness enforcement absent |
 | `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, mDNS/SSDP responder/browser loops, UDP gossip, and durable metadata snapshots; broker descriptor persistence absent |
-| `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf validation, `cpz.rpc` question tracking, generated cpz/pbz schemas, and a gRPC unary adapter over `netz`; no full wire events/capability lifetimes |
+| `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet validation, `cpz.rpc` question tracking, generated cpz/pbz schemas, and a gRPC unary adapter over `netz`; no full wire events/capability lifetimes |
 | `transport` | partial | TCP, TLS, HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport frame adapters over `netz` + `zio`, all with optional LZ4 frame compression; production TLS policy and RDMA/DPDK absent |
 | `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA allocation/copy/IPC handle and cross-process open via a helper process; NVSHMEM/NCCL/GPUDirect absent |
 | `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
@@ -34,7 +34,7 @@ is complete unless the status table says so.** The source of truth is
 | AGENTS milestone | State |
 | --- | --- |
 | 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
-| 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf validation, `cpz.rpc` question tracking, generated cpz/pbz schemas and a gRPC unary adapter; no full wire events/capability lifetimes |
+| 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet validation, `cpz.rpc` question tracking, generated cpz/pbz schemas, gRPC unary adapter and Parquet payloads; no full wire events/capability lifetimes |
 | 3. Cross-machine transport | Partial: TCP, TLS, HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport adapters over `netz`+`zio`, with LZ4 frame compression; production TLS trust policy and RDMA/DPDK absent |
 | 4. QoS/discovery | Partial: QoS policy + transient-local latch + liveliness/deadline reporting + local registry + UDS broker + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |
 | 5. Device | Partial: DMA-BUF (udmabuf/dma-heap) + CUDA alloc/copy/IPC handle and cross-process open; NVSHMEM/NCCL/GPUDirect absent |
@@ -122,7 +122,7 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 108 tests:
+The current gate covers 109 tests:
 
 - ABI layout/validation, allocator exhaustion, stale/foreign/misaligned handles.
 - Ring FIFO/full/empty/wrap, all overflow policies, keep-last depth, best-effort
@@ -138,7 +138,8 @@ The current gate covers 108 tests:
   plus LZ4 frame compression round trips.
 - Zenoh key-expression matching and local put/subscribe over commz topics.
 - Build-time `cpzc` and `protoc-gen-pbz` generated `Ping` schemas used in typed
-  unary RPC round trips, plus a gRPC unary round trip over `netz`.
+  unary RPC round trips, a gRPC unary round trip over `netz`, and a Parquet
+  RecordBatch payload round trip via `boltha`.
 - mDNS codec/multicast, SSDP, broker register/lookup/unregister, gossip
   convergence, registry metadata snapshot.
 - DMA-BUF `SCM_RIGHTS` transfer, CUDA allocation/copy/handle and cross-process
@@ -174,6 +175,9 @@ The current gate covers 108 tests:
 - `rpc.grpc` wraps `netz`'s HTTP/2+gRPC runtime: one unary call per connection,
   opaque protobuf payloads, typed decode by generated pbz code. Streaming, retry
   policy and full channel features are not exposed yet.
+- `codec = .parquet` validates boltha Parquet payloads; `test/rpc_parquet.zig`
+  carries a RecordBatch through unary RPC and decodes the reply batch. Arrow IPC
+  itself is not wired yet.
 
 This is not yet a full Cap'n Proto RPC dispatcher: interface method dispatch is
 still commz-owned, `cpz.rpc` wire-event decoding and capability

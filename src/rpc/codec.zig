@@ -5,6 +5,7 @@
 const std = @import("std");
 const cpz = @import("cpz");
 const fbz = @import("fbz");
+const boltha = @import("boltha");
 const wire = @import("wire.zig");
 
 pub const Error = error{
@@ -31,6 +32,11 @@ pub fn validate(codec: wire.Codec, bytes: []const u8) Error!void {
         .protobuf => {
             // Protobuf payloads are schema-typed; structural validation happens
             // in generated pbz decode code inside the handler.
+        },
+        .parquet => {
+            var batch = boltha.parquet.simple.readRecordBatch(std.heap.page_allocator, bytes) catch
+                return error.InvalidPayload;
+            batch.deinit(std.heap.page_allocator);
         },
     }
 }
