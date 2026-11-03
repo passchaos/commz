@@ -17,7 +17,7 @@ is complete unless the status table says so.** The source of truth is
 | `shm/segment` | implemented | `memfd_create` + `mmap(MAP_SHARED)`, attach-by-fd, pidfd owner liveness, stale reclaim |
 | `shm/allocator` | implemented | Bounded intrusive free list, refcount + generation use-after-free guard |
 | `shm/ring` | implemented | Bounded Vyukov multi-producer/multi-consumer ring |
-| `shm/topic` | partial | loan/publish/take/release, overflow policies, keep-last depth, best-effort degradation, polling timeout take, deadline-missed take, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting; no eventfd/zio wakeup |
+| `shm/topic` | partial | loan/publish/take/release, overflow policies, keep-last depth, best-effort degradation, timeout/deadline take with cross-process futex wakeup, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting; no zio event-source adapter |
 | `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, descriptor-leak resistance |
 | `core/participant` | partial | Local topic ownership only |
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, automatic publish liveliness + manual heartbeat/lease expiry; no background liveliness timers |
@@ -33,7 +33,7 @@ is complete unless the status table says so.** The source of truth is
 
 | AGENTS milestone | State |
 | --- | --- |
-| 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
+| 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, cross-process futex wakeup, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
 | 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation (including full Arrow record-batch decode), `cpz.rpc` question tracking, generated cpz/pbz/fbz schemas, gRPC unary adapter and large-data payloads; no full wire events/capability lifetimes |
 | 3. Cross-machine transport | Partial: TCP, TLS (test identity + PEM cert/key/CA), HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport adapters over `netz`+`zio`, with LZ4 frame compression; RDMA/DPDK absent |
 | 4. QoS/discovery | Partial: QoS policy + transient-local latch + deadline-missed take + automatic/manual liveliness reporting + local registry + UDS broker with TTL purge + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |

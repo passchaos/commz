@@ -132,6 +132,50 @@ test "integration: child publishes into the parent's segment" {
     try std.testing.expectEqual(@as(u64, 0), topic.stats().queued);
 }
 
+test "integration: child publish wakes parent takeBlocking" {
+    var topic = try Topic.create(std.testing.allocator, test_config);
+    defer topic.deinit();
+
+    var pair = try control.socketPair();
+    const pid = std.c.fork();
+    if (pid < 0) {
+        pair[0].close();
+        pair[1].close();
+        return error.ForkFailed;
+    }
+
+    if (pid == 0) {
+        pair[0].close();
+        const offer = pair[1].receiveOffer() catch std.c._exit(50);
+        var child_topic = Topic.attach(std.heap.c_allocator, offer.fd, .{}) catch std.c._exit(51);
+        // Give the parent time to enter takeBlocking before publishing.
+        commz.platform.sleepNanos(5_000_000);
+        var publisher = child_topic.publisher();
+        const result = publisher.publishSlice("wake-cross") catch std.c._exit(52);
+        const ok = switch (result) {
+            .published => true,
+            else => false,
+        };
+        child_topic.deinit();
+        pair[1].close();
+        std.c._exit(if (ok) 0 else 53);
+    }
+
+    pair[1].close();
+    defer pair[0].close();
+
+    const offer = try offerFor(topic);
+    try pair[0].sendOffer(offer, topic.segmentFd());
+
+    var subscriber = topic.subscriber();
+    const start = commz.platform.epochNanos();
+    var received = (try subscriber.takeBlocking(1_000_000_000)) orelse return error.MissingSample;
+    defer received.release();
+    try std.testing.expectEqualStrings("wake-cross", received.payload);
+    try std.testing.expect(commz.platform.epochNanos() - start >= 1_000_000);
+    try std.testing.expectEqual(@as(c_int, 0), waitFor(pid));
+}
+
 test "integration: crashed owner segment is reclaimed and usable" {
     var pair = try control.socketPair();
     const pid = std.c.fork();

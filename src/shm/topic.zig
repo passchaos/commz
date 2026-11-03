@@ -7,6 +7,7 @@
 //! validates the handle before touching shared memory.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const abi = @import("../abi.zig");
 const platform = @import("../platform.zig");
 const qos_mod = @import("../core/qos.zig");
@@ -225,6 +226,54 @@ pub const Topic = struct {
         return !self.livelinessAlive(lease);
     }
 
+    /// Current publish wake sequence. Load this before a failed `take` so a
+    /// publish racing between the load and the wait is not missed.
+    pub fn wakeSequence(self: *const Topic) u32 {
+        return self.segment.header.wake_seq.load(.acquire);
+    }
+
+    /// Block until `wake_seq` changes or `timeout_ns` expires. The futex word
+    /// lives in the shared segment, so this works across processes without
+    /// passing an extra fd.
+    fn waitForWake(self: *const Topic, observed: u32, timeout_ns: ?u64) void {
+        if (builtin.os.tag != .linux) {
+            platform.sleepNanos(timeout_ns orelse 100_000);
+            return;
+        }
+        var timeout: std.os.linux.timespec = undefined;
+        var timeout_ptr: u64 = 0;
+        if (timeout_ns) |nanoseconds| {
+            timeout = .{
+                .sec = @intCast(nanoseconds / 1_000_000_000),
+                .nsec = @intCast(nanoseconds % 1_000_000_000),
+            };
+            timeout_ptr = @intFromPtr(&timeout);
+        }
+        _ = std.os.linux.syscall6(
+            std.os.linux.SYS.futex,
+            @intFromPtr(&self.segment.header.wake_seq.raw),
+            @as(u64, @intFromEnum(std.os.linux.FUTEX_COMMAND.WAIT)),
+            observed,
+            timeout_ptr,
+            0,
+            0,
+        );
+    }
+
+    fn wakeSubscribers(self: *Topic) void {
+        _ = self.segment.header.wake_seq.fetchAdd(1, .release);
+        if (builtin.os.tag != .linux) return;
+        _ = std.os.linux.syscall6(
+            std.os.linux.SYS.futex,
+            @intFromPtr(&self.segment.header.wake_seq.raw),
+            @as(u64, @intFromEnum(std.os.linux.FUTEX_COMMAND.WAKE)),
+            std.math.maxInt(u32),
+            0,
+            0,
+            0,
+        );
+    }
+
     /// Deadline is advisory: it reports whether the configured interval since
     /// the last publish has been exceeded.
     pub fn deadlineMissed(self: *const Topic, now_ns: u64) bool {
@@ -289,6 +338,7 @@ pub const Topic = struct {
             self.segment.header.liveliness_ns.store(timestamp_ns, .release);
         }
         if (self.qos.durability == .transient_local) self.latch(handle);
+        self.wakeSubscribers();
     }
 
     fn latch(self: *Topic, handle: abi.MessageHandle) void {
@@ -498,22 +548,22 @@ pub const Subscriber = struct {
     }
 
     /// Block until a sample arrives or `timeout_ns` expires (null = wait
-    /// forever). This is a bounded polling wait until zio/eventfd wakeups are
-    /// wired into the IPC adapter. Returns null on timeout.
+    /// forever). Publishers wake blocked subscribers through a shared-memory
+    /// futex word, so no extra fd or polling interval is required. Returns null
+    /// on timeout.
     pub fn takeBlocking(self: *Subscriber, timeout_ns: ?u64) Error!?Received {
         const start = platform.epochNanos();
-        var spins: usize = 0;
         while (true) {
+            const observed = self.topic.wakeSequence();
             if (try self.take()) |received| return received;
+
+            var remaining: ?u64 = null;
             if (timeout_ns) |timeout| {
-                if (platform.epochNanos() -% start >= timeout) return null;
+                const elapsed = platform.epochNanos() -% start;
+                if (elapsed >= timeout) return null;
+                remaining = timeout - elapsed;
             }
-            if (spins < 64) {
-                spins += 1;
-                platform.yieldNow();
-            } else {
-                platform.sleepNanos(100_000);
-            }
+            self.topic.waitForWake(observed, remaining);
         }
     }
 };
@@ -819,4 +869,31 @@ test "topic: deadline QoS rejects an empty wait" {
     var received = (try subscriber.takeDeadline()).?;
     defer received.release();
     try std.testing.expectEqualStrings("on-time", received.payload);
+}
+
+test "topic: takeBlocking is woken by a publish from another thread" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-wakeup",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 4,
+    });
+    defer topic.deinit();
+
+    const Producer = struct {
+        fn run(target: *Topic) void {
+            platform.sleepNanos(2_000_000);
+            var publisher = target.publisher();
+            _ = publisher.publishSlice("wake") catch {};
+        }
+    };
+    const producer = try std.Thread.spawn(.{}, Producer.run, .{topic});
+    defer producer.join();
+
+    var subscriber = topic.subscriber();
+    const start = platform.epochNanos();
+    var received = (try subscriber.takeBlocking(1_000_000_000)) orelse return error.MissingSample;
+    defer received.release();
+    try std.testing.expectEqualStrings("wake", received.payload);
+    try std.testing.expect(platform.epochNanos() - start >= 1_000_000);
 }

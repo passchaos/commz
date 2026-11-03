@@ -9,7 +9,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 pub const abi_version: u32 = 1;
-pub const abi_version_minor: u32 = 1;
+pub const abi_version_minor: u32 = 2;
 
 /// "COMMZSHM" as a little-endian u64. Stored in native byte order, but the
 /// magic is byte-composed so it reads identically in a hex dump.
@@ -141,7 +141,10 @@ pub const SegmentHeader = extern struct {
     liveliness_ns: std.atomic.Value(u64),
     /// Serializes transient-local latch replacement across publishers.
     latch_lock: std.atomic.Value(u32),
-    _reserved: [12]u8 = [_]u8{0} ** 12,
+    /// Publish wake sequence for cross-process futex wakeups. Publishers bump
+    /// it after enqueueing; blocked subscribers wait on the same word.
+    wake_seq: std.atomic.Value(u32),
+    _reserved: [8]u8 = [_]u8{0} ** 8,
 
     pub fn initEmpty() SegmentHeader {
         return .{
@@ -173,6 +176,7 @@ pub const SegmentHeader = extern struct {
             .last_publish_ns = std.atomic.Value(u64).init(0),
             .liveliness_ns = std.atomic.Value(u64).init(0),
             .latch_lock = std.atomic.Value(u32).init(0),
+            .wake_seq = std.atomic.Value(u32).init(0),
         };
     }
 

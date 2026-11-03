@@ -20,7 +20,7 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "shm/segment", .status = .implemented, .notes = "memfd + mmap create/attach, owner liveness, stale reclaim" },
     .{ .name = "shm/allocator", .status = .implemented, .notes = "bounded free-list allocator, refcount/generation, handle validation" },
     .{ .name = "shm/ring", .status = .implemented, .notes = "bounded Vyukov MPMC ring" },
-    .{ .name = "shm/topic", .status = .partial, .notes = "loan/publish/take/release, overflow policies, keep_last depth, best-effort degradation, polling timeout/deadline take, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting; no eventfd/zio wakeup" },
+    .{ .name = "shm/topic", .status = .partial, .notes = "loan/publish/take/release, overflow policies, keep_last depth, best-effort degradation, timeout/deadline take with cross-process futex wakeup, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting; no zio event-source adapter" },
     .{ .name = "ipc/control", .status = .implemented, .notes = "UDS control plane with SCM_RIGHTS and bounded versioned records" },
     .{ .name = "core/participant", .status = .partial, .notes = "local topic ownership only; no cross-process participant discovery yet" },
     .{ .name = "core/qos", .status = .partial, .notes = "policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, automatic publish liveliness + manual heartbeat/lease expiry; no background liveliness timers" },
