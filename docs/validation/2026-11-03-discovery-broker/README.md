@@ -24,8 +24,8 @@ zig build test --summary all
 ## Results
 
 ```text
-Build Summary: 10/10 steps succeeded; 66/66 tests passed
-+- run test commz-unit-tests 57 pass (57 total)
+Build Summary: 32/32 steps succeeded; 111/111 tests passed
++- run test commz-unit-tests 96 pass (96 total)
 +- run test commz-integration-tests 9 pass (9 total)
 ```
 
@@ -37,6 +37,8 @@ Build Summary: 10/10 steps succeeded; 66/66 tests passed
 - `unregister` removes the entry and closes the broker's stored fd.
 - A subsequent lookup reports not-found.
 - `shutdown` terminates the broker loop cleanly.
+- `heartbeat` refreshes a registration's TTL; `runWithTtl` purges expired
+  entries and closes their descriptors before handling the next request.
 
 ## Known limits
 

@@ -8,6 +8,7 @@ const std = @import("std");
 const posix = std.posix;
 const abi = @import("../abi.zig");
 const control = @import("../ipc/control.zig");
+const platform = @import("../platform.zig");
 const Topic = @import("../shm/topic.zig").Topic;
 
 pub const max_entries: usize = 1024;
@@ -32,6 +33,7 @@ const Entry = struct {
     block_count: u64,
     ring_capacity: u64,
     generation: u64,
+    last_seen_ns: u64,
 };
 
 pub const Broker = struct {
@@ -68,35 +70,69 @@ pub const Broker = struct {
         while (try self.serveOnce()) {}
     }
 
+    /// Serve until shutdown, purging entries older than `ttl_ns` before each
+    /// request. Used by discovery liveliness tests and long-running brokers.
+    pub fn runWithTtl(self: *Broker, ttl_ns: u64) !void {
+        while (try self.serveOnceWithTtl(ttl_ns)) {}
+    }
+
+    /// Serve one request, purging expired entries after accepting the
+    /// connection and before handling it.
+    pub fn serveOnceWithTtl(self: *Broker, ttl_ns: u64) !bool {
+        var connection = try self.server.accept();
+        _ = self.purgeExpired(ttl_ns, platform.epochNanos());
+        return self.serveConnection(&connection);
+    }
+
+    /// Remove entries whose last heartbeat/registration is older than `ttl_ns`.
+    /// Their descriptors are closed. Returns the number removed.
+    pub fn purgeExpired(self: *Broker, ttl_ns: u64, now_ns: u64) usize {
+        var removed: usize = 0;
+        var index: usize = 0;
+        while (index < self.entries.items.len) {
+            const entry = self.entries.items[index];
+            const expired = now_ns > entry.last_seen_ns and now_ns - entry.last_seen_ns > ttl_ns;
+            if (!expired) {
+                index += 1;
+                continue;
+            }
+            _ = std.c.close(entry.fd);
+            self.allocator.free(entry.name);
+            _ = self.entries.swapRemove(index);
+            removed += 1;
+        }
+        return removed;
+    }
+
     /// Serve one request. Returns false after a shutdown record.
     pub fn serveOnce(self: *Broker) !bool {
         var connection = try self.server.accept();
+        return self.serveConnection(&connection);
+    }
+
+    fn serveConnection(self: *Broker, connection: *control.Connection) !bool {
         defer connection.close();
 
         const received = connection.receive() catch return true;
         const message = received.message;
         const kind = std.enums.fromInt(control.Kind, message.kind) orelse {
             if (received.fd) |fd| _ = std.c.close(fd);
-            self.replyStatus(&connection, .reject, control.Status.invalid_request) catch {};
+            self.replyStatus(connection, .reject, control.Status.invalid_request) catch {};
             return true;
         };
         switch (kind) {
-            .register => return self.handleRegister(&connection, message, received.fd),
-            .lookup => return self.handleLookup(&connection, message),
-            .unregister => return self.handleUnregister(&connection, message),
-            .heartbeat => {
-                if (received.fd) |fd| _ = std.c.close(fd);
-                self.replyStatus(&connection, .accept_segment, control.Status.ok) catch {};
-                return true;
-            },
+            .register => return self.handleRegister(connection, message, received.fd),
+            .lookup => return self.handleLookup(connection, message),
+            .unregister => return self.handleUnregister(connection, message),
+            .heartbeat => return self.handleHeartbeat(connection, message),
             .shutdown => {
                 if (received.fd) |fd| _ = std.c.close(fd);
-                self.replyStatus(&connection, .accept_segment, control.Status.ok) catch {};
+                self.replyStatus(connection, .accept_segment, control.Status.ok) catch {};
                 return false;
             },
             else => {
                 if (received.fd) |fd| _ = std.c.close(fd);
-                self.replyStatus(&connection, .reject, control.Status.invalid_request) catch {};
+                self.replyStatus(connection, .reject, control.Status.invalid_request) catch {};
                 return true;
             },
         }
@@ -129,7 +165,27 @@ pub const Broker = struct {
             .block_count = message.block_count,
             .ring_capacity = message.ring_capacity,
             .generation = message.generation,
+            .last_seen_ns = platform.epochNanos(),
         });
+        self.replyStatus(connection, .accept_segment, control.Status.ok) catch {};
+        return true;
+    }
+
+    fn handleHeartbeat(self: *Broker, connection: *control.Connection, message: control.ControlMessage) !bool {
+        if (message.nameSlice().len != 0) {
+            if (self.find(message.nameSlice())) |entry| {
+                for (self.entries.items) |*candidate| {
+                    if (std.mem.eql(u8, candidate.name, entry.name)) {
+                        candidate.last_seen_ns = platform.epochNanos();
+                        break;
+                    }
+                }
+                self.replyStatus(connection, .accept_segment, control.Status.ok) catch {};
+                return true;
+            }
+            self.replyStatus(connection, .reject, control.Status.not_found) catch {};
+            return true;
+        }
         self.replyStatus(connection, .accept_segment, control.Status.ok) catch {};
         return true;
     }
@@ -276,6 +332,23 @@ pub const Client = struct {
         return true;
     }
 
+    /// Refresh a registered entry's TTL.
+    pub fn heartbeat(self: *const Client, name: []const u8) Error!bool {
+        var message = control.ControlMessage.initControl(.heartbeat);
+        if (name.len == 0 or name.len > abi.max_name_len) return error.InvalidName;
+        @memcpy(message.name[0..name.len], name);
+        message.validate() catch return error.InvalidName;
+
+        var connection = control.connect(self.path) catch return error.InvalidPath;
+        defer connection.close();
+        try connection.send(message, null);
+        const result = connection.receive() catch return error.InvalidReply;
+        if (result.fd) |fd| _ = std.c.close(fd);
+        if (result.message.status == control.Status.not_found) return false;
+        if (result.message.status != control.Status.ok) return error.InvalidReply;
+        return true;
+    }
+
     pub fn shutdown(self: *const Client) !void {
         const message = control.ControlMessage.initControl(.shutdown);
         var connection = try control.connect(self.path);
@@ -328,6 +401,41 @@ test "broker: register, lookup and unregister a topic" {
 
     try std.testing.expect(try client.unregister("broker/topic"));
     try std.testing.expect((try client.lookup("broker/topic")) == null);
+    try client.shutdown();
+
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
+    try std.testing.expectEqual(@as(c_int, 0), status);
+}
+
+test "broker: heartbeat refreshes TTL and expired entries are purged" {
+    var path_buffer: [108]u8 = undefined;
+    const path = try std.fmt.bufPrint(path_buffer[0..], "/tmp/commz-broker-ttl-{d}.sock", .{std.c.getpid()});
+
+    const broker = try Broker.init(std.heap.c_allocator, path);
+    defer broker.deinit();
+    const client = Client.init(path);
+
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "ttl/topic",
+        .block_size = 512,
+        .block_count = 16,
+        .ring_capacity = 8,
+    });
+    defer topic.deinit();
+
+    const pid = std.c.fork();
+    if (pid < 0) return error.ForkFailed;
+    if (pid == 0) {
+        broker.runWithTtl(5_000_000) catch std.c._exit(1);
+        std.c._exit(0);
+    }
+
+    try client.registerTopic(topic);
+    try std.testing.expect(try client.heartbeat("ttl/topic"));
+    try std.testing.expect(!try client.heartbeat("missing/topic"));
+    platform.sleepNanos(10_000_000);
+    try std.testing.expect((try client.lookup("ttl/topic")) == null);
     try client.shutdown();
 
     var status: c_int = 0;

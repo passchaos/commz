@@ -21,7 +21,7 @@ is complete unless the status table says so.** The source of truth is
 | `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, descriptor-leak resistance |
 | `core/participant` | partial | Local topic ownership only |
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, liveliness heartbeat and deadline reporting; automatic liveliness enforcement absent |
-| `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, mDNS/SSDP responder/browser loops, UDP gossip, and durable metadata snapshots; broker descriptor persistence absent |
+| `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, mDNS/SSDP responder/browser loops, UDP gossip, and durable metadata snapshots; broker descriptor persistence absent |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation, `cpz.rpc` question tracking, generated cpz/pbz schemas, and a gRPC unary adapter over `netz`; no full wire events/capability lifetimes |
 | `transport` | partial | TCP, TLS, HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport frame adapters over `netz` + `zio`, all with optional LZ4 frame compression; production TLS policy and RDMA/DPDK absent |
 | `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA allocation/copy/IPC handle and cross-process open via a helper process; NVSHMEM/NCCL/GPUDirect absent |
@@ -36,7 +36,7 @@ is complete unless the status table says so.** The source of truth is
 | 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
 | 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation, `cpz.rpc` question tracking, generated cpz/pbz schemas, gRPC unary adapter and large-data payloads; no full wire events/capability lifetimes |
 | 3. Cross-machine transport | Partial: TCP, TLS, HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport adapters over `netz`+`zio`, with LZ4 frame compression; production TLS trust policy and RDMA/DPDK absent |
-| 4. QoS/discovery | Partial: QoS policy + transient-local latch + liveliness/deadline reporting + local registry + UDS broker + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |
+| 4. QoS/discovery | Partial: QoS policy + transient-local latch + liveliness/deadline reporting + local registry + UDS broker with TTL purge + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |
 | 5. Device | Partial: DMA-BUF (udmabuf/dma-heap) + CUDA alloc/copy/IPC handle and cross-process open; NVSHMEM/NCCL/GPUDirect absent |
 | 6. ROS2/Zenoh/record | Partial: MCAP recording/replay + optional `r2z` ByteMultiArray bridge + local Zenoh key-expression adapter subset; no Zenoh wire protocol |
 | 7. Optional RDMA/DPDK | Not started |
@@ -122,7 +122,7 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 110 tests:
+The current gate covers 111 tests:
 
 - ABI layout/validation, allocator exhaustion, stale/foreign/misaligned handles.
 - Ring FIFO/full/empty/wrap, all overflow policies, keep-last depth, best-effort
@@ -137,6 +137,7 @@ The current gate covers 110 tests:
 - TCP, TLS, HTTP/2 h2c, HTTP/3 over QUIC and WebTransport loopback round trips,
   plus LZ4 frame compression round trips.
 - Zenoh key-expression matching and local put/subscribe over commz topics.
+- Broker heartbeat refresh and TTL purge of expired registrations.
 - Build-time `cpzc` and `protoc-gen-pbz` generated `Ping` schemas used in typed
   unary RPC round trips, a gRPC unary round trip over `netz`, and Parquet/Arrow
   IPC payload round trips via `boltha`.
@@ -218,9 +219,11 @@ lifetimes/pipelining are absent, and RPC over `netz` is not wired.
 - `discovery.broker.Broker` serves a Unix-domain socket and stores registered
   segment descriptors, including the memfd. `lookup` returns the descriptor with
   `SCM_RIGHTS`, so the caller can attach the topic directly.
-- `discovery.broker.Client` provides `registerTopic`, `lookup`, `unregister` and
-  `shutdown`. Registration is rejected when the name already exists; unregister
-  closes the stored descriptor.
+- `discovery.broker.Client` provides `registerTopic`, `lookup`, `unregister`,
+  `heartbeat` and `shutdown`. Registration is rejected when the name already
+  exists; unregister closes the stored descriptor.
+- `Broker.runWithTtl`/`serveOnceWithTtl` purge entries whose last
+  registration/heartbeat is older than the TTL and close their descriptors.
 - `discovery.mdns` provides bounded mDNS announcement/query encoding, parsing
   with pointer-loop protection, a UDP socket wrapper, and `Responder`/`Browser`
   multicast query/announce loops with receive timeouts.
