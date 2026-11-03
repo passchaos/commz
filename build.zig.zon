@@ -12,6 +12,7 @@
         .r2z = .{ .path = "../r2z" },
         .vort = .{ .path = "../vort" },
         .vail = .{ .path = "../vail" },
+        .pbz = .{ .path = "../pbz" },
     },
     .paths = .{
         "build.zig",

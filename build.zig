@@ -43,6 +43,10 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    const pbz_dep = b.dependency("pbz", .{
+        .target = target,
+        .optimize = optimize,
+    });
 
     const commz = b.addModule("commz", .{
         .root_source_file = b.path("src/root.zig"),
@@ -57,6 +61,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "netz", .module = netz_dep.module("netz") },
             .{ .name = "vort", .module = vort_dep.module("vort") },
             .{ .name = "vail", .module = vail_dep.module("vail") },
+            .{ .name = "pbz", .module = pbz_dep.module("pbz") },
         },
     });
 
@@ -82,6 +87,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "netz", .module = netz_dep.module("netz") },
                 .{ .name = "vort", .module = vort_dep.module("vort") },
                 .{ .name = "vail", .module = vail_dep.module("vail") },
+                .{ .name = "pbz", .module = pbz_dep.module("pbz") },
             },
         }),
     });
@@ -117,7 +123,67 @@ pub fn build(b: *std.Build) void {
     run_unit_tests.step.dependOn(b.getInstallStep());
     run_unit_tests.setEnvironmentVariable("COMMZ_CUDA_IPC_HELPER", b.pathJoin(&.{ b.install_prefix, "bin", "commz-cuda-ipc-child" }));
 
+    const cpzc = cpz_dep.artifact("cpzc");
+    const run_cpzc = b.addRunArtifact(cpzc);
+    run_cpzc.addFileArg(b.path("schemas/ping.capnp"));
+    const ping_schema = b.createModule(.{
+        .root_source_file = run_cpzc.captureStdOut(.{ .basename = "ping.capnp.zig" }),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "cpz", .module = cpz_dep.module("cpz") },
+        },
+    });
+    const rpc_capnp_tests = b.addTest(.{
+        .name = "commz-rpc-capnp-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/rpc_capnp.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "commz", .module = commz },
+                .{ .name = "cpz", .module = cpz_dep.module("cpz") },
+                .{ .name = "ping_schema", .module = ping_schema },
+            },
+        }),
+    });
+    const run_rpc_capnp_tests = b.addRunArtifact(rpc_capnp_tests);
+
+    const pbz_plugin = pbz_dep.artifact("protoc-gen-pbz");
+    const run_protoc = b.addSystemCommand(&.{"protoc"});
+    run_protoc.addPrefixedArtifactArg("--plugin=protoc-gen-pbz=", pbz_plugin);
+    run_protoc.addArg("--proto_path=.");
+    const pbz_out = run_protoc.addPrefixedOutputDirectoryArg("--pbz_out=", "pbz-generated");
+    run_protoc.addFileInput(b.path("schemas/ping.proto"));
+    run_protoc.addArg("schemas/ping.proto");
+    const pbz_schema = b.createModule(.{
+        .root_source_file = pbz_out.path(b, "schemas/ping.pb.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{
+            .{ .name = "pbz", .module = pbz_dep.module("pbz") },
+        },
+    });
+    const rpc_pbz_tests = b.addTest(.{
+        .name = "commz-rpc-pbz-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/rpc_pbz.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "commz", .module = commz },
+                .{ .name = "pbz", .module = pbz_dep.module("pbz") },
+                .{ .name = "ping_proto", .module = pbz_schema },
+            },
+        }),
+    });
+    const run_rpc_pbz_tests = b.addRunArtifact(rpc_pbz_tests);
+
     const test_step = b.step("test", "Run commz unit and integration tests");
+    test_step.dependOn(&run_rpc_capnp_tests.step);
+    test_step.dependOn(&run_rpc_pbz_tests.step);
     test_step.dependOn(&run_unit_tests.step);
     test_step.dependOn(&run_integration_tests.step);
 

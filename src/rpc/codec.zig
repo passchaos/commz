@@ -28,6 +28,10 @@ pub fn validate(codec: wire.Codec, bytes: []const u8) Error!void {
             var verifier = fbz.Verifier.init(bytes, .{});
             _ = verifier.verifyRoot() catch return error.InvalidPayload;
         },
+        .protobuf => {
+            // Protobuf payloads are schema-typed; structural validation happens
+            // in generated pbz decode code inside the handler.
+        },
     }
 }
 

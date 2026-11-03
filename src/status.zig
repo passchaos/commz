@@ -25,7 +25,7 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "core/participant", .status = .partial, .notes = "local topic ownership only; no cross-process participant discovery yet" },
     .{ .name = "core/qos", .status = .partial, .notes = "policy values, overflow, history depth, best-effort, lifespan, transient-local durability, liveliness/deadline reporting; no automatic liveliness enforcement" },
     .{ .name = "discovery", .status = .partial, .notes = "local registry + UDS broker with fd transfer + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence" },
-    .{ .name = "rpc", .status = .partial, .notes = "local request/reply, streaming, cancel, deadline, capability, raw/capnp/flatbuffers validation, cpz.rpc question tracking; no generated schemas/full wire events/network transport" },
+    .{ .name = "rpc", .status = .partial, .notes = "local request/reply, streaming, cancel, deadline, capability, raw/capnp/flatbuffers/protobuf validation, cpz.rpc question tracking, generated cpz/pbz schemas; no full wire events/capability lifetimes/network transport" },
     .{ .name = "transport", .status = .partial, .notes = "TCP + TLS + HTTP/2 (h2c) + HTTP/3 over QUIC + WebTransport frame adapters via netz+zio, optional LZ4 frame compression; production TLS trust policy and RDMA/DPDK absent" },
     .{ .name = "device", .status = .partial, .notes = "DMA-BUF via udmabuf/dma-heap + CUDA alloc/copy/IPC handle and cross-process open via helper process; NVSHMEM/NCCL/GPUDirect absent" },
     .{ .name = "ros", .status = .partial, .notes = "optional r2z ByteMultiArray bridge (-Dros=true); no services/actions/custom messages/QoS mapping" },
