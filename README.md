@@ -23,7 +23,7 @@ is complete unless the status table says so.** The source of truth is
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, liveliness heartbeat and deadline reporting; automatic liveliness enforcement absent |
 | `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, mDNS/SSDP responder/browser loops, UDP gossip, and durable metadata snapshots; broker descriptor persistence absent |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation, `cpz.rpc` question tracking, generated cpz/pbz schemas, and a gRPC unary adapter over `netz`; no full wire events/capability lifetimes |
-| `transport` | partial | TCP, TLS, HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport frame adapters over `netz` + `zio`, all with optional LZ4 frame compression; production TLS policy and RDMA/DPDK absent |
+| `transport` | partial | TCP, TLS (test identity + PEM cert/key/CA files), HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport frame adapters over `netz` + `zio`, all with optional LZ4 frame compression; RDMA/DPDK absent |
 | `device` | partial | DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, dynamic NCCL/NVSHMEM/GPUDirect adapters; vendor libraries absent on this host |
 | `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
 | `ros` | partial | Optional `r2z` bridge maps commz payloads to `std_msgs/ByteMultiArray`; built with `-Dros=true` |
@@ -35,7 +35,7 @@ is complete unless the status table says so.** The source of truth is
 | --- | --- |
 | 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
 | 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation, `cpz.rpc` question tracking, generated cpz/pbz schemas, gRPC unary adapter and large-data payloads; no full wire events/capability lifetimes |
-| 3. Cross-machine transport | Partial: TCP, TLS, HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport adapters over `netz`+`zio`, with LZ4 frame compression; production TLS trust policy and RDMA/DPDK absent |
+| 3. Cross-machine transport | Partial: TCP, TLS (test identity + PEM cert/key/CA), HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport adapters over `netz`+`zio`, with LZ4 frame compression; RDMA/DPDK absent |
 | 4. QoS/discovery | Partial: QoS policy + transient-local latch + liveliness/deadline reporting + local registry + UDS broker with TTL purge + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |
 | 5. Device | Partial: DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, dynamic NCCL/NVSHMEM/GPUDirect adapters; vendor libraries absent on this host |
 | 6. ROS2/Zenoh/record | Partial: MCAP recording/replay + optional `r2z` ByteMultiArray bridge + local Zenoh key-expression adapter subset; no Zenoh wire protocol |
@@ -122,7 +122,7 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 116 tests:
+The current gate covers 117 tests:
 
 - ABI layout/validation, allocator exhaustion, stale/foreign/misaligned handles.
 - Ring FIFO/full/empty/wrap, all overflow policies, keep-last depth, best-effort
@@ -141,6 +141,8 @@ The current gate covers 116 tests:
 - A synthetic host + two-GPU PCIe/NVLink topology with path and domain checks.
 - Dynamic NCCL/NVSHMEM adapters report missing runtimes; a GPUDirect model
   checks network-link paths.
+- TLS with PEM certificate/key files and a CA bundle verifies a CA-signed
+  localhost server.
 - Build-time `cpzc` and `protoc-gen-pbz` generated `Ping` schemas used in typed
   unary RPC round trips, a gRPC unary round trip over `netz`, and Parquet/Arrow
   IPC payload round trips via `boltha`.
@@ -202,9 +204,11 @@ lifetimes/pipelining are absent, and RPC over `netz` is not wired.
 - `transport.http2` maps one commz frame to one POST request body and the
   response body, using `netz`'s HTTP/2 runtime; the server echoes the request
   stream id.
-- `transport.tls` wraps `netz` TLS 1.2/1.3 streams with the deterministic
-  localhost test identity and a pinned P-256 public key; production trust policy
-  is caller-supplied.
+- `transport.tls` wraps `netz` TLS 1.2/1.3 streams. `create` uses the
+  deterministic localhost test identity with a pinned P-256 key;
+  `Server.createFromFiles` loads PEM cert/key files, and
+  `Client.connectWithCa` verifies a CA-signed server through a PEM CA bundle
+  with DNS hostname checks.
 - `transport.http3` maps one commz frame to one HTTP/3 POST over QUIC and the
   response body, using `netz`'s handshake runtime with generated connection ids
   and keys (no certificate verification in the local adapter).

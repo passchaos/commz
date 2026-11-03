@@ -25,6 +25,7 @@ pub const Server = struct {
     certificate_der: [netz.tls.testing.certificate_der_len]u8,
     certificate_chain: [1][]const u8,
     identity: vail.tls.auth.ServerIdentity,
+    identity_file: ?netz.tls.server_identity_file.Identity = null,
 
     pub fn create(allocator: std.mem.Allocator, io: std.Io, bind_address: std.Io.net.IpAddress) !*Server {
         const server = try allocator.create(Server);
@@ -39,6 +40,33 @@ pub const Server = struct {
             .certificate_chain = &server.certificate_chain,
             .signer = .{ .ecdsa_p256_sha256 = .{ .key_pair = key_pair } },
         };
+        server.identity_file = null;
+        server.allocator = allocator;
+        server.io = io;
+        server.listener = try netz.runtime.listenTcp(io, bind_address, .{});
+        return server;
+    }
+
+    /// Load a PEM certificate chain and private key from files. The identity
+    /// stays alive for the server lifetime and is used for every handshake.
+    pub fn createFromFiles(
+        allocator: std.mem.Allocator,
+        io: std.Io,
+        bind_address: std.Io.net.IpAddress,
+        certificate_path: []const u8,
+        private_key_path: []const u8,
+    ) !*Server {
+        const server = try allocator.create(Server);
+        errdefer allocator.destroy(server);
+        server.identity_file = try netz.tls.server_identity_file.load(
+            allocator,
+            io,
+            std.Io.Dir.cwd(),
+            certificate_path,
+            private_key_path,
+        );
+        errdefer server.identity_file.?.deinit();
+        server.identity = server.identity_file.?.serverIdentity();
         server.allocator = allocator;
         server.io = io;
         server.listener = try netz.runtime.listenTcp(io, bind_address, .{});
@@ -46,6 +74,7 @@ pub const Server = struct {
     }
 
     pub fn deinit(self: *Server) void {
+        if (self.identity_file) |*identity| identity.deinit();
         self.listener.deinit(self.io);
         self.allocator.destroy(self);
     }
@@ -79,6 +108,41 @@ pub const Client = struct {
         const tls = try netz.tls.stream.ClientConnection.init(allocator, io, stream, .{
             .server_name = "localhost",
             .server_verifier = verifier,
+            .handshake_timeout = .fromMilliseconds(5000),
+        });
+        return .{
+            .allocator = allocator,
+            .io = io,
+            .inner = .{ .client = tls },
+        };
+    }
+
+    /// Connect with a PEM CA bundle and DNS hostname verification.
+    pub fn connectWithCa(
+        allocator: std.mem.Allocator,
+        io: std.Io,
+        address: std.Io.net.IpAddress,
+        ca_path: []const u8,
+        server_name: []const u8,
+    ) !Connection {
+        const pem = try std.Io.Dir.cwd().readFileAlloc(
+            io,
+            ca_path,
+            allocator,
+            .limited(4 * 1024 * 1024),
+        );
+        defer allocator.free(pem);
+        const now_seconds = std.Io.Timestamp.now(io, .real).toSeconds();
+        var bundle: std.crypto.Certificate.Bundle = .empty;
+        defer bundle.deinit(allocator);
+        try addPemToBundle(allocator, &bundle, pem, now_seconds);
+        var lock: std.Io.RwLock = .init;
+
+        const stream = try netz.stream.connect.ip(io, address, null);
+        const tls = try netz.tls.stream.ClientConnection.initVerified(allocator, io, stream, .{
+            .server_name = server_name,
+            .ca_bundle = .{ .bundle = &bundle, .lock = &lock },
+            .verify_host = true,
             .handshake_timeout = .fromMilliseconds(5000),
         });
         return .{
@@ -168,6 +232,39 @@ pub const Connection = struct {
     }
 };
 
+fn addPemToBundle(
+    allocator: std.mem.Allocator,
+    bundle: *std.crypto.Certificate.Bundle,
+    pem: []const u8,
+    now_seconds: i64,
+) !void {
+    const begin_marker = "-----BEGIN CERTIFICATE-----";
+    const end_marker = "-----END CERTIFICATE-----";
+    var position: usize = 0;
+    while (std.mem.indexOfPos(u8, pem, position, begin_marker)) |begin| {
+        const encoded_start = begin + begin_marker.len;
+        const end = std.mem.indexOfPos(u8, pem, encoded_start, end_marker) orelse return error.InvalidPem;
+        const encoded = std.mem.trim(u8, pem[encoded_start..end], " \t\r\n");
+        var significant_len: usize = 0;
+        for (encoded) |byte| switch (byte) {
+            ' ', '\t', '\r', '\n' => {},
+            else => significant_len += 1,
+        };
+        const capacity = try std.base64.standard.Decoder.calcSizeUpperBound(significant_len);
+        const decoded = try allocator.alloc(u8, capacity);
+        defer allocator.free(decoded);
+        const decoder = std.base64.standard.decoderWithIgnore(" \t\r\n");
+        const decoded_len = try decoder.decode(decoded, encoded);
+        const start = bundle.bytes.items.len;
+        try bundle.bytes.appendSlice(allocator, decoded[0..decoded_len]);
+        bundle.parseCert(allocator, @intCast(start), now_seconds) catch |err| {
+            bundle.bytes.items.len = start;
+            return err;
+        };
+        position = end + end_marker.len;
+    }
+}
+
 test "transport: TLS loopback frame round trip" {
     var backend = try netz.runtime.Backend.init(std.testing.allocator);
     defer backend.deinit();
@@ -220,4 +317,60 @@ test "transport: TLS hostile frame headers are rejected" {
     try header.validate();
     header.magic = 0;
     try std.testing.expectError(error.InvalidMagic, header.validate());
+}
+
+test "transport: TLS file identity and CA verification round trip" {
+    var backend = try netz.runtime.Backend.init(std.testing.allocator);
+    defer backend.deinit();
+    const io = backend.io();
+
+    const server = try Server.createFromFiles(
+        std.testing.allocator,
+        io,
+        .{ .ip4 = .loopback(0) },
+        "test/fixtures/tls/server.crt",
+        "test/fixtures/tls/server.key",
+    );
+    defer server.deinit();
+
+    const Echo = struct {
+        server: *Server,
+        err: ?anyerror = null,
+
+        fn run(self: *@This()) void {
+            self.serve() catch |err| {
+                self.err = err;
+            };
+        }
+
+        fn serve(self: *@This()) !void {
+            var connection = try self.server.accept();
+            defer connection.deinit();
+            var frame = try connection.receive();
+            defer frame.deinit(connection.allocator);
+            const kind = std.enums.fromInt(Kind, frame.header.kind) orelse return error.InvalidKind;
+            try connection.send(kind, frame.header.stream_id, frame.payload);
+        }
+    };
+    var echo = Echo{ .server = server };
+    var task = io.async(Echo.run, .{&echo});
+    defer _ = task.cancel(io);
+
+    var connection = try Client.connectWithCa(
+        std.testing.allocator,
+        io,
+        server.address(),
+        "test/fixtures/tls/ca.crt",
+        "localhost",
+    );
+    defer connection.deinit();
+
+    const payload = "commz tls file payload " ** 100;
+    try connection.send(.data, 66, payload);
+    var frame = try connection.receive();
+    defer frame.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings(payload, frame.payload);
+
+    task.await(io);
+    if (echo.err) |err| return err;
 }
