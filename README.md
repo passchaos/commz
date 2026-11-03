@@ -28,6 +28,18 @@ is complete unless the status table says so.** The source of truth is
 | `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
 | `ros`, `zenoh` | scaffolded | No `r2z` bridge or Zenoh adapter |
 
+## Milestone progress
+
+| AGENTS milestone | State |
+| --- | --- |
+| 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
+| 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers validation; no generated `cpz` schema/`cpz.rpc` state machine |
+| 3. Cross-machine transport | Partial: TCP bounded-frame adapter over `netz`+`zio`; QUIC/HTTP2/HTTP3/WebTransport/TLS/compression absent |
+| 4. QoS/discovery | Partial: QoS policy + local registry + UDS broker + mDNS codec/UDP; no mDNS multicast responder, SSDP, gossip, durability/liveliness enforcement |
+| 5. Device | Partial: DMA-BUF (udmabuf/dma-heap) + CUDA alloc/copy/IPC handle; no cross-process CUDA open test, NVSHMEM/NCCL/GPUDirect |
+| 6. ROS2/Zenoh/record | Record partial (MCAP); ROS2 (`r2z`) and Zenoh adapters absent |
+| 7. Optional RDMA/DPDK | Not started |
+
 ## Local IPC design (implemented milestone)
 
 - **Control plane:** Unix-domain sockets carry only fixed-size, versioned
