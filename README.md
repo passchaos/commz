@@ -17,10 +17,10 @@ is complete unless the status table says so.** The source of truth is
 | `shm/segment` | implemented | `memfd_create` + `mmap(MAP_SHARED)`, attach-by-fd, pidfd owner liveness, stale reclaim |
 | `shm/allocator` | implemented | Bounded intrusive free list, refcount + generation use-after-free guard |
 | `shm/ring` | implemented | Bounded Vyukov multi-producer/multi-consumer ring |
-| `shm/topic` | partial | loan/publish/take/release, drop-newest/drop-oldest/block overflow, polling timeout take, lifespan expiry; no eventfd/zio wakeup |
+| `shm/topic` | partial | loan/publish/take/release, overflow policies, keep-last depth, best-effort degradation, polling timeout take, lifespan expiry; no eventfd/zio wakeup |
 | `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, descriptor-leak resistance |
 | `core/participant` | partial | Local topic ownership only |
-| `core/qos` | partial | Policy values, overflow and lifespan-on-take implemented; deadline/liveliness not enforced yet |
+| `core/qos` | partial | Policy values, overflow, history depth, best-effort degradation and lifespan-on-take implemented; durability/liveliness/deadline not enforced |
 | `discovery/registry` | partial | Local in-process registry; no mDNS/SSDP/broker/gossip |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers payload validation; no cpz codegen or network transport |
 | `transport` | scaffolded | Backend enum only; no `netz` integration |
@@ -108,14 +108,15 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 61 tests: ABI layout and hostile configuration, allocator
+The current gate covers 63 tests: ABI layout and hostile configuration, allocator
 exhaustion/stale handles/foreign handles, ring FIFO/full/empty/wrap, all three
 overflow policies, forged ring entries, polling timeout take, lifespan expiry,
 control-record validation, `SCM_RIGHTS` transfer, forked-child attach,
 cross-process publish/take, a four-producer MPMC fork stress test, crashed-owner
 reclaim, UDS server/client transfer, live/stale socket path handling,
-descriptor-count hostile records, fd-leak checks, RPC unary/streaming/cancel/
-deadline/capability/codec paths, and a forked RPC client.
+descriptor-count hostile records, fd-leak checks, keep-last depth, best-effort
+degradation, RPC unary/streaming/cancel/deadline/capability/codec paths, and a
+forked RPC client.
 
 `docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
 

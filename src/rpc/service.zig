@@ -40,7 +40,7 @@ pub const Config = struct {
     block_size: u64 = 4096,
     block_count: u64 = 64,
     ring_capacity: u64 = 32,
-    qos: qos_mod.Qos = .{ .overflow = .block },
+    qos: qos_mod.Qos = .{ .overflow = .block, .history = .keep_all },
 };
 
 test "service: duplicate and invalid methods are rejected" {

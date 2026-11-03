@@ -30,19 +30,19 @@ zig build demo
 
 ```text
 Debug
-Build Summary: 6/6 steps succeeded; 47/47 tests passed
-+- run test commz-unit-tests 39 pass (39 total)
-+- run test commz-integration-tests 8 pass (8 total)
+Build Summary: 6/6 steps succeeded; 63/63 tests passed
++- run test commz-unit-tests 54 pass (54 total)
++- run test commz-integration-tests 9 pass (9 total)
 
 ReleaseSafe
-Build Summary: 6/6 steps succeeded; 47/47 tests passed
-+- run test commz-unit-tests 39 pass (39 total)
-+- run test commz-integration-tests 8 pass (8 total)
+Build Summary: 6/6 steps succeeded; 63/63 tests passed
++- run test commz-unit-tests 54 pass (54 total)
++- run test commz-integration-tests 9 pass (9 total)
 
 ReleaseFast
-Build Summary: 6/6 steps succeeded; 47/47 tests passed
-+- run test commz-unit-tests 39 pass (39 total)
-+- run test commz-integration-tests 8 pass (8 total)
+Build Summary: 6/6 steps succeeded; 63/63 tests passed
++- run test commz-unit-tests 54 pass (54 total)
++- run test commz-integration-tests 9 pass (9 total)
 
 zig build demo
 topic=demo/topic segment=<random> payload=hello queued=0
@@ -50,7 +50,7 @@ topic=demo/topic segment=<random> payload=hello queued=0
 
 ## What the tests prove
 
-Unit tests (`src/tests.zig`, 39 cases):
+Unit tests (`src/tests.zig`, 54 cases):
 
 - ABI sizes/alignments/field offsets are fixed; hostile block/ring/layout
   configurations are rejected.
@@ -61,6 +61,8 @@ Unit tests (`src/tests.zig`, 39 cases):
 - `drop_newest`, `drop_oldest` and `block` overflow policies behave as specified.
 - Polling `takeBlocking` returns queued data immediately and times out on an
   empty queue; lifespan expiry drops old samples on take.
+- `keep_last` history depth bounds the queue independently of ring capacity;
+  best-effort publishers degrade `block` to `drop_newest`.
 - QoS values reject zero depth and zero deadlines/lifespans/leases.
 - Control records reject bad magic/version/kind, too many descriptors, missing
   descriptors and mismatched layouts.

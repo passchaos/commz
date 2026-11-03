@@ -243,7 +243,23 @@ pub const Publisher = struct {
     }
 
     fn enqueue(self: *Publisher, sample: *Loan, entry: RingEntry) Error!PublishResult {
-        switch (self.topic.qos.overflow) {
+        // `keep_last` is a bounded history, independent of ring capacity.
+        var evicted = false;
+        if (self.topic.qos.history == .keep_last) {
+            while (self.topic.ring.len() >= self.topic.qos.depth) {
+                const old = self.topic.ring.tryPop() orelse break;
+                self.topic.arena.release(old.handle) catch {};
+                _ = self.topic.segment.header.dropped_count.fetchAdd(1, .acq_rel);
+                evicted = true;
+            }
+        }
+
+        // Best-effort publishers never block; degrade a `block` policy to
+        // `drop_newest` when the ring is genuinely full.
+        const policy: qos_mod.OverflowPolicy = if (self.topic.qos.reliability == .best_effort and
+            self.topic.qos.overflow == .block) .drop_newest else self.topic.qos.overflow;
+
+        switch (policy) {
             .block => {
                 self.topic.ring.tryPush(entry) catch |err| switch (err) {
                     error.Full => {
@@ -253,7 +269,7 @@ pub const Publisher = struct {
                     else => return err,
                 };
                 sample.state = .published;
-                return .published;
+                return if (evicted) .dropped_oldest else .published;
             },
             .drop_newest => {
                 self.topic.ring.tryPush(entry) catch |err| switch (err) {
@@ -266,10 +282,10 @@ pub const Publisher = struct {
                     else => return err,
                 };
                 sample.state = .published;
-                return .published;
+                return if (evicted) .dropped_oldest else .published;
             },
             .drop_oldest => {
-                var dropped = false;
+                var dropped = evicted;
                 var spin: usize = 0;
                 while (true) : (spin += 1) {
                     self.topic.ring.tryPush(entry) catch |err| switch (err) {
@@ -516,6 +532,48 @@ test "topic: takeBlocking times out on an empty queue" {
     const start = platform.epochNanos();
     try std.testing.expectEqual(@as(?Received, null), try subscriber.takeBlocking(2_000_000));
     try std.testing.expect(platform.epochNanos() - start >= 1_000_000);
+}
+
+test "topic: keep_last history depth bounds the queue" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-depth",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 8,
+        .qos = .{ .history = .keep_last, .depth = 2, .overflow = .block },
+    });
+    defer topic.deinit();
+
+    var publisher = topic.publisher();
+    var subscriber = topic.subscriber();
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("a"));
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("b"));
+    try std.testing.expectEqual(PublishResult.dropped_oldest, try publisher.publishSlice("c"));
+    try std.testing.expectEqual(@as(u64, 2), topic.stats().queued);
+    try std.testing.expectEqual(@as(u64, 1), topic.stats().dropped_total);
+
+    var first = (try subscriber.take()).?;
+    defer first.release();
+    try std.testing.expectEqualStrings("b", first.payload);
+    var second = (try subscriber.take()).?;
+    defer second.release();
+    try std.testing.expectEqualStrings("c", second.payload);
+}
+
+test "topic: best_effort degrades block to drop_newest" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-best-effort",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 2,
+        .qos = .{ .reliability = .best_effort, .overflow = .block, .history = .keep_all },
+    });
+    defer topic.deinit();
+
+    var publisher = topic.publisher();
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("a"));
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("b"));
+    try std.testing.expectEqual(PublishResult.dropped_newest, try publisher.publishSlice("c"));
 }
 
 test "topic: lifespan expiry drops the sample on take" {

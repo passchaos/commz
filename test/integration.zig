@@ -380,7 +380,7 @@ test "integration: four forked producers publish into one MPMC ring" {
         .block_size = 256,
         .block_count = 512,
         .ring_capacity = 512,
-        .qos = .{ .overflow = .block },
+        .qos = .{ .overflow = .block, .history = .keep_all },
     });
     defer topic.deinit();
 
@@ -400,7 +400,7 @@ test "integration: four forked producers publish into one MPMC ring" {
         if (pid == 0) {
             pairs[producer][0].close();
             const offer = pairs[producer][1].receiveOffer() catch std.c._exit(40);
-            var child_topic = Topic.attach(std.heap.c_allocator, offer.fd, .{ .overflow = .block }) catch std.c._exit(41);
+            var child_topic = Topic.attach(std.heap.c_allocator, offer.fd, .{ .overflow = .block, .history = .keep_all }) catch std.c._exit(41);
             var publisher = child_topic.publisher();
             var index: usize = 0;
             while (index < per_producer) : (index += 1) {
