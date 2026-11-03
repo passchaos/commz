@@ -26,7 +26,7 @@ is complete unless the status table says so.** The source of truth is
 | `transport` | partial | TCP, TLS (test identity + PEM cert/key/CA files), HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport frame adapters over `netz` + `zio`, all with optional LZ4 frame compression; RDMA/DPDK absent |
 | `device` | partial | DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, NVML GPU probe, dynamic NCCL/NVSHMEM/GPUDirect adapters; vendor libraries absent on this host |
 | `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
-| `ros` | partial | Optional `r2z` bridge maps commz payloads to `std_msgs/ByteMultiArray`, provides a `std_srvs/Trigger` service bridge and an `example_interfaces/Fibonacci` action bridge; built with `-Dros=true` |
+| `ros` | partial | Optional `r2z` bridge maps commz payloads to `std_msgs/ByteMultiArray` with QoS translation, provides a `std_srvs/Trigger` service bridge and an `example_interfaces/Fibonacci` action bridge; built with `-Dros=true` |
 | `zenoh` | partial | Local key-expression adapter subset (`KeyExpr`, put/subscribe over commz IPC); no Zenoh wire protocol |
 
 ## Milestone progress
@@ -308,10 +308,13 @@ zig build test-ros -Dros=true
   `example_interfaces/action/Fibonacci` goal through r2z: goal acceptance,
   feedback, result request/response and terminal goal state. One goal is
   outstanding at a time.
+- `mapQos` translates commz QoS history/depth/reliability/durability/liveliness
+  and deadline/lifespan/lease durations to the r2z/RMW profile used by the
+  bridge's publisher and subscription.
 - The test clears `CYCLONEDDS_URI` because the host environment points it at a
   non-existent config file.
-- Zenoh bridging, QoS translation, custom ROS message types, non-Fibonacci
-  action types and non-Trigger service types are not implemented.
+- Zenoh bridging, custom ROS message types, non-Fibonacci action types and
+  non-Trigger service types are not implemented.
 
 ## Device memory (partial)
 

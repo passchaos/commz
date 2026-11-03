@@ -6,6 +6,28 @@ const std = @import("std");
 const commz = @import("commz");
 const commz_ros = @import("commz_ros");
 
+test "ros: QoS policy mapping" {
+    const qos = commz.core.qos.Qos{
+        .reliability = .best_effort,
+        .history = .keep_all,
+        .durability = .transient_local,
+        .liveliness = .manual_by_topic,
+        .depth = 4,
+        .deadline_ns = 1_000_000,
+        .lifespan_ns = 2_000_000,
+        .liveliness_lease_ns = 3_000_000,
+    };
+    const view = commz_ros.qosView(qos);
+    try std.testing.expectEqual(commz.core.qos.Reliability.best_effort, view.reliability);
+    try std.testing.expectEqual(commz.core.qos.History.keep_all, view.history);
+    try std.testing.expectEqual(commz.core.qos.Durability.transient_local, view.durability);
+    try std.testing.expectEqual(commz.core.qos.Liveliness.manual_by_topic, view.liveliness);
+    try std.testing.expectEqual(@as(usize, 4), view.depth);
+    try std.testing.expectEqual(@as(u64, 1_000_000), view.deadline_ns);
+    try std.testing.expectEqual(@as(u64, 2_000_000), view.lifespan_ns);
+    try std.testing.expectEqual(@as(u64, 3_000_000), view.liveliness_lease_ns);
+}
+
 test "ros: bridge maps ByteMultiArray to commz and back" {
     var topic = try commz.shm.Topic.create(std.testing.allocator, .{
         .name = "ros/bridge",

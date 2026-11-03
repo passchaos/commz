@@ -15,6 +15,76 @@ pub const Error = error{
     PayloadTooLarge,
 } || r2z.RclError || r2z.RmwError || topic_mod.Error;
 
+/// Translate commz QoS policy values to the corresponding r2z/RMW profile.
+/// Duration fields use nanoseconds on both sides.
+pub fn mapQos(qos: commz.core.qos.Qos) r2z.QoS {
+    var mapped = r2z.QoS.default()
+        .withHistory(switch (qos.history) {
+            .keep_all => .keep_all,
+            .keep_last => .keep_last,
+        })
+        .withDepth(@intCast(qos.depth))
+        .withReliability(switch (qos.reliability) {
+            .reliable => .reliable,
+            .best_effort => .best_effort,
+        })
+        .withDurability(switch (qos.durability) {
+            .transient_local => .transient_local,
+            .@"volatile" => .volatile_,
+        })
+        .withLiveliness(switch (qos.liveliness) {
+        .automatic => .automatic,
+        .manual_by_node => .manual_by_node,
+        .manual_by_topic => .manual_by_topic,
+    });
+    if (qos.deadline_ns) |value| mapped = mapped.withDeadlineNs(value);
+    if (qos.lifespan_ns) |value| mapped = mapped.withLifespanNs(value);
+    if (qos.liveliness_lease_ns) |value| mapped = mapped.withLivelinessLeaseDurationNs(value);
+    return mapped;
+}
+
+/// RMW-to-commz view of a mapped profile, used by tests and diagnostics without
+/// exposing r2z types to callers.
+pub const QosView = struct {
+    reliability: commz.core.qos.Reliability,
+    history: commz.core.qos.History,
+    durability: commz.core.qos.Durability,
+    liveliness: commz.core.qos.Liveliness,
+    depth: usize,
+    deadline_ns: u64,
+    lifespan_ns: u64,
+    liveliness_lease_ns: u64,
+};
+
+pub fn qosView(qos: commz.core.qos.Qos) QosView {
+    const raw = mapQos(qos).rawProfile();
+    return .{
+        .reliability = if (raw.reliability == @intFromEnum(r2z.QoSReliabilityPolicy.best_effort))
+            .best_effort
+        else
+            .reliable,
+        .history = if (raw.history == @intFromEnum(r2z.QoSHistoryPolicy.keep_all))
+            .keep_all
+        else
+            .keep_last,
+        .durability = if (raw.durability == @intFromEnum(r2z.QoSDurabilityPolicy.transient_local))
+            .transient_local
+        else
+            .@"volatile",
+        .liveliness = if (raw.liveliness == @intFromEnum(r2z.QoSLivelinessPolicy.manual_by_topic))
+            .manual_by_topic
+        else if (raw.liveliness == @intFromEnum(r2z.QoSLivelinessPolicy.manual_by_node))
+            .manual_by_node
+        else
+            .automatic,
+        .depth = raw.depth,
+        .deadline_ns = raw.deadline.sec * std.time.ns_per_s + raw.deadline.nsec,
+        .lifespan_ns = raw.lifespan.sec * std.time.ns_per_s + raw.lifespan.nsec,
+        .liveliness_lease_ns = raw.liveliness_lease_duration.sec * std.time.ns_per_s +
+            raw.liveliness_lease_duration.nsec,
+    };
+}
+
 pub const Bridge = struct {
     allocator: std.mem.Allocator,
     context: r2z.Context,
@@ -40,15 +110,21 @@ pub const Bridge = struct {
         bridge.node = try r2z.Node.init(&bridge.context, node_name, "");
         errdefer bridge.node.deinit();
 
-        bridge.ros_publisher = try bridge.node.createPublisher(
+        const ros_qos = mapQos(topic.qos);
+
+        var publisher_options = r2z.PublisherOptions.withQoS(ros_qos);
+        bridge.ros_publisher = try bridge.node.createPublisherWithOptions(
             r2z.stdByteMultiArrayTypeSupport(),
             ros_topic_name,
+            &publisher_options,
         );
         errdefer bridge.ros_publisher.deinit();
 
-        bridge.ros_subscription = try bridge.node.createSubscription(
+        var subscription_options = r2z.SubscriptionOptions.withQoS(ros_qos);
+        bridge.ros_subscription = try bridge.node.createSubscriptionWithOptions(
             r2z.stdByteMultiArrayTypeSupport(),
             ros_topic_name,
+            &subscription_options,
         );
         errdefer bridge.ros_subscription.deinit();
 
