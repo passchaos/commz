@@ -12,6 +12,7 @@ pub const DeviceLinkKind = types.DeviceLinkKind;
 pub const validateHandle = types.validateHandle;
 
 pub const dmabuf = @import("dmabuf.zig");
+pub const topology = @import("topology.zig");
 pub const cuda_ipc = @import("cuda_ipc.zig");
 pub const DmaBuf = dmabuf.DmaBuf;
 
