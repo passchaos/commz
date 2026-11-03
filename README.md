@@ -25,7 +25,7 @@ is complete unless the status table says so.** The source of truth is
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation (including full Arrow record-batch decode), `cpz.rpc` question tracking, generated cpz/pbz/fbz schemas, and a gRPC unary adapter over `netz`; no full wire events/capability lifetimes |
 | `transport` | partial | TCP, TLS (test identity + PEM cert/key/CA files), HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport frame adapters over `netz` + `zio`, all with optional LZ4 frame compression; RDMA/DPDK absent |
 | `device` | partial | DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, NVML GPU probe, dynamic NCCL/NVSHMEM/GPUDirect adapters; vendor libraries absent on this host |
-| `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
+| `record` | partial | MCAP recording, file persistence, replay and diagnostics via `mcap`; no live recording daemon |
 | `ros` | partial | Optional `r2z` bridge maps commz payloads to `std_msgs/ByteMultiArray` with QoS translation, provides a `std_srvs/Trigger` service bridge and an `example_interfaces/Fibonacci` action bridge; built with `-Dros=true` |
 | `zenoh` | partial | Local key-expression adapter subset (`KeyExpr`, put/subscribe over commz IPC); no Zenoh wire protocol |
 
@@ -273,8 +273,10 @@ lifetimes/pipelining are absent, and RPC over `netz` is not wired.
 - `finish()` returns the complete MCAP byte buffer; `saveToFile()` persists it.
 - `Player` streams message records from a finished buffer with zero-copy payload
   views; `replay()` publishes them back into a topic.
+- `diagnose()` summarizes message/channel counts, payload bytes, time range and
+  per-channel sequence gaps.
 
-There is no live recording daemon or diagnostics pipeline yet.
+There is no live recording daemon yet.
 
 ## Zenoh adapter subset (partial)
 

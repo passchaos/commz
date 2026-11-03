@@ -166,6 +166,60 @@ pub const Player = struct {
     }
 };
 
+pub const Diagnostics = struct {
+    messages: usize,
+    channels: usize,
+    payload_bytes: usize,
+    first_log_time: u64,
+    last_log_time: u64,
+    has_time_range: bool,
+    /// Number of per-channel sequence discontinuities.
+    sequence_gaps: usize,
+};
+
+/// Scan a finished MCAP buffer and summarize channels, payload volume, time
+/// range and per-channel sequence continuity.
+pub fn diagnose(allocator: std.mem.Allocator, bytes: []const u8) !Diagnostics {
+    var player = try Player.init(allocator, bytes);
+    defer player.deinit();
+
+    var sequences = std.AutoHashMap(mcap.ChannelId, u32).init(allocator);
+    defer sequences.deinit();
+
+    var diagnostics: Diagnostics = .{
+        .messages = 0,
+        .channels = 0,
+        .payload_bytes = 0,
+        .first_log_time = 0,
+        .last_log_time = 0,
+        .has_time_range = false,
+        .sequence_gaps = 0,
+    };
+
+    while (try player.next()) |sample| {
+        diagnostics.messages += 1;
+        diagnostics.payload_bytes += sample.data.len;
+        if (!diagnostics.has_time_range or sample.log_time < diagnostics.first_log_time) {
+            diagnostics.first_log_time = sample.log_time;
+        }
+        if (!diagnostics.has_time_range or sample.log_time > diagnostics.last_log_time) {
+            diagnostics.last_log_time = sample.log_time;
+        }
+        diagnostics.has_time_range = true;
+
+        const entry = try sequences.getOrPut(sample.channel_id);
+        if (!entry.found_existing) {
+            entry.value_ptr.* = sample.sequence;
+            diagnostics.channels += 1;
+        } else {
+            const expected = entry.value_ptr.* +% 1;
+            if (sample.sequence != expected) diagnostics.sequence_gaps += 1;
+            entry.value_ptr.* = sample.sequence;
+        }
+    }
+    return diagnostics;
+}
+
 /// Replay all samples into a topic publisher.
 pub fn replay(player: *Player, publisher: *topic_mod.Publisher) !usize {
     var count: usize = 0;
@@ -297,6 +351,24 @@ test "record: saveToFile persists a parseable MCAP file" {
     try std.testing.expectEqualStrings("one", first.data);
     const second = (try player.next()).?;
     try std.testing.expectEqualStrings("two", second.data);
+}
+
+test "record: diagnostics summarize channel, bytes and time range" {
+    var recorder = try Recorder.init(std.testing.allocator, .{ .topic = "record/diag" });
+    defer recorder.deinit();
+    try recorder.recordSample(100, "aa");
+    try recorder.recordSample(200, "bbb");
+    try recorder.recordSample(300, "c");
+    const bytes = try recorder.finish();
+
+    const diagnostics = try diagnose(std.testing.allocator, bytes);
+    try std.testing.expectEqual(@as(usize, 3), diagnostics.messages);
+    try std.testing.expectEqual(@as(usize, 1), diagnostics.channels);
+    try std.testing.expectEqual(@as(usize, 6), diagnostics.payload_bytes);
+    try std.testing.expect(diagnostics.has_time_range);
+    try std.testing.expectEqual(@as(u64, 100), diagnostics.first_log_time);
+    try std.testing.expectEqual(@as(u64, 300), diagnostics.last_log_time);
+    try std.testing.expectEqual(@as(usize, 0), diagnostics.sequence_gaps);
 }
 
 test "record: bad magic is rejected" {

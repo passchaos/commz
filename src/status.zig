@@ -30,7 +30,7 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "device", .status = .partial, .notes = "DMA-BUF + CUDA alloc/copy/IPC/cross-process + synthetic topology + dynamic NCCL/NVSHMEM/GPUDirect adapters + NVML GPU probe; vendor libraries absent on this host" },
     .{ .name = "ros", .status = .partial, .notes = "optional r2z ByteMultiArray bridge, Trigger service bridge, Fibonacci action bridge and QoS mapping (-Dros=true); no custom messages" },
     .{ .name = "zenoh", .status = .partial, .notes = "local key-expression adapter subset over commz IPC; no Zenoh wire protocol" },
-    .{ .name = "record", .status = .partial, .notes = "MCAP recording, file persistence and replay via mcap; no live subscription daemon or diagnostics" },
+    .{ .name = "record", .status = .partial, .notes = "MCAP recording, file persistence, replay and diagnostics (channel/byte/time/sequence summary) via mcap; no live subscription daemon" },
 };
 
 pub fn find(name: []const u8) ?ModuleStatus {
