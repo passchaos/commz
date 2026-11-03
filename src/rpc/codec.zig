@@ -39,17 +39,25 @@ pub fn validate(codec: wire.Codec, bytes: []const u8) Error!void {
             batch.deinit(std.heap.page_allocator);
         },
         .arrow => {
-            // Arrow IPC streams start with the continuation marker; files start
-            // and end with "ARROW1". Full record-batch decoding is delegated to
-            // boltha's IPC APIs in the application.
+            // Decode every record batch through boltha's IPC reader so a
+            // structurally invalid stream or file is rejected before the
+            // handler sees it. Streams start with the continuation marker;
+            // files start with "ARROW1".
             if (bytes.len < 8) return error.InvalidPayload;
-            const stream_marker = bytes[0..4];
-            const file_marker = bytes[0..6];
-            if (!std.mem.eql(u8, stream_marker, &.{ 0xff, 0xff, 0xff, 0xff }) and
-                !std.mem.eql(u8, file_marker, "ARROW1"))
-            {
-                return error.InvalidPayload;
+            const allocator = std.heap.page_allocator;
+            const is_file = std.mem.eql(u8, bytes[0..6], "ARROW1");
+            const is_stream = std.mem.eql(u8, bytes[0..4], &.{ 0xff, 0xff, 0xff, 0xff });
+            if (!is_file and !is_stream) return error.InvalidPayload;
+
+            const batches = if (is_file)
+                boltha.arrow.readBolthaRecordBatchFile(allocator, bytes) catch return error.InvalidPayload
+            else
+                boltha.arrow.readBolthaRecordBatchStream(allocator, bytes) catch return error.InvalidPayload;
+            defer {
+                for (batches) |*batch| batch.deinit(allocator);
+                allocator.free(batches);
             }
+            if (batches.len == 0) return error.InvalidPayload;
         },
     }
 }

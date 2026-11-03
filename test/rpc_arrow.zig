@@ -63,6 +63,11 @@ test "rpc: Arrow IPC stream payload round trip" {
 
     const request = try makeStream(std.testing.allocator, 41);
     defer std.testing.allocator.free(request);
+    try commz.rpc.codec.validate(.arrow, request);
+    try std.testing.expectError(
+        error.InvalidPayload,
+        commz.rpc.codec.validate(.arrow, &.{ 0xff, 0xff, 0xff, 0xff, 0, 0 }),
+    );
     const id = try client.sendRequest(1, request, false);
     _ = try server.serveOnce(1_000_000);
 

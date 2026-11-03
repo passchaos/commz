@@ -22,7 +22,7 @@ is complete unless the status table says so.** The source of truth is
 | `core/participant` | partial | Local topic ownership only |
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, liveliness heartbeat/deadline reporting; automatic liveliness enforcement absent |
 | `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, mDNS/SSDP responder/browser loops, UDP gossip, and durable metadata snapshots; broker descriptor persistence absent |
-| `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation, `cpz.rpc` question tracking, generated cpz/pbz/fbz schemas, and a gRPC unary adapter over `netz`; no full wire events/capability lifetimes |
+| `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation (including full Arrow record-batch decode), `cpz.rpc` question tracking, generated cpz/pbz/fbz schemas, and a gRPC unary adapter over `netz`; no full wire events/capability lifetimes |
 | `transport` | partial | TCP, TLS (test identity + PEM cert/key/CA files), HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport frame adapters over `netz` + `zio`, all with optional LZ4 frame compression; RDMA/DPDK absent |
 | `device` | partial | DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, NVML GPU probe, dynamic NCCL/NVSHMEM/GPUDirect adapters; vendor libraries absent on this host |
 | `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
@@ -34,7 +34,7 @@ is complete unless the status table says so.** The source of truth is
 | AGENTS milestone | State |
 | --- | --- |
 | 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
-| 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation, `cpz.rpc` question tracking, generated cpz/pbz/fbz schemas, gRPC unary adapter and large-data payloads; no full wire events/capability lifetimes |
+| 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation (including full Arrow record-batch decode), `cpz.rpc` question tracking, generated cpz/pbz/fbz schemas, gRPC unary adapter and large-data payloads; no full wire events/capability lifetimes |
 | 3. Cross-machine transport | Partial: TCP, TLS (test identity + PEM cert/key/CA), HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport adapters over `netz`+`zio`, with LZ4 frame compression; RDMA/DPDK absent |
 | 4. QoS/discovery | Partial: QoS policy + transient-local latch + deadline-missed take + liveliness reporting + local registry + UDS broker with TTL purge + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |
 | 5. Device | Partial: DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology + NVML probe, dynamic NCCL/NVSHMEM/GPUDirect adapters; vendor libraries absent on this host |
@@ -189,9 +189,9 @@ The current gate covers 120 tests:
   policy and full channel features are not exposed yet.
 - `codec = .parquet` validates boltha Parquet payloads; `test/rpc_parquet.zig`
   carries a RecordBatch through unary RPC and decodes the reply batch.
-- `codec = .arrow` validates Arrow IPC stream/file markers; `test/rpc_arrow.zig`
-  carries a boltha stream through unary RPC. Full Arrow record-batch decode is
-  delegated to boltha IPC APIs and is not wired into the codec yet.
+- `codec = .arrow` fully decodes Arrow IPC streams and files through boltha's
+  record-batch reader before dispatch; `test/rpc_arrow.zig` carries a boltha
+  stream through unary RPC and rejects a truncated stream.
 
 This is not yet a full Cap'n Proto RPC dispatcher: interface method dispatch is
 still commz-owned, `cpz.rpc` wire-event decoding and capability
