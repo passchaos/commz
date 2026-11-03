@@ -23,8 +23,8 @@ zig build test --summary all
 ## Results
 
 ```text
-Build Summary: 11/11 steps succeeded; 80/80 tests passed
-+- run test commz-unit-tests 70 pass (70 total)
+Build Summary: 11/11 steps succeeded; 83/83 tests passed
++- run test commz-unit-tests 73 pass (73 total)
 +- run test commz-integration-tests 10 pass (10 total)
 ```
 
