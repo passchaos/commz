@@ -7,6 +7,7 @@ pub const wire = @import("wire.zig");
 pub const codec = @import("codec.zig");
 pub const service = @import("service.zig");
 pub const local = @import("local.zig");
+pub const grpc = @import("grpc.zig");
 
 pub const Server = local.Server;
 pub const Client = local.Client;
@@ -34,6 +35,7 @@ comptime {
     _ = codec;
     _ = service;
     _ = local;
+    _ = grpc;
 }
 
 test {

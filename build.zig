@@ -181,9 +181,27 @@ pub fn build(b: *std.Build) void {
     });
     const run_rpc_pbz_tests = b.addRunArtifact(rpc_pbz_tests);
 
+    const rpc_grpc_tests = b.addTest(.{
+        .name = "commz-rpc-grpc-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/rpc_grpc.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "commz", .module = commz },
+                .{ .name = "netz", .module = netz_dep.module("netz") },
+                .{ .name = "pbz", .module = pbz_dep.module("pbz") },
+                .{ .name = "ping_proto", .module = pbz_schema },
+            },
+        }),
+    });
+    const run_rpc_grpc_tests = b.addRunArtifact(rpc_grpc_tests);
+
     const test_step = b.step("test", "Run commz unit and integration tests");
     test_step.dependOn(&run_rpc_capnp_tests.step);
     test_step.dependOn(&run_rpc_pbz_tests.step);
+    test_step.dependOn(&run_rpc_grpc_tests.step);
     test_step.dependOn(&run_unit_tests.step);
     test_step.dependOn(&run_integration_tests.step);
 
