@@ -370,6 +370,51 @@ test "integration: forked client calls the parent RPC server" {
     try std.testing.expectEqual(@as(c_int, 0), waitFor(pid));
 }
 
+test "integration: DMA-BUF descriptor crosses SCM_RIGHTS into a child" {
+    const dmabuf = commz.device.dmabuf;
+    const page = std.heap.page_size_min;
+
+    const memfd = posix.memfd_create("commz-dmabuf-it", posix.MFD.CLOEXEC | posix.MFD.ALLOW_SEALING) catch return error.SkipZigTest;
+    defer _ = std.c.close(memfd);
+    if (std.c.ftruncate(memfd, page) != 0) return error.SkipZigTest;
+    dmabuf.sealForUdmaBuf(memfd) catch return error.SkipZigTest;
+    const mem = posix.mmap(null, page, .{ .READ = true, .WRITE = true }, .{ .TYPE = .SHARED }, memfd, 0) catch return error.SkipZigTest;
+    defer posix.munmap(mem);
+    mem[0] = 0xA5;
+
+    var dma = dmabuf.DmaBuf.createFromMemfd(memfd, 0, page) catch |err| switch (err) {
+        error.PermissionDenied, error.OpenFailed, error.IoctlFailed => return error.SkipZigTest,
+        else => return err,
+    };
+    defer dma.deinit();
+
+    var pair = try control.socketPair();
+    const pid = std.c.fork();
+    if (pid < 0) {
+        pair[0].close();
+        pair[1].close();
+        return error.ForkFailed;
+    }
+
+    if (pid == 0) {
+        pair[0].close();
+        var offer = pair[1].receiveOffer() catch std.c._exit(60);
+        var child_buffer = dmabuf.DmaBuf.fromFd(offer.fd, page) catch std.c._exit(61);
+        offer.fd = -1;
+        const ok = child_buffer.slice()[0] == 0xA5;
+        child_buffer.deinit();
+        pair[1].close();
+        std.c._exit(if (ok) 0 else 62);
+    }
+
+    pair[1].close();
+    defer pair[0].close();
+    const layout = try commz.abi.Layout.compute(page, 1, 2, page);
+    const message = try control.ControlMessage.initOffer("dmabuf", 1, layout, page, 1, 2, 1);
+    try pair[0].sendOffer(message, dma.fd);
+    try std.testing.expectEqual(@as(c_int, 0), waitFor(pid));
+}
+
 test "integration: four forked producers publish into one MPMC ring" {
     const producers = 4;
     const per_producer = 64;

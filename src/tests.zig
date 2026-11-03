@@ -27,6 +27,8 @@ test {
     _ = @import("transport/root.zig");
     _ = @import("transport/tcp.zig");
     _ = @import("device/root.zig");
+    _ = @import("device/types.zig");
+    _ = @import("device/dmabuf.zig");
     _ = @import("ros/root.zig");
     _ = @import("zenoh/root.zig");
     _ = @import("record/root.zig");
@@ -37,5 +39,5 @@ test "unit root: implementation status is explicit" {
     try std.testing.expectEqual(status.Status.implemented, status.find("shm/abi").?.status);
     try std.testing.expectEqual(status.Status.partial, status.find("rpc").?.status);
     try std.testing.expectEqual(status.Status.partial, status.find("transport").?.status);
-    try std.testing.expectEqual(status.Status.scaffolded, status.find("device").?.status);
+    try std.testing.expectEqual(status.Status.partial, status.find("device").?.status);
 }

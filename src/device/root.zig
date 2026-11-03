@@ -1,61 +1,38 @@
-//! Heterogeneous memory-domain scaffolding. Types are explicit and bounded;
-//! DMA-BUF, CUDA IPC, NVSHMEM/NCCL/GPUDirect adapters are not implemented.
+//! Device memory domains. DMA-BUF is implemented via `/dev/udmabuf` and
+//! `/dev/dma_heap/system`; CUDA IPC, NVSHMEM/NCCL/GPUDirect and topology
+//! discovery remain scaffolding.
 
 const std = @import("std");
+const types = @import("types.zig");
 
-pub const MemoryDomain = enum(u8) {
-    host,
-    shm,
-    device,
-    remote,
-};
+pub const MemoryDomain = types.MemoryDomain;
+pub const MemoryKind = types.MemoryKind;
+pub const MemoryHandle = types.MemoryHandle;
+pub const DeviceLinkKind = types.DeviceLinkKind;
+pub const validateHandle = types.validateHandle;
 
-pub const MemoryKind = enum(u8) {
-    host_ptr,
-    shm_offset,
-    dma_buf_fd,
-    cuda_ipc_handle,
-    nvshmem_ptr,
-    rdma_mr,
-};
-
-pub const MemoryHandle = struct {
-    domain: MemoryDomain,
-    kind: MemoryKind,
-    /// Offset into a shared segment or a numeric device id. Never a raw pointer
-    /// when the handle crosses a process boundary.
-    offset: u64 = 0,
-    length: u64 = 0,
-    device_id: u32 = 0,
-    generation: u32 = 0,
-};
-
-pub const DeviceLinkKind = enum(u8) {
-    pcie,
-    nvlink,
-    xgmi,
-    cxl,
-    network,
-};
+pub const dmabuf = @import("dmabuf.zig");
+pub const DmaBuf = dmabuf.DmaBuf;
 
 pub const Status = enum {
     scaffolded,
+    partial,
     implemented,
 };
 
 pub fn status() Status {
-    return .scaffolded;
+    return .partial;
 }
 
-pub fn validateHandle(handle: MemoryHandle) !void {
-    if (handle.length == 0) return error.InvalidLength;
-    if (handle.domain == .remote and handle.kind == .host_ptr) return error.InvalidHandle;
-    if (handle.kind == .shm_offset and handle.offset == 0) return error.InvalidOffset;
+pub fn available(kind: MemoryKind) bool {
+    return switch (kind) {
+        .dma_buf_fd => true,
+        else => false,
+    };
 }
 
-test "device: handles validate domain/kind combinations" {
-    try validateHandle(.{ .domain = .shm, .kind = .shm_offset, .offset = 64, .length = 32 });
-    try std.testing.expectError(error.InvalidLength, validateHandle(.{ .domain = .host, .kind = .host_ptr, .length = 0 }));
-    try std.testing.expectError(error.InvalidHandle, validateHandle(.{ .domain = .remote, .kind = .host_ptr, .length = 8 }));
-    try std.testing.expectError(error.InvalidOffset, validateHandle(.{ .domain = .shm, .kind = .shm_offset, .length = 8 }));
+test "device: only DMA-BUF is currently available" {
+    try std.testing.expect(available(.dma_buf_fd));
+    try std.testing.expect(!available(.cuda_ipc_handle));
+    try std.testing.expect(!available(.nvshmem_ptr));
 }

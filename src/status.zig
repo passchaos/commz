@@ -27,7 +27,7 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "discovery", .status = .partial, .notes = "local registry + UDS broker with fd transfer; mDNS/SSDP/gossip absent" },
     .{ .name = "rpc", .status = .partial, .notes = "local request/reply, streaming, cancel, deadline, capability, raw/capnp/flatbuffers payload validation; no cpz codegen or network transport" },
     .{ .name = "transport", .status = .partial, .notes = "TCP bounded-frame adapter via netz+zio; QUIC/HTTP2/3/WebTransport/RDMA/DPDK absent" },
-    .{ .name = "device", .status = .scaffolded, .notes = "memory-domain types only; no DMA-BUF/CUDA adapter" },
+    .{ .name = "device", .status = .partial, .notes = "DMA-BUF via udmabuf/dma-heap; CUDA IPC/NVSHMEM/NCCL/GPUDirect absent" },
     .{ .name = "ros", .status = .scaffolded, .notes = "no r2z bridge" },
     .{ .name = "zenoh", .status = .scaffolded, .notes = "no adapter" },
     .{ .name = "record", .status = .partial, .notes = "MCAP recording and replay via mcap; no live subscription daemon or diagnostics" },

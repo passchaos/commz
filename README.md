@@ -24,7 +24,7 @@ is complete unless the status table says so.** The source of truth is
 | `discovery` | partial | Local in-process registry + UDS broker with register/lookup/unregister and `SCM_RIGHTS` fd transfer; no mDNS/SSDP/gossip |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers payload validation; no cpz codegen or network transport |
 | `transport` | partial | TCP bounded-frame adapter over `netz` + `zio`; QUIC/HTTP2/3/WebTransport/RDMA/DPDK absent |
-| `device` | scaffolded | Memory-domain types only; no DMA-BUF/CUDA adapter |
+| `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA IPC/NVSHMEM/NCCL/GPUDirect absent |
 | `record` | partial | MCAP recording/replay via `mcap`; no live daemon or diagnostics |
 | `ros`, `zenoh` | scaffolded | No `r2z` bridge or Zenoh adapter |
 
@@ -109,7 +109,7 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 68 tests: ABI layout and hostile configuration, allocator
+The current gate covers 72 tests: ABI layout and hostile configuration, allocator
 exhaustion/stale handles/foreign handles, ring FIFO/full/empty/wrap, all three
 overflow policies, forged ring entries, polling timeout take, lifespan expiry,
 control-record validation, `SCM_RIGHTS` transfer, forked-child attach,
@@ -118,7 +118,8 @@ reclaim, UDS server/client transfer, live/stale socket path handling,
 descriptor-count hostile records, fd-leak checks, keep-last depth, best-effort
 degradation, RPC unary/streaming/cancel/deadline/capability/codec paths, a forked
 RPC client, MCAP record/replay round trips, broker register/lookup/unregister
-with a usable transferred segment, and a TCP loopback frame round trip.
+with a usable transferred segment, a TCP loopback frame round trip, and a
+DMA-BUF descriptor crossing `SCM_RIGHTS` into a forked child.
 
 `docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
 
@@ -180,6 +181,22 @@ absent.
   views; `replay()` publishes them back into a topic.
 
 There is no live recording daemon, file writer, or diagnostics pipeline yet.
+
+## Device memory (partial)
+
+`device.dmabuf` implements Linux DMA-BUF handling:
+
+- `DmaBuf.createFromMemfd` wraps a sealed memfd through `/dev/udmabuf`.
+- `DmaBuf.createFromHeap` allocates from `/dev/dma_heap/system` when the process
+  has permission (typically root-only).
+- `DmaBuf.fromFd` adopts a descriptor received over `SCM_RIGHTS`; `slice()` maps
+  it `MAP_SHARED`, and `sync()` brackets CPU access with `DMA_BUF_IOCTL_SYNC`.
+- `MemoryHandle` uses `domain = .device`, `kind = .dma_buf_fd`, with offset/length
+  and no host pointer.
+
+CUDA IPC, NVSHMEM/NCCL/GPUDirect and device topology discovery are not
+implemented. NVLink/NVSwitch are physical interconnects; commz only plans to
+adopt vendor APIs.
 
 ## Boundaries
 
