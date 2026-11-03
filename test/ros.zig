@@ -92,3 +92,90 @@ test "ros: Trigger service bridge" {
     try std.testing.expect(success.?);
     try std.testing.expectEqualStrings("ok", out[0..written]);
 }
+
+test "ros: Fibonacci action goal, feedback and result" {
+    const action = try commz_ros.action_bridge.FibonacciActionBridge.init(
+        std.testing.allocator,
+        "/commz_fibonacci_test",
+        "commz_fibonacci_node",
+    );
+    defer action.deinit();
+
+    var attempts: usize = 0;
+    var available = false;
+    while (attempts < 500) : (attempts += 1) {
+        if (try action.waitForServer(10_000_000)) {
+            available = true;
+            break;
+        }
+    }
+    try std.testing.expect(available);
+
+    const goal_id = try action.sendGoal(8);
+
+    var accepted: ?commz_ros.action_bridge.AcceptedGoal = null;
+    attempts = 0;
+    while (attempts < 500) : (attempts += 1) {
+        accepted = try action.acceptGoalOnce();
+        if (accepted != null) break;
+        commz.platform.sleepNanos(10_000_000);
+    }
+    try std.testing.expect(accepted != null);
+    try std.testing.expectEqual(@as(i32, 8), accepted.?.order);
+    try std.testing.expectEqualSlices(u8, &goal_id, &accepted.?.goal_id);
+
+    var goal_accepted: ?bool = null;
+    attempts = 0;
+    while (attempts < 500) : (attempts += 1) {
+        goal_accepted = try action.takeGoalResponse();
+        if (goal_accepted != null) break;
+        commz.platform.sleepNanos(10_000_000);
+    }
+    try std.testing.expect(goal_accepted != null);
+    try std.testing.expect(goal_accepted.?);
+
+    var feedback_out: [commz_ros.action_bridge.max_fibonacci_order]i32 = undefined;
+    var feedback: ?commz_ros.action_bridge.Feedback = null;
+    attempts = 0;
+    while (attempts < 500) : (attempts += 1) {
+        feedback = try action.takeFeedback(&feedback_out);
+        if (feedback != null) break;
+        commz.platform.sleepNanos(10_000_000);
+    }
+    try std.testing.expect(feedback != null);
+    try std.testing.expectEqualSlices(u8, &goal_id, &feedback.?.goal_id);
+    try std.testing.expectEqualSlices(
+        i32,
+        &.{ 0, 1, 1, 2, 3, 5, 8, 13 },
+        feedback_out[0..feedback.?.sequence_len],
+    );
+
+    try action.requestResult(goal_id);
+
+    var completed = false;
+    attempts = 0;
+    while (attempts < 500) : (attempts += 1) {
+        if (try action.completeGoalOnce()) {
+            completed = true;
+            break;
+        }
+        commz.platform.sleepNanos(10_000_000);
+    }
+    try std.testing.expect(completed);
+
+    var result_out: [commz_ros.action_bridge.max_fibonacci_order]i32 = undefined;
+    var result: ?commz_ros.action_bridge.Result = null;
+    attempts = 0;
+    while (attempts < 500) : (attempts += 1) {
+        result = try action.takeResult(&result_out);
+        if (result != null) break;
+        commz.platform.sleepNanos(10_000_000);
+    }
+    try std.testing.expect(result != null);
+    try std.testing.expectEqual(commz_ros.action_bridge.GoalState.succeeded, result.?.status);
+    try std.testing.expectEqualSlices(
+        i32,
+        &.{ 0, 1, 1, 2, 3, 5, 8, 13 },
+        result_out[0..result.?.sequence_len],
+    );
+}

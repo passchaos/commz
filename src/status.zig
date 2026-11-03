@@ -28,7 +28,7 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "rpc", .status = .partial, .notes = "local request/reply, streaming, cancel, deadline, capability, raw/capnp/flatbuffers/protobuf/parquet/arrow IPC validation, cpz.rpc question tracking, generated cpz/pbz/fbz schemas, gRPC unary adapter; no full wire events/capability lifetimes" },
     .{ .name = "transport", .status = .partial, .notes = "TCP + TLS (test identity + PEM cert/key/CA) + HTTP/2 (h2c) + HTTP/3 over QUIC + WebTransport frame adapters via netz+zio, optional LZ4 frame compression; RDMA/DPDK absent" },
     .{ .name = "device", .status = .partial, .notes = "DMA-BUF + CUDA alloc/copy/IPC/cross-process + synthetic topology + dynamic NCCL/NVSHMEM/GPUDirect adapters + NVML GPU probe; vendor libraries absent on this host" },
-    .{ .name = "ros", .status = .partial, .notes = "optional r2z ByteMultiArray bridge (-Dros=true); no services/actions/custom messages/QoS mapping" },
+    .{ .name = "ros", .status = .partial, .notes = "optional r2z ByteMultiArray bridge, Trigger service bridge and Fibonacci action bridge (-Dros=true); no custom messages/QoS mapping" },
     .{ .name = "zenoh", .status = .partial, .notes = "local key-expression adapter subset over commz IPC; no Zenoh wire protocol" },
     .{ .name = "record", .status = .partial, .notes = "MCAP recording, file persistence and replay via mcap; no live subscription daemon or diagnostics" },
 };

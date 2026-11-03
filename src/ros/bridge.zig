@@ -8,6 +8,7 @@ const commz = @import("commz");
 const topic_mod = commz.shm.topic;
 
 pub const service_bridge = @import("service_bridge.zig");
+pub const action_bridge = @import("action_bridge.zig");
 
 pub const Error = error{
     RosUnavailable,
