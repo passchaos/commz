@@ -17,10 +17,10 @@ is complete unless the status table says so.** The source of truth is
 | `shm/segment` | implemented | `memfd_create` + `mmap(MAP_SHARED)`, attach-by-fd, pidfd owner liveness, stale reclaim |
 | `shm/allocator` | implemented | Bounded intrusive free list, refcount + generation use-after-free guard |
 | `shm/ring` | implemented | Bounded Vyukov multi-producer/multi-consumer ring |
-| `shm/topic` | partial | loan/publish/take/release, overflow policies, keep-last depth, best-effort degradation, polling timeout take, lifespan expiry; no eventfd/zio wakeup |
+| `shm/topic` | partial | loan/publish/take/release, overflow policies, keep-last depth, best-effort degradation, polling timeout take, lifespan expiry, transient-local latch, liveliness/deadline reporting; no eventfd/zio wakeup |
 | `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, descriptor-leak resistance |
 | `core/participant` | partial | Local topic ownership only |
-| `core/qos` | partial | Policy values, overflow, history depth, best-effort degradation and lifespan-on-take implemented; durability/liveliness/deadline not enforced |
+| `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, liveliness heartbeat and deadline reporting; automatic liveliness enforcement absent |
 | `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, mDNS and SSDP codecs with responder/browser loops; no gossip/durable registry |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers validation, `cpz.rpc` question tracking; no generated schemas/full wire events or network transport |
 | `transport` | partial | TCP bounded-frame adapter over `netz` + `zio`; QUIC/HTTP2/3/WebTransport/RDMA/DPDK absent |
@@ -35,7 +35,7 @@ is complete unless the status table says so.** The source of truth is
 | 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
 | 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers validation; no generated `cpz` schema/`cpz.rpc` state machine |
 | 3. Cross-machine transport | Partial: TCP bounded-frame adapter over `netz`+`zio`; QUIC/HTTP2/HTTP3/WebTransport/TLS/compression absent |
-| 4. QoS/discovery | Partial: QoS policy + local registry + UDS broker + mDNS/SSDP codecs and responder/browser loops; no gossip, durability/liveliness enforcement |
+| 4. QoS/discovery | Partial: QoS policy + transient-local latch + liveliness/deadline reporting + local registry + UDS broker + mDNS/SSDP; no gossip or automatic liveliness enforcement |
 | 5. Device | Partial: DMA-BUF (udmabuf/dma-heap) + CUDA alloc/copy/IPC handle; no cross-process CUDA open test, NVSHMEM/NCCL/GPUDirect |
 | 6. ROS2/Zenoh/record | Record partial (MCAP); ROS2 (`r2z`) and Zenoh adapters absent |
 | 7. Optional RDMA/DPDK | Not started |
@@ -121,7 +121,7 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 83 tests: ABI layout and hostile configuration, allocator
+The current gate covers 86 tests: ABI layout and hostile configuration, allocator
 exhaustion/stale handles/foreign handles, ring FIFO/full/empty/wrap, all three
 overflow policies, forged ring entries, polling timeout take, lifespan expiry,
 control-record validation, `SCM_RIGHTS` transfer, forked-child attach,
@@ -134,7 +134,8 @@ with a usable transferred segment, a TCP loopback frame round trip, and a
 DMA-BUF descriptor crossing `SCM_RIGHTS` into a forked child, and MCAP file
 persistence, an mDNS announcement UDP round trip, and CUDA device
 allocation/copy/IPC-handle generation on a real GPU, and a multicast mDNS
-query/announce exchange, and an SSDP search/response exchange.
+query/announce exchange, an SSDP search/response exchange, transient-local
+latching, and liveliness/deadline reporting.
 
 `docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
 
@@ -191,6 +192,20 @@ This is not yet a full Cap'n Proto RPC dispatcher: generated interface schemas,
 - `discovery.ssdp` provides bounded NOTIFY/M-SEARCH/200 OK encoding, parsing,
   UDP transport, and unicast/multicast responder/browser helpers.
 - Gossip and a durable central registry are not implemented.
+
+## QoS semantics (partial)
+
+- `reliability`, `history` (`keep_last` depth), `overflow`, `lifespan` and
+  `deadline` values are validated.
+- `durability = transient_local` latches the last published sample in the
+  segment header with an extra block reference. New subscribers can call
+  `Subscriber.takeLatched()`; `Topic.clearLatch()` releases it.
+- `Topic.heartbeat()` updates a liveliness timestamp; `livelinessAlive(lease)`
+  reports whether the lease is still valid.
+- `Topic.deadlineMissed(now)` reports whether the configured interval since the
+  last publish has been exceeded.
+- Automatic liveliness enforcement (automatic heartbeat timers) and deadline
+  callbacks are not implemented.
 
 ## Recording (partial)
 

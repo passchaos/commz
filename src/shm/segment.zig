@@ -175,6 +175,11 @@ pub const Segment = struct {
         header.published_count.store(0, .release);
         header.dropped_count.store(0, .release);
         header.free_count.store(header.block_count, .release);
+        header.latched_offset.store(0, .release);
+        header.latched_generation.store(0, .release);
+        header.latched_length.store(0, .release);
+        header.last_publish_ns.store(0, .release);
+        header.liveliness_ns.store(platform.epochNanos(), .release);
 
         // Rebuild the free list and invalidate every outstanding handle.
         var index: u64 = 0;
@@ -249,6 +254,7 @@ pub const Segment = struct {
 
         header.free_head.store(0, .release);
         header.free_count.store(config.block_count, .release);
+        header.liveliness_ns.store(platform.epochNanos(), .release);
 
         var index: u64 = 0;
         var first_offset: u64 = 0;

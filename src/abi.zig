@@ -9,7 +9,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 pub const abi_version: u32 = 1;
-pub const abi_version_minor: u32 = 0;
+pub const abi_version_minor: u32 = 1;
 
 /// "COMMZSHM" as a little-endian u64. Stored in native byte order, but the
 /// magic is byte-composed so it reads identically in a hex dump.
@@ -131,7 +131,17 @@ pub const SegmentHeader = extern struct {
     loan_count: std.atomic.Value(u64),
     published_count: std.atomic.Value(u64),
     dropped_count: std.atomic.Value(u64),
-    _reserved: [48]u8 = [_]u8{0} ** 48,
+    /// Last transient-local sample (offset/generation/length). Zero offset
+    /// means no latched sample. The latch holds one extra block reference.
+    latched_offset: std.atomic.Value(u64),
+    latched_generation: std.atomic.Value(u32),
+    latched_length: std.atomic.Value(u32),
+    /// Deadline/liveliness bookkeeping (epoch nanoseconds).
+    last_publish_ns: std.atomic.Value(u64),
+    liveliness_ns: std.atomic.Value(u64),
+    /// Serializes transient-local latch replacement across publishers.
+    latch_lock: std.atomic.Value(u32),
+    _reserved: [12]u8 = [_]u8{0} ** 12,
 
     pub fn initEmpty() SegmentHeader {
         return .{
@@ -157,6 +167,12 @@ pub const SegmentHeader = extern struct {
             .loan_count = std.atomic.Value(u64).init(0),
             .published_count = std.atomic.Value(u64).init(0),
             .dropped_count = std.atomic.Value(u64).init(0),
+            .latched_offset = std.atomic.Value(u64).init(0),
+            .latched_generation = std.atomic.Value(u32).init(0),
+            .latched_length = std.atomic.Value(u32).init(0),
+            .last_publish_ns = std.atomic.Value(u64).init(0),
+            .liveliness_ns = std.atomic.Value(u64).init(0),
+            .latch_lock = std.atomic.Value(u32).init(0),
         };
     }
 
@@ -227,6 +243,9 @@ comptime {
     std.debug.assert(@offsetOf(SegmentHeader, "name") == 88);
     std.debug.assert(@offsetOf(SegmentHeader, "free_head") == 152);
     std.debug.assert(@offsetOf(SegmentHeader, "dropped_count") == 200);
+    std.debug.assert(@offsetOf(SegmentHeader, "latched_offset") == 208);
+    std.debug.assert(@offsetOf(SegmentHeader, "liveliness_ns") == 232);
+    std.debug.assert(@offsetOf(SegmentHeader, "latch_lock") == 240);
 }
 
 test "abi: handle rejects zero payload for real messages" {

@@ -203,6 +203,106 @@ pub const Topic = struct {
             .ring_capacity = header.ring_capacity,
         };
     }
+
+    /// Refresh the liveliness timestamp for `manual_by_topic` style policies.
+    pub fn heartbeat(self: *Topic) void {
+        self.segment.header.liveliness_ns.store(platform.epochNanos(), .release);
+    }
+
+    pub fn livelinessAlive(self: *const Topic, lease_ns: u64) bool {
+        const last = self.segment.header.liveliness_ns.load(.acquire);
+        if (last == 0) return false;
+        const now = platform.epochNanos();
+        return now >= last and now - last <= lease_ns;
+    }
+
+    /// Deadline is advisory: it reports whether the configured interval since
+    /// the last publish has been exceeded.
+    pub fn deadlineMissed(self: *const Topic, now_ns: u64) bool {
+        const deadline = self.qos.deadline_ns orelse return false;
+        const last = self.segment.header.last_publish_ns.load(.acquire);
+        if (last == 0) return false;
+        return now_ns > last and now_ns - last > deadline;
+    }
+
+    pub fn latchedHandle(self: *const Topic) ?abi.MessageHandle {
+        const header = self.segment.header;
+        const offset = header.latched_offset.load(.acquire);
+        if (offset == 0) return null;
+        return .{
+            .segment_id = header.segment_id,
+            .generation = header.latched_generation.load(.acquire),
+            .offset = offset,
+            .length = header.latched_length.load(.acquire),
+        };
+    }
+
+    /// Take the transient-local latched sample. The caller owns the returned
+    /// reference and must call `release`.
+    pub fn takeLatched(self: *Topic) Error!?Received {
+        const handle = self.latchedHandle() orelse return null;
+        const block = self.arena.validate(handle) catch return null;
+        if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.published)) return null;
+        self.arena.retain(handle) catch return null;
+        return .{
+            .topic = self,
+            .handle = handle,
+            .payload = self.arena.payloadAtConst(handle.offset, handle.length),
+            .kind = .data,
+            .flags = 0,
+            .timestamp_ns = self.segment.header.last_publish_ns.load(.acquire),
+        };
+    }
+
+    /// Release the transient-local latch and clear it.
+    pub fn clearLatch(self: *Topic) void {
+        const header = self.segment.header;
+        while (header.latch_lock.cmpxchgWeak(0, 1, .acquire, .monotonic) != null) {
+            std.atomic.spinLoopHint();
+        }
+        defer header.latch_lock.store(0, .release);
+
+        const old = abi.MessageHandle{
+            .segment_id = header.segment_id,
+            .generation = header.latched_generation.load(.acquire),
+            .offset = header.latched_offset.load(.acquire),
+            .length = header.latched_length.load(.acquire),
+        };
+        header.latched_offset.store(0, .release);
+        header.latched_generation.store(0, .release);
+        header.latched_length.store(0, .release);
+        if (old.offset != 0) self.arena.release(old) catch {};
+    }
+
+    fn notePublished(self: *Topic, handle: abi.MessageHandle, timestamp_ns: u64) void {
+        self.segment.header.last_publish_ns.store(timestamp_ns, .release);
+        if (self.qos.durability == .transient_local) self.latch(handle);
+    }
+
+    fn latch(self: *Topic, handle: abi.MessageHandle) void {
+        const header = self.segment.header;
+        while (header.latch_lock.cmpxchgWeak(0, 1, .acquire, .monotonic) != null) {
+            std.atomic.spinLoopHint();
+        }
+        defer header.latch_lock.store(0, .release);
+
+        self.arena.retain(handle) catch return;
+
+        const old = abi.MessageHandle{
+            .segment_id = header.segment_id,
+            .generation = header.latched_generation.load(.acquire),
+            .offset = header.latched_offset.load(.acquire),
+            .length = header.latched_length.load(.acquire),
+        };
+
+        header.latched_offset.store(handle.offset, .release);
+        header.latched_generation.store(handle.generation, .release);
+        header.latched_length.store(@truncate(handle.length), .release);
+
+        if (old.offset != 0 and !old.eql(handle)) {
+            self.arena.release(old) catch {};
+        }
+    }
 };
 
 pub const Publisher = struct {
@@ -269,6 +369,7 @@ pub const Publisher = struct {
                     else => return err,
                 };
                 sample.state = .published;
+                self.topic.notePublished(sample.handle, entry.timestamp_ns);
                 return if (evicted) .dropped_oldest else .published;
             },
             .drop_newest => {
@@ -282,6 +383,7 @@ pub const Publisher = struct {
                     else => return err,
                 };
                 sample.state = .published;
+                self.topic.notePublished(sample.handle, entry.timestamp_ns);
                 return if (evicted) .dropped_oldest else .published;
             },
             .drop_oldest => {
@@ -308,6 +410,7 @@ pub const Publisher = struct {
                         else => return err,
                     };
                     sample.state = .published;
+                    self.topic.notePublished(sample.handle, entry.timestamp_ns);
                     return if (dropped) .dropped_oldest else .published;
                 }
             },
@@ -367,6 +470,11 @@ pub const Subscriber = struct {
                 .timestamp_ns = entry.timestamp_ns,
             };
         }
+    }
+
+    /// Take the transient-local latched sample if one exists.
+    pub fn takeLatched(self: *Subscriber) Error!?Received {
+        return self.topic.takeLatched();
     }
 
     /// Block until a sample arrives or `timeout_ns` expires (null = wait
@@ -594,4 +702,75 @@ test "topic: lifespan expiry drops the sample on take" {
     try std.testing.expectEqual(@as(?Received, null), try subscriber.take());
     try std.testing.expectEqual(@as(u64, 1), topic.stats().dropped_total);
     try std.testing.expectEqual(@as(u64, 0), topic.stats().queued);
+}
+
+test "topic: transient_local latch survives queue release and updates" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-transient",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 4,
+        .qos = .{ .durability = .transient_local, .history = .keep_all, .overflow = .block },
+    });
+    defer topic.deinit();
+
+    var publisher = topic.publisher();
+    var subscriber = topic.subscriber();
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("first"));
+    var queued = (try subscriber.take()).?;
+    queued.release();
+
+    var new_subscriber = topic.subscriber();
+    var latched = (try new_subscriber.takeLatched()).?;
+    try std.testing.expectEqualStrings("first", latched.payload);
+    latched.release();
+
+    try std.testing.expectEqual(PublishResult.published, try publisher.publishSlice("second"));
+    var queued_second = (try subscriber.take()).?;
+    queued_second.release();
+    var latched_second = (try new_subscriber.takeLatched()).?;
+    try std.testing.expectEqualStrings("second", latched_second.payload);
+    latched_second.release();
+
+    topic.clearLatch();
+    try std.testing.expectEqual(@as(u64, 0), topic.stats().outstanding_blocks);
+    try std.testing.expectEqual(topic.stats().block_count, topic.stats().free_blocks);
+}
+
+test "topic: volatile topics expose no latched sample" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-volatile",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 4,
+    });
+    defer topic.deinit();
+
+    var publisher = topic.publisher();
+    _ = try publisher.publishSlice("x");
+    var subscriber = topic.subscriber();
+    try std.testing.expectEqual(@as(?Received, null), try subscriber.takeLatched());
+}
+
+test "topic: heartbeat liveliness and deadline reporting" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-liveness",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 4,
+        .qos = .{ .deadline_ns = 1_000_000, .liveliness_lease_ns = 1_000_000 },
+    });
+    defer topic.deinit();
+
+    topic.heartbeat();
+    try std.testing.expect(topic.livelinessAlive(10_000_000));
+    platform.sleepNanos(2_000_000);
+    try std.testing.expect(!topic.livelinessAlive(1_000_000));
+
+    var publisher = topic.publisher();
+    _ = try publisher.publishSlice("x");
+    const published_at = platform.epochNanos();
+    try std.testing.expect(!topic.deadlineMissed(published_at));
+    platform.sleepNanos(2_000_000);
+    try std.testing.expect(topic.deadlineMissed(platform.epochNanos()));
 }

@@ -117,6 +117,13 @@ pub const Arena = struct {
         _ = self.segment.header.published_count.fetchAdd(1, .acq_rel);
     }
 
+    /// Add one reference to a published block (transient-local latch).
+    pub fn retain(self: *Arena, handle: abi.MessageHandle) Error!void {
+        const block = try self.validate(handle);
+        if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.published)) return error.InvalidState;
+        _ = block.refcount.fetchAdd(1, .acq_rel);
+    }
+
     /// Return a published block to the loaned state when the queue rejected it
     /// (QoS `block` policy). The caller still owns the loan and may retry.
     pub fn revertPublished(self: *Arena, handle: abi.MessageHandle) Error!void {

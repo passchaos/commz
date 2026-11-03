@@ -140,5 +140,5 @@ src/
 - 在 `commz.rpc` 中接入 `cpz` 生成 schema、完整 `cpz.rpc` wire event 解码、capability 生命周期/pipelining 与更完整的 cancel/streaming 测试。
 - 补齐 IPC 的 eventfd/zio wakeup、lease 协调与并发/崩溃压力测试。
 - 接入 `netz` QUIC/HTTP2/3/WebTransport + `vail` TLS + `vort` 压缩。
-- 实现 mDNS multicast responder/querier 与 SSDP；补齐 durability/liveliness。
+- 补齐 automatic liveliness 定时器、deadline 回调与 gossip/durable registry。
 - CUDA 跨进程 open 需独立进程启动；NVSHMEM/NCCL/GPUDirect、ROS2 `r2z`、Zenoh、RDMA/DPDK 后续评估。
