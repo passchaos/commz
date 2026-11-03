@@ -5,6 +5,8 @@
     .minimum_zig_version = "0.16.0",
     .dependencies = .{
         .zio = .{ .path = "../zio" },
+        .cpz = .{ .path = "../cpz" },
+        .fbz = .{ .path = "../fbz" },
     },
     .paths = .{
         "build.zig",

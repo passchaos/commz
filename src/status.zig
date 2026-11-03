@@ -25,7 +25,7 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "core/participant", .status = .partial, .notes = "local topic ownership only; no cross-process participant discovery yet" },
     .{ .name = "core/qos", .status = .partial, .notes = "policy values + overflow + lifespan-on-take; deadline/liveliness not enforced" },
     .{ .name = "discovery/registry", .status = .partial, .notes = "local in-process registry; mDNS/SSDP/broker/gossip absent" },
-    .{ .name = "rpc", .status = .scaffolded, .notes = "types only; no transport" },
+    .{ .name = "rpc", .status = .partial, .notes = "local request/reply, streaming, cancel, deadline, capability, raw/capnp/flatbuffers payload validation; no cpz codegen or network transport" },
     .{ .name = "transport", .status = .scaffolded, .notes = "backend enum only; netz integration absent" },
     .{ .name = "device", .status = .scaffolded, .notes = "memory-domain types only; no DMA-BUF/CUDA adapter" },
     .{ .name = "ros", .status = .scaffolded, .notes = "no r2z bridge" },

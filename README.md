@@ -22,7 +22,7 @@ is complete unless the status table says so.** The source of truth is
 | `core/participant` | partial | Local topic ownership only |
 | `core/qos` | partial | Policy values, overflow and lifespan-on-take implemented; deadline/liveliness not enforced yet |
 | `discovery/registry` | partial | Local in-process registry; no mDNS/SSDP/broker/gossip |
-| `rpc` | scaffolded | Types only; no transport |
+| `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers payload validation; no cpz codegen or network transport |
 | `transport` | scaffolded | Backend enum only; no `netz` integration |
 | `device` | scaffolded | Memory-domain types only; no DMA-BUF/CUDA adapter |
 | `ros`, `zenoh`, `record` | scaffolded | No `r2z` bridge, Zenoh adapter or MCAP recording |
@@ -108,15 +108,38 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 47 tests: ABI layout and hostile configuration, allocator
+The current gate covers 61 tests: ABI layout and hostile configuration, allocator
 exhaustion/stale handles/foreign handles, ring FIFO/full/empty/wrap, all three
 overflow policies, forged ring entries, polling timeout take, lifespan expiry,
 control-record validation, `SCM_RIGHTS` transfer, forked-child attach,
 cross-process publish/take, a four-producer MPMC fork stress test, crashed-owner
 reclaim, UDS server/client transfer, live/stale socket path handling,
-descriptor-count hostile records, and fd-leak checks.
+descriptor-count hostile records, fd-leak checks, RPC unary/streaming/cancel/
+deadline/capability/codec paths, and a forked RPC client.
 
 `docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
+
+## Local RPC (partial)
+
+`commz.rpc` layers a local service transport over three IPC topics
+(`<service>/request`, `<service>/reply`, `<service>/control`):
+
+- `Server` owns the three segments and dispatches method ids to handlers.
+- `Client` publishes a `wire.RequestHeader` + payload loan and receives
+  `wire.ReplyHeader` + payload samples. `call` is unary; `sendRequest` /
+  `receiveReply` allow split-phase use; `receiveStreaming` consumes multiple
+  replies until a final record.
+- Cancel records travel on the control topic. The server drains them before
+  dispatch and handlers may call `CallContext.checkCancelled()` between chunks.
+- Deadlines are absolute epoch nanoseconds in the request header; expired
+  requests are rejected by the server and clients return `DeadlineExceeded`.
+- Methods may require a capability id; mismatches are rejected before dispatch.
+- Payloads are validated according to `wire.Codec`: `raw`, Cap'n Proto flat
+  messages (`cpz`), or FlatBuffers (`fbz`) before a handler sees them.
+
+This is not yet a Cap'n Proto RPC dispatcher: generated interface schemas and
+`cpz.rpc` wire events are not wired into the transport, and RPC over `netz` is
+absent.
 
 ## Boundaries
 

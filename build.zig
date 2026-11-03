@@ -19,6 +19,14 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    const cpz_dep = b.dependency("cpz", .{
+        .target = target,
+        .optimize = optimize,
+    });
+    const fbz_dep = b.dependency("fbz", .{
+        .target = target,
+        .optimize = optimize,
+    });
 
     const commz = b.addModule("commz", .{
         .root_source_file = b.path("src/root.zig"),
@@ -27,6 +35,8 @@ pub fn build(b: *std.Build) void {
         .link_libc = true,
         .imports = &.{
             .{ .name = "zio", .module = zio_dep.module("zio") },
+            .{ .name = "cpz", .module = cpz_dep.module("cpz") },
+            .{ .name = "fbz", .module = fbz_dep.module("fbz") },
         },
     });
 
@@ -45,6 +55,10 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
             .link_libc = true,
+            .imports = &.{
+                .{ .name = "cpz", .module = cpz_dep.module("cpz") },
+                .{ .name = "fbz", .module = fbz_dep.module("fbz") },
+            },
         }),
     });
     const run_unit_tests = b.addRunArtifact(unit_tests);

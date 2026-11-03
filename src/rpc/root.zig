@@ -1,46 +1,41 @@
-//! RPC surface scaffolding. No request/reply transport is implemented in the
-//! IPC milestone; the wire/schema work belongs to the later `commz.rpc` step.
+//! Local RPC: request/reply, server streaming, cancel, deadline, capability,
+//! and raw/Cap'n Proto/FlatBuffers payload validation.
 
 const std = @import("std");
-const qos_mod = @import("../core/qos.zig");
 
-pub const RequestId = u64;
+pub const wire = @import("wire.zig");
+pub const codec = @import("codec.zig");
+pub const service = @import("service.zig");
+pub const local = @import("local.zig");
 
-pub const StreamMode = enum(u8) {
-    unary,
-    server_streaming,
-    client_streaming,
-    bidirectional,
-};
-
-pub const CallOptions = struct {
-    deadline_ns: ?u64 = null,
-    stream: StreamMode = .unary,
-    cancel_on_drop: bool = true,
-    qos: qos_mod.Qos = .{},
-};
-
-pub const Capability = struct {
-    name: []const u8,
-    read: bool = false,
-    write: bool = false,
-    call: bool = false,
-};
+pub const Server = local.Server;
+pub const Client = local.Client;
+pub const CallContext = local.CallContext;
+pub const ReplySink = local.ReplySink;
+pub const CallOptions = local.CallOptions;
+pub const CallResult = local.CallResult;
+pub const Handler = local.Handler;
+pub const HandlerEntry = local.HandlerEntry;
 
 pub const Status = enum {
-    scaffolded,
-    implemented,
+    partial,
 };
 
 pub fn status() Status {
-    return .scaffolded;
+    return .partial;
 }
 
 pub fn available() bool {
-    return false;
+    return true;
 }
 
-test "rpc: scaffold reports itself unavailable" {
-    try std.testing.expect(!available());
-    try std.testing.expectEqual(Status.scaffolded, status());
+comptime {
+    _ = wire;
+    _ = codec;
+    _ = service;
+    _ = local;
+}
+
+test {
+    std.testing.refAllDecls(@This());
 }

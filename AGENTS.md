@@ -4,7 +4,7 @@
 
 `commz` 是 Project-Z 的统一通信层，目标是提供类似 iceoryx2 / Zenoh / ROS 的单机与跨机 IPC/RPC/transport 能力，并在同一套 endpoint/topic/service 语义下支持本地 zero-copy、跨机传输和异构设备内存。
 
-当前状态：本地 IPC MVP（shm arena + UDS + SCM_RIGHTS + loan/publish/take/release + lock-free ring + stale reclaim）已实现并有单元/多进程测试；其余模块（RPC、跨机 transport、device、ROS2/Zenoh、record）仍为脚手架。状态以 `src/status.zig` 与 `README.md` 为准，不得声称未实现模块已完成。
+当前状态：本地 IPC MVP（shm arena + UDS + SCM_RIGHTS + loan/publish/take/release + lock-free ring + stale reclaim）已实现并有单元/多进程测试；本地 RPC 已具备 request/reply、server streaming、cancel、deadline、capability 与 raw/Cap'n Proto/FlatBuffers payload 校验，但尚未接入 cpz codegen/完整 RPC 状态机与跨机 transport；其余模块（跨机 transport、device、ROS2/Zenoh、record）仍为脚手架。状态以 `src/status.zig` 与 `README.md` 为准，不得声称未实现模块已完成。
 
 ## 目标能力
 
@@ -137,6 +137,6 @@ src/
 
 ## 当前待办
 
-- 继续 `commz.rpc`：request/reply、streaming、cancel、deadline、capability；优先 `cpz` schema，控制消息只传 handle。
-- 补齐 IPC 的阻塞/超时 take、lease 协调与并发/崩溃压力测试。
+- 将 `cpz` 生成 schema 与 `cpz.rpc` 状态机接入 `commz.rpc`，补齐 capability 生命周期与更完整的 cancel/streaming 测试。
+- 补齐 IPC 的 eventfd/zio wakeup、lease 协调与并发/崩溃压力测试。
 - DPDK/RDMA/NVLink 在核心稳定后再评估。

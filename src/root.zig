@@ -5,8 +5,11 @@
 //! a bounded block arena, a lock-free ring, loan/publish/take/release, and a
 //! Unix-domain control plane with `SCM_RIGHTS` fd passing.
 //!
-//! Cross-machine transport, RPC, ROS2/Zenoh adapters, recording and device
-//! memory adapters are scaffolded only.
+//! Local RPC (`commz.rpc`) provides request/reply, streaming, cancel, deadline
+//! and capability checks over IPC topics, with raw/Cap'n Proto/FlatBuffers
+//! payload validation. Cross-machine transport, generated cpz RPC dispatch,
+//! ROS2/Zenoh adapters, recording and device memory adapters are still
+//! incomplete or scaffolded.
 
 const std = @import("std");
 

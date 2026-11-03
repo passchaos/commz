@@ -311,6 +311,65 @@ test "integration: descriptor without record and record without descriptor are r
     try std.testing.expectEqual(baseline, countOpenFds());
 }
 
+test "integration: forked client calls the parent RPC server" {
+    const methods = [_]commz.rpc.service.Method{.{ .id = 1, .name = "echo" }};
+    const descriptor = commz.rpc.service.Service{
+        .name = "it-rpc",
+        .interface_id = 1,
+        .methods = &methods,
+    };
+
+    const Echo = struct {
+        fn handle(
+            ctx: ?*anyopaque,
+            call: *commz.rpc.CallContext,
+            request: []const u8,
+            replies: *commz.rpc.ReplySink,
+        ) !void {
+            _ = ctx;
+            _ = call;
+            try replies.sendFinal(request);
+        }
+    };
+    const handlers = [_]commz.rpc.HandlerEntry{.{ .method = methods[0], .handler = Echo.handle }};
+
+    const server = try commz.rpc.Server.create(std.testing.allocator, descriptor, &handlers, null, .{
+        .block_size = 512,
+        .block_count = 16,
+        .ring_capacity = 8,
+    });
+    defer server.deinit();
+
+    var pair = try control.socketPair();
+    const pid = std.c.fork();
+    if (pid < 0) {
+        pair[0].close();
+        pair[1].close();
+        return error.ForkFailed;
+    }
+
+    if (pid == 0) {
+        pair[0].close();
+        var client = commz.rpc.Client.attachFromOffers(
+            std.heap.c_allocator,
+            &pair[1],
+            .{ .timeout_ns = 2_000_000 },
+        ) catch std.c._exit(50);
+        var out: [64]u8 = undefined;
+        const result = client.call(1, "ping", &out, 2_000_000) catch std.c._exit(51);
+        const ok = result.status == .ok and result.written == 4 and std.mem.eql(u8, out[0..4], "ping");
+        client.deinit();
+        pair[1].close();
+        std.c._exit(if (ok) 0 else 52);
+    }
+
+    pair[1].close();
+    defer pair[0].close();
+    try server.offerTo(&pair[0]);
+    _ = try server.serveOnce(2_000_000);
+    try std.testing.expectEqual(@as(c_int, 0), waitFor(pid));
+}
+
 test "integration: four forked producers publish into one MPMC ring" {
     const producers = 4;
     const per_producer = 64;

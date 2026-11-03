@@ -19,6 +19,10 @@ test {
     _ = @import("ipc/control.zig");
     _ = @import("discovery/registry.zig");
     _ = @import("rpc/root.zig");
+    _ = @import("rpc/wire.zig");
+    _ = @import("rpc/codec.zig");
+    _ = @import("rpc/service.zig");
+    _ = @import("rpc/local.zig");
     _ = @import("transport/root.zig");
     _ = @import("device/root.zig");
     _ = @import("ros/root.zig");
@@ -29,7 +33,7 @@ test {
 test "unit root: implementation status is explicit" {
     const status = @import("status.zig");
     try std.testing.expectEqual(status.Status.implemented, status.find("shm/abi").?.status);
-    try std.testing.expectEqual(status.Status.scaffolded, status.find("rpc").?.status);
+    try std.testing.expectEqual(status.Status.partial, status.find("rpc").?.status);
     try std.testing.expectEqual(status.Status.scaffolded, status.find("transport").?.status);
     try std.testing.expectEqual(status.Status.scaffolded, status.find("device").?.status);
 }
