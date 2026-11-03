@@ -21,7 +21,7 @@ is complete unless the status table says so.** The source of truth is
 | `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, descriptor-leak resistance |
 | `core/participant` | partial | Local topic ownership only |
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort degradation and lifespan-on-take implemented; durability/liveliness/deadline not enforced |
-| `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, and bounded mDNS codec/UDP transport; no multicast responder/SSDP/gossip |
+| `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, mDNS codec/UDP and multicast responder/browser; no SSDP/gossip |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers payload validation; no cpz codegen or network transport |
 | `transport` | partial | TCP bounded-frame adapter over `netz` + `zio`; QUIC/HTTP2/3/WebTransport/RDMA/DPDK absent |
 | `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA allocation/copy/IPC handle via dynamically loaded `libcudart`; NVSHMEM/NCCL/GPUDirect absent |
@@ -35,7 +35,7 @@ is complete unless the status table says so.** The source of truth is
 | 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
 | 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers validation; no generated `cpz` schema/`cpz.rpc` state machine |
 | 3. Cross-machine transport | Partial: TCP bounded-frame adapter over `netz`+`zio`; QUIC/HTTP2/HTTP3/WebTransport/TLS/compression absent |
-| 4. QoS/discovery | Partial: QoS policy + local registry + UDS broker + mDNS codec/UDP; no mDNS multicast responder, SSDP, gossip, durability/liveliness enforcement |
+| 4. QoS/discovery | Partial: QoS policy + local registry + UDS broker + mDNS codec/UDP + multicast responder/browser; no SSDP, gossip, durability/liveliness enforcement |
 | 5. Device | Partial: DMA-BUF (udmabuf/dma-heap) + CUDA alloc/copy/IPC handle; no cross-process CUDA open test, NVSHMEM/NCCL/GPUDirect |
 | 6. ROS2/Zenoh/record | Record partial (MCAP); ROS2 (`r2z`) and Zenoh adapters absent |
 | 7. Optional RDMA/DPDK | Not started |
@@ -121,7 +121,7 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 79 tests: ABI layout and hostile configuration, allocator
+The current gate covers 80 tests: ABI layout and hostile configuration, allocator
 exhaustion/stale handles/foreign handles, ring FIFO/full/empty/wrap, all three
 overflow policies, forged ring entries, polling timeout take, lifespan expiry,
 control-record validation, `SCM_RIGHTS` transfer, forked-child attach,
@@ -133,7 +133,8 @@ RPC client, MCAP record/replay round trips, broker register/lookup/unregister
 with a usable transferred segment, a TCP loopback frame round trip, and a
 DMA-BUF descriptor crossing `SCM_RIGHTS` into a forked child, and MCAP file
 persistence, an mDNS announcement UDP round trip, and CUDA device
-allocation/copy/IPC-handle generation on a real GPU.
+allocation/copy/IPC-handle generation on a real GPU, and a multicast mDNS
+query/announce exchange.
 
 `docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
 
@@ -182,8 +183,8 @@ absent.
   `shutdown`. Registration is rejected when the name already exists; unregister
   closes the stored descriptor.
 - `discovery.mdns` provides bounded mDNS announcement/query encoding, parsing
-  with pointer-loop protection, and a UDP socket wrapper. It does not yet run a
-  multicast responder/querier loop.
+  with pointer-loop protection, a UDP socket wrapper, and `Responder`/`Browser`
+  multicast query/announce loops with receive timeouts.
 - SSDP, gossip and a durable central registry are not implemented.
 
 ## Recording (partial)

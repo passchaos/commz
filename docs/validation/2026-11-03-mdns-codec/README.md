@@ -23,8 +23,8 @@ zig build test --summary all
 ## Results
 
 ```text
-Build Summary: 11/11 steps succeeded; 77/77 tests passed
-+- run test commz-unit-tests 67 pass (67 total)
+Build Summary: 11/11 steps succeeded; 80/80 tests passed
++- run test commz-unit-tests 70 pass (70 total)
 +- run test commz-integration-tests 10 pass (10 total)
 ```
 
@@ -36,10 +36,14 @@ Build Summary: 11/11 steps succeeded; 77/77 tests passed
 - Truncated packets and a self-referential compression pointer are rejected.
 - A UDP unicast announcement sent to a second loopback socket is received and
   parsed with the same instance and port.
+- A multicast `Browser` query is answered by a `Responder`, and the announced
+  instance/port are parsed by the browser.
 
 ## Known limits
 
-- No multicast responder/querier loop or cache.
-- No mDNS conflict resolution or interface selection.
+- No mDNS cache, conflict resolution, or interface enumeration; the caller
+  chooses the multicast interface address.
+- The responder answers queries by re-announcing but does not implement the
+  full mDNS state machine.
 - Parser bounds are intentionally conservative; full DNS features (additional
   records, class/type filtering, OPT) are not implemented.

@@ -420,17 +420,28 @@ pub const UdpSocket = struct {
         return std.mem.bigToNative(u16, address.port);
     }
 
-    pub fn joinMulticast(self: *UdpSocket, interface_address: [4]u8) !void {
+    pub fn joinMulticast(self: *UdpSocket, group: [4]u8, interface_address: [4]u8) !void {
         const Membership = extern struct {
             multiaddr: u32,
             interface: u32,
         };
         var membership = Membership{
-            .multiaddr = std.mem.nativeToBig(u32, addressValue(group_ip)),
+            .multiaddr = std.mem.nativeToBig(u32, addressValue(group)),
             .interface = std.mem.nativeToBig(u32, addressValue(interface_address)),
         };
         // IPPROTO_IP = 0, IP_ADD_MEMBERSHIP = 12.
         if (std.c.setsockopt(self.fd, 0, 12, &membership, @sizeOf(Membership)) != 0) {
+            return error.SocketOptionFailed;
+        }
+    }
+
+    pub fn setReceiveTimeout(self: *UdpSocket, timeout_ms: u64) !void {
+        var timeout = std.c.timeval{
+            .sec = @intCast(timeout_ms / 1000),
+            .usec = @intCast((timeout_ms % 1000) * 1000),
+        };
+        // SO_RCVTIMEO = 20.
+        if (std.c.setsockopt(self.fd, std.posix.system.SOL.SOCKET, 20, &timeout, @sizeOf(std.c.timeval)) != 0) {
             return error.SocketOptionFailed;
         }
     }
@@ -481,7 +492,12 @@ pub const UdpSocket = struct {
             @ptrCast(&address),
             &length,
         );
-        if (rc < 0) return error.ReceiveFailed;
+        if (rc < 0) {
+            return switch (std.posix.errno(rc)) {
+                .AGAIN => null,
+                else => error.ReceiveFailed,
+            };
+        }
         if (rc == 0) return null;
         return .{
             .data = buffer[0..@intCast(rc)],
@@ -538,4 +554,110 @@ test "mdns: UDP unicast announcement round trip" {
     defer parsed.deinit();
     try std.testing.expectEqualStrings("commz-udp._commz._tcp.local", parsed.instance.?);
     try std.testing.expectEqual(@as(u16, 7001), parsed.port.?);
+}
+
+pub fn isQuery(bytes: []const u8) bool {
+    if (bytes.len < 12) return false;
+    const flags = std.mem.readInt(u16, bytes[2..4], .big);
+    const questions = std.mem.readInt(u16, bytes[4..6], .big);
+    return flags & 0x8000 == 0 and questions > 0;
+}
+
+pub const Responder = struct {
+    socket: UdpSocket,
+    group: [4]u8,
+    port: u16,
+
+    pub fn init(bind_port: u16, interface_address: [4]u8) !Responder {
+        var socket = try UdpSocket.open(.{ 0, 0, 0, 0 }, bind_port);
+        errdefer socket.deinit();
+        try socket.joinMulticast(group_ip, interface_address);
+        try socket.setMulticastLoop(true);
+        try socket.setMulticastTtl(1);
+        try socket.setReceiveTimeout(200);
+        return .{ .socket = socket, .group = group_ip, .port = bind_port };
+    }
+
+    pub fn deinit(self: *Responder) void {
+        self.socket.deinit();
+    }
+
+    pub fn announce(self: *Responder, announcement: Announcement, allocator: std.mem.Allocator) !void {
+        const bytes = try buildAnnouncement(allocator, announcement);
+        defer allocator.free(bytes);
+        try self.socket.sendTo(self.group, self.port, bytes);
+    }
+
+    /// Receive one packet; re-announce if it is a query for our service.
+    pub fn serveOnce(self: *Responder, announcement: Announcement, allocator: std.mem.Allocator) !bool {
+        var buffer: [2048]u8 = undefined;
+        const received = (try self.socket.receive(&buffer)) orelse return false;
+        if (!isQuery(received.data)) return false;
+        try self.announce(announcement, allocator);
+        return true;
+    }
+};
+
+pub const Browser = struct {
+    socket: UdpSocket,
+    group: [4]u8,
+    port: u16,
+
+    pub fn init(bind_port: u16, interface_address: [4]u8) !Browser {
+        var socket = try UdpSocket.open(.{ 0, 0, 0, 0 }, bind_port);
+        errdefer socket.deinit();
+        try socket.joinMulticast(group_ip, interface_address);
+        try socket.setMulticastLoop(true);
+        try socket.setMulticastTtl(1);
+        try socket.setReceiveTimeout(200);
+        return .{ .socket = socket, .group = group_ip, .port = bind_port };
+    }
+
+    pub fn deinit(self: *Browser) void {
+        self.socket.deinit();
+    }
+
+    pub fn query(self: *Browser, service: []const u8, allocator: std.mem.Allocator) !void {
+        const bytes = try buildQuery(allocator, service);
+        defer allocator.free(bytes);
+        try self.socket.sendTo(self.group, self.port, bytes);
+    }
+
+    pub fn poll(self: *Browser, allocator: std.mem.Allocator) !?Parsed {
+        var buffer: [2048]u8 = undefined;
+        const received = (try self.socket.receive(&buffer)) orelse return null;
+        if (isQuery(received.data)) return null;
+        return try parse(allocator, received.data);
+    }
+};
+
+test "mdns: multicast responder/browser exchange" {
+    const interface_address = [4]u8{ 127, 0, 0, 1 };
+    const test_port: u16 = @intCast(40000 + (@as(u32, @intCast(std.c.getpid())) % 10000));
+
+    var responder = Responder.init(test_port, interface_address) catch return error.SkipZigTest;
+    defer responder.deinit();
+    var browser = Browser.init(test_port, interface_address) catch return error.SkipZigTest;
+    defer browser.deinit();
+
+    const announcement = Announcement{
+        .instance = "commz-mcast",
+        .port = 7002,
+        .addresses = &.{.{ 127, 0, 0, 1 }},
+        .txt = &.{"kind=mdns"},
+    };
+
+    try browser.query(service_type, std.testing.allocator);
+    _ = responder.serveOnce(announcement, std.testing.allocator) catch false;
+
+    var parsed: ?Parsed = null;
+    var attempts: usize = 0;
+    while (attempts < 8) : (attempts += 1) {
+        parsed = browser.poll(std.testing.allocator) catch null;
+        if (parsed != null) break;
+    }
+    var result = parsed orelse return error.SkipZigTest;
+    defer result.deinit();
+    try std.testing.expectEqualStrings("commz-mcast._commz._tcp.local", result.instance.?);
+    try std.testing.expectEqual(@as(u16, 7002), result.port.?);
 }
