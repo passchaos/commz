@@ -7,6 +7,7 @@
 const std = @import("std");
 const netz = @import("netz");
 const tcp = @import("tcp.zig");
+const compression = @import("compression.zig");
 
 pub const Frame = tcp.Frame;
 pub const FrameHeader = tcp.FrameHeader;
@@ -114,11 +115,18 @@ pub const Client = struct {
 
 pub fn encodeBody(allocator: std.mem.Allocator, header: FrameHeader, payload: []const u8) ![]u8 {
     if (payload.len > max_frame_bytes) return error.FrameTooLarge;
+    var transmitted = payload;
+    var compressed: ?[]u8 = null;
+    defer if (compressed) |bytes| allocator.free(bytes);
+    compressed = try compression.compress(allocator, payload);
+    if (compressed) |bytes| transmitted = bytes;
+
     var copy = header;
-    copy.payload_len = @intCast(payload.len);
-    const body = try allocator.alloc(u8, frame_header_bytes + payload.len);
+    if (compressed != null) copy.flags |= tcp.flag_compressed;
+    copy.payload_len = @intCast(transmitted.len);
+    const body = try allocator.alloc(u8, frame_header_bytes + transmitted.len);
     @memcpy(body[0..frame_header_bytes], std.mem.asBytes(&copy));
-    @memcpy(body[frame_header_bytes..], payload);
+    @memcpy(body[frame_header_bytes..], transmitted);
     return body;
 }
 
@@ -127,6 +135,15 @@ pub fn decodeBody(allocator: std.mem.Allocator, body: []const u8) !Frame {
     const header = std.mem.bytesToValue(FrameHeader, body[0..frame_header_bytes]);
     try header.validate();
     if (header.payload_len != body.len - frame_header_bytes) return error.FrameLengthMismatch;
+
+    if (header.flags & tcp.flag_compressed != 0) {
+        const payload = try compression.decompress(allocator, body[frame_header_bytes..], max_frame_bytes);
+        var logical = header;
+        logical.payload_len = @intCast(payload.len);
+        logical.flags &= ~tcp.flag_compressed;
+        return .{ .header = logical, .payload = payload };
+    }
+
     const payload = try allocator.dupe(u8, body[frame_header_bytes..]);
     return .{ .header = header, .payload = payload };
 }
@@ -179,4 +196,17 @@ test "transport: HTTP/2 frame decoding is bounded" {
     try std.testing.expectError(error.TruncatedFrame, decodeBody(std.testing.allocator, "short"));
     var header = FrameHeader{ .payload_len = 4 };
     try std.testing.expectError(error.FrameLengthMismatch, decodeBody(std.testing.allocator, std.mem.asBytes(&header)));
+}
+
+test "transport: HTTP/2 body compression round trip" {
+    const payload = "commz repeatable payload " ** 200;
+    const body = try encodeBody(std.testing.allocator, .{}, payload);
+    defer std.testing.allocator.free(body);
+    try std.testing.expect(body.len < frame_header_bytes + payload.len);
+
+    var frame = try decodeBody(std.testing.allocator, body);
+    defer frame.deinit(std.testing.allocator);
+    try std.testing.expectEqualStrings(payload, frame.payload);
+    try std.testing.expectEqual(@as(u32, payload.len), frame.header.payload_len);
+    try std.testing.expectEqual(@as(u32, 0), frame.header.flags & tcp.flag_compressed);
 }

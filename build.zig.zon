@@ -10,6 +10,7 @@
         .mcap = .{ .path = "../mcap" },
         .netz = .{ .path = "../netz" },
         .r2z = .{ .path = "../r2z" },
+        .vort = .{ .path = "../vort" },
     },
     .paths = .{
         "build.zig",

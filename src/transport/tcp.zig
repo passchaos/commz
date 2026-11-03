@@ -12,6 +12,9 @@ pub const frame_version: u16 = 1;
 pub const frame_header_bytes: usize = 32;
 pub const max_frame_bytes: usize = 1 << 20;
 
+/// Set when the transmitted payload is LZ4-frame compressed.
+pub const flag_compressed: u32 = 1 << 0;
+
 pub const Kind = enum(u16) {
     data = 0,
     control = 1,
