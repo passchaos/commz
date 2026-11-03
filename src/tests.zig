@@ -44,6 +44,7 @@ test {
     _ = @import("device/nccl.zig");
     _ = @import("device/nvshmem.zig");
     _ = @import("device/gpudirect.zig");
+    _ = @import("device/nvml.zig");
     _ = @import("ros/root.zig");
     _ = @import("zenoh/root.zig");
     _ = @import("record/root.zig");

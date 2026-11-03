@@ -16,6 +16,7 @@ pub const topology = @import("topology.zig");
 pub const nccl = @import("nccl.zig");
 pub const nvshmem = @import("nvshmem.zig");
 pub const gpudirect = @import("gpudirect.zig");
+pub const nvml = @import("nvml.zig");
 pub const cuda_ipc = @import("cuda_ipc.zig");
 pub const DmaBuf = dmabuf.DmaBuf;
 
