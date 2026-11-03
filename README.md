@@ -24,7 +24,7 @@ is complete unless the status table says so.** The source of truth is
 | `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, mDNS/SSDP responder/browser loops, UDP gossip, and durable metadata snapshots; broker descriptor persistence absent |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation, `cpz.rpc` question tracking, generated cpz/pbz schemas, and a gRPC unary adapter over `netz`; no full wire events/capability lifetimes |
 | `transport` | partial | TCP, TLS, HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport frame adapters over `netz` + `zio`, all with optional LZ4 frame compression; production TLS policy and RDMA/DPDK absent |
-| `device` | partial | DMA-BUF via `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA allocation/copy/IPC handle and cross-process open; synthetic PCIe/NVLink/XGMI/CXL topology model; NVSHMEM/NCCL/GPUDirect absent |
+| `device` | partial | DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, dynamic NCCL/NVSHMEM/GPUDirect adapters; vendor libraries absent on this host |
 | `record` | partial | MCAP recording, file persistence and replay via `mcap`; no live daemon or diagnostics |
 | `ros` | partial | Optional `r2z` bridge maps commz payloads to `std_msgs/ByteMultiArray`; built with `-Dros=true` |
 | `zenoh` | partial | Local key-expression adapter subset (`KeyExpr`, put/subscribe over commz IPC); no Zenoh wire protocol |
@@ -37,7 +37,7 @@ is complete unless the status table says so.** The source of truth is
 | 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation, `cpz.rpc` question tracking, generated cpz/pbz schemas, gRPC unary adapter and large-data payloads; no full wire events/capability lifetimes |
 | 3. Cross-machine transport | Partial: TCP, TLS, HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport adapters over `netz`+`zio`, with LZ4 frame compression; production TLS trust policy and RDMA/DPDK absent |
 | 4. QoS/discovery | Partial: QoS policy + transient-local latch + liveliness/deadline reporting + local registry + UDS broker with TTL purge + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |
-| 5. Device | Partial: DMA-BUF (udmabuf/dma-heap) + CUDA alloc/copy/IPC handle and cross-process open + synthetic device topology; NVSHMEM/NCCL/GPUDirect absent |
+| 5. Device | Partial: DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, dynamic NCCL/NVSHMEM/GPUDirect adapters; vendor libraries absent on this host |
 | 6. ROS2/Zenoh/record | Partial: MCAP recording/replay + optional `r2z` ByteMultiArray bridge + local Zenoh key-expression adapter subset; no Zenoh wire protocol |
 | 7. Optional RDMA/DPDK | Not started |
 
@@ -122,7 +122,7 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 113 tests:
+The current gate covers 116 tests:
 
 - ABI layout/validation, allocator exhaustion, stale/foreign/misaligned handles.
 - Ring FIFO/full/empty/wrap, all overflow policies, keep-last depth, best-effort
@@ -139,6 +139,8 @@ The current gate covers 113 tests:
 - Zenoh key-expression matching and local put/subscribe over commz topics.
 - Broker heartbeat refresh and TTL purge of expired registrations.
 - A synthetic host + two-GPU PCIe/NVLink topology with path and domain checks.
+- Dynamic NCCL/NVSHMEM adapters report missing runtimes; a GPUDirect model
+  checks network-link paths.
 - Build-time `cpzc` and `protoc-gen-pbz` generated `Ping` schemas used in typed
   unary RPC round trips, a gRPC unary round trip over `netz`, and Parquet/Arrow
   IPC payload round trips via `boltha`.
@@ -308,6 +310,9 @@ zig build test-ros -Dros=true
 `device.topology` is a validated in-memory device/link model using
 `DeviceLinkKind` (PCIe/NVLink/XGMI/CXL/network), with memory-domain masks,
 direct-link lookup and bounded path reachability. It does not probe hardware.
+`device.nccl`/`device.nvshmem` dynamically load vendor libraries and report
+`RuntimeNotFound` when absent. `device.gpudirect` models network-link RDMA paths
+and requires both CUDA IPC and `libibverbs` for `available()`.
 
 `device.cuda_ipc` dynamically loads `libcudart` and exposes device allocation,
 host/device copies, `cudaIpcGetMemHandle` and `cudaIpcOpenMemHandle`/close.

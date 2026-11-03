@@ -41,6 +41,9 @@ test {
     _ = @import("device/dmabuf.zig");
     _ = @import("device/cuda_ipc.zig");
     _ = @import("device/topology.zig");
+    _ = @import("device/nccl.zig");
+    _ = @import("device/nvshmem.zig");
+    _ = @import("device/gpudirect.zig");
     _ = @import("ros/root.zig");
     _ = @import("zenoh/root.zig");
     _ = @import("record/root.zig");
