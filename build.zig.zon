@@ -8,6 +8,7 @@
         .cpz = .{ .path = "../cpz" },
         .fbz = .{ .path = "../fbz" },
         .mcap = .{ .path = "../mcap" },
+        .netz = .{ .path = "../netz" },
     },
     .paths = .{
         "build.zig",

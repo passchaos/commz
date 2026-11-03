@@ -23,7 +23,7 @@ is complete unless the status table says so.** The source of truth is
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort degradation and lifespan-on-take implemented; durability/liveliness/deadline not enforced |
 | `discovery` | partial | Local in-process registry + UDS broker with register/lookup/unregister and `SCM_RIGHTS` fd transfer; no mDNS/SSDP/gossip |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers payload validation; no cpz codegen or network transport |
-| `transport` | scaffolded | Backend enum only; no `netz` integration |
+| `transport` | partial | TCP bounded-frame adapter over `netz` + `zio`; QUIC/HTTP2/3/WebTransport/RDMA/DPDK absent |
 | `device` | scaffolded | Memory-domain types only; no DMA-BUF/CUDA adapter |
 | `record` | partial | MCAP recording/replay via `mcap`; no live daemon or diagnostics |
 | `ros`, `zenoh` | scaffolded | No `r2z` bridge or Zenoh adapter |
@@ -109,7 +109,7 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 66 tests: ABI layout and hostile configuration, allocator
+The current gate covers 68 tests: ABI layout and hostile configuration, allocator
 exhaustion/stale handles/foreign handles, ring FIFO/full/empty/wrap, all three
 overflow policies, forged ring entries, polling timeout take, lifespan expiry,
 control-record validation, `SCM_RIGHTS` transfer, forked-child attach,
@@ -117,8 +117,8 @@ cross-process publish/take, a four-producer MPMC fork stress test, crashed-owner
 reclaim, UDS server/client transfer, live/stale socket path handling,
 descriptor-count hostile records, fd-leak checks, keep-last depth, best-effort
 degradation, RPC unary/streaming/cancel/deadline/capability/codec paths, a forked
-RPC client, MCAP record/replay round trips, and broker register/lookup/
-unregister with a usable transferred segment.
+RPC client, MCAP record/replay round trips, broker register/lookup/unregister
+with a usable transferred segment, and a TCP loopback frame round trip.
 
 `docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
 
@@ -143,6 +143,19 @@ unregister with a usable transferred segment.
 This is not yet a Cap'n Proto RPC dispatcher: generated interface schemas and
 `cpz.rpc` wire events are not wired into the transport, and RPC over `netz` is
 absent.
+
+## Cross-machine transport (partial)
+
+`transport.tcp` is a bounded-frame adapter over `netz`/`zio`:
+
+- `Server.init` uses `netz.runtime.listenTcp`; `accept` returns a heap-owned
+  `Connection` with `std.Io` stream reader/writer buffers.
+- `connect` uses `netz.stream.connect.ip` with an optional timeout.
+- Frames carry an explicit `FrameHeader` (magic, version, kind, stream id, flags,
+  payload length, sequence). Payloads are bounded by `max_frame_bytes` (1 MiB) and
+  validated before allocation.
+- TCP is the only available backend; QUIC/HTTP2/3/WebTransport/RDMA/DPDK return
+  `available == false` and are not implemented.
 
 ## Discovery (partial)
 

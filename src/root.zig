@@ -61,6 +61,7 @@ pub const discovery = struct {
 
 pub const rpc = @import("rpc/root.zig");
 pub const transport = @import("transport/root.zig");
+pub const tcp = transport.tcp;
 pub const device = @import("device/root.zig");
 pub const ros = @import("ros/root.zig");
 pub const zenoh = @import("zenoh/root.zig");

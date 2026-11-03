@@ -10,3 +10,4 @@ zig-cache/
 *.pdb
 *.tmp
 .DS_Store
+zig-pkg/

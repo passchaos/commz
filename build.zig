@@ -31,6 +31,10 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    const netz_dep = b.dependency("netz", .{
+        .target = target,
+        .optimize = optimize,
+    });
 
     const commz = b.addModule("commz", .{
         .root_source_file = b.path("src/root.zig"),
@@ -42,6 +46,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "cpz", .module = cpz_dep.module("cpz") },
             .{ .name = "fbz", .module = fbz_dep.module("fbz") },
             .{ .name = "mcap", .module = mcap_dep.module("mcap") },
+            .{ .name = "netz", .module = netz_dep.module("netz") },
         },
     });
 
@@ -64,6 +69,7 @@ pub fn build(b: *std.Build) void {
                 .{ .name = "cpz", .module = cpz_dep.module("cpz") },
                 .{ .name = "fbz", .module = fbz_dep.module("fbz") },
                 .{ .name = "mcap", .module = mcap_dep.module("mcap") },
+                .{ .name = "netz", .module = netz_dep.module("netz") },
             },
         }),
     });
