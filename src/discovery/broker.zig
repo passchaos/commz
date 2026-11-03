@@ -1,0 +1,336 @@
+//! Local discovery broker over the Unix-domain control plane.
+//!
+//! The broker stores registered segment descriptors (including the memfd) and
+//! hands them to lookup clients with `SCM_RIGHTS`. This is the broker baseline
+//! for local discovery; mDNS/SSDP/gossip are not implemented.
+
+const std = @import("std");
+const posix = std.posix;
+const abi = @import("../abi.zig");
+const control = @import("../ipc/control.zig");
+const Topic = @import("../shm/topic.zig").Topic;
+
+pub const max_entries: usize = 1024;
+
+pub const Error = error{
+    InvalidPath,
+    AlreadyRegistered,
+    NotRegistered,
+    InvalidReply,
+    BrokerFull,
+    InvalidName,
+    SendFailed,
+    ShortWrite,
+};
+
+const Entry = struct {
+    name: []u8,
+    fd: posix.fd_t,
+    segment_id: u32,
+    total_size: u64,
+    block_size: u64,
+    block_count: u64,
+    ring_capacity: u64,
+    generation: u64,
+};
+
+pub const Broker = struct {
+    allocator: std.mem.Allocator,
+    server: control.Server,
+    entries: std.ArrayList(Entry) = .empty,
+
+    pub fn init(allocator: std.mem.Allocator, path: []const u8) !*Broker {
+        const broker = try allocator.create(Broker);
+        errdefer allocator.destroy(broker);
+        broker.* = .{
+            .allocator = allocator,
+            .server = try control.Server.init(path),
+        };
+        return broker;
+    }
+
+    pub fn deinit(self: *Broker) void {
+        for (self.entries.items) |entry| {
+            _ = std.c.close(entry.fd);
+            self.allocator.free(entry.name);
+        }
+        self.entries.deinit(self.allocator);
+        self.server.deinit();
+        self.allocator.destroy(self);
+    }
+
+    pub fn count(self: *const Broker) usize {
+        return self.entries.items.len;
+    }
+
+    /// Serve until a shutdown record is received.
+    pub fn run(self: *Broker) !void {
+        while (try self.serveOnce()) {}
+    }
+
+    /// Serve one request. Returns false after a shutdown record.
+    pub fn serveOnce(self: *Broker) !bool {
+        var connection = try self.server.accept();
+        defer connection.close();
+
+        const received = connection.receive() catch return true;
+        const message = received.message;
+        const kind = std.enums.fromInt(control.Kind, message.kind) orelse {
+            if (received.fd) |fd| _ = std.c.close(fd);
+            self.replyStatus(&connection, .reject, control.Status.invalid_request) catch {};
+            return true;
+        };
+        switch (kind) {
+            .register => return self.handleRegister(&connection, message, received.fd),
+            .lookup => return self.handleLookup(&connection, message),
+            .unregister => return self.handleUnregister(&connection, message),
+            .heartbeat => {
+                if (received.fd) |fd| _ = std.c.close(fd);
+                self.replyStatus(&connection, .accept_segment, control.Status.ok) catch {};
+                return true;
+            },
+            .shutdown => {
+                if (received.fd) |fd| _ = std.c.close(fd);
+                self.replyStatus(&connection, .accept_segment, control.Status.ok) catch {};
+                return false;
+            },
+            else => {
+                if (received.fd) |fd| _ = std.c.close(fd);
+                self.replyStatus(&connection, .reject, control.Status.invalid_request) catch {};
+                return true;
+            },
+        }
+    }
+
+    fn handleRegister(self: *Broker, connection: *control.Connection, message: control.ControlMessage, fd: ?posix.fd_t) !bool {
+        const registered_fd = fd orelse {
+            self.replyStatus(connection, .reject, control.Status.invalid_request) catch {};
+            return true;
+        };
+        if (self.find(message.nameSlice()) != null) {
+            _ = std.c.close(registered_fd);
+            self.replyStatus(connection, .reject, control.Status.already_registered) catch {};
+            return true;
+        }
+        if (self.entries.items.len >= max_entries) {
+            _ = std.c.close(registered_fd);
+            self.replyStatus(connection, .reject, control.Status.busy) catch {};
+            return true;
+        }
+
+        const owned_name = try self.allocator.dupe(u8, message.nameSlice());
+        errdefer self.allocator.free(owned_name);
+        try self.entries.append(self.allocator, .{
+            .name = owned_name,
+            .fd = registered_fd,
+            .segment_id = message.segment_id,
+            .total_size = message.total_size,
+            .block_size = message.block_size,
+            .block_count = message.block_count,
+            .ring_capacity = message.ring_capacity,
+            .generation = message.generation,
+        });
+        self.replyStatus(connection, .accept_segment, control.Status.ok) catch {};
+        return true;
+    }
+
+    fn handleLookup(self: *Broker, connection: *control.Connection, message: control.ControlMessage) !bool {
+        const entry = self.find(message.nameSlice()) orelse {
+            var reply = control.ControlMessage{};
+            reply.kind = @intFromEnum(control.Kind.lookup_reply);
+            reply.status = control.Status.not_found;
+            reply.fd_count = 0;
+            reply.name = message.name;
+            connection.send(reply, null) catch {};
+            return true;
+        };
+
+        const layout = abi.Layout.compute(
+            entry.block_size,
+            entry.block_count,
+            entry.ring_capacity,
+            std.heap.page_size_min,
+        ) catch {
+            self.replyStatus(connection, .reject, control.Status.invalid_request) catch {};
+            return true;
+        };
+        var reply = control.ControlMessage{};
+        reply.kind = @intFromEnum(control.Kind.lookup_reply);
+        reply.status = control.Status.ok;
+        reply.fd_count = 1;
+        reply.segment_id = entry.segment_id;
+        reply.total_size = layout.total_size;
+        reply.block_size = entry.block_size;
+        reply.block_count = entry.block_count;
+        reply.ring_capacity = entry.ring_capacity;
+        reply.generation = entry.generation;
+        reply.name = message.name;
+        connection.send(reply, entry.fd) catch {};
+        return true;
+    }
+
+    fn handleUnregister(self: *Broker, connection: *control.Connection, message: control.ControlMessage) !bool {
+        if (self.remove(message.nameSlice())) {
+            self.replyStatus(connection, .accept_segment, control.Status.ok) catch {};
+        } else {
+            self.replyStatus(connection, .reject, control.Status.not_found) catch {};
+        }
+        return true;
+    }
+
+    fn replyStatus(self: *Broker, connection: *control.Connection, kind: control.Kind, status: u32) !void {
+        _ = self;
+        var reply = control.ControlMessage.initControl(kind);
+        reply.status = status;
+        try connection.send(reply, null);
+    }
+
+    fn find(self: *Broker, name: []const u8) ?Entry {
+        for (self.entries.items) |entry| {
+            if (std.mem.eql(u8, entry.name, name)) return entry;
+        }
+        return null;
+    }
+
+    fn remove(self: *Broker, name: []const u8) bool {
+        for (self.entries.items, 0..) |entry, index| {
+            if (std.mem.eql(u8, entry.name, name)) {
+                _ = std.c.close(entry.fd);
+                self.allocator.free(entry.name);
+                _ = self.entries.swapRemove(index);
+                return true;
+            }
+        }
+        return false;
+    }
+};
+
+pub const Client = struct {
+    path: []const u8,
+
+    pub fn init(path: []const u8) Client {
+        return .{ .path = path };
+    }
+
+    pub fn registerTopic(self: *const Client, topic: *Topic) Error!void {
+        const header = topic.segment.header;
+        const layout = abi.Layout.compute(
+            header.block_size,
+            header.block_count,
+            header.ring_capacity,
+            std.heap.page_size_min,
+        ) catch return error.InvalidReply;
+        const message = control.ControlMessage.initRegister(
+            topic.name(),
+            topic.segmentId(),
+            layout,
+            header.block_size,
+            header.block_count,
+            header.ring_capacity,
+            header.generation,
+        ) catch return error.InvalidName;
+        message.validate() catch return error.InvalidReply;
+
+        var connection = control.connect(self.path) catch return error.InvalidPath;
+        defer connection.close();
+        try connection.send(message, topic.segmentFd());
+        const result = connection.receive() catch return error.InvalidReply;
+        if (result.fd) |fd| _ = std.c.close(fd);
+        if (result.message.status == control.Status.already_registered) return error.AlreadyRegistered;
+        if (result.message.status != control.Status.ok) return error.InvalidReply;
+    }
+
+    /// Look up a registered segment. The caller owns the returned descriptor
+    /// and must pass it to `Topic.attach` (or close it).
+    pub fn lookup(self: *const Client, name: []const u8) Error!?control.Offer {
+        const message = control.ControlMessage.initLookup(name) catch return error.InvalidName;
+        var connection = control.connect(self.path) catch return error.InvalidPath;
+        defer connection.close();
+        try connection.send(message, null);
+
+        const result = connection.receive() catch return error.InvalidReply;
+        if (result.message.status == control.Status.not_found) {
+            if (result.fd) |fd| _ = std.c.close(fd);
+            return null;
+        }
+        if (result.message.kind != @intFromEnum(control.Kind.lookup_reply) or result.fd == null) {
+            if (result.fd) |fd| _ = std.c.close(fd);
+            return error.InvalidReply;
+        }
+        return .{ .message = result.message, .fd = result.fd.? };
+    }
+
+    pub fn unregister(self: *const Client, name: []const u8) Error!bool {
+        var message = control.ControlMessage.initControl(.unregister);
+        if (name.len == 0 or name.len > abi.max_name_len) return error.InvalidName;
+        @memcpy(message.name[0..name.len], name);
+        message.validate() catch return error.InvalidName;
+
+        var connection = control.connect(self.path) catch return error.InvalidPath;
+        defer connection.close();
+        try connection.send(message, null);
+        const result = connection.receive() catch return error.InvalidReply;
+        if (result.fd) |fd| _ = std.c.close(fd);
+        if (result.message.status == control.Status.not_found) return false;
+        if (result.message.status != control.Status.ok) return error.InvalidReply;
+        return true;
+    }
+
+    pub fn shutdown(self: *const Client) !void {
+        const message = control.ControlMessage.initControl(.shutdown);
+        var connection = try control.connect(self.path);
+        defer connection.close();
+        try connection.send(message, null);
+        const result = try connection.receive();
+        if (result.fd) |fd| _ = std.c.close(fd);
+    }
+};
+
+test "broker: register, lookup and unregister a topic" {
+    var path_buffer: [108]u8 = undefined;
+    const path = try std.fmt.bufPrint(path_buffer[0..], "/tmp/commz-broker-{d}.sock", .{std.c.getpid()});
+
+    const broker = try Broker.init(std.heap.c_allocator, path);
+    defer broker.deinit();
+    const client = Client.init(path);
+
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "broker/topic",
+        .block_size = 512,
+        .block_count = 16,
+        .ring_capacity = 8,
+    });
+    defer topic.deinit();
+
+    // Use a forked broker so the client can block on replies.
+    const pid = std.c.fork();
+    if (pid < 0) return error.ForkFailed;
+    if (pid == 0) {
+        // Child owns the broker state; serve register, lookup and shutdown.
+        broker.run() catch std.c._exit(1);
+        std.c._exit(0);
+    }
+
+    try client.registerTopic(topic);
+    var offer = (try client.lookup("broker/topic")).?;
+    defer offer.close();
+    try std.testing.expectEqual(topic.segmentId(), offer.message.segment_id);
+
+    var attached = try Topic.attach(std.testing.allocator, offer.fd, .{});
+    offer.fd = -1;
+    defer attached.deinit();
+    var publisher = attached.publisher();
+    var subscriber = attached.subscriber();
+    _ = try publisher.publishSlice("via-broker");
+    var received = (try subscriber.take()).?;
+    defer received.release();
+    try std.testing.expectEqualStrings("via-broker", received.payload);
+
+    try std.testing.expect(try client.unregister("broker/topic"));
+    try std.testing.expect((try client.lookup("broker/topic")) == null);
+    try client.shutdown();
+
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
+    try std.testing.expectEqual(@as(c_int, 0), status);
+}

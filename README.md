@@ -21,7 +21,7 @@ is complete unless the status table says so.** The source of truth is
 | `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, descriptor-leak resistance |
 | `core/participant` | partial | Local topic ownership only |
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort degradation and lifespan-on-take implemented; durability/liveliness/deadline not enforced |
-| `discovery/registry` | partial | Local in-process registry; no mDNS/SSDP/broker/gossip |
+| `discovery` | partial | Local in-process registry + UDS broker with register/lookup/unregister and `SCM_RIGHTS` fd transfer; no mDNS/SSDP/gossip |
 | `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers payload validation; no cpz codegen or network transport |
 | `transport` | scaffolded | Backend enum only; no `netz` integration |
 | `device` | scaffolded | Memory-domain types only; no DMA-BUF/CUDA adapter |
@@ -109,7 +109,7 @@ zig fmt .
 zig build test
 ```
 
-The current gate covers 65 tests: ABI layout and hostile configuration, allocator
+The current gate covers 66 tests: ABI layout and hostile configuration, allocator
 exhaustion/stale handles/foreign handles, ring FIFO/full/empty/wrap, all three
 overflow policies, forged ring entries, polling timeout take, lifespan expiry,
 control-record validation, `SCM_RIGHTS` transfer, forked-child attach,
@@ -117,7 +117,8 @@ cross-process publish/take, a four-producer MPMC fork stress test, crashed-owner
 reclaim, UDS server/client transfer, live/stale socket path handling,
 descriptor-count hostile records, fd-leak checks, keep-last depth, best-effort
 degradation, RPC unary/streaming/cancel/deadline/capability/codec paths, a forked
-RPC client, and MCAP record/replay round trips.
+RPC client, MCAP record/replay round trips, and broker register/lookup/
+unregister with a usable transferred segment.
 
 `docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
 
@@ -142,6 +143,17 @@ RPC client, and MCAP record/replay round trips.
 This is not yet a Cap'n Proto RPC dispatcher: generated interface schemas and
 `cpz.rpc` wire events are not wired into the transport, and RPC over `netz` is
 absent.
+
+## Discovery (partial)
+
+- `discovery.registry.Registry` is the in-process name/metadata registry.
+- `discovery.broker.Broker` serves a Unix-domain socket and stores registered
+  segment descriptors, including the memfd. `lookup` returns the descriptor with
+  `SCM_RIGHTS`, so the caller can attach the topic directly.
+- `discovery.broker.Client` provides `registerTopic`, `lookup`, `unregister` and
+  `shutdown`. Registration is rejected when the name already exists; unregister
+  closes the stored descriptor.
+- mDNS, SSDP, gossip and a durable central registry are not implemented.
 
 ## Recording (partial)
 

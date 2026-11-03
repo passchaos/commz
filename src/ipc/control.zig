@@ -19,6 +19,11 @@ pub const Kind = enum(u16) {
     accept_segment = 2,
     reject = 3,
     heartbeat = 4,
+    register = 5,
+    unregister = 6,
+    lookup = 7,
+    lookup_reply = 8,
+    shutdown = 9,
 };
 
 pub const Status = struct {
@@ -26,6 +31,8 @@ pub const Status = struct {
     pub const unsupported: u32 = 1;
     pub const invalid_request: u32 = 2;
     pub const busy: u32 = 3;
+    pub const not_found: u32 = 4;
+    pub const already_registered: u32 = 5;
 };
 
 pub const ControlMessage = extern struct {
@@ -44,9 +51,33 @@ pub const ControlMessage = extern struct {
     _reserved: [24]u8 = [_]u8{0} ** 24,
 
     pub fn initOffer(name: []const u8, segment_id: u32, layout: abi.Layout, block_size: u64, block_count: u64, ring_capacity: u64, generation: u64) !ControlMessage {
+        return initSegmentRecord(.offer_segment, name, segment_id, layout, block_size, block_count, ring_capacity, generation);
+    }
+
+    pub fn initRegister(name: []const u8, segment_id: u32, layout: abi.Layout, block_size: u64, block_count: u64, ring_capacity: u64, generation: u64) !ControlMessage {
+        return initSegmentRecord(.register, name, segment_id, layout, block_size, block_count, ring_capacity, generation);
+    }
+
+    pub fn initLookup(name: []const u8) !ControlMessage {
         if (name.len == 0 or name.len > abi.max_name_len) return error.InvalidName;
         var message = ControlMessage{};
-        message.kind = @intFromEnum(Kind.offer_segment);
+        message.kind = @intFromEnum(Kind.lookup);
+        message.fd_count = 0;
+        @memcpy(message.name[0..name.len], name);
+        return message;
+    }
+
+    pub fn initControl(kind: Kind) ControlMessage {
+        var message = ControlMessage{};
+        message.kind = @intFromEnum(kind);
+        message.fd_count = 0;
+        return message;
+    }
+
+    fn initSegmentRecord(kind: Kind, name: []const u8, segment_id: u32, layout: abi.Layout, block_size: u64, block_count: u64, ring_capacity: u64, generation: u64) !ControlMessage {
+        if (name.len == 0 or name.len > abi.max_name_len) return error.InvalidName;
+        var message = ControlMessage{};
+        message.kind = @intFromEnum(kind);
         message.fd_count = 1;
         message.segment_id = segment_id;
         message.total_size = layout.total_size;
@@ -66,13 +97,23 @@ pub const ControlMessage = extern struct {
     pub fn validate(self: *const ControlMessage) !void {
         if (self.magic != magic) return error.InvalidMagic;
         if (self.version != version) return error.VersionMismatch;
-        if (std.enums.fromInt(Kind, self.kind) == null) return error.InvalidKind;
+        const kind = std.enums.fromInt(Kind, self.kind) orelse return error.InvalidKind;
         if (self.fd_count > 1) return error.TooManyDescriptors;
-        if (self.nameSlice().len == 0) return error.InvalidName;
-        if (self.kind != @intFromEnum(Kind.offer_segment) and self.fd_count != 0) {
-            return error.UnexpectedDescriptor;
+
+        // Control records that do not carry segment metadata may use an empty
+        // name; all segment records require one.
+        const carries_segment = switch (kind) {
+            .offer_segment, .register, .lookup_reply => true,
+            else => false,
+        };
+        const needs_name = carries_segment or kind == .lookup or kind == .unregister;
+        if (needs_name and self.nameSlice().len == 0) return error.InvalidName;
+
+        if (kind == .lookup_reply and self.status == Status.not_found) {
+            if (self.fd_count != 0) return error.UnexpectedDescriptor;
+            return;
         }
-        if (self.kind == @intFromEnum(Kind.offer_segment)) {
+        if (carries_segment) {
             if (self.fd_count != 1) return error.MissingDescriptor;
             const layout = abi.Layout.compute(
                 self.block_size,
@@ -81,6 +122,8 @@ pub const ControlMessage = extern struct {
                 std.heap.page_size_min,
             ) catch return error.InvalidLayout;
             if (layout.total_size != self.total_size) return error.InvalidLayout;
+        } else if (self.fd_count != 0) {
+            return error.UnexpectedDescriptor;
         }
     }
 };
