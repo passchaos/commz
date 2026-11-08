@@ -54,7 +54,7 @@ test "rpc: generated FlatBuffers schema round trip" {
     const request = try ping_fbs.CreatePing(&builder, .{ .value = 41, .text = text });
     try builder.finish(request, .{});
 
-    const id = try client.sendRequest(1, builder.bytes(), false);
+    const id = try client.sendRequest(1, builder.bytes());
     _ = try server.serveOnce(1_000_000);
 
     var reply_bytes: [256]u8 = undefined;

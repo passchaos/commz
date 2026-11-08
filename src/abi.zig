@@ -9,14 +9,14 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 pub const abi_version: u32 = 1;
-pub const abi_version_minor: u32 = 2;
+pub const abi_version_minor: u32 = 10;
 
 /// "COMMZSHM" as a little-endian u64. Stored in native byte order, but the
 /// magic is byte-composed so it reads identically in a hex dump.
 pub const magic: u64 = 0x434F4D4D_5A53484D;
 
 pub const cache_line_bytes: usize = 64;
-pub const segment_header_bytes: usize = 256;
+pub const segment_header_bytes: usize = 448;
 pub const block_header_bytes: usize = 64;
 pub const max_name_len: usize = 64;
 
@@ -24,18 +24,33 @@ pub const max_block_size: u64 = 1 << 30; // 1 GiB per block
 pub const max_block_count: u64 = 1 << 20;
 pub const max_ring_capacity: u64 = 1 << 20;
 
+/// Free-list head packs a 16-bit ABA tag and a 48-bit block offset.
+pub const free_list_offset_bits: u6 = 48;
+pub const free_list_offset_mask: u64 = (@as(u64, 1) << free_list_offset_bits) - 1;
+
+/// Waiter-count increments for the packed `waiters` word.
+pub const local_waiter_increment: u32 = 1;
+pub const remote_waiter_increment: u32 = 1 << 16;
+pub const local_waiter_mask: u32 = 0xFFFF;
+pub const remote_waiter_mask: u32 = 0xFFFF_0000;
+
 pub const min_payload_capacity: u64 = 64;
 
 pub const MessageKind = enum(u32) {
     data = 0,
     event = 1,
     control = 2,
+    /// Payload is stored directly in the ring slot.
+    inline_payload = 3,
 };
 
 pub const BlockState = enum(u32) {
     free = 0,
     loaned = 1,
     published = 2,
+    /// Direct single-block handoff: the sample was taken but not released.
+    /// The block cannot be reused until the subscriber releases it.
+    taken = 3,
 };
 
 pub const Flags = struct {
@@ -43,6 +58,30 @@ pub const Flags = struct {
     pub const owner_alive: u32 = 1 << 0;
     /// The owner declared the segment stale during shutdown.
     pub const stale: u32 = 1 << 1;
+    /// The ring uses the single-producer/single-consumer fast path.
+    pub const spsc: u32 = 1 << 2;
+    /// Skip statistical counter updates on the hot path.
+    pub const no_stats: u32 = 1 << 3;
+    /// The segment has been offered/attached across processes. Waiters must
+    /// use the shared futex path instead of a process-local eventfd.
+    pub const shared: u32 = 1 << 4;
+    /// Single-block topics bypass the ring: the block header state is the
+    /// queue. Requires `spsc`, `block_count == 1`, `keep_all`, `block`
+    /// overflow and volatile durability.
+    pub const direct: u32 = 1 << 5;
+    /// Volatile topics use a compact free-list array instead of the intrusive
+    /// block list. The ring slot is the publication signal, so the producer
+    /// never writes the block header on publish. The SPSC path uses plain
+    /// head/tail positions; the MPMC path uses per-slot sequence numbers.
+    pub const flat_free: u32 = 1 << 6;
+    /// SPSC topics whose policy never pops on the publisher side use cached
+    /// peer indices instead of per-slot sequence words.
+    pub const cached_ring: u32 = 1 << 8;
+    /// Block-only cached-ring topics pack two handles into each 64-byte slot
+    /// (logical ring capacity doubles) and skip the per-slot kind/flags/
+    /// timestamp/length words. Requires `cached_ring`, `spsc`, no inline
+    /// payloads and no timestamp-consuming QoS.
+    pub const compact_ring: u32 = 1 << 9;
 };
 
 /// A logical reference to a block. Never contains a pointer.
@@ -65,28 +104,52 @@ pub const MessageHandle = extern struct {
     }
 };
 
-/// Ring entry. One cache-line-friendly record; no padding may be inserted by
-/// the compiler because the struct is `extern`.
+/// Compact free-list slot. `entry` packs `(generation: u32 << 32) | block_index: u32`.
+/// `seq` makes the slot a Vyukov ring cell for multi-producer/multi-consumer
+/// allocators; the SPSC path uses only `entry`.
+pub const FreeSlot = extern struct {
+    seq: std.atomic.Value(u64),
+    entry: u64,
+};
+
+/// Maximum payload that can be stored directly in a ring slot. Kept at 32 B
+/// so the sequence word and inline payload share one 64 B cache line.
+pub const inline_payload_capacity: usize = 32;
+
+pub const RingPayload = extern union {
+    handle: MessageHandle,
+    inline_bytes: [inline_payload_capacity]u8,
+};
+
+/// Ring entry. Two cache lines; no padding may be inserted by the compiler
+/// because the struct is `extern`. Small payloads can be stored inline,
+/// avoiding an arena block and its header cache line.
 pub const RingSlot = extern struct {
     seq: std.atomic.Value(u64),
-    handle: MessageHandle,
     kind: u32,
     flags: u32,
     timestamp_ns: u64,
+    length: u32,
+    _pad0: u32,
+    payload: RingPayload,
 
     pub fn initEmpty() RingSlot {
         return .{
             .seq = std.atomic.Value(u64).init(0),
-            .handle = .{},
             .kind = 0,
             .flags = 0,
             .timestamp_ns = 0,
+            .length = 0,
+            ._pad0 = 0,
+            .payload = .{ .inline_bytes = [_]u8{0} ** inline_payload_capacity },
         };
     }
 };
 
 /// Per-block header. `generation` doubles as the use-after-free guard: it is
-/// bumped on allocation and again on release, so stale handles never validate.
+/// bumped when the block is released, so every handle from the previous
+/// ownership cycle is stale. Allocation reuses the current value without an
+/// extra atomic RMW.
 pub const BlockHeader = extern struct {
     generation: std.atomic.Value(u64),
     next_free: std.atomic.Value(u64),
@@ -104,6 +167,17 @@ pub const BlockHeader = extern struct {
             .state = std.atomic.Value(u32).init(@intFromEnum(BlockState.free)),
             .payload_len = std.atomic.Value(u32).init(0),
         };
+    }
+
+    /// Scratch metadata for upper layers (the local RPC header). It lives in
+    /// the block-header cache line, which the consumer already acquires for
+    /// validation, so the metadata does not cost a separate line transfer.
+    pub fn metadata(self: *BlockHeader) *[32]u8 {
+        return &self._reserved;
+    }
+
+    pub fn metadataConst(self: *const BlockHeader) *const [32]u8 {
+        return &self._reserved;
     }
 };
 
@@ -126,9 +200,16 @@ pub const SegmentHeader = extern struct {
     name: [max_name_len]u8,
     free_head: std.atomic.Value(u64),
     free_count: std.atomic.Value(u64),
-    ring_head: std.atomic.Value(u64),
-    ring_tail: std.atomic.Value(u64),
-    loan_count: std.atomic.Value(u64),
+    /// Former ring head/tail slots. Ring head and tail now live on separate
+    /// cache lines to avoid producer/consumer false sharing.
+    _pad_ring: [16]u8 = [_]u8{0} ** 16,
+    /// Maximum payload stored inline in a ring slot. Zero disables inline
+    /// messages.
+    inline_max_bytes: u16 = 0,
+    /// Deprecated loan counter slot. Outstanding blocks are derived from
+    /// `block_count - free_count` to keep the allocator hot path free of an
+    /// extra atomic RMW.
+    _pad_loan: [6]u8 = [_]u8{0} ** 6,
     published_count: std.atomic.Value(u64),
     dropped_count: std.atomic.Value(u64),
     /// Last transient-local sample (offset/generation/length). Zero offset
@@ -144,7 +225,35 @@ pub const SegmentHeader = extern struct {
     /// Publish wake sequence for cross-process futex wakeups. Publishers bump
     /// it after enqueueing; blocked subscribers wait on the same word.
     wake_seq: std.atomic.Value(u32),
-    _reserved: [8]u8 = [_]u8{0} ** 8,
+    /// Packed waiter counts: low 16 bits are local eventfd waiters, high 16
+    /// bits are shared futex waiters. The publisher hot path loads this single
+    /// word to decide whether any wakeup is needed.
+    waiters: std.atomic.Value(u32),
+    /// Former remote waiter counter. Kept so the header layout is unchanged;
+    /// `waiters` carries both counts now.
+    remote_waiters: std.atomic.Value(u32),
+    /// Ring head on its own cache line (producer-owned).
+    ring_head: std.atomic.Value(u64),
+    _pad_head: [56]u8 = [_]u8{0} ** 56,
+    /// Ring tail on its own cache line (consumer-owned).
+    ring_tail: std.atomic.Value(u64),
+    /// Serializes free-list pushes. The consumer releases blocks on the hot
+    /// path; the producer may also push on cancel or eviction. Pops do not
+    /// take the lock. Kept on the consumer-owned ring-tail line: the producer
+    /// loads `free_tail` every allocation batch, so sharing that line would
+    /// force a cross-core transfer before every consumer push.
+    free_lock: std.atomic.Value(u32),
+    _pad_tail: [52]u8 = [_]u8{0} ** 52,
+    /// Offset of the compact free-list entry array. Entries are
+    /// `(generation: u32, block_index: u32)` and the capacity is
+    /// `max(2, nextPowerOfTwo(block_count))`.
+    free_list_offset: u64,
+    /// SPSC free-list tail (consumer-owned). The producer pops from
+    /// `free_head`; the consumer pushes at `free_tail`.
+    free_tail: std.atomic.Value(u64),
+    /// Contiguous per-block `u32` generation array for flat topics.
+    generation_offset: u64,
+    _pad_free: [40]u8 = [_]u8{0} ** 40,
 
     pub fn initEmpty() SegmentHeader {
         return .{
@@ -167,7 +276,10 @@ pub const SegmentHeader = extern struct {
             .free_count = std.atomic.Value(u64).init(0),
             .ring_head = std.atomic.Value(u64).init(0),
             .ring_tail = std.atomic.Value(u64).init(0),
-            .loan_count = std.atomic.Value(u64).init(0),
+            .free_list_offset = 0,
+            .free_tail = std.atomic.Value(u64).init(0),
+            .generation_offset = 0,
+            .free_lock = std.atomic.Value(u32).init(0),
             .published_count = std.atomic.Value(u64).init(0),
             .dropped_count = std.atomic.Value(u64).init(0),
             .latched_offset = std.atomic.Value(u64).init(0),
@@ -177,24 +289,61 @@ pub const SegmentHeader = extern struct {
             .liveliness_ns = std.atomic.Value(u64).init(0),
             .latch_lock = std.atomic.Value(u32).init(0),
             .wake_seq = std.atomic.Value(u32).init(0),
+            .waiters = std.atomic.Value(u32).init(0),
+            .remote_waiters = std.atomic.Value(u32).init(0),
         };
     }
 
     pub fn isValid(self: *const SegmentHeader) bool {
         if (self.magic != magic) return false;
         if (self.abi_version != abi_version) return false;
+        // The ring slot size and header layout changed in minor 3; require an
+        // exact match so old segments are rejected instead of misread.
+        if (self.abi_version_minor != abi_version_minor) return false;
         if (self.header_size != segment_header_bytes) return false;
         if (self.block_size < block_header_bytes + min_payload_capacity) return false;
         if (self.block_size > max_block_size) return false;
+        if (self.inline_max_bytes > inline_payload_capacity) return false;
         if (self.block_count == 0 or self.block_count > max_block_count) return false;
+        if (self.flags & Flags.direct != 0) {
+            if (self.block_count != 1) return false;
+            if (self.flags & Flags.spsc == 0) return false;
+        }
+        if (self.flags & Flags.flat_free != 0) {
+            if (self.flags & Flags.direct != 0) return false;
+        }
+        if (self.flags & Flags.cached_ring != 0) {
+            // The cached-index ring is single-producer only and skips the
+            // per-slot metadata words, so it cannot be combined with inline
+            // payloads.
+            if (self.flags & Flags.spsc == 0) return false;
+            if (self.inline_max_bytes != 0) return false;
+        }
+        if (self.flags & Flags.compact_ring != 0) {
+            // Compact slots pack two handles per slot and drop the per-slot
+            // metadata, so they only work on the cached SPSC block path.
+            if (self.flags & Flags.cached_ring == 0) return false;
+            if (self.flags & Flags.spsc == 0) return false;
+            if (self.inline_max_bytes != 0) return false;
+        }
         if (!std.math.isPowerOfTwo(self.ring_capacity)) return false;
         if (self.ring_capacity < 2 or self.ring_capacity > max_ring_capacity) return false;
         if (self.ring_offset < segment_header_bytes) return false;
         if (self.data_offset < self.ring_offset) return false;
-        if (self.total_size < self.data_offset) return false;
+        const ring_bytes = std.math.mul(u64, self.ring_capacity, @sizeOf(RingSlot)) catch return false;
+        const ring_end = std.math.add(u64, self.ring_offset, ring_bytes) catch return false;
+        if (self.free_list_offset < ring_end) return false;
+        const free_list_bytes = std.math.mul(u64, Layout.freeListCapacity(self.block_count), 16) catch
+            return false;
+        const free_list_end = std.math.add(u64, self.free_list_offset, free_list_bytes) catch return false;
+        if (self.data_offset < free_list_end) return false;
         const blocks_bytes = std.math.mul(u64, self.block_count, self.block_size) catch return false;
-        const required = std.math.add(u64, self.data_offset, blocks_bytes) catch return false;
-        if (self.total_size < required) return false;
+        const data_end = std.math.add(u64, self.data_offset, blocks_bytes) catch return false;
+        if (self.generation_offset < data_end) return false;
+        if (self.generation_offset % @sizeOf(u32) != 0) return false;
+        const generation_bytes = std.math.mul(u64, self.block_count, @sizeOf(u32)) catch return false;
+        const generation_end = std.math.add(u64, self.generation_offset, generation_bytes) catch return false;
+        if (self.total_size < generation_end) return false;
         return true;
     }
 };
@@ -202,9 +351,23 @@ pub const SegmentHeader = extern struct {
 /// Derived offsets for a segment configuration. All arithmetic is checked.
 pub const Layout = struct {
     ring_offset: u64,
+    free_list_offset: u64,
+    /// Contiguous per-block `u32` generation array for flat topics. Keeping
+    /// generations out of the 64-byte block headers turns release/validation
+    /// into a few cache lines instead of one line per block for large blocks.
+    generation_offset: u64,
     data_offset: u64,
     total_size: u64,
     block_stride: u64,
+
+    /// Number of free-list entries reserved for `block_count` blocks. A ring
+    /// needs at least two slots, and a power-of-two capacity makes the index a
+    /// mask.
+    pub fn freeListCapacity(block_count: u64) u64 {
+        var capacity: u64 = 2;
+        while (capacity < block_count) capacity <<= 1;
+        return capacity;
+    }
 
     pub fn compute(block_size: u64, block_count: u64, ring_capacity: u64, page_size: u64) !Layout {
         if (block_size < block_header_bytes + min_payload_capacity) return error.BlockSizeTooSmall;
@@ -218,15 +381,35 @@ pub const Layout = struct {
             return error.LayoutOverflow;
         const ring_end = std.math.add(u64, segment_header_bytes, ring_bytes) catch
             return error.LayoutOverflow;
-        const data_offset = std.mem.alignForward(u64, ring_end, cache_line_bytes);
+        const free_list_offset = std.mem.alignForward(u64, ring_end, cache_line_bytes);
+        const free_list_bytes = std.math.mul(u64, freeListCapacity(block_count), 16) catch
+            return error.LayoutOverflow;
+        // Keep the data region at its historical offset; the generation array
+        // lives after the blocks so existing block addresses and cache
+        // mappings do not move.
+        const data_offset = std.mem.alignForward(
+            u64,
+            std.math.add(u64, free_list_offset, free_list_bytes) catch return error.LayoutOverflow,
+            cache_line_bytes,
+        );
         const blocks_bytes = std.math.mul(u64, block_count, block_size) catch
             return error.LayoutOverflow;
         const data_end = std.math.add(u64, data_offset, blocks_bytes) catch
             return error.LayoutOverflow;
-        const total_size = std.mem.alignForward(u64, data_end, page_size);
+        const generation_offset = std.mem.alignForward(u64, data_end, cache_line_bytes);
+        const generation_bytes = std.math.mul(u64, block_count, @sizeOf(u32)) catch
+            return error.LayoutOverflow;
+        const total_size = std.mem.alignForward(
+            u64,
+            std.math.add(u64, generation_offset, generation_bytes) catch return error.LayoutOverflow,
+            page_size,
+        );
+        if (total_size > free_list_offset_mask) return error.LayoutOverflow;
 
         return .{
             .ring_offset = segment_header_bytes,
+            .free_list_offset = free_list_offset,
+            .generation_offset = generation_offset,
             .data_offset = data_offset,
             .total_size = total_size,
             .block_stride = block_size,
@@ -237,8 +420,11 @@ pub const Layout = struct {
 comptime {
     std.debug.assert(@sizeOf(MessageHandle) == 24);
     std.debug.assert(@alignOf(MessageHandle) == 8);
-    std.debug.assert(@sizeOf(RingSlot) == 48);
+    std.debug.assert(@sizeOf(RingSlot) == 64);
     std.debug.assert(@alignOf(RingSlot) == 8);
+    std.debug.assert(@sizeOf(FreeSlot) == 16);
+    std.debug.assert(@alignOf(FreeSlot) == 8);
+    std.debug.assert(@offsetOf(SegmentHeader, "inline_max_bytes") == 184);
     std.debug.assert(@sizeOf(BlockHeader) == block_header_bytes);
     std.debug.assert(@alignOf(BlockHeader) == 8);
     std.debug.assert(@sizeOf(SegmentHeader) == segment_header_bytes);
@@ -250,14 +436,19 @@ comptime {
     std.debug.assert(@offsetOf(SegmentHeader, "latched_offset") == 208);
     std.debug.assert(@offsetOf(SegmentHeader, "liveliness_ns") == 232);
     std.debug.assert(@offsetOf(SegmentHeader, "latch_lock") == 240);
+    std.debug.assert(@offsetOf(SegmentHeader, "wake_seq") == 244);
+    std.debug.assert(@offsetOf(SegmentHeader, "remote_waiters") == 252);
+    std.debug.assert(@offsetOf(SegmentHeader, "free_lock") == 328);
+    std.debug.assert(@offsetOf(SegmentHeader, "free_tail") == 392);
+    std.debug.assert(@offsetOf(SegmentHeader, "generation_offset") == 400);
 }
 
 test "abi: handle rejects zero payload for real messages" {
     // Handles are validated by the allocator; this test only pinpoints the
     // documented fixed layout assumptions used by other modules.
     try std.testing.expectEqual(@as(usize, 24), @sizeOf(MessageHandle));
-    try std.testing.expectEqual(@as(usize, 48), @sizeOf(RingSlot));
-    try std.testing.expectEqual(@as(usize, 256), @sizeOf(SegmentHeader));
+    try std.testing.expectEqual(@as(usize, 64), @sizeOf(RingSlot));
+    try std.testing.expectEqual(@as(usize, 448), @sizeOf(SegmentHeader));
     try std.testing.expectEqual(@as(usize, 64), @sizeOf(BlockHeader));
 }
 
@@ -267,6 +458,30 @@ test "abi: layout is page aligned and monotonic" {
     try std.testing.expect(layout.data_offset >= layout.ring_offset);
     try std.testing.expectEqual(@as(u64, 0), layout.total_size % 4096);
     try std.testing.expect(layout.total_size > layout.data_offset);
+}
+
+test "abi: cached ring flag requires spsc and block-only" {
+    const layout = try Layout.compute(4096, 16, 16, 4096);
+    var header = SegmentHeader.initEmpty();
+    header.magic = magic;
+    header.abi_version = abi_version;
+    header.abi_version_minor = abi_version_minor;
+    header.header_size = segment_header_bytes;
+    header.block_size = 4096;
+    header.block_count = 16;
+    header.ring_capacity = 16;
+    header.ring_offset = layout.ring_offset;
+    header.free_list_offset = layout.free_list_offset;
+    header.generation_offset = layout.generation_offset;
+    header.data_offset = layout.data_offset;
+    header.total_size = layout.total_size;
+
+    header.flags = Flags.cached_ring;
+    try std.testing.expect(!header.isValid());
+    header.flags = Flags.cached_ring | Flags.spsc;
+    try std.testing.expect(header.isValid());
+    header.inline_max_bytes = 8;
+    try std.testing.expect(!header.isValid());
 }
 
 test "abi: layout rejects hostile configuration" {

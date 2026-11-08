@@ -25,47 +25,171 @@ pub const Error = error{
 pub const Allocation = struct {
     handle: abi.MessageHandle,
     payload: []u8,
+    /// Block header for the allocation; lets the publisher skip re-validation.
+    block: *abi.BlockHeader,
 };
 
 pub const Arena = struct {
     segment: *Segment,
+    header: *abi.SegmentHeader,
+    segment_id: u32,
+    data_offset: u64,
+    block_size: u64,
+    block_bytes: u64,
+    payload_capacity: u64,
+    /// Compact free-list slots (volatile topics). The SPSC path uses the
+    /// packed 8-byte `free_entries` view; the MPMC path uses the 16-byte
+    /// `free_slots` ring.
+    free_slots: [*]abi.FreeSlot,
+    free_entries: [*]u64,
+    free_list_capacity: u64,
+    free_list_mask: u64,
+    block_count: u64,
+    /// Contiguous per-block generations for flat SPSC topics.
+    generations: [*]u32,
+    block_is_pow2: bool,
+    block_shift: u6,
+    spsc: bool,
+    /// True when the producer never writes the block header on publish; the
+    /// ring slot is the publication signal.
+    flat: bool = false,
+    /// Whether `validate` checks the block state. False for flat and direct
+    /// modes, where the state is not the publication signal.
+    check_state: bool = true,
+    /// True when the topic never retains blocks (non-transient-local). Release
+    /// can then skip the refcount RMW and store zero directly.
+    single_ref: bool = false,
+    /// Opt-in fast path for topics that are never shared with another process:
+    /// the flat SPSC generation check is skipped until `markShared` runs. The
+    /// generation array is still bumped on release, so the check comes back the
+    /// moment the segment becomes cross-process. Only set this through
+    /// `Topic.CreateConfig.trusted_local`; attached topics always validate.
+    trusted_local: bool = false,
 
     pub fn init(segment: *Segment) Arena {
-        return .{ .segment = segment };
+        const header = segment.header;
+        const capacity = abi.Layout.freeListCapacity(header.block_count);
+        const flat = header.flags & abi.Flags.flat_free != 0;
+        const spsc = header.flags & abi.Flags.spsc != 0;
+        const block_is_pow2 = std.math.isPowerOfTwo(header.block_size);
+        return .{
+            .segment = segment,
+            .header = header,
+            .segment_id = header.segment_id,
+            .data_offset = header.data_offset,
+            .block_size = header.block_size,
+            .block_bytes = header.block_count * header.block_size,
+            .payload_capacity = header.block_size - abi.block_header_bytes,
+            .free_slots = segment.freeSlots(),
+            .free_entries = segment.freeEntries(),
+            .free_list_capacity = capacity,
+            .free_list_mask = capacity - 1,
+            .block_count = header.block_count,
+            .generations = segment.generations(),
+            .block_is_pow2 = block_is_pow2,
+            .block_shift = if (block_is_pow2) @intCast(@ctz(header.block_size)) else 0,
+            .spsc = spsc,
+            .flat = flat,
+            .check_state = !flat and (header.flags & abi.Flags.direct == 0),
+        };
+    }
+
+    /// Block index for an offset relative to the data region. The hot flat
+    /// paths use a shift for power-of-two block sizes.
+    fn blockIndex(self: *const Arena, relative: u64) u64 {
+        return if (self.block_is_pow2) relative >> self.block_shift else relative / self.block_size;
+    }
+
+    /// Block index for a validated block pointer. Release paths use this so a
+    /// forged handle offset cannot index outside the generation array.
+    fn blockIndexFromPtr(self: *const Arena, block: *abi.BlockHeader) u64 {
+        const relative = @intFromPtr(block) - @intFromPtr(self.segment.memory.ptr) - self.data_offset;
+        return self.blockIndex(relative);
     }
 
     pub fn payloadCapacity(self: *const Arena) u64 {
-        return self.segment.header.block_size - abi.block_header_bytes;
+        return self.payload_capacity;
     }
 
     /// Pop one block from the free list. The returned payload is uninitialized
     /// and the block is in the `loaned` state with refcount 1.
     pub fn alloc(self: *Arena) Error!Allocation {
-        const header = self.segment.header;
+        if (self.flat) {
+            var one: [1]Allocation = undefined;
+            if (self.allocFlat(&one) == 0) return error.Exhausted;
+            return one[0];
+        }
+        const header = self.header;
+
+        // Single-slot fast path: no free-list indirection and no free-list
+        // CAS. Useful for low-latency ping-pong topics.
+        if (header.block_count == 1) {
+            const offset = header.data_offset;
+            const block = self.blockAtOffset(offset);
+            if (header.flags & abi.Flags.spsc != 0) {
+                // SPSC: this thread is the only allocator. The consumer only
+                // writes `free` after it has taken a published block.
+                if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.free)) {
+                    return error.Exhausted;
+                }
+                block.state.store(@intFromEnum(abi.BlockState.loaned), .release);
+            } else if (block.state.cmpxchgWeak(
+                @intFromEnum(abi.BlockState.free),
+                @intFromEnum(abi.BlockState.loaned),
+                .acq_rel,
+                .acquire,
+            ) != null) {
+                return error.Exhausted;
+            }
+
+            // The generation was already advanced by the releaser before the
+            // block became free, so allocation only needs a plain load. The
+            // release-side bump alone makes every previous handle stale.
+            const generation = block.generation.load(.monotonic);
+            if (!self.single_ref) block.refcount.store(1, .monotonic);
+            if (header.flags & abi.Flags.no_stats == 0) {
+                _ = header.free_count.fetchSub(1, .acq_rel);
+            }
+            return .{
+                .handle = .{
+                    .segment_id = header.segment_id,
+                    .generation = @truncate(generation),
+                    .offset = offset,
+                    .length = 0,
+                },
+                .payload = self.payloadAt(offset, self.payloadCapacity()),
+                .block = block,
+            };
+        }
+
         var spin: usize = 0;
         while (true) : (spin += 1) {
             const head = header.free_head.load(.acquire);
-            if (head == 0) return error.Exhausted;
+            const head_offset = head & abi.free_list_offset_mask;
+            if (head_offset == 0) return error.Exhausted;
 
-            const block = self.blockAtOffset(head);
-            const next = block.next_free.load(.monotonic);
-            if (header.free_head.cmpxchgWeak(head, next, .acq_rel, .acquire) == null) {
-                const generation = block.generation.fetchAdd(1, .acq_rel) +% 1;
-                block.refcount.store(1, .monotonic);
+            const block = self.blockAtOffset(head_offset);
+            const next = block.next_free.load(.monotonic) & abi.free_list_offset_mask;
+            const new_head = ((head >> abi.free_list_offset_bits) +% 1) << abi.free_list_offset_bits | next;
+            if (header.free_head.cmpxchgWeak(head, new_head, .acq_rel, .acquire) == null) {
+                const generation = block.generation.load(.monotonic);
+                if (!self.single_ref) block.refcount.store(1, .monotonic);
                 block.payload_len.store(0, .monotonic);
                 block.state.store(@intFromEnum(abi.BlockState.loaned), .release);
 
-                _ = header.free_count.fetchSub(1, .acq_rel);
-                _ = header.loan_count.fetchAdd(1, .acq_rel);
+                if (header.flags & abi.Flags.no_stats == 0) {
+                    _ = header.free_count.fetchSub(1, .acq_rel);
+                }
 
                 return .{
                     .handle = .{
                         .segment_id = header.segment_id,
                         .generation = @truncate(generation),
-                        .offset = head,
+                        .offset = head_offset,
                         .length = 0,
                     },
-                    .payload = self.payloadAt(head, self.payloadCapacity()),
+                    .payload = self.payloadAt(head_offset, self.payloadCapacity()),
+                    .block = block,
                 };
             } else {
                 // Lost the race; retry from the new head.
@@ -73,6 +197,378 @@ pub const Arena = struct {
                 std.atomic.spinLoopHint();
             }
         }
+    }
+
+    /// Pop up to `out.len` blocks with one free-list CAS. Returns the number
+    /// initialized; the caller may loop when it needs more.
+    pub fn allocBatch(self: *Arena, out: []Allocation) usize {
+        if (out.len == 0) return 0;
+        const header = self.header;
+
+        if (self.flat) {
+            const max_batch = 64;
+            return self.allocFlat(out[0..@min(out.len, max_batch)]);
+        }
+
+        if (header.block_count == 1) {
+            out[0] = self.alloc() catch return 0;
+            return 1;
+        }
+
+        const max_batch = 64;
+        const limit = @min(out.len, max_batch);
+        var offsets: [max_batch]u64 = undefined;
+
+        var spin: usize = 0;
+        while (true) : (spin += 1) {
+            const head = header.free_head.load(.acquire);
+            const head_offset = head & abi.free_list_offset_mask;
+            if (head_offset == 0) return 0;
+
+            var count: usize = 0;
+            var current = head_offset;
+            while (count < limit and current != 0) {
+                offsets[count] = current;
+                const block = self.blockAtOffset(current);
+                current = block.next_free.load(.monotonic) & abi.free_list_offset_mask;
+                count += 1;
+            }
+
+            const new_head = ((head >> abi.free_list_offset_bits) +% 1) << abi.free_list_offset_bits | current;
+            if (header.free_head.cmpxchgWeak(head, new_head, .acq_rel, .acquire) == null) {
+                var index: usize = 0;
+                while (index < count) : (index += 1) {
+                    const offset = offsets[index];
+                    const block = self.blockAtOffset(offset);
+                    const generation = block.generation.load(.monotonic);
+                    if (!self.single_ref) block.refcount.store(1, .monotonic);
+                    block.state.store(@intFromEnum(abi.BlockState.loaned), .release);
+                    out[index] = .{
+                        .handle = .{
+                            .segment_id = self.segment_id,
+                            .generation = @truncate(generation),
+                            .offset = offset,
+                            .length = 0,
+                        },
+                        .payload = self.payloadAt(offset, self.payload_capacity),
+                        .block = block,
+                    };
+                }
+                if (header.flags & abi.Flags.no_stats == 0) {
+                    _ = header.free_count.fetchSub(count, .acq_rel);
+                }
+                return count;
+            }
+            if (spin > 1 << 20) return 0;
+            std.atomic.spinLoopHint();
+        }
+    }
+
+    /// Pop up to `out.len` blocks directly into loan-like records. This fuses
+    /// the free-list pop with the loan construction so the caller does not pay
+    /// for an intermediate `Allocation` array. `out` elements must have
+    /// `topic`, `handle`, `payload`, `state` and `block` fields.
+    pub fn allocBatchLoans(self: *Arena, topic: anytype, state: anytype, out: anytype, length: u64) usize {
+        if (out.len == 0) return 0;
+        const max_batch = 64;
+        const limit = @min(out.len, max_batch);
+
+        if (self.flat and self.spsc) {
+            const header = self.header;
+            var head = header.free_head.load(.monotonic);
+            const tail = header.free_tail.load(.acquire);
+            var available = tail -% head;
+            // Defensive recovery: a misbehaving pusher can overrun the ring.
+            // Drop the oldest entries instead of reading overwritten slots.
+            if (available > self.free_list_capacity) {
+                head = tail -% self.free_list_capacity;
+                header.free_head.store(head, .release);
+                available = self.free_list_capacity;
+            }
+            if (available == 0) return 0;
+
+            const count: usize = @intCast(@min(@as(u64, @intCast(limit)), available));
+            var index: usize = 0;
+            while (index < count) : (index += 1) {
+                const entry = self.free_entries[(head + index) & self.free_list_mask];
+                const generation: u32 = @truncate(entry >> 32);
+                const block_index: u32 = @truncate(entry);
+                const offset = self.data_offset + @as(u64, block_index) * self.block_size;
+                out[index] = .{
+                    .topic = topic,
+                    .handle = .{
+                        .segment_id = self.segment_id,
+                        .generation = generation,
+                        .offset = offset,
+                        .length = @truncate(length),
+                    },
+                    .payload = self.payloadAt(offset, self.payload_capacity),
+                    .state = state,
+                    .block = self.blockAtOffset(offset),
+                };
+            }
+            header.free_head.store(head + count, .release);
+            if (header.flags & abi.Flags.no_stats == 0) {
+                _ = header.free_count.fetchSub(count, .acq_rel);
+            }
+            return count;
+        }
+
+        var allocations: [max_batch]Allocation = undefined;
+        const count = self.allocBatch(allocations[0..limit]);
+        for (0..count) |index| {
+            var handle = allocations[index].handle;
+            handle.length = @truncate(length);
+            out[index] = .{
+                .topic = topic,
+                .handle = handle,
+                .payload = allocations[index].payload,
+                .state = state,
+                .block = allocations[index].block,
+            };
+        }
+        return count;
+    }
+
+    /// Pop up to `out.len` free entries. The SPSC path uses plain head/tail
+    /// positions; the MPMC path reserves a range with one head CAS and uses
+    /// per-slot sequence numbers.
+    fn allocFlat(self: *Arena, out: []Allocation) usize {
+        if (out.len == 0) return 0;
+        if (self.spsc) return self.allocFlatSpsc(out);
+        return self.allocFlatMc(out);
+    }
+
+    fn allocFlatSpsc(self: *Arena, out: []Allocation) usize {
+        const header = self.header;
+        var head = header.free_head.load(.monotonic);
+        const tail = header.free_tail.load(.acquire);
+        var available = tail -% head;
+        // Defensive recovery: a misbehaving pusher can overrun the ring.
+        // Drop the oldest entries instead of reading overwritten slots.
+        if (available > self.free_list_capacity) {
+            head = tail -% self.free_list_capacity;
+            header.free_head.store(head, .release);
+            available = self.free_list_capacity;
+        }
+        if (available == 0) return 0;
+
+        const count: usize = @intCast(@min(@as(u64, @intCast(out.len)), available));
+        var index: usize = 0;
+        while (index < count) : (index += 1) {
+            const entry = self.free_entries[(head + index) & self.free_list_mask];
+            out[index] = self.allocationFromEntry(entry);
+        }
+        header.free_head.store(head + count, .release);
+        if (header.flags & abi.Flags.no_stats == 0) {
+            _ = header.free_count.fetchSub(count, .acq_rel);
+        }
+        return count;
+    }
+
+    fn allocFlatMc(self: *Arena, out: []Allocation) usize {
+        const header = self.header;
+        const mask = self.free_list_mask;
+        var pos = header.free_head.load(.monotonic);
+        while (true) {
+            var n: usize = 0;
+            while (n < out.len) {
+                const sequence = pos + @as(u64, @intCast(n));
+                const slot = &self.free_slots[sequence & mask];
+                if (slot.seq.load(.acquire) != sequence + 1) break;
+                n += 1;
+            }
+            if (n == 0) return 0;
+
+            const new_pos = pos + @as(u64, @intCast(n));
+            if (header.free_head.cmpxchgWeak(pos, new_pos, .acquire, .monotonic) == null) {
+                var index: usize = 0;
+                while (index < n) : (index += 1) {
+                    const sequence = pos + @as(u64, @intCast(index));
+                    const slot = &self.free_slots[sequence & mask];
+                    out[index] = self.allocationFromEntry(slot.entry);
+                    slot.seq.store(sequence + self.free_list_capacity, .release);
+                }
+                if (header.flags & abi.Flags.no_stats == 0) {
+                    _ = header.free_count.fetchSub(n, .acq_rel);
+                }
+                return n;
+            }
+            pos = header.free_head.load(.monotonic);
+        }
+    }
+
+    fn allocationFromEntry(self: *Arena, entry: u64) Allocation {
+        const generation: u32 = @truncate(entry >> 32);
+        const block_index: u32 = @truncate(entry);
+        const offset = self.data_offset + @as(u64, block_index) * self.block_size;
+        const block = self.blockAtOffset(offset);
+        if (self.check_state) {
+            if (!self.single_ref) block.refcount.store(1, .monotonic);
+            block.state.store(@intFromEnum(abi.BlockState.loaned), .release);
+        }
+        return .{
+            .handle = .{
+                .segment_id = self.segment_id,
+                .generation = generation,
+                .offset = offset,
+                .length = 0,
+            },
+            .payload = self.payloadAt(offset, self.payload_capacity),
+            .block = block,
+        };
+    }
+
+    /// Release a flat-topic block and return its packed free-list entry.
+    /// Flat topics always hold a single reference, so no refcount update is
+    /// needed. The caller batches the entries and calls `pushFreeEntries`.
+    /// The SPSC generation lives in the contiguous per-block array, so this
+    /// path does not touch the (potentially far-strided) block header.
+    pub fn releaseFlatBlockEntry(self: *Arena, block: *abi.BlockHeader) u64 {
+        std.debug.assert(self.flat and self.single_ref);
+        if (!self.spsc) {
+            // MPMC small blocks keep the per-block header generation: a packed
+            // array would false-share between consumer cores.
+            const generation = block.generation.load(.monotonic) +% 1;
+            block.generation.store(generation, .release);
+            block.state.store(@intFromEnum(abi.BlockState.free), .release);
+            const index: u32 = @truncate(block.next_free.load(.monotonic));
+            return (@as(u64, @truncate(generation)) << 32) | index;
+        }
+        const index = self.blockIndexFromPtr(block);
+        std.debug.assert(index < self.block_count);
+        const generation = self.generations[index] +% 1;
+        self.generations[index] = generation;
+        return (@as(u64, generation) << 32) | @as(u32, @intCast(index));
+    }
+
+    /// Push freed entries. SPSC pushes are serialized with `free_lock` because
+    /// the producer may also push on cancel/eviction; MPMC pushes reserve a
+    /// range with one tail CAS and per-slot sequence numbers.
+    pub fn pushFreeEntries(self: *Arena, entries: []const u64) void {
+        if (entries.len == 0) return;
+        if (self.spsc) return self.pushFreeEntriesSpsc(entries);
+        return self.pushFreeEntriesMc(entries);
+    }
+
+    fn pushFreeEntriesSpsc(self: *Arena, entries: []const u64) void {
+        const header = self.header;
+        var spin: usize = 0;
+        while (header.free_lock.cmpxchgWeak(0, 1, .acquire, .monotonic) != null) {
+            if (spin > 1 << 20) return;
+            spin += 1;
+            std.atomic.spinLoopHint();
+        }
+        defer header.free_lock.store(0, .release);
+
+        const tail = header.free_tail.load(.monotonic);
+        // The consumer is the only hot-path pusher. The producer validates the
+        // free-list occupancy when it pops, so this path does not load the
+        // producer-owned `free_head` line.
+        var index: usize = 0;
+        while (index < entries.len) : (index += 1) {
+            self.free_entries[(tail + index) & self.free_list_mask] = entries[index];
+        }
+        header.free_tail.store(tail + entries.len, .release);
+        if (header.flags & abi.Flags.no_stats == 0) {
+            _ = header.free_count.fetchAdd(entries.len, .acq_rel);
+        }
+    }
+
+    fn pushFreeEntriesMc(self: *Arena, entries: []const u64) void {
+        const header = self.header;
+        const mask = self.free_list_mask;
+        var pushed: usize = 0;
+        while (pushed < entries.len) {
+            const pos = header.free_tail.load(.monotonic);
+            var n: usize = 0;
+            while (pushed + n < entries.len) {
+                const sequence = pos + @as(u64, @intCast(n));
+                const slot = &self.free_slots[sequence & mask];
+                if (slot.seq.load(.acquire) != sequence) break;
+                n += 1;
+            }
+            if (n == 0) {
+                std.atomic.spinLoopHint();
+                continue;
+            }
+            const new_pos = pos + @as(u64, @intCast(n));
+            if (header.free_tail.cmpxchgWeak(pos, new_pos, .acq_rel, .monotonic) == null) {
+                var index: usize = 0;
+                while (index < n) : (index += 1) {
+                    const sequence = pos + @as(u64, @intCast(index));
+                    const slot = &self.free_slots[sequence & mask];
+                    slot.entry = entries[pushed + index];
+                    slot.seq.store(sequence + 1, .release);
+                }
+                pushed += n;
+                if (header.flags & abi.Flags.no_stats == 0) {
+                    _ = header.free_count.fetchAdd(n, .acq_rel);
+                }
+            }
+        }
+    }
+
+    /// Allocate the single direct-handoff block without claiming it in shared
+    /// memory. Direct topics are SPSC and the block state is the queue: leaving
+    /// it `free` until `publishDirect` removes one shared-memory store from the
+    /// handoff chain, and `take` cannot observe the block until it is
+    /// published.
+    pub fn allocDirect(self: *Arena) Error!Allocation {
+        const header = self.header;
+        std.debug.assert(header.block_count == 1);
+        const offset = header.data_offset;
+        const block = self.blockAtOffset(offset);
+        if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.free)) return error.Exhausted;
+
+        const generation = block.generation.load(.monotonic);
+        if (header.flags & abi.Flags.no_stats == 0) {
+            _ = header.free_count.fetchSub(1, .acq_rel);
+        }
+        return .{
+            .handle = .{
+                .segment_id = header.segment_id,
+                .generation = @truncate(generation),
+                .offset = offset,
+                .length = 0,
+            },
+            .payload = self.payloadAt(offset, self.payloadCapacity()),
+            .block = block,
+        };
+    }
+
+    /// Publish the direct-handoff block. The release store on `state` is the
+    /// handoff signal; the payload length is visible before it.
+    pub fn publishDirect(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) void {
+        block.payload_len.store(@truncate(handle.length), .release);
+        block.state.store(@intFromEnum(abi.BlockState.published), .release);
+        const header = self.header;
+        if (header.flags & abi.Flags.no_stats == 0) {
+            const count = header.published_count.load(.monotonic);
+            header.published_count.store(count +% 1, .release);
+        }
+    }
+
+    /// Discard a direct loan that was never published. The generation bump
+    /// invalidates the handle issued by `allocDirect`.
+    pub fn cancelDirect(self: *Arena, block: *abi.BlockHeader) void {
+        const generation = block.generation.load(.monotonic);
+        block.generation.store(generation +% 1, .release);
+        block.state.store(@intFromEnum(abi.BlockState.free), .release);
+        const header = self.header;
+        if (header.flags & abi.Flags.no_stats == 0) {
+            _ = header.free_count.fetchAdd(1, .acq_rel);
+        }
+    }
+
+    /// Block header used by direct single-block topics.
+    pub fn directBlock(self: *const Arena) *abi.BlockHeader {
+        return self.blockAtOffset(self.data_offset);
+    }
+
+    /// Whether a direct topic has a sample waiting to be taken.
+    pub fn directQueued(self: *const Arena) bool {
+        return self.directBlock().state.load(.acquire) == @intFromEnum(abi.BlockState.published);
     }
 
     pub fn payloadAt(self: *Arena, offset: u64, length: u64) []u8 {
@@ -87,38 +583,87 @@ pub const Arena = struct {
 
     /// Validate a handle and return its block header. Never trusts offsets.
     pub fn validate(self: *const Arena, handle: abi.MessageHandle) Error!*abi.BlockHeader {
-        const header = self.segment.header;
-        if (handle.segment_id != header.segment_id) return error.ForeignSegment;
-        if (handle.length > self.payloadCapacity()) return error.PayloadTooLarge;
-        if (handle.offset < header.data_offset) return error.InvalidOffset;
+        if (handle.segment_id != self.segment_id) return error.ForeignSegment;
+        if (handle.length > self.payload_capacity) return error.PayloadTooLarge;
+        if (handle.offset < self.data_offset) return error.InvalidOffset;
 
-        const relative = handle.offset - header.data_offset;
-        if (relative % header.block_size != 0) return error.MisalignedOffset;
-        const index = relative / header.block_size;
-        if (index >= header.block_count) return error.InvalidOffset;
+        const relative = handle.offset - self.data_offset;
+        if (relative >= self.block_bytes) return error.InvalidOffset;
+        if (self.block_is_pow2) {
+            if (relative & (self.block_size - 1) != 0) return error.MisalignedOffset;
+        } else {
+            if (relative % self.block_size != 0) return error.MisalignedOffset;
+        }
 
         const block = self.blockAtOffset(handle.offset);
-        const generation = block.generation.load(.acquire);
-        if (@as(u32, @truncate(generation)) != handle.generation) return error.StaleHandle;
+        if (self.flat and self.spsc) {
+            // Same-process trusted topics skip the generation check: the ring
+            // slot is the publication signal and a forged handle cannot cross
+            // the process boundary. Once the segment is shared, the check comes
+            // back even for trusted topics.
+            if (!self.trusted_local or (self.header.flags & abi.Flags.shared != 0)) {
+                if (self.generations[self.blockIndex(relative)] != handle.generation) {
+                    return error.StaleHandle;
+                }
+            }
+        } else {
+            const generation = block.generation.load(.acquire);
+            if (@as(u32, @truncate(generation)) != handle.generation) return error.StaleHandle;
+        }
 
-        const state = block.state.load(.acquire);
-        if (state == @intFromEnum(abi.BlockState.free)) return error.FreedHandle;
+        if (self.check_state) {
+            const state = block.state.load(.acquire);
+            if (state == @intFromEnum(abi.BlockState.free)) return error.FreedHandle;
+        }
         return block;
+    }
+
+    /// Mark a block that the caller already validated as published.
+    pub fn markPublishedBlock(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) Error!void {
+        if (self.flat) {
+            self.countPublished();
+            return;
+        }
+        const state = block.state.load(.acquire);
+        if (state != @intFromEnum(abi.BlockState.loaned)) return error.InvalidState;
+        self.markPublishedAssumeLoaned(block, handle);
+    }
+
+    /// Mark a block published when the caller owns the loan and already
+    /// checked that it is in the `loaned` state.
+    pub fn markPublishedAssumeLoaned(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) void {
+        if (self.flat) {
+            // The ring slot is the publication signal; the block header stays
+            // owned by the consumer.
+            self.countPublished();
+            return;
+        }
+        block.payload_len.store(@truncate(handle.length), .release);
+        block.state.store(@intFromEnum(abi.BlockState.published), .release);
+        self.countPublished();
+    }
+
+    fn countPublished(self: *Arena) void {
+        const header = self.header;
+        if (header.flags & abi.Flags.no_stats != 0) return;
+        if (header.flags & abi.Flags.spsc != 0) {
+            const count = header.published_count.load(.monotonic);
+            header.published_count.store(count +% 1, .release);
+        } else {
+            _ = header.published_count.fetchAdd(1, .acq_rel);
+        }
     }
 
     /// Mark the block published and account it. The queue takes ownership of
     /// the single reference held by the loan.
     pub fn markPublished(self: *Arena, handle: abi.MessageHandle) Error!void {
         const block = try self.validate(handle);
-        const state = block.state.load(.acquire);
-        if (state != @intFromEnum(abi.BlockState.loaned)) return error.InvalidState;
-        block.payload_len.store(@truncate(handle.length), .release);
-        block.state.store(@intFromEnum(abi.BlockState.published), .release);
-        _ = self.segment.header.published_count.fetchAdd(1, .acq_rel);
+        return self.markPublishedBlock(block, handle);
     }
 
     /// Add one reference to a published block (transient-local latch).
     pub fn retain(self: *Arena, handle: abi.MessageHandle) Error!void {
+        if (self.single_ref) return error.InvalidState;
         const block = try self.validate(handle);
         if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.published)) return error.InvalidState;
         _ = block.refcount.fetchAdd(1, .acq_rel);
@@ -127,11 +672,17 @@ pub const Arena = struct {
     /// Return a published block to the loaned state when the queue rejected it
     /// (QoS `block` policy). The caller still owns the loan and may retry.
     pub fn revertPublished(self: *Arena, handle: abi.MessageHandle) Error!void {
+        if (self.flat) {
+            // Nothing was written to the block header at publish, so the loan
+            // simply stays retryable.
+            return;
+        }
         const block = try self.validate(handle);
         if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.published)) return error.InvalidState;
-        block.payload_len.store(0, .monotonic);
         block.state.store(@intFromEnum(abi.BlockState.loaned), .release);
-        _ = self.segment.header.published_count.fetchSub(1, .acq_rel);
+        if (self.header.flags & abi.Flags.no_stats == 0) {
+            _ = self.header.published_count.fetchSub(1, .acq_rel);
+        }
     }
 
     /// Release one reference. The last reference returns the block to the free
@@ -139,31 +690,71 @@ pub const Arena = struct {
     /// Both loaned (cancel) and published (take/drop) blocks use this path.
     pub fn release(self: *Arena, handle: abi.MessageHandle) Error!void {
         const block = try self.validate(handle);
+        return self.releaseBlock(block, handle);
+    }
 
-        const old = block.refcount.fetchSub(1, .acq_rel);
-        if (old == 0) {
-            // Underflow guard: restore a sane value and reject.
-            block.refcount.store(0, .monotonic);
-            return error.RefcountUnderflow;
+    /// Release a block that the caller already validated.
+    pub fn releaseBlock(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) Error!void {
+        if (!self.single_ref) {
+            const old = block.refcount.fetchSub(1, .acq_rel);
+            if (old == 0) {
+                // Underflow guard: restore a sane value and reject.
+                block.refcount.store(0, .monotonic);
+                return error.RefcountUnderflow;
+            }
+            if (old != 1) return;
         }
-        if (old != 1) return;
+
+        if (self.flat) {
+            if (self.spsc) {
+                const index = self.blockIndexFromPtr(block);
+                std.debug.assert(index < self.block_count);
+                const generation = self.generations[index] +% 1;
+                self.generations[index] = generation;
+                if (!self.single_ref) block.refcount.store(0, .monotonic);
+                const entry = (@as(u64, generation) << 32) | @as(u32, @intCast(index));
+                self.pushFreeEntries(&.{entry});
+                return;
+            }
+            // MPMC flat: per-block header generations avoid cross-consumer
+            // false sharing on a packed array.
+            const generation = block.generation.load(.monotonic) +% 1;
+            block.generation.store(generation, .release);
+            block.state.store(@intFromEnum(abi.BlockState.free), .release);
+            if (!self.single_ref) block.refcount.store(0, .monotonic);
+            const index: u32 = @truncate(block.next_free.load(.monotonic));
+            const entry = (@as(u64, @truncate(generation)) << 32) | index;
+            self.pushFreeEntries(&.{entry});
+            return;
+        }
 
         // Last owner: invalidate handles, then publish the block to the free
-        // list. The generation bump happens before the CAS so a concurrent
-        // allocator observes a new generation with the block.
-        _ = block.generation.fetchAdd(1, .acq_rel);
+        // list. The generation bump happens before the state store so a
+        // concurrent allocator observes a new generation with the block.
+        // Exactly one thread owns this transition, so a plain load/store
+        // replaces an atomic RMW.
+        const generation = block.generation.load(.monotonic) +% 1;
+        block.generation.store(generation, .release);
         block.state.store(@intFromEnum(abi.BlockState.free), .release);
-        block.payload_len.store(0, .monotonic);
-        block.refcount.store(0, .monotonic);
+        if (!self.single_ref) block.refcount.store(0, .monotonic);
 
-        const header = self.segment.header;
+        const header = self.header;
+        if (header.block_count == 1) {
+            if (header.flags & abi.Flags.no_stats == 0) {
+                _ = header.free_count.fetchAdd(1, .acq_rel);
+            }
+            return;
+        }
         var spin: usize = 0;
         while (true) : (spin += 1) {
             const head = header.free_head.load(.acquire);
-            block.next_free.store(head, .monotonic);
-            if (header.free_head.cmpxchgWeak(head, handle.offset, .acq_rel, .acquire) == null) {
-                _ = header.free_count.fetchAdd(1, .acq_rel);
-                _ = header.loan_count.fetchSub(1, .acq_rel);
+            const head_offset = head & abi.free_list_offset_mask;
+            block.next_free.store(head_offset, .monotonic);
+            const new_head = ((head >> abi.free_list_offset_bits) +% 1) << abi.free_list_offset_bits | handle.offset;
+            if (header.free_head.cmpxchgWeak(head, new_head, .acq_rel, .acquire) == null) {
+                if (header.flags & abi.Flags.no_stats == 0) {
+                    _ = header.free_count.fetchAdd(1, .acq_rel);
+                }
                 return;
             }
             if (spin > 1 << 20) return error.InvalidState;
@@ -171,17 +762,157 @@ pub const Arena = struct {
         }
     }
 
+    /// Release several references and push all newly freed blocks with one
+    /// free-list CAS. Invalid or still-retained handles are skipped.
+    pub fn releaseBatch(self: *Arena, handles: []const abi.MessageHandle) usize {
+        if (handles.len == 0) return 0;
+        var blocks: [64]*abi.BlockHeader = undefined;
+        var kept: [64]abi.MessageHandle = undefined;
+        const limit = @min(handles.len, blocks.len);
+        var count: usize = 0;
+        for (handles[0..limit]) |handle| {
+            const block = self.validate(handle) catch continue;
+            blocks[count] = block;
+            kept[count] = handle;
+            count += 1;
+        }
+        var released = self.releaseBlocks(blocks[0..count], kept[0..count]);
+        for (handles[limit..]) |handle| {
+            self.release(handle) catch continue;
+            released += 1;
+        }
+        return released;
+    }
+
+    /// Release blocks that the caller already validated.
+    pub fn releaseBlocks(self: *Arena, blocks: []const *abi.BlockHeader, handles: []const abi.MessageHandle) usize {
+        const limit = @min(blocks.len, handles.len);
+        if (limit == 0) return 0;
+        const header = self.header;
+
+        if (self.flat) {
+            var entries: [64]u64 = undefined;
+            var count: usize = 0;
+            for (blocks[0..limit], handles[0..limit]) |block, _| {
+                if (!self.single_ref) {
+                    const old = block.refcount.fetchSub(1, .acq_rel);
+                    if (old == 0) {
+                        block.refcount.store(0, .monotonic);
+                        continue;
+                    }
+                    if (old != 1) continue;
+                }
+                if (self.spsc) {
+                    const index = self.blockIndexFromPtr(block);
+                    std.debug.assert(index < self.block_count);
+                    const generation = self.generations[index] +% 1;
+                    self.generations[index] = generation;
+                    entries[count] = (@as(u64, generation) << 32) | @as(u32, @intCast(index));
+                } else {
+                    // MPMC: keep generations in the block headers to avoid
+                    // false sharing between consumers.
+                    const generation = block.generation.load(.monotonic) +% 1;
+                    block.generation.store(generation, .release);
+                    block.state.store(@intFromEnum(abi.BlockState.free), .release);
+                    const index: u32 = @truncate(block.next_free.load(.monotonic));
+                    entries[count] = (@as(u64, @truncate(generation)) << 32) | index;
+                }
+                count += 1;
+            }
+            if (count > 0) self.pushFreeEntries(entries[0..count]);
+            return count;
+        }
+
+        if (header.block_count == 1) {
+            var released: usize = 0;
+            for (blocks[0..limit], handles[0..limit]) |block, handle| {
+                self.releaseBlock(block, handle) catch continue;
+                released += 1;
+            }
+            return released;
+        }
+
+        var chain_head: u64 = 0;
+        var chain_tail: u64 = 0;
+        var released: usize = 0;
+
+        for (blocks[0..limit], handles[0..limit]) |block, handle| {
+            if (!self.single_ref) {
+                const old = block.refcount.fetchSub(1, .acq_rel);
+                if (old == 0) {
+                    block.refcount.store(0, .monotonic);
+                    continue;
+                }
+                if (old != 1) continue;
+            }
+
+            const generation = block.generation.load(.monotonic);
+            block.generation.store(generation +% 1, .release);
+            block.state.store(@intFromEnum(abi.BlockState.free), .release);
+            block.payload_len.store(0, .monotonic);
+            if (!self.single_ref) block.refcount.store(0, .monotonic);
+
+            if (chain_head == 0) {
+                chain_head = handle.offset;
+            } else {
+                self.blockAtOffset(chain_tail).next_free.store(handle.offset, .monotonic);
+            }
+            chain_tail = handle.offset;
+            released += 1;
+        }
+
+        if (chain_head == 0) return 0;
+
+        var spin: usize = 0;
+        while (true) : (spin += 1) {
+            const head = header.free_head.load(.acquire);
+            const head_offset = head & abi.free_list_offset_mask;
+            self.blockAtOffset(chain_tail).next_free.store(head_offset, .monotonic);
+            const new_head = ((head >> abi.free_list_offset_bits) +% 1) << abi.free_list_offset_bits | chain_head;
+            if (header.free_head.cmpxchgWeak(head, new_head, .acq_rel, .acquire) == null) {
+                if (header.flags & abi.Flags.no_stats == 0) {
+                    _ = header.free_count.fetchAdd(released, .acq_rel);
+                }
+                return released;
+            }
+            if (spin > 1 << 20) return 0;
+            std.atomic.spinLoopHint();
+        }
+    }
+
     /// Discard a loan that was never published.
     pub fn cancel(self: *Arena, handle: abi.MessageHandle) Error!void {
         const block = try self.validate(handle);
-        if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.loaned)) return error.InvalidState;
-        return self.release(handle);
+        if (self.check_state) {
+            if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.loaned)) return error.InvalidState;
+        }
+        return self.releaseBlock(block, handle);
     }
 
     fn blockAtOffset(self: *const Arena, offset: u64) *abi.BlockHeader {
         return self.segment.blockAt(offset);
     }
 };
+
+test "arena: single-block fast path reuses the same block" {
+    var segment = try Segment.create(.{
+        .name = "arena-single",
+        .block_size = 256,
+        .block_count = 1,
+        .ring_capacity = 2,
+    });
+    defer segment.deinit();
+    var arena = Arena.init(&segment);
+
+    const first = try arena.alloc();
+    try std.testing.expectError(error.Exhausted, arena.alloc());
+    try arena.release(first.handle);
+
+    const second = try arena.alloc();
+    try std.testing.expectEqual(first.handle.offset, second.handle.offset);
+    try std.testing.expect(second.handle.generation != first.handle.generation);
+    try arena.release(second.handle);
+}
 
 test "arena: alloc/release round trip reuses blocks with new generation" {
     var segment = try Segment.create(.{ .name = "arena-roundtrip", .block_size = 1024, .block_count = 4, .ring_capacity = 8 });

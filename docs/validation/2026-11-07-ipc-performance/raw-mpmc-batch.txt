@@ -1,0 +1,26 @@
+# MPMC batch size A/B (32 vs 64), 2026-11-08T05:07:33+08:00, load 4.72 5.64 6.00 4/2194 385782
+64B 2x2 b32 r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   33.645ms msgs/s=  59.444M MB/s=3628.198
+64B 2x2 b64 r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   28.900ms msgs/s=  69.204M MB/s=4223.851
+64B 2x2 b32 r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   33.859ms msgs/s=  59.068M MB/s=3605.220
+64B 2x2 b64 r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   28.912ms msgs/s=  69.174M MB/s=4222.064
+64B 4x4 b32 r1 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   24.652ms msgs/s=  81.131M MB/s=4951.816
+64B 4x4 b64 r1 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   22.581ms msgs/s=  88.569M MB/s=5405.794
+64B 4x4 b32 r2 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   25.622ms msgs/s=  78.058M MB/s=4764.269
+64B 4x4 b64 r2 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   22.225ms msgs/s=  89.991M MB/s=5492.600
+4096B 2x2 b32 r1 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   34.528ms msgs/s=  57.923M MB/s=226262.894
+4096B 2x2 b64 r1 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   30.919ms msgs/s=  64.686M MB/s=252677.884
+4096B 2x2 b32 r2 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   34.260ms msgs/s=  58.377M MB/s=228035.630
+4096B 2x2 b64 r2 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   31.515ms msgs/s=  63.463M MB/s=247900.540
+4096B 4x4 b32 r1 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   25.417ms msgs/s=  78.688M MB/s=307376.404
+4096B 4x4 b64 r1 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   22.329ms msgs/s=  89.572M MB/s=349889.030
+4096B 4x4 b32 r2 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   25.840ms msgs/s=  77.401M MB/s=302345.754
+4096B 4x4 b64 r2 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   23.581ms msgs/s=  84.813M MB/s=331299.399
+# SPSC / cross-process 1 MiB batch 16 vs 32 (128 blocks)
+spsc b16 r1 throughput payload=1048576B iterations=  1000000 elapsed=   15.824ms msgs/s=  63.197M MB/s=63196800.017
+spsc b32 r1 throughput payload=1048576B iterations=  1000000 elapsed=   16.945ms msgs/s=  59.014M MB/s=59013838.627
+proc b16 r1 process-throughput payload=1048576B iterations=   300000 elapsed=    7.596ms msgs/s=  39.495M MB/s=39495385.886
+proc b32 r1 process-throughput payload=1048576B iterations=   300000 elapsed=    5.760ms msgs/s=  52.079M MB/s=52079436.417
+spsc b16 r2 throughput payload=1048576B iterations=  1000000 elapsed=   16.019ms msgs/s=  62.425M MB/s=62425206.799
+spsc b32 r2 throughput payload=1048576B iterations=  1000000 elapsed=   15.623ms msgs/s=  64.009M MB/s=64009229.619
+proc b16 r2 process-throughput payload=1048576B iterations=   300000 elapsed=    6.320ms msgs/s=  47.465M MB/s=47464839.629
+proc b32 r2 process-throughput payload=1048576B iterations=   300000 elapsed=    6.043ms msgs/s=  49.641M MB/s=49641308.452

@@ -1,0 +1,12 @@
+# 1 B path comparison (inline vs block-backed), 2026-11-08T04:23:11+08:00, load 5.39 5.67 6.77 5/2193 234608
+# --throughput --payload 1, CPUs 4
+inline32 r1 throughput payload=      1B iterations=  5000000 elapsed=  178.594ms msgs/s=  27.997M MB/s=  26.700
+block    r1 throughput payload=      1B iterations=  5000000 elapsed=   53.785ms msgs/s=  92.963M MB/s=  88.657
+inline32 r2 throughput payload=      1B iterations=  5000000 elapsed=  182.583ms msgs/s=  27.385M MB/s=  26.116
+block    r2 throughput payload=      1B iterations=  5000000 elapsed=   51.549ms msgs/s=  96.995M MB/s=  92.502
+inline32 r3 throughput payload=      1B iterations=  5000000 elapsed=  178.750ms msgs/s=  27.972M MB/s=  26.676
+block    r3 throughput payload=      1B iterations=  5000000 elapsed=   53.605ms msgs/s=  93.275M MB/s=  88.954
+# cross-process 1B block-backed
+proc r1 process-throughput payload=      1B iterations=  3000000 elapsed=   30.560ms msgs/s=  98.167M MB/s=  93.619
+proc r2 process-throughput payload=      1B iterations=  3000000 elapsed=   29.961ms msgs/s= 100.131M MB/s=  95.493
+proc r3 process-throughput payload=      1B iterations=  3000000 elapsed=   31.293ms msgs/s=  95.868M MB/s=  91.427

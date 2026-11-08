@@ -1,6 +1,10 @@
-//! Device memory domains. DMA-BUF is implemented via `/dev/udmabuf` and
-//! `/dev/dma_heap/system`; CUDA IPC, NVSHMEM/NCCL/GPUDirect and topology
-//! discovery remain scaffolding.
+//! Single-host device memory domains. DMA-BUF is implemented via
+//! `/dev/udmabuf` and `/dev/dma_heap/system`; CUDA IPC and the local topology
+//! model are available; NVML probes the local GPU.
+//!
+//! NCCL/NVSHMEM/GPUDirect are multi-node/multi-device adapters and are
+//! deferred: their source remains in the tree but they are not exported or
+//! built by default.
 
 const std = @import("std");
 const types = @import("types.zig");
@@ -13,9 +17,6 @@ pub const validateHandle = types.validateHandle;
 
 pub const dmabuf = @import("dmabuf.zig");
 pub const topology = @import("topology.zig");
-pub const nccl = @import("nccl.zig");
-pub const nvshmem = @import("nvshmem.zig");
-pub const gpudirect = @import("gpudirect.zig");
 pub const nvml = @import("nvml.zig");
 pub const cuda_ipc = @import("cuda_ipc.zig");
 pub const DmaBuf = dmabuf.DmaBuf;

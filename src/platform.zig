@@ -8,12 +8,28 @@ pub fn pid() u32 {
     return @intCast(std.c.getpid());
 }
 
-pub fn epochNanos() u64 {
-    var tv: std.c.timeval = undefined;
-    if (std.c.gettimeofday(&tv, null) != 0) return 0;
-    const sec: u64 = @intCast(tv.sec);
-    const usec: u64 = @intCast(tv.usec);
-    return sec * 1_000_000_000 + usec * 1000;
+/// Monotonic nanoseconds since boot. Used for deadlines, leases and latency
+/// sampling; this is not wall-clock time.
+pub fn monotonicNanos() u64 {
+    var ts: std.c.timespec = undefined;
+    if (std.c.clock_gettime(.MONOTONIC, &ts) != 0) return 0;
+    const sec: u64 = @intCast(ts.sec);
+    const nsec: u64 = @intCast(ts.nsec);
+    return sec * 1_000_000_000 + nsec;
+}
+
+/// Historical alias kept for call sites written before the monotonic switch.
+pub const epochNanos = monotonicNanos;
+
+/// Coarse monotonic nanoseconds (tick resolution, typically 1-4 ms). Cheap
+/// enough for best-effort deadline rejection on the server hot path; callers
+/// that need exact remaining time use `monotonicNanos`.
+pub fn coarseMonotonicNanos() u64 {
+    var ts: std.c.timespec = undefined;
+    if (std.c.clock_gettime(.MONOTONIC_COARSE, &ts) != 0) return monotonicNanos();
+    const sec: u64 = @intCast(ts.sec);
+    const nsec: u64 = @intCast(ts.nsec);
+    return sec * 1_000_000_000 + nsec;
 }
 
 pub fn randomU32() u32 {

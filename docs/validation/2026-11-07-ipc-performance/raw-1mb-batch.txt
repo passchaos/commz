@@ -1,0 +1,20 @@
+# 1 MiB batch-size sweep (32 blocks), 2026-11-08T04:28:22+08:00, load 5.43 5.91 6.61 6/2181 250247
+batch4 r1 throughput payload=1048576B iterations=  1000000 elapsed=   40.471ms msgs/s=  24.709M MB/s=24708836.629
+batch4 r2 throughput payload=1048576B iterations=  1000000 elapsed=   41.692ms msgs/s=  23.985M MB/s=23985450.234
+batch4 r3 throughput payload=1048576B iterations=  1000000 elapsed=   42.083ms msgs/s=  23.763M MB/s=23762743.454
+batch8 r1 throughput payload=1048576B iterations=  1000000 elapsed=   27.300ms msgs/s=  36.631M MB/s=36630582.734
+batch8 r2 throughput payload=1048576B iterations=  1000000 elapsed=   24.911ms msgs/s=  40.143M MB/s=40143277.781
+batch8 r3 throughput payload=1048576B iterations=  1000000 elapsed=   28.038ms msgs/s=  35.665M MB/s=35665412.635
+batch16 r1 throughput payload=1048576B iterations=  1000000 elapsed=   22.822ms msgs/s=  43.817M MB/s=43817150.331
+batch16 r2 throughput payload=1048576B iterations=  1000000 elapsed=   22.012ms msgs/s=  45.430M MB/s=45430411.581
+batch16 r3 throughput payload=1048576B iterations=  1000000 elapsed=   21.418ms msgs/s=  46.689M MB/s=46689344.927
+batch32 r1 throughput payload=1048576B iterations=  1000000 elapsed=   24.299ms msgs/s=  41.154M MB/s=41153796.057
+batch32 r2 throughput payload=1048576B iterations=  1000000 elapsed=   23.509ms msgs/s=  42.536M MB/s=42536240.345
+batch32 r3 throughput payload=1048576B iterations=  1000000 elapsed=   23.667ms msgs/s=  42.254M MB/s=42253747.274
+# final default (batch 16)
+spsc r1 throughput payload=1048576B iterations=  1000000 elapsed=   23.274ms msgs/s=  42.966M MB/s=42965839.064
+proc r1 process-throughput payload=1048576B iterations=   300000 elapsed=    8.162ms msgs/s=  36.754M MB/s=36753823.868
+spsc r2 throughput payload=1048576B iterations=  1000000 elapsed=   22.745ms msgs/s=  43.966M MB/s=43965849.790
+proc r2 process-throughput payload=1048576B iterations=   300000 elapsed=    7.728ms msgs/s=  38.822M MB/s=38822206.716
+spsc r3 throughput payload=1048576B iterations=  1000000 elapsed=   22.377ms msgs/s=  44.690M MB/s=44689727.490
+proc r3 process-throughput payload=1048576B iterations=   300000 elapsed=    8.089ms msgs/s=  37.085M MB/s=37085289.119

@@ -1,0 +1,19 @@
+# flat release fusion A/B (baseline vs one-pass release), 2026-11-08T03:52:51+08:00, load 7.96 7.80 7.08 16/2306 100932
+== payload 64 ==
+a r1 throughput payload=     64B iterations=  5000000 elapsed=   98.979ms msgs/s=  50.516M MB/s=3083.249
+b r1 throughput payload=     64B iterations=  5000000 elapsed=   92.019ms msgs/s=  54.336M MB/s=3316.435
+b r2 throughput payload=     64B iterations=  5000000 elapsed=   86.122ms msgs/s=  58.057M MB/s=3543.515
+a r2 throughput payload=     64B iterations=  5000000 elapsed=   74.049ms msgs/s=  67.523M MB/s=4121.287
+a r3 throughput payload=     64B iterations=  5000000 elapsed=   73.490ms msgs/s=  68.036M MB/s=4152.606
+b r3 throughput payload=     64B iterations=  5000000 elapsed=   74.706ms msgs/s=  66.929M MB/s=4085.048
+b r4 throughput payload=     64B iterations=  5000000 elapsed=   72.374ms msgs/s=  69.086M MB/s=4216.664
+a r4 throughput payload=     64B iterations=  5000000 elapsed=   78.451ms msgs/s=  63.734M MB/s=3890.007
+== payload 4096 ==
+a r1 throughput payload=   4096B iterations=  5000000 elapsed=   83.297ms msgs/s=  60.026M MB/s=234476.858
+b r1 throughput payload=   4096B iterations=  5000000 elapsed=   78.495ms msgs/s=  63.698M MB/s=248820.117
+b r2 throughput payload=   4096B iterations=  5000000 elapsed=   76.141ms msgs/s=  65.668M MB/s=256514.776
+a r2 throughput payload=   4096B iterations=  5000000 elapsed=   83.810ms msgs/s=  59.658M MB/s=233041.004
+a r3 throughput payload=   4096B iterations=  5000000 elapsed=   82.358ms msgs/s=  60.710M MB/s=237149.989
+b r3 throughput payload=   4096B iterations=  5000000 elapsed=   99.584ms msgs/s=  50.209M MB/s=196127.663
+b r4 throughput payload=   4096B iterations=  5000000 elapsed=   83.569ms msgs/s=  59.830M MB/s=233712.762
+a r4 throughput payload=   4096B iterations=  5000000 elapsed=   93.220ms msgs/s=  53.636M MB/s=209517.290

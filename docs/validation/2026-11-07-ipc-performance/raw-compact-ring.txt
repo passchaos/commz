@@ -1,0 +1,27 @@
+# compact ring A/B (pre-compact vs compact), 2026-11-08T05:29:37+08:00, load 10.60 9.50 7.65 6/2278 464191
+# SPSC 64B / 1MB
+base r1 throughput payload=     64B iterations=  5000000 elapsed=   56.390ms msgs/s=  88.668M MB/s=5411.884
+compact r1 throughput payload=     64B iterations=  5000000 elapsed=   66.362ms msgs/s=  75.344M MB/s=4598.642
+base r2 throughput payload=     64B iterations=  5000000 elapsed=   72.962ms msgs/s=  68.529M MB/s=4182.688
+compact r2 throughput payload=     64B iterations=  5000000 elapsed=   66.091ms msgs/s=  75.654M MB/s=4617.538
+base r3 throughput payload=     64B iterations=  5000000 elapsed=   74.708ms msgs/s=  66.927M MB/s=4084.888
+compact r3 throughput payload=     64B iterations=  5000000 elapsed=   65.400ms msgs/s=  76.453M MB/s=4666.303
+base r1 throughput payload=1048576B iterations=  1000000 elapsed=   17.925ms msgs/s=  55.787M MB/s=55786941.192
+compact r1 throughput payload=1048576B iterations=  1000000 elapsed=   15.395ms msgs/s=  64.955M MB/s=64955458.418
+base r2 throughput payload=1048576B iterations=  1000000 elapsed=   18.235ms msgs/s=  54.840M MB/s=54839912.971
+compact r2 throughput payload=1048576B iterations=  1000000 elapsed=   16.296ms msgs/s=  61.364M MB/s=61364160.888
+base r3 throughput payload=1048576B iterations=  1000000 elapsed=   18.676ms msgs/s=  53.546M MB/s=53545519.233
+compact r3 throughput payload=1048576B iterations=  1000000 elapsed=   16.099ms msgs/s=  62.114M MB/s=62114498.015
+# cross-process 64B / 1MB
+base r1 process-throughput payload=     64B iterations=  3000000 elapsed=   43.139ms msgs/s=  69.543M MB/s=4244.570
+compact r1 process-throughput payload=     64B iterations=  3000000 elapsed=   37.103ms msgs/s=  80.856M MB/s=4935.038
+base r2 process-throughput payload=     64B iterations=  3000000 elapsed=   42.868ms msgs/s=  69.981M MB/s=4271.330
+compact r2 process-throughput payload=     64B iterations=  3000000 elapsed=   33.953ms msgs/s=  88.357M MB/s=5392.883
+base r3 process-throughput payload=     64B iterations=  3000000 elapsed=   42.462ms msgs/s=  70.652M MB/s=4312.239
+compact r3 process-throughput payload=     64B iterations=  3000000 elapsed=   36.328ms msgs/s=  82.581M MB/s=5040.320
+base r1 process-throughput payload=1048576B iterations=   300000 elapsed=    5.250ms msgs/s=  57.142M MB/s=57141605.470
+compact r1 process-throughput payload=1048576B iterations=   300000 elapsed=    4.065ms msgs/s=  73.793M MB/s=73792677.995
+base r2 process-throughput payload=1048576B iterations=   300000 elapsed=    4.553ms msgs/s=  65.886M MB/s=65886280.280
+compact r2 process-throughput payload=1048576B iterations=   300000 elapsed=    4.040ms msgs/s=  74.253M MB/s=74252628.729
+base r3 process-throughput payload=1048576B iterations=   300000 elapsed=    4.635ms msgs/s=  64.718M MB/s=64718412.345
+compact r3 process-throughput payload=1048576B iterations=   300000 elapsed=    3.991ms msgs/s=  75.162M MB/s=75162256.521

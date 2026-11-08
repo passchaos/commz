@@ -1,0 +1,44 @@
+# cached-index SPSC ring A/B (seq vs cached), 2026-11-08T03:21:50+08:00, load 3.03 7.64 7.75 3/2036 4167092
+== payload 1 ==
+seq r1 throughput payload=      1B iterations=  5000000 elapsed=  224.942ms msgs/s=  22.228M MB/s=  21.198
+cached r1 throughput payload=      1B iterations=  5000000 elapsed=  253.599ms msgs/s=  19.716M MB/s=  18.803
+cached r2 throughput payload=      1B iterations=  5000000 elapsed=  256.234ms msgs/s=  19.513M MB/s=  18.609
+seq r2 throughput payload=      1B iterations=  5000000 elapsed=  257.437ms msgs/s=  19.422M MB/s=  18.523
+seq r3 throughput payload=      1B iterations=  5000000 elapsed=  257.905ms msgs/s=  19.387M MB/s=  18.489
+cached r3 throughput payload=      1B iterations=  5000000 elapsed=  265.564ms msgs/s=  18.828M MB/s=  17.956
+cached r4 throughput payload=      1B iterations=  5000000 elapsed=  250.732ms msgs/s=  19.942M MB/s=  19.018
+seq r4 throughput payload=      1B iterations=  5000000 elapsed=  261.099ms msgs/s=  19.150M MB/s=  18.263
+== payload 64 ==
+seq r1 throughput payload=     64B iterations=  5000000 elapsed=   71.154ms msgs/s=  70.270M MB/s=4288.939
+cached r1 throughput payload=     64B iterations=  5000000 elapsed=   68.306ms msgs/s=  73.200M MB/s=4467.774
+cached r2 throughput payload=     64B iterations=  5000000 elapsed=   68.304ms msgs/s=  73.202M MB/s=4467.908
+seq r2 throughput payload=     64B iterations=  5000000 elapsed=   65.459ms msgs/s=  76.384M MB/s=4662.080
+seq r3 throughput payload=     64B iterations=  5000000 elapsed=   62.461ms msgs/s=  80.050M MB/s=4885.855
+cached r3 throughput payload=     64B iterations=  5000000 elapsed=   68.065ms msgs/s=  73.459M MB/s=4483.597
+cached r4 throughput payload=     64B iterations=  5000000 elapsed=   65.334ms msgs/s=  76.530M MB/s=4671.045
+seq r4 throughput payload=     64B iterations=  5000000 elapsed=   70.596ms msgs/s=  70.825M MB/s=4322.844
+== payload 4096 ==
+seq r1 throughput payload=   4096B iterations=  5000000 elapsed=   90.444ms msgs/s=  55.283M MB/s=215948.483
+cached r1 throughput payload=   4096B iterations=  5000000 elapsed=   83.586ms msgs/s=  59.818M MB/s=233665.450
+cached r2 throughput payload=   4096B iterations=  5000000 elapsed=   84.493ms msgs/s=  59.176M MB/s=231158.123
+seq r2 throughput payload=   4096B iterations=  5000000 elapsed=   85.142ms msgs/s=  58.726M MB/s=229396.853
+seq r3 throughput payload=   4096B iterations=  5000000 elapsed=  104.814ms msgs/s=  47.703M MB/s=186341.194
+cached r3 throughput payload=   4096B iterations=  5000000 elapsed=   88.354ms msgs/s=  56.590M MB/s=221055.591
+cached r4 throughput payload=   4096B iterations=  5000000 elapsed=   82.082ms msgs/s=  60.915M MB/s=237948.874
+seq r4 throughput payload=   4096B iterations=  5000000 elapsed=   86.750ms msgs/s=  57.637M MB/s=225143.192
+== payload 1048576 ==
+seq r1 throughput payload=1048576B iterations=  1000000 elapsed=   64.896ms msgs/s=  15.409M MB/s=15409168.353
+cached r1 throughput payload=1048576B iterations=  1000000 elapsed=   64.425ms msgs/s=  15.522M MB/s=15521811.964
+cached r2 throughput payload=1048576B iterations=  1000000 elapsed=   66.120ms msgs/s=  15.124M MB/s=15123961.814
+seq r2 throughput payload=1048576B iterations=  1000000 elapsed=   62.143ms msgs/s=  16.092M MB/s=16091840.381
+seq r3 throughput payload=1048576B iterations=  1000000 elapsed=   64.669ms msgs/s=  15.463M MB/s=15463464.542
+cached r3 throughput payload=1048576B iterations=  1000000 elapsed=   67.104ms msgs/s=  14.902M MB/s=14902207.097
+cached r4 throughput payload=1048576B iterations=  1000000 elapsed=   59.242ms msgs/s=  16.880M MB/s=16879866.983
+seq r4 throughput payload=1048576B iterations=  1000000 elapsed=   62.327ms msgs/s=  16.044M MB/s=16044282.476
+== perf instruction comparison (payload 64, batch 32) ==
+seqbase r1        884,523,501      cpu_core/instructions/                                                  (99.11%)
+cached r1        818,582,877      cpu_core/instructions/                                                  (99.23%)
+seqbase r2        884,288,129      cpu_core/instructions/                                                  (99.16%)
+cached r2        815,124,293      cpu_core/instructions/                                                  (99.21%)
+seqbase r3        884,778,196      cpu_core/instructions/                                                  (99.18%)
+cached r3        813,194,945      cpu_core/instructions/                                                  (99.16%)

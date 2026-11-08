@@ -1,0 +1,9 @@
+rpc mode=direct run=1 task_clock_ms=719.68 rpc copy=false loan=true seq=false payload=     64B iterations=  1000000 avg=   317ns p50=   316ns p99=   430ns p999=  27002ns oneway_avg=   158ns server_avg=   334ns
+rpc mode=ring run=1 task_clock_ms=965.57 rpc copy=false loan=false seq=false payload=     64B iterations=  1000000 avg=   439ns p50=   432ns p99=   555ns p999=  30142ns oneway_avg=   219ns server_avg=   456ns
+rpc mode=copy run=1 task_clock_ms=1163.60 rpc copy=true loan=false seq=false payload=     64B iterations=  1000000 avg=   531ns p50=   541ns p99=   615ns p999=  52711ns oneway_avg=   265ns server_avg=   550ns
+rpc mode=direct run=2 task_clock_ms=706.74 rpc copy=false loan=true seq=false payload=     64B iterations=  1000000 avg=   311ns p50=   307ns p99=   404ns p999=  58488ns oneway_avg=   155ns server_avg=   329ns
+rpc mode=ring run=2 task_clock_ms=955.16 rpc copy=false loan=false seq=false payload=     64B iterations=  1000000 avg=   433ns p50=   431ns p99=   535ns p999=  24016ns oneway_avg=   216ns server_avg=   450ns
+rpc mode=copy run=2 task_clock_ms=1177.34 rpc copy=true loan=false seq=false payload=     64B iterations=  1000000 avg=   538ns p50=   545ns p99=   596ns p999=  27177ns oneway_avg=   269ns server_avg=   556ns
+rpc mode=direct run=3 task_clock_ms=892.39 rpc copy=false loan=true seq=false payload=     64B iterations=  1000000 avg=   400ns p50=   406ns p99=   542ns p999=  23358ns oneway_avg=   200ns server_avg=   417ns
+rpc mode=ring run=3 task_clock_ms=898.26 rpc copy=false loan=false seq=false payload=     64B iterations=  1000000 avg=   402ns p50=   400ns p99=   524ns p999=  32516ns oneway_avg=   201ns server_avg=   420ns
+rpc mode=copy run=3 task_clock_ms=1276.65 rpc copy=true loan=false seq=false payload=     64B iterations=  1000000 avg=   588ns p50=   585ns p99=   688ns p999=  32166ns oneway_avg=   294ns server_avg=   606ns

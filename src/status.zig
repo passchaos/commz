@@ -1,5 +1,6 @@
 //! Module implementation status. This file is the single source of truth for
-//! what is implemented versus scaffolded; documentation must not claim more.
+//! what is implemented, partial, scaffolded or deferred; documentation must not
+//! claim more.
 
 const std = @import("std");
 
@@ -7,6 +8,9 @@ pub const Status = enum {
     scaffolded,
     partial,
     implemented,
+    /// Source may be retained in the tree, but the module is not exported,
+    /// not built by default and not part of the mainline test graph.
+    deferred,
 };
 
 pub const ModuleStatus = struct {
@@ -18,19 +22,22 @@ pub const ModuleStatus = struct {
 pub const modules = [_]ModuleStatus{
     .{ .name = "shm/abi", .status = .implemented, .notes = "versioned fixed-layout segment/block/ring/handle ABI with validation" },
     .{ .name = "shm/segment", .status = .implemented, .notes = "memfd + mmap create/attach, owner liveness, stale reclaim" },
-    .{ .name = "shm/allocator", .status = .implemented, .notes = "bounded free-list allocator, refcount/generation, handle validation" },
-    .{ .name = "shm/ring", .status = .implemented, .notes = "bounded Vyukov MPMC ring" },
-    .{ .name = "shm/topic", .status = .partial, .notes = "loan/publish/take/release, overflow policies, keep_last depth, best-effort degradation, timeout/deadline take with cross-process futex wakeup, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting; no zio event-source adapter" },
+    .{ .name = "shm/allocator", .status = .implemented, .notes = "bounded free-list allocator with a compact SPSC free-list array for volatile topics, consumer-only hot-path push with producer-side occupancy clamp, a contiguous flat SPSC generation array (MPMC keeps per-block header generations to avoid false sharing), intrusive tagged ABA-safe list for MPMC, single-block direct handoff, batch alloc/release, refcount/generation, handle validation, optional statistics" },
+    .{ .name = "shm/ring", .status = .implemented, .notes = "bounded Vyukov MPMC ring with 64-byte slots, inline payloads up to 32 B, reservation-based batch push/pop, CAS-free SPSC fast path, and a compact cached SPSC mode that packs two handles per slot" },
+    .{ .name = "shm/topic", .status = .partial, .notes = "loan/publish/take/release, direct single-block handoff, compact SPSC free-list array with the push lock on the consumer-owned ring-tail line, compact cached SPSC ring (two handles per slot when no timestamp is consumed) with a fused pop/convert take path, fused block-only MPMC take, inline small-message path, batch publish/take/release, overflow policies, keep_last depth, best-effort degradation, timeout/deadline take with cross-process futex wakeup, local eventfd wakeup for same-process event loops, waiter-counted wake syscalls, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting; cross-process eventfd passing and zio adapter deferred" },
     .{ .name = "ipc/control", .status = .implemented, .notes = "UDS control plane with SCM_RIGHTS and bounded versioned records" },
+    .{ .name = "ipc/wakeup", .status = .implemented, .notes = "eventfd adapter with signal/drain/poll; local event loops, cross-process fd passing deferred" },
     .{ .name = "core/participant", .status = .partial, .notes = "local topic ownership only; no cross-process participant discovery yet" },
     .{ .name = "core/qos", .status = .partial, .notes = "policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, automatic publish liveliness + manual heartbeat/lease expiry; no background liveliness timers" },
-    .{ .name = "discovery", .status = .partial, .notes = "local registry + UDS broker with fd transfer/heartbeat/TTL purge + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence" },
-    .{ .name = "rpc", .status = .partial, .notes = "local request/reply, streaming, cancel, deadline, capability, raw/capnp/flatbuffers/protobuf/parquet/arrow IPC validation with full Arrow record-batch decode, cpz.rpc question tracking, generated cpz/pbz/fbz schemas, gRPC unary adapter; no full wire events/capability lifetimes" },
-    .{ .name = "transport", .status = .partial, .notes = "TCP + TLS (test identity + PEM cert/key/CA) + HTTP/2 (h2c) + HTTP/3 over QUIC + WebTransport frame adapters via netz+zio, optional LZ4 frame compression; RDMA/DPDK absent" },
-    .{ .name = "device", .status = .partial, .notes = "DMA-BUF + CUDA alloc/copy/IPC/cross-process + synthetic topology + dynamic NCCL/NVSHMEM/GPUDirect adapters + NVML GPU probe; vendor libraries absent on this host" },
-    .{ .name = "ros", .status = .partial, .notes = "optional r2z ByteMultiArray bridge, Trigger service bridge, Fibonacci action bridge and QoS mapping (-Dros=true); no custom messages" },
-    .{ .name = "zenoh", .status = .partial, .notes = "local key-expression adapter subset over commz IPC; no Zenoh wire protocol" },
-    .{ .name = "record", .status = .partial, .notes = "MCAP recording, file persistence, replay and diagnostics (channel/byte/time/sequence summary) via mcap; no live subscription daemon" },
+    .{ .name = "discovery/local", .status = .partial, .notes = "local registry + UDS broker with fd transfer/heartbeat/TTL purge + durable metadata snapshots; network discovery deferred" },
+    .{ .name = "rpc", .status = .partial, .notes = "local request/reply + deadline + spin-wait + zero-copy request loan and reply view + direct reply loan (loanFinal) + raw/capnp/flatbuffers payload validation; streaming/cancel/capability and protobuf/parquet/arrow/gRPC deferred" },
+    .{ .name = "device", .status = .partial, .notes = "DMA-BUF + CUDA alloc/copy/IPC/cross-process + synthetic topology + NVML GPU probe; NCCL/NVSHMEM/GPUDirect deferred" },
+    .{ .name = "transport", .status = .deferred, .notes = "TCP/TLS/HTTP2/3/WebTransport over netz+vort+vail; source retained, not built" },
+    .{ .name = "ros", .status = .deferred, .notes = "optional r2z ByteMultiArray/Trigger/Fibonacci bridges; source retained, not built" },
+    .{ .name = "zenoh", .status = .deferred, .notes = "local key-expression adapter subset; source retained, not built" },
+    .{ .name = "record", .status = .deferred, .notes = "MCAP recording/replay/diagnostics via mcap; source retained, not built" },
+    .{ .name = "discovery/network", .status = .deferred, .notes = "mDNS/SSDP/UDP gossip; source retained, not built" },
+    .{ .name = "rpc/advanced", .status = .deferred, .notes = "streaming/cancel/capability/pipelining, protobuf/parquet/arrow codecs and gRPC; source retained, not built" },
 };
 
 pub fn find(name: []const u8) ?ModuleStatus {
@@ -47,4 +54,7 @@ test "status: no module overclaims implementation" {
             try std.testing.expect(!std.mem.eql(u8, module.name, "rpc"));
         }
     }
+    try std.testing.expectEqual(Status.implemented, find("shm/abi").?.status);
+    try std.testing.expectEqual(Status.partial, find("rpc").?.status);
+    try std.testing.expectEqual(Status.deferred, find("transport").?.status);
 }

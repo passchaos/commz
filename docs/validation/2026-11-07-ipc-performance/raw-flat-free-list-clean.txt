@@ -1,0 +1,53 @@
+# commz flat free-list throughput, clean P-cores 4/6
+# date: 2026-11-08T02:30:22+08:00
+# load:  02:30:22 up 3 days,  4:00,  4 users,  load average: 6.63, 6.75, 5.55
+
+## throughput payload 1
+throughput payload=      1B iterations=  3000000 elapsed=  155.602ms msgs/s=  19.280M MB/s=  18.387
+throughput payload=      1B iterations=  3000000 elapsed=  154.608ms msgs/s=  19.404M MB/s=  18.505
+throughput payload=      1B iterations=  3000000 elapsed=  153.463ms msgs/s=  19.549M MB/s=  18.643
+throughput payload=      1B iterations=  3000000 elapsed=  152.654ms msgs/s=  19.652M MB/s=  18.742
+throughput payload=      1B iterations=  3000000 elapsed=  152.926ms msgs/s=  19.617M MB/s=  18.709
+
+## throughput payload 64
+throughput payload=     64B iterations=  3000000 elapsed=   80.808ms msgs/s=  37.125M MB/s=2265.931
+throughput payload=     64B iterations=  3000000 elapsed=   63.606ms msgs/s=  47.166M MB/s=2878.766
+throughput payload=     64B iterations=  3000000 elapsed=   64.377ms msgs/s=  46.601M MB/s=2844.285
+throughput payload=     64B iterations=  3000000 elapsed=   61.268ms msgs/s=  48.965M MB/s=2988.590
+throughput payload=     64B iterations=  3000000 elapsed=   75.501ms msgs/s=  39.734M MB/s=2425.193
+
+## throughput payload 4096
+throughput payload=   4096B iterations=  3000000 elapsed=   72.643ms msgs/s=  41.298M MB/s=161319.560
+throughput payload=   4096B iterations=  3000000 elapsed=   71.857ms msgs/s=  41.749M MB/s=163083.508
+throughput payload=   4096B iterations=  3000000 elapsed=   71.222ms msgs/s=  42.122M MB/s=164538.590
+throughput payload=   4096B iterations=  3000000 elapsed=   71.702ms msgs/s=  41.840M MB/s=163437.883
+throughput payload=   4096B iterations=  3000000 elapsed=   73.222ms msgs/s=  40.971M MB/s=160044.132
+
+## throughput payload 1048576
+throughput payload=1048576B iterations=  3000000 elapsed=  188.241ms msgs/s=  15.937M MB/s=15936977.710
+throughput payload=1048576B iterations=  3000000 elapsed=  191.142ms msgs/s=  15.695M MB/s=15695120.567
+throughput payload=1048576B iterations=  3000000 elapsed=  202.315ms msgs/s=  14.828M MB/s=14828340.971
+throughput payload=1048576B iterations=  3000000 elapsed=  188.226ms msgs/s=  15.938M MB/s=15938246.139
+throughput payload=1048576B iterations=  3000000 elapsed=  192.061ms msgs/s=  15.620M MB/s=15619999.892
+
+## process-throughput payload 1
+process-throughput payload=      1B iterations=  3000000 elapsed=  152.498ms msgs/s=  19.672M MB/s=  18.761
+process-throughput payload=      1B iterations=  3000000 elapsed=  128.443ms msgs/s=  23.357M MB/s=  22.275
+process-throughput payload=      1B iterations=  3000000 elapsed=  152.351ms msgs/s=  19.691M MB/s=  18.779
+process-throughput payload=      1B iterations=  3000000 elapsed=  150.687ms msgs/s=  19.909M MB/s=  18.986
+process-throughput payload=      1B iterations=  3000000 elapsed=  154.932ms msgs/s=  19.363M MB/s=  18.466
+
+## process-throughput payload 64
+process-throughput payload=     64B iterations=  3000000 elapsed=   80.812ms msgs/s=  37.123M MB/s=2265.814
+process-throughput payload=     64B iterations=  3000000 elapsed=   80.335ms msgs/s=  37.343M MB/s=2279.260
+process-throughput payload=     64B iterations=  3000000 elapsed=   79.799ms msgs/s=  37.594M MB/s=2294.570
+process-throughput payload=     64B iterations=  3000000 elapsed=   90.074ms msgs/s=  33.306M MB/s=2032.827
+process-throughput payload=     64B iterations=  3000000 elapsed=   85.993ms msgs/s=  34.887M MB/s=2129.310
+
+## process-throughput payload 4096
+process-throughput payload=   4096B iterations=  3000000 elapsed=   91.853ms msgs/s=  32.661M MB/s=127581.314
+process-throughput payload=   4096B iterations=  3000000 elapsed=  113.554ms msgs/s=  26.419M MB/s=103199.547
+process-throughput payload=   4096B iterations=  3000000 elapsed=   90.784ms msgs/s=  33.046M MB/s=129084.219
+process-throughput payload=   4096B iterations=  3000000 elapsed=   86.918ms msgs/s=  34.515M MB/s=134824.665
+process-throughput payload=   4096B iterations=  3000000 elapsed=   70.834ms msgs/s=  42.352M MB/s=165439.372
+

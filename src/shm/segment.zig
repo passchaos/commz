@@ -17,6 +17,29 @@ pub const Config = struct {
     block_count: u64 = 256,
     ring_capacity: u64 = 64,
     owner_pid: u32 = 0,
+    /// Single-producer/single-consumer ring fast path.
+    spsc: bool = false,
+    /// Single-block direct handoff: bypass the ring and use the block state as
+    /// the queue. Requires `spsc`, `block_count == 1` and no inline payloads.
+    direct: bool = false,
+    /// Compact SPSC free-list array: the producer pops from `free_head`, the
+    /// consumer pushes at `free_tail`, and publish does not write the block
+    /// header. Requires `spsc` and volatile durability.
+    flat_free: bool = false,
+    /// Cached-index SPSC ring: skip per-slot sequence words.
+    cached_ring: bool = false,
+    /// Compact block-only cached ring: two handles per slot, no per-slot
+    /// metadata. Requires `cached_ring` and `spsc`.
+    compact_ring: bool = false,
+    /// Update free/published statistics counters. Disable for latency-critical
+    /// topics that do not need `Topic.stats()`.
+    track_stats: bool = true,
+    /// Maximum payload stored inline in a ring slot (0 disables inline).
+    inline_max_bytes: u16 = 0,
+    /// Prefault the mapping at creation (`MAP_POPULATE`).
+    prefault: bool = false,
+    /// Best-effort `mlock` of the segment mapping.
+    lock_memory: bool = false,
 };
 
 pub const Error = error{
@@ -37,6 +60,7 @@ pub const Segment = struct {
     header: *abi.SegmentHeader,
     owns_fd: bool,
     owns_mapping: bool,
+    locked: bool = false,
 
     const page_size = std.heap.page_size_min;
 
@@ -63,11 +87,14 @@ pub const Segment = struct {
             null,
             @intCast(layout.total_size),
             .{ .READ = true, .WRITE = true },
-            .{ .TYPE = .SHARED },
+            .{ .TYPE = .SHARED, .POPULATE = config.prefault },
             fd,
             0,
         );
         errdefer posix.munmap(memory);
+        posix.madvise(memory.ptr, memory.len, std.posix.MADV.HUGEPAGE) catch {};
+        const locked = config.lock_memory and
+            std.c.mlock(@ptrCast(memory.ptr), memory.len) == 0;
 
         var segment = Segment{
             .fd = fd,
@@ -75,6 +102,7 @@ pub const Segment = struct {
             .header = @ptrCast(@alignCast(memory.ptr)),
             .owns_fd = true,
             .owns_mapping = true,
+            .locked = locked,
         };
         try segment.initialize(config, layout);
         return segment;
@@ -110,6 +138,7 @@ pub const Segment = struct {
             0,
         );
         errdefer posix.munmap(memory);
+        posix.madvise(memory.ptr, memory.len, std.posix.MADV.HUGEPAGE) catch {};
 
         const header: *abi.SegmentHeader = @ptrCast(@alignCast(memory.ptr));
         if (!header.isValid()) return error.InvalidHeader;
@@ -132,6 +161,10 @@ pub const Segment = struct {
 
     pub fn deinit(self: *Segment) void {
         if (self.owns_mapping) {
+            if (self.locked) {
+                _ = std.c.munlock(@ptrCast(self.memory.ptr), self.memory.len);
+                self.locked = false;
+            }
             posix.munmap(self.memory);
             self.owns_mapping = false;
         }
@@ -167,11 +200,13 @@ pub const Segment = struct {
         header.generation +%= 1;
         if (header.generation == 0) header.generation = 1;
         header.owner_pid = platform.pid();
-        header.flags = abi.Flags.owner_alive;
+        const keep_flags = header.flags & (abi.Flags.spsc | abi.Flags.no_stats | abi.Flags.direct | abi.Flags.flat_free | abi.Flags.cached_ring | abi.Flags.compact_ring);
+        header.flags = abi.Flags.owner_alive | keep_flags;
 
         header.ring_head.store(0, .release);
         header.ring_tail.store(0, .release);
-        header.loan_count.store(0, .release);
+        header.wake_seq.store(0, .release);
+        header.waiters.store(0, .release);
         header.published_count.store(0, .release);
         header.dropped_count.store(0, .release);
         header.free_count.store(header.block_count, .release);
@@ -183,23 +218,66 @@ pub const Segment = struct {
 
         // Rebuild the free list and invalidate every outstanding handle.
         var index: u64 = 0;
-        var first_offset: u64 = 0;
-        while (index < header.block_count) : (index += 1) {
-            const offset = header.data_offset + index * header.block_size;
-            const block = self.blockAt(offset);
-            block.* = abi.BlockHeader.init();
-            block.generation.store(header.generation +% 1, .release);
-            block.state.store(@intFromEnum(abi.BlockState.free), .release);
-            block.refcount.store(0, .release);
-            block.payload_len.store(0, .release);
-            if (index + 1 < header.block_count) {
-                block.next_free.store(offset + header.block_size, .monotonic);
+        self.zeroGenerations(header.block_count);
+        const gens = self.generations();
+        if (header.flags & abi.Flags.flat_free != 0) {
+            const block_generation = header.generation +% 1;
+            const generation_bits = @as(u64, @truncate(block_generation)) << 32;
+            if (header.flags & abi.Flags.spsc != 0) {
+                const entries = self.freeEntries();
+                while (index < header.block_count) : (index += 1) {
+                    const offset = header.data_offset + index * header.block_size;
+                    const block = self.blockAt(offset);
+                    block.* = abi.BlockHeader.init();
+                    block.generation.store(block_generation, .release);
+                    block.state.store(@intFromEnum(abi.BlockState.free), .release);
+                    block.next_free.store(index, .monotonic);
+                    entries[index] = generation_bits | index;
+                    gens[index] = @truncate(block_generation);
+                }
             } else {
-                block.next_free.store(0, .monotonic);
+                const slots = self.freeSlots();
+                const capacity = abi.Layout.freeListCapacity(header.block_count);
+                var slot_index: u64 = 0;
+                while (slot_index < capacity) : (slot_index += 1) {
+                    const ready = slot_index < header.block_count;
+                    slots[slot_index] = .{
+                        .seq = std.atomic.Value(u64).init(if (ready) slot_index + 1 else slot_index),
+                        .entry = if (ready) generation_bits | slot_index else 0,
+                    };
+                }
+                while (index < header.block_count) : (index += 1) {
+                    const offset = header.data_offset + index * header.block_size;
+                    const block = self.blockAt(offset);
+                    block.* = abi.BlockHeader.init();
+                    block.generation.store(block_generation, .release);
+                    block.state.store(@intFromEnum(abi.BlockState.free), .release);
+                    block.next_free.store(index, .monotonic);
+                    gens[index] = @truncate(block_generation);
+                }
             }
-            if (index == 0) first_offset = offset;
+            header.free_head.store(0, .release);
+            header.free_tail.store(header.block_count, .release);
+            header.free_lock.store(0, .release);
+        } else {
+            var first_offset: u64 = 0;
+            while (index < header.block_count) : (index += 1) {
+                const offset = header.data_offset + index * header.block_size;
+                const block = self.blockAt(offset);
+                block.* = abi.BlockHeader.init();
+                block.generation.store(header.generation +% 1, .release);
+                block.state.store(@intFromEnum(abi.BlockState.free), .release);
+                block.refcount.store(0, .release);
+                block.payload_len.store(0, .release);
+                if (index + 1 < header.block_count) {
+                    block.next_free.store(offset + header.block_size, .monotonic);
+                } else {
+                    block.next_free.store(0, .monotonic);
+                }
+                if (index == 0) first_offset = offset;
+            }
+            header.free_head.store(first_offset, .release);
         }
-        header.free_head.store(first_offset, .release);
 
         const slots = self.ringSlots();
         var i: u64 = 0;
@@ -215,6 +293,30 @@ pub const Segment = struct {
 
     pub fn ringSlots(self: *const Segment) [*]abi.RingSlot {
         return @ptrCast(@alignCast(self.memory.ptr + self.header.ring_offset));
+    }
+
+    /// Compact free-list slots. `entry` is
+    /// `(generation: u32 << 32) | block_index: u32`; `seq` makes the slot a
+    /// Vyukov ring cell for multi-producer/multi-consumer allocators.
+    pub fn freeSlots(self: *const Segment) [*]abi.FreeSlot {
+        return @ptrCast(@alignCast(self.memory.ptr + self.header.free_list_offset));
+    }
+
+    /// Packed 8-byte free entries used by the SPSC path. The region is large
+    /// enough for the 16-byte MPMC slots, so SPSC packs entries contiguously.
+    pub fn freeEntries(self: *const Segment) [*]u64 {
+        return @ptrCast(@alignCast(self.memory.ptr + self.header.free_list_offset));
+    }
+
+    /// Contiguous per-block `u32` generation array used by flat SPSC topics.
+    pub fn generations(self: *const Segment) [*]u32 {
+        return @ptrCast(@alignCast(self.memory.ptr + self.header.generation_offset));
+    }
+
+    fn zeroGenerations(self: *const Segment, block_count: u64) void {
+        const packed_bytes = block_count * @sizeOf(u32);
+        const packed_base: [*]u8 = self.memory.ptr + self.header.generation_offset;
+        @memset(packed_base[0..@intCast(packed_bytes)], 0);
     }
 
     pub fn name(self: *const Segment) []const u8 {
@@ -239,7 +341,13 @@ pub const Segment = struct {
         header.abi_version_minor = abi.abi_version_minor;
         header.header_size = abi.segment_header_bytes;
         header.segment_id = if (config.segment_id != 0) config.segment_id else randomId();
-        header.flags = abi.Flags.owner_alive;
+        header.flags = abi.Flags.owner_alive |
+            (if (config.spsc) abi.Flags.spsc else 0) |
+            (if (config.direct) abi.Flags.direct else 0) |
+            (if (config.flat_free) abi.Flags.flat_free else 0) |
+            (if (config.cached_ring) abi.Flags.cached_ring else 0) |
+            (if (config.compact_ring) abi.Flags.compact_ring else 0) |
+            (if (!config.track_stats) abi.Flags.no_stats else 0);
         header.owner_pid = if (config.owner_pid != 0) config.owner_pid else platform.pid();
         header.generation = randomId64();
         header.total_size = layout.total_size;
@@ -248,6 +356,9 @@ pub const Segment = struct {
         header.data_offset = layout.data_offset;
         header.ring_offset = layout.ring_offset;
         header.ring_capacity = config.ring_capacity;
+        header.free_list_offset = layout.free_list_offset;
+        header.generation_offset = layout.generation_offset;
+        header.inline_max_bytes = config.inline_max_bytes;
 
         @memset(&header.name, 0);
         @memcpy(header.name[0..config.name.len], config.name);
@@ -257,19 +368,52 @@ pub const Segment = struct {
         header.liveliness_ns.store(platform.epochNanos(), .release);
 
         var index: u64 = 0;
-        var first_offset: u64 = 0;
-        while (index < config.block_count) : (index += 1) {
-            const offset = layout.data_offset + index * layout.block_stride;
-            const block = self.blockAt(offset);
-            block.* = abi.BlockHeader.init();
-            if (index + 1 < config.block_count) {
-                block.next_free.store(offset + layout.block_stride, .monotonic);
+        self.zeroGenerations(config.block_count);
+        if (config.flat_free) {
+            if (config.spsc) {
+                const entries = self.freeEntries();
+                while (index < config.block_count) : (index += 1) {
+                    const offset = layout.data_offset + index * layout.block_stride;
+                    const block = self.blockAt(offset);
+                    block.* = abi.BlockHeader.init();
+                    block.next_free.store(index, .monotonic);
+                    entries[index] = index;
+                }
             } else {
-                block.next_free.store(0, .monotonic);
+                const slots = self.freeSlots();
+                const capacity = abi.Layout.freeListCapacity(config.block_count);
+                var slot_index: u64 = 0;
+                while (slot_index < capacity) : (slot_index += 1) {
+                    const ready = slot_index < config.block_count;
+                    slots[slot_index] = .{
+                        .seq = std.atomic.Value(u64).init(if (ready) slot_index + 1 else slot_index),
+                        .entry = if (ready) slot_index else 0,
+                    };
+                }
+                while (index < config.block_count) : (index += 1) {
+                    const offset = layout.data_offset + index * layout.block_stride;
+                    const block = self.blockAt(offset);
+                    block.* = abi.BlockHeader.init();
+                    block.next_free.store(index, .monotonic);
+                }
             }
-            if (index == 0) first_offset = offset;
+            header.free_head.store(0, .release);
+            header.free_tail.store(config.block_count, .release);
+        } else {
+            var first_offset: u64 = 0;
+            while (index < config.block_count) : (index += 1) {
+                const offset = layout.data_offset + index * layout.block_stride;
+                const block = self.blockAt(offset);
+                block.* = abi.BlockHeader.init();
+                if (index + 1 < config.block_count) {
+                    block.next_free.store(offset + layout.block_stride, .monotonic);
+                } else {
+                    block.next_free.store(0, .monotonic);
+                }
+                if (index == 0) first_offset = offset;
+            }
+            header.free_head.store(first_offset, .release);
         }
-        header.free_head.store(first_offset, .release);
 
         const slots = self.ringSlots();
         var i: u64 = 0;

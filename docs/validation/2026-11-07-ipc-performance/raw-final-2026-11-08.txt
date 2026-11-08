@@ -1,0 +1,709 @@
+# commz final matrix 2026-11-08 (i9-13900K, powersave, shared host)
+# load at start: 3.03 7.64 7.75 3/2036 4167092
+
+## ping-pong (CPUs 4/6)
+commz local IPC ping-pong benchmark (2 threads, CPUs 4/6)
+payload=      1B iterations=  2000000 avg=   196ns p50=   194ns p99=   266ns p999=  24018ns min=  183ns max=  24018ns oneway_avg=    98ns oneway_p50=    97ns oneway_p99=   133ns throughput=  5.102 Mroundtrips/s
+payload=     64B iterations=  2000000 avg=   194ns p50=   193ns p99=   252ns p999=  31866ns min=  185ns max=  31866ns oneway_avg=    97ns oneway_p50=    96ns oneway_p99=   126ns throughput=  5.155 Mroundtrips/s
+payload=   4096B iterations=   500000 avg=   195ns p50=   193ns p99=   260ns p999=  21943ns min=  186ns max=  21943ns oneway_avg=    97ns oneway_p50=    96ns oneway_p99=   130ns throughput=  5.128 Mroundtrips/s
+payload=1048576B iterations=    50000 avg=   208ns p50=   188ns p99=   304ns p999=   5438ns min=  183ns max=   5438ns oneway_avg=   104ns oneway_p50=    94ns oneway_p99=   152ns throughput=  4.808 Mroundtrips/s
+
+## throughput (CPUs 4/6)
+throughput payload=      1B iterations=  5000000 elapsed=  265.462ms msgs/s=  18.835M MB/s=  17.963
+throughput payload=      1B iterations=  5000000 elapsed=  264.074ms msgs/s=  18.934M MB/s=  18.057
+throughput payload=      1B iterations=  5000000 elapsed=  256.097ms msgs/s=  19.524M MB/s=  18.619
+throughput payload=     64B iterations=  5000000 elapsed=   69.843ms msgs/s=  71.589M MB/s=4369.451
+throughput payload=     64B iterations=  5000000 elapsed=   70.107ms msgs/s=  71.320M MB/s=4353.027
+throughput payload=     64B iterations=  5000000 elapsed=   69.729ms msgs/s=  71.706M MB/s=4376.578
+throughput payload=   4096B iterations=  5000000 elapsed=   82.874ms msgs/s=  60.333M MB/s=235673.899
+throughput payload=   4096B iterations=  5000000 elapsed=   82.655ms msgs/s=  60.492M MB/s=236297.223
+throughput payload=   4096B iterations=  5000000 elapsed=   83.806ms msgs/s=  59.662M MB/s=233053.415
+throughput payload=1048576B iterations=  1000000 elapsed=   64.682ms msgs/s=  15.460M MB/s=15460175.446
+throughput payload=1048576B iterations=  1000000 elapsed=   66.309ms msgs/s=  15.081M MB/s=15080965.026
+throughput payload=1048576B iterations=  1000000 elapsed=   66.682ms msgs/s=  14.997M MB/s=14996513.685
+
+## cross-process throughput
+process-throughput payload=      1B iterations=  3000000 elapsed=  151.867ms msgs/s=  19.754M MB/s=  18.839
+process-throughput payload=      1B iterations=  3000000 elapsed=  153.115ms msgs/s=  19.593M MB/s=  18.685
+process-throughput payload=      1B iterations=  3000000 elapsed=  143.598ms msgs/s=  20.892M MB/s=  19.924
+process-throughput payload=     64B iterations=  3000000 elapsed=   39.883ms msgs/s=  75.221M MB/s=4591.121
+process-throughput payload=     64B iterations=  3000000 elapsed=   39.418ms msgs/s=  76.107M MB/s=4645.219
+process-throughput payload=     64B iterations=  3000000 elapsed=   40.044ms msgs/s=  74.918M MB/s=4572.655
+process-throughput payload=   4096B iterations=  3000000 elapsed=   48.885ms msgs/s=  61.368M MB/s=239718.974
+process-throughput payload=   4096B iterations=  3000000 elapsed=   48.505ms msgs/s=  61.849M MB/s=241598.769
+process-throughput payload=   4096B iterations=  3000000 elapsed=   49.135ms msgs/s=  61.056M MB/s=238498.734
+
+## MPMC
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   36.613ms msgs/s=  54.625M MB/s=3334.067
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   36.268ms msgs/s=  55.146M MB/s=3365.816
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   36.914ms msgs/s=  54.180M MB/s=3306.862
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   29.498ms msgs/s=  67.802M MB/s=4138.320
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   27.619ms msgs/s=  72.414M MB/s=4419.818
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   28.550ms msgs/s=  70.052M MB/s=4275.642
+mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   38.348ms msgs/s=  52.154M MB/s=203726.592
+mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   38.669ms msgs/s=  51.721M MB/s=202034.841
+mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   42.158ms msgs/s=  47.440M MB/s=185312.839
+mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   27.973ms msgs/s=  71.499M MB/s=279291.793
+mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   29.241ms msgs/s=  68.396M MB/s=267172.077
+mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   28.348ms msgs/s=  70.551M MB/s=275591.283
+mpmc producers=2 consumers=2 payload=1048576B msgs/s=9.574/9.764/9.542M
+mpmc producers=4 consumers=4 payload=1048576B msgs/s=8.138/7.775/8.203M
+
+## RPC (CPUs 4/6)
+rpc copy=false loan=true seq=false payload=      1B iterations=   500000 avg=   336ns p50=   346ns p99=   447ns p999=  23655ns oneway_avg=   168ns server_avg=   353ns
+rpc copy=false loan=true seq=false payload=      1B iterations=   500000 avg=   364ns p50=   316ns p99=   500ns p999=  27964ns oneway_avg=   182ns server_avg=   381ns
+rpc copy=false loan=true seq=false payload=      1B iterations=   500000 avg=   420ns p50=   414ns p99=   550ns p999=  23649ns oneway_avg=   210ns server_avg=   439ns
+rpc copy=false loan=true seq=false payload=     64B iterations=   500000 avg=   409ns p50=   418ns p99=   604ns p999=  34475ns oneway_avg=   204ns server_avg=   426ns
+rpc copy=false loan=true seq=false payload=     64B iterations=   500000 avg=   367ns p50=   317ns p99=   502ns p999=  44244ns oneway_avg=   183ns server_avg=   385ns
+rpc copy=false loan=true seq=false payload=     64B iterations=   500000 avg=   397ns p50=   402ns p99=   587ns p999=  31069ns oneway_avg=   198ns server_avg=   416ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=   500000 avg=   401ns p50=   416ns p99=   534ns p999=  29172ns oneway_avg=   200ns server_avg=   419ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=   500000 avg=   491ns p50=   486ns p99=   645ns p999=  25523ns oneway_avg=   245ns server_avg=   511ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=   500000 avg=   389ns p50=   391ns p99=   541ns p999= 105068ns oneway_avg=   194ns server_avg=   413ns
+rpc copy=true loan=false seq=false payload=      1B iterations=   500000 avg=   585ns p50=   586ns p99=   631ns p999=  33920ns oneway_avg=   292ns server_avg=   603ns
+rpc copy=true loan=false seq=false payload=      1B iterations=   500000 avg=   557ns p50=   569ns p99=   631ns p999= 104474ns oneway_avg=   278ns server_avg=   575ns
+rpc copy=true loan=false seq=false payload=      1B iterations=   500000 avg=   589ns p50=   581ns p99=   666ns p999=  21687ns oneway_avg=   294ns server_avg=   607ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   604ns p50=   609ns p99=   634ns p999=  20887ns oneway_avg=   302ns server_avg=   621ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   602ns p50=   602ns p99=   628ns p999=  17221ns oneway_avg=   301ns server_avg=   619ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   596ns p50=   598ns p99=   627ns p999=  22419ns oneway_avg=   298ns server_avg=   614ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   500000 avg=  1689ns p50=  1677ns p99=  1840ns p999=  19684ns oneway_avg=   844ns server_avg=  1705ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   500000 avg=  1675ns p50=  1668ns p99=  1823ns p999=  21367ns oneway_avg=   837ns server_avg=  1691ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   500000 avg=  1664ns p50=  1658ns p99=  1815ns p999=  21894ns oneway_avg=   832ns server_avg=  1681ns
+
+## long-run stability
+throughput payload=     64B iterations= 20000000 elapsed=  276.955ms msgs/s=  72.214M MB/s=4407.586
+mpmc producers=4 consumers=4 payload=     64B iterations= 10000000 elapsed=  140.388ms msgs/s=  71.231M MB/s=4347.598
+rpc copy=false loan=true seq=false payload=     64B iterations=  5000000 avg=   430ns p50=   424ns p99=   567ns p999=  13880ns oneway_avg=   215ns server_avg=   448ns
+process-throughput payload=     64B iterations= 10000000 elapsed=  135.953ms msgs/s=  73.555M MB/s=4489.422
+
+## multi-process ping-pong 64B (CPUs 4/6)
+multiprocess payload=     64B iterations=  1000000 avg=   191ns p50=   178ns p99=   272ns p999=  18385ns oneway_avg=    95ns
+multiprocess payload=     64B iterations=  1000000 avg=   262ns p50=   282ns p99=   295ns p999=  23941ns oneway_avg=   131ns
+multiprocess payload=     64B iterations=  1000000 avg=   224ns p50=   233ns p99=   327ns p999=  20855ns oneway_avg=   112ns
+
+## 2026-11-08 second pass: batched inline publish/take (CPUs 4/6)
+
+### ping-pong
+commz local IPC ping-pong benchmark (2 threads, CPUs 4/6)
+payload=      1B iterations=  2000000 avg=   215ns p50=   199ns p99=   322ns p999=  29414ns min=  191ns max=  29414ns oneway_avg=   107ns oneway_p50=    99ns oneway_p99=   161ns throughput=  4.651 Mroundtrips/s
+payload=     64B iterations=  2000000 avg=   207ns p50=   197ns p99=   305ns p999=4022948ns min=  191ns max=4022948ns oneway_avg=   103ns oneway_p50=    98ns oneway_p99=   152ns throughput=  4.831 Mroundtrips/s
+payload=   4096B iterations=   500000 avg=   204ns p50=   197ns p99=   306ns p999=  24629ns min=  192ns max=  24629ns oneway_avg=   102ns oneway_p50=    98ns oneway_p99=   153ns throughput=  4.902 Mroundtrips/s
+payload=1048576B iterations=    50000 avg=   191ns p50=   189ns p99=   250ns p999=   8328ns min=  184ns max=   8328ns oneway_avg=    95ns oneway_p50=    94ns oneway_p99=   125ns throughput=  5.236 Mroundtrips/s
+
+### throughput
+throughput payload=      1B iterations=  5000000 elapsed=  175.243ms msgs/s=  28.532M MB/s=  27.210
+throughput payload=      1B iterations=  5000000 elapsed=  135.423ms msgs/s=  36.921M MB/s=  35.211
+throughput payload=      1B iterations=  5000000 elapsed=  179.710ms msgs/s=  27.823M MB/s=  26.534
+throughput payload=     64B iterations=  5000000 elapsed=   67.936ms msgs/s=  73.598M MB/s=4492.081
+throughput payload=     64B iterations=  5000000 elapsed=   67.552ms msgs/s=  74.017M MB/s=4517.633
+throughput payload=     64B iterations=  5000000 elapsed=   70.000ms msgs/s=  71.428M MB/s=4359.635
+throughput payload=   4096B iterations=  5000000 elapsed=   83.432ms msgs/s=  59.929M MB/s=234097.174
+throughput payload=   4096B iterations=  5000000 elapsed=   83.093ms msgs/s=  60.174M MB/s=235053.744
+throughput payload=   4096B iterations=  5000000 elapsed=   85.993ms msgs/s=  58.145M MB/s=227126.954
+throughput payload=1048576B iterations=  1000000 elapsed=   64.449ms msgs/s=  15.516M MB/s=15516173.198
+throughput payload=1048576B iterations=  1000000 elapsed=   64.246ms msgs/s=  15.565M MB/s=15565137.696
+throughput payload=1048576B iterations=  1000000 elapsed=   58.519ms msgs/s=  17.088M MB/s=17088390.486
+
+### cross-process throughput
+process-throughput payload=      1B iterations=  3000000 elapsed=   93.305ms msgs/s=  32.153M MB/s=  30.663
+process-throughput payload=      1B iterations=  3000000 elapsed=   95.700ms msgs/s=  31.348M MB/s=  29.896
+process-throughput payload=      1B iterations=  3000000 elapsed=  105.842ms msgs/s=  28.344M MB/s=  27.031
+process-throughput payload=     64B iterations=  3000000 elapsed=   39.755ms msgs/s=  75.463M MB/s=4605.868
+process-throughput payload=     64B iterations=  3000000 elapsed=   39.922ms msgs/s=  75.146M MB/s=4586.576
+process-throughput payload=     64B iterations=  3000000 elapsed=   40.169ms msgs/s=  74.685M MB/s=4558.394
+process-throughput payload=   4096B iterations=  3000000 elapsed=   48.549ms msgs/s=  61.793M MB/s=241379.485
+process-throughput payload=   4096B iterations=  3000000 elapsed=   49.541ms msgs/s=  60.556M MB/s=236546.907
+process-throughput payload=   4096B iterations=  3000000 elapsed=   49.547ms msgs/s=  60.548M MB/s=236516.004
+
+### RPC
+rpc copy=false loan=true seq=false payload=      1B iterations=   500000 avg=   330ns p50=   299ns p99=   412ns p999=  14500ns oneway_avg=   165ns server_avg=   347ns
+rpc copy=false loan=true seq=false payload=      1B iterations=   500000 avg=   371ns p50=   321ns p99=   489ns p999=  18003ns oneway_avg=   185ns server_avg=   388ns
+rpc copy=false loan=true seq=false payload=      1B iterations=   500000 avg=   492ns p50=   492ns p99=   649ns p999=  32350ns oneway_avg=   246ns server_avg=   512ns
+rpc copy=false loan=true seq=false payload=     64B iterations=   500000 avg=   381ns p50=   394ns p99=   475ns p999=  21974ns oneway_avg=   190ns server_avg=   399ns
+rpc copy=false loan=true seq=false payload=     64B iterations=   500000 avg=   342ns p50=   306ns p99=   463ns p999=  22728ns oneway_avg=   171ns server_avg=   360ns
+rpc copy=false loan=true seq=false payload=     64B iterations=   500000 avg=   357ns p50=   314ns p99=   486ns p999=  17603ns oneway_avg=   178ns server_avg=   373ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=   500000 avg=   494ns p50=   472ns p99=   633ns p999=  60258ns oneway_avg=   247ns server_avg=   514ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=   500000 avg=   469ns p50=   480ns p99=   496ns p999=  23026ns oneway_avg=   234ns server_avg=   484ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=   500000 avg=   502ns p50=   494ns p99=   648ns p999=  21361ns oneway_avg=   251ns server_avg=   521ns
+rpc copy=true loan=false seq=false payload=      1B iterations=   500000 avg=   551ns p50=   550ns p99=   571ns p999=  23740ns oneway_avg=   275ns server_avg=   568ns
+rpc copy=true loan=false seq=false payload=      1B iterations=   500000 avg=   552ns p50=   552ns p99=   573ns p999=  19809ns oneway_avg=   276ns server_avg=   569ns
+rpc copy=true loan=false seq=false payload=      1B iterations=   500000 avg=   591ns p50=   585ns p99=   628ns p999=  21084ns oneway_avg=   295ns server_avg=   608ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   618ns p50=   603ns p99=   647ns p999=  18510ns oneway_avg=   309ns server_avg=   636ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   593ns p50=   606ns p99=   626ns p999=  20098ns oneway_avg=   296ns server_avg=   610ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   584ns p50=   570ns p99=   642ns p999=  24639ns oneway_avg=   292ns server_avg=   602ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   500000 avg=  1676ns p50=  1662ns p99=  1840ns p999=  20521ns oneway_avg=   838ns server_avg=  1693ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   500000 avg=  1677ns p50=  1663ns p99=  1848ns p999=  62632ns oneway_avg=   838ns server_avg=  1694ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   500000 avg=  1657ns p50=  1643ns p99=  1812ns p999=  29227ns oneway_avg=   828ns server_avg=  1674ns
+
+### inline batch A/B
+== --throughput 1B ==
+hugebase r1 throughput payload=      1B iterations=  5000000 elapsed=  263.597ms msgs/s=  18.968M MB/s=  18.090
+inlinebatch2 r1 throughput payload=      1B iterations=  5000000 elapsed=  176.476ms msgs/s=  28.332M MB/s=  27.020
+hugebase r2 throughput payload=      1B iterations=  5000000 elapsed=  263.326ms msgs/s=  18.988M MB/s=  18.108
+inlinebatch2 r2 throughput payload=      1B iterations=  5000000 elapsed=  178.079ms msgs/s=  28.077M MB/s=  26.777
+hugebase r3 throughput payload=      1B iterations=  5000000 elapsed=  262.155ms msgs/s=  19.073M MB/s=  18.189
+inlinebatch2 r3 throughput payload=      1B iterations=  5000000 elapsed=  176.321ms msgs/s=  28.357M MB/s=  27.044
+hugebase r4 throughput payload=      1B iterations=  5000000 elapsed=  264.844ms msgs/s=  18.879M MB/s=  18.004
+inlinebatch2 r4 throughput payload=      1B iterations=  5000000 elapsed=  176.814ms msgs/s=  28.278M MB/s=  26.968
+== --process-throughput 1B ==
+hugebase r1 process-throughput payload=      1B iterations=  5000000 elapsed=  262.324ms msgs/s=  19.060M MB/s=  18.177
+inlinebatch2 r1 process-throughput payload=      1B iterations=  5000000 elapsed=  170.885ms msgs/s=  29.259M MB/s=  27.904
+hugebase r2 process-throughput payload=      1B iterations=  5000000 elapsed=  266.018ms msgs/s=  18.796M MB/s=  17.925
+inlinebatch2 r2 process-throughput payload=      1B iterations=  5000000 elapsed=  172.519ms msgs/s=  28.982M MB/s=  27.640
+hugebase r3 process-throughput payload=      1B iterations=  5000000 elapsed=  264.741ms msgs/s=  18.886M MB/s=  18.011
+inlinebatch2 r3 process-throughput payload=      1B iterations=  5000000 elapsed=  172.459ms msgs/s=  28.992M MB/s=  27.649
+hugebase r4 process-throughput payload=      1B iterations=  5000000 elapsed=  258.198ms msgs/s=  19.365M MB/s=  18.468
+inlinebatch2 r4 process-throughput payload=      1B iterations=  5000000 elapsed=  170.055ms msgs/s=  29.402M MB/s=  28.040
+
+## 2026-11-08 third pass: fused flat-block release (CPUs 4/6)
+
+### throughput
+throughput payload=      1B iterations=  5000000 elapsed=  180.066ms msgs/s=  27.768M MB/s=  26.481
+throughput payload=      1B iterations=  5000000 elapsed=  167.206ms msgs/s=  29.903M MB/s=  28.518
+throughput payload=      1B iterations=  5000000 elapsed=  184.154ms msgs/s=  27.151M MB/s=  25.893
+throughput payload=     64B iterations=  5000000 elapsed=   72.884ms msgs/s=  68.602M MB/s=4187.139
+throughput payload=     64B iterations=  5000000 elapsed=   69.190ms msgs/s=  72.265M MB/s=4410.724
+throughput payload=     64B iterations=  5000000 elapsed=   68.776ms msgs/s=  72.700M MB/s=4437.234
+throughput payload=   4096B iterations=  5000000 elapsed=   78.932ms msgs/s=  63.346M MB/s=247445.548
+throughput payload=   4096B iterations=  5000000 elapsed=   77.393ms msgs/s=  64.606M MB/s=252365.644
+throughput payload=   4096B iterations=  5000000 elapsed=   79.699ms msgs/s=  62.736M MB/s=245063.534
+throughput payload=1048576B iterations=  1000000 elapsed=   59.377ms msgs/s=  16.842M MB/s=16841546.195
+throughput payload=1048576B iterations=  1000000 elapsed=   65.457ms msgs/s=  15.277M MB/s=15277243.393
+throughput payload=1048576B iterations=  1000000 elapsed=   63.861ms msgs/s=  15.659M MB/s=15658986.117
+
+### ping-pong
+commz local IPC ping-pong benchmark (2 threads, CPUs 4/6)
+payload=      1B iterations=  2000000 avg=   249ns p50=   277ns p99=   288ns p999=  14813ns min=  176ns max=  14813ns oneway_avg=   124ns oneway_p50=   138ns oneway_p99=   144ns throughput=  4.016 Mroundtrips/s
+payload=     64B iterations=  2000000 avg=   209ns p50=   182ns p99=   287ns p999=  22994ns min=  173ns max=  22994ns oneway_avg=   104ns oneway_p50=    91ns oneway_p99=   143ns throughput=  4.785 Mroundtrips/s
+payload=   4096B iterations=   500000 avg=   213ns p50=   182ns p99=   285ns p999=   9524ns min=  174ns max=   9524ns oneway_avg=   106ns oneway_p50=    91ns oneway_p99=   142ns throughput=  4.695 Mroundtrips/s
+payload=1048576B iterations=    50000 avg=   261ns p50=   269ns p99=   278ns p999=  24106ns min=  173ns max=  24106ns oneway_avg=   130ns oneway_p50=   134ns oneway_p99=   139ns throughput=  3.831 Mroundtrips/s
+
+### cross-process throughput
+process-throughput payload=      1B iterations=  3000000 elapsed=  132.747ms msgs/s=  22.599M MB/s=  21.553
+process-throughput payload=      1B iterations=  3000000 elapsed=  109.987ms msgs/s=  27.276M MB/s=  26.012
+process-throughput payload=      1B iterations=  3000000 elapsed=  105.882ms msgs/s=  28.333M MB/s=  27.021
+process-throughput payload=     64B iterations=  3000000 elapsed=   40.197ms msgs/s=  74.632M MB/s=4555.185
+process-throughput payload=     64B iterations=  3000000 elapsed=   43.198ms msgs/s=  69.447M MB/s=4238.729
+process-throughput payload=     64B iterations=  3000000 elapsed=   41.906ms msgs/s=  71.589M MB/s=4369.471
+process-throughput payload=   4096B iterations=  3000000 elapsed=   45.910ms msgs/s=  65.345M MB/s=255254.952
+process-throughput payload=   4096B iterations=  3000000 elapsed=   48.529ms msgs/s=  61.818M MB/s=241477.486
+process-throughput payload=   4096B iterations=  3000000 elapsed=   48.506ms msgs/s=  61.848M MB/s=241592.334
+
+### long-run stability
+throughput payload=64B iterations=20000000 msgs/s=81.436/71.349/70.785
+throughput payload=4096B iterations=10000000 msgs/s=71.231/64.658/64.224/61.660
+rpc loan 64B 5M calls oneway_avg=175ns
+process-throughput 64B 10M msgs/s=52.615
+
+### release fusion A/B
+# flat release fusion A/B (baseline vs one-pass release), 2026-11-08T03:52:51+08:00, load 7.96 7.80 7.08 16/2306 100932
+== payload 64 ==
+a r1 throughput payload=     64B iterations=  5000000 elapsed=   98.979ms msgs/s=  50.516M MB/s=3083.249
+b r1 throughput payload=     64B iterations=  5000000 elapsed=   92.019ms msgs/s=  54.336M MB/s=3316.435
+b r2 throughput payload=     64B iterations=  5000000 elapsed=   86.122ms msgs/s=  58.057M MB/s=3543.515
+a r2 throughput payload=     64B iterations=  5000000 elapsed=   74.049ms msgs/s=  67.523M MB/s=4121.287
+a r3 throughput payload=     64B iterations=  5000000 elapsed=   73.490ms msgs/s=  68.036M MB/s=4152.606
+b r3 throughput payload=     64B iterations=  5000000 elapsed=   74.706ms msgs/s=  66.929M MB/s=4085.048
+b r4 throughput payload=     64B iterations=  5000000 elapsed=   72.374ms msgs/s=  69.086M MB/s=4216.664
+a r4 throughput payload=     64B iterations=  5000000 elapsed=   78.451ms msgs/s=  63.734M MB/s=3890.007
+== payload 4096 ==
+a r1 throughput payload=   4096B iterations=  5000000 elapsed=   83.297ms msgs/s=  60.026M MB/s=234476.858
+b r1 throughput payload=   4096B iterations=  5000000 elapsed=   78.495ms msgs/s=  63.698M MB/s=248820.117
+b r2 throughput payload=   4096B iterations=  5000000 elapsed=   76.141ms msgs/s=  65.668M MB/s=256514.776
+a r2 throughput payload=   4096B iterations=  5000000 elapsed=   83.810ms msgs/s=  59.658M MB/s=233041.004
+a r3 throughput payload=   4096B iterations=  5000000 elapsed=   82.358ms msgs/s=  60.710M MB/s=237149.989
+b r3 throughput payload=   4096B iterations=  5000000 elapsed=   99.584ms msgs/s=  50.209M MB/s=196127.663
+b r4 throughput payload=   4096B iterations=  5000000 elapsed=   83.569ms msgs/s=  59.830M MB/s=233712.762
+a r4 throughput payload=   4096B iterations=  5000000 elapsed=   93.220ms msgs/s=  53.636M MB/s=209517.290
+
+### RPC deadline fast path
+# RPC server deadline check A/B (exact clock vs coarse fast path), 2026-11-08T04:00:55+08:00, load 11.48 12.14 9.58 4/2158 139695
+# --rpc --rpc-loan --rpc-seq 64B, CPUs 4
+rpcbase2 r1 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   174ns p50=   173ns p99=   192ns p999=  22504ns oneway_avg=    87ns server_avg=     0ns
+rpchybrid8 r1 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   168ns p50=   167ns p99=   200ns p999=  29634ns oneway_avg=    84ns server_avg=     0ns
+rpchybrid8 r2 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   167ns p50=   164ns p99=   207ns p999=  25154ns oneway_avg=    83ns server_avg=     0ns
+rpcbase2 r2 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   172ns p50=   171ns p99=   191ns p999=  19133ns oneway_avg=    86ns server_avg=     0ns
+rpcbase2 r3 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   175ns p50=   174ns p99=   193ns p999=  22308ns oneway_avg=    87ns server_avg=     0ns
+rpchybrid8 r3 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   164ns p50=   163ns p99=   182ns p999=  22277ns oneway_avg=    82ns server_avg=     0ns
+rpchybrid8 r4 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   165ns p50=   164ns p99=   190ns p999=  24043ns oneway_avg=    82ns server_avg=     0ns
+rpcbase2 r4 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   174ns p50=   173ns p99=   193ns p999=  35816ns oneway_avg=    87ns server_avg=     0ns
+
+### RPC client coarse deadline A/B
+# RPC client coarse deadline A/B (server coarse only vs client+server coarse), 2026-11-08T04:04:31+08:00, load 9.34 10.37 9.38 5/2207 159078
+# --rpc --rpc-loan --rpc-seq 64B, CPUs 4
+rpcclientbase r1 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   171ns p50=   164ns p99=   217ns p999=  12822ns oneway_avg=    85ns server_avg=     0ns
+rpcclientcoarse r1 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   141ns p50=   140ns p99=   163ns p999=  11273ns oneway_avg=    70ns server_avg=     0ns
+rpcclientcoarse r2 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   140ns p50=   139ns p99=   170ns p999=  24986ns oneway_avg=    70ns server_avg=     0ns
+rpcclientbase r2 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   162ns p50=   161ns p99=   196ns p999=  14598ns oneway_avg=    81ns server_avg=     0ns
+rpcclientbase r3 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   163ns p50=   163ns p99=   183ns p999=  18423ns oneway_avg=    81ns server_avg=     0ns
+rpcclientcoarse r3 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   139ns p50=   138ns p99=   162ns p999=  27259ns oneway_avg=    69ns server_avg=     0ns
+rpcclientcoarse r4 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   140ns p50=   139ns p99=   160ns p999=  20054ns oneway_avg=    70ns server_avg=     0ns
+rpcclientbase r4 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   163ns p50=   162ns p99=   181ns p999=  18853ns oneway_avg=    81ns server_avg=     0ns
+
+### RPC matrix after client coarse deadlines
+rpc copy=false loan=true seq=false payload=      1B iterations=   500000 avg=   343ns p50=   329ns p99=   462ns p999=  16401ns oneway_avg=   171ns server_avg=   360ns
+rpc copy=false loan=true seq=false payload=      1B iterations=   500000 avg=   297ns p50=   291ns p99=   350ns p999=  21957ns oneway_avg=   148ns server_avg=   315ns
+rpc copy=false loan=true seq=false payload=      1B iterations=   500000 avg=   310ns p50=   308ns p99=   404ns p999=  16391ns oneway_avg=   155ns server_avg=   327ns
+rpc copy=false loan=true seq=false payload=     64B iterations=   500000 avg=   358ns p50=   336ns p99=   409ns p999=  16771ns oneway_avg=   179ns server_avg=   374ns
+rpc copy=false loan=true seq=false payload=     64B iterations=   500000 avg=   354ns p50=   333ns p99=   410ns p999=  14567ns oneway_avg=   177ns server_avg=   370ns
+rpc copy=false loan=true seq=false payload=     64B iterations=   500000 avg=   309ns p50=   306ns p99=   404ns p999=  16937ns oneway_avg=   154ns server_avg=   326ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=   500000 avg=   325ns p50=   324ns p99=   390ns p999=  22276ns oneway_avg=   162ns server_avg=   342ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=   500000 avg=   353ns p50=   326ns p99=   478ns p999=  23463ns oneway_avg=   176ns server_avg=   369ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=   500000 avg=   321ns p50=   318ns p99=   413ns p999=  15275ns oneway_avg=   160ns server_avg=   338ns
+rpc copy=true loan=false seq=false payload=      1B iterations=   500000 avg=   517ns p50=   514ns p99=   547ns p999=  20314ns oneway_avg=   258ns server_avg=   533ns
+rpc copy=true loan=false seq=false payload=      1B iterations=   500000 avg=   508ns p50=   510ns p99=   529ns p999=  22700ns oneway_avg=   254ns server_avg=   524ns
+rpc copy=true loan=false seq=false payload=      1B iterations=   500000 avg=   440ns p50=   438ns p99=   469ns p999=  29182ns oneway_avg=   220ns server_avg=   457ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   522ns p50=   527ns p99=   543ns p999=  23414ns oneway_avg=   261ns server_avg=   539ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   474ns p50=   512ns p99=   533ns p999=  12099ns oneway_avg=   237ns server_avg=   491ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   541ns p50=   542ns p99=   575ns p999=  94189ns oneway_avg=   270ns server_avg=   558ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   500000 avg=  1590ns p50=  1574ns p99=  1747ns p999=  23082ns oneway_avg=   795ns server_avg=  1606ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   500000 avg=  1625ns p50=  1614ns p99=  1777ns p999=  90322ns oneway_avg=   812ns server_avg=  1641ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   500000 avg=  1629ns p50=  1618ns p99=  1786ns p999=  81784ns oneway_avg=   814ns server_avg=  1644ns
+
+### 1 MiB buffering (8 vs 32 blocks)
+# 1 MiB buffering A/B (8 blocks vs 32 blocks), 2026-11-08T04:08:24+08:00, load 6.95 8.63 8.90 5/2124 171107
+# SPSC throughput
+8blk r1 throughput payload=1048576B iterations=  1000000 elapsed=   69.902ms msgs/s=  14.306M MB/s=14305712.241
+32blk r1 throughput payload=1048576B iterations=  1000000 elapsed=   52.831ms msgs/s=  18.928M MB/s=18928437.314
+8blk r2 throughput payload=1048576B iterations=  1000000 elapsed=   66.662ms msgs/s=  15.001M MB/s=15001064.701
+32blk r2 throughput payload=1048576B iterations=  1000000 elapsed=   49.927ms msgs/s=  20.029M MB/s=20029158.048
+8blk r3 throughput payload=1048576B iterations=  1000000 elapsed=   72.726ms msgs/s=  13.750M MB/s=13750249.515
+32blk r3 throughput payload=1048576B iterations=  1000000 elapsed=   46.799ms msgs/s=  21.368M MB/s=21367984.797
+# cross-process throughput
+8blk r1 process-throughput payload=1048576B iterations=   300000 elapsed=   23.347ms msgs/s=  12.849M MB/s=12849436.132
+32blk r1 process-throughput payload=1048576B iterations=   300000 elapsed=   11.080ms msgs/s=  27.075M MB/s=27075150.057
+8blk r2 process-throughput payload=1048576B iterations=   300000 elapsed=   17.943ms msgs/s=  16.720M MB/s=16719706.219
+32blk r2 process-throughput payload=1048576B iterations=   300000 elapsed=    9.984ms msgs/s=  30.049M MB/s=30049425.295
+8blk r3 process-throughput payload=1048576B iterations=   300000 elapsed=   17.771ms msgs/s=  16.882M MB/s=16881679.236
+32blk r3 process-throughput payload=1048576B iterations=   300000 elapsed=   10.012ms msgs/s=  29.964M MB/s=29964357.397
+# MPMC 2x2 / 4x4
+8blk 2x2 r1 mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=   21.661ms msgs/s=   9.233M MB/s=9233301.712
+32blk 2x2 r1 mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=   11.905ms msgs/s=  16.800M MB/s=16800337.149
+8blk 2x2 r2 mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=   20.658ms msgs/s=   9.682M MB/s=9681586.653
+32blk 2x2 r2 mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=   10.428ms msgs/s=  19.179M MB/s=19178675.154
+8blk 4x4 r1 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=   23.686ms msgs/s=   8.444M MB/s=8443912.703
+32blk 4x4 r1 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    9.544ms msgs/s=  20.956M MB/s=20955708.120
+8blk 4x4 r2 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=   23.374ms msgs/s=   8.557M MB/s=8556642.815
+32blk 4x4 r2 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    9.181ms msgs/s=  21.784M MB/s=21783810.925
+
+### 2026-11-08 fourth pass: buffer-depth sweep
+
+#### SPSC throughput (1024 blocks)
+throughput payload=      1B iterations=  5000000 elapsed=  176.495ms msgs/s=  28.329M MB/s=  27.017
+throughput payload=      1B iterations=  5000000 elapsed=  179.547ms msgs/s=  27.848M MB/s=  26.558
+throughput payload=      1B iterations=  5000000 elapsed=  183.782ms msgs/s=  27.206M MB/s=  25.946
+throughput payload=     64B iterations=  5000000 elapsed=   51.419ms msgs/s=  97.241M MB/s=5935.133
+throughput payload=     64B iterations=  5000000 elapsed=   54.187ms msgs/s=  92.273M MB/s=5631.891
+throughput payload=     64B iterations=  5000000 elapsed=   56.011ms msgs/s=  89.267M MB/s=5448.455
+throughput payload=   4096B iterations=  5000000 elapsed=   72.245ms msgs/s=  69.209M MB/s=270345.737
+throughput payload=   4096B iterations=  5000000 elapsed=   71.893ms msgs/s=  69.548M MB/s=271671.975
+throughput payload=   4096B iterations=  5000000 elapsed=   74.267ms msgs/s=  67.325M MB/s=262986.752
+throughput payload=1048576B iterations=  1000000 elapsed=   38.888ms msgs/s=  25.715M MB/s=25714708.170
+throughput payload=1048576B iterations=  1000000 elapsed=   45.747ms msgs/s=  21.859M MB/s=21859277.578
+throughput payload=1048576B iterations=  1000000 elapsed=   38.033ms msgs/s=  26.293M MB/s=26293090.234
+
+#### cross-process throughput (1024 blocks)
+process-throughput payload=      1B iterations=  3000000 elapsed=  105.119ms msgs/s=  28.539M MB/s=  27.217
+process-throughput payload=      1B iterations=  3000000 elapsed=  107.047ms msgs/s=  28.025M MB/s=  26.727
+process-throughput payload=      1B iterations=  3000000 elapsed=  104.418ms msgs/s=  28.731M MB/s=  27.400
+process-throughput payload=     64B iterations=  3000000 elapsed=   31.245ms msgs/s=  96.015M MB/s=5860.298
+process-throughput payload=     64B iterations=  3000000 elapsed=   32.120ms msgs/s=  93.400M MB/s=5700.694
+process-throughput payload=     64B iterations=  3000000 elapsed=   32.046ms msgs/s=  93.616M MB/s=5713.882
+process-throughput payload=   4096B iterations=  3000000 elapsed=   43.928ms msgs/s=  68.293M MB/s=266769.261
+process-throughput payload=   4096B iterations=  3000000 elapsed=   48.563ms msgs/s=  61.775M MB/s=241309.993
+process-throughput payload=   4096B iterations=  3000000 elapsed=   42.098ms msgs/s=  71.262M MB/s=278368.410
+process-throughput payload=1048576B iterations=   300000 elapsed=   10.208ms msgs/s=  29.389M MB/s=29388798.224
+process-throughput payload=1048576B iterations=   300000 elapsed=    9.372ms msgs/s=  32.011M MB/s=32010984.463
+process-throughput payload=1048576B iterations=   300000 elapsed=    9.850ms msgs/s=  30.456M MB/s=30456191.104
+
+#### MPMC throughput (1024 blocks)
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   28.142ms msgs/s=  71.069M MB/s=4337.698
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   26.794ms msgs/s=  74.642M MB/s=4555.808
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   26.949ms msgs/s=  74.214M MB/s=4529.683
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   27.392ms msgs/s=  73.014M MB/s=4456.433
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   26.195ms msgs/s=  76.350M MB/s=4660.020
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   25.172ms msgs/s=  79.454M MB/s=4849.496
+mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   34.547ms msgs/s=  57.892M MB/s=226138.967
+mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   34.444ms msgs/s=  58.066M MB/s=226820.321
+mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   35.639ms msgs/s=  56.119M MB/s=219214.769
+mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   29.910ms msgs/s=  66.868M MB/s=261203.927
+mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   27.672ms msgs/s=  72.275M MB/s=282322.309
+mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   26.087ms msgs/s=  76.667M MB/s=299480.321
+mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=    9.714ms msgs/s=  20.588M MB/s=20588010.037
+mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=   10.553ms msgs/s=  18.951M MB/s=18951389.307
+mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=   11.851ms msgs/s=  16.877M MB/s=16876694.315
+mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=   11.478ms msgs/s=  17.425M MB/s=17424687.018
+mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=   12.493ms msgs/s=  16.008M MB/s=16008389.677
+mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    9.982ms msgs/s=  20.036M MB/s=20035723.695
+
+#### long-run stability (1024 blocks)
+20M SPSC 64B msgs/s=95.500
+10M SPSC 4KiB msgs/s=68.577
+2M SPSC 1MiB msgs/s=24.563
+10M MPMC 4x4 64B msgs/s=78.368
+10M cross-process 64B msgs/s=63.083
+
+#### block-count A/B
+# block-count sweep (256 vs 1024 for <=64KiB), 2026-11-08T04:12:36+08:00, load 4.41 6.54 7.99 5/2200 191651
+# SPSC
+256 r1 throughput payload=     64B iterations=  5000000 elapsed=   73.634ms msgs/s=  67.903M MB/s=4144.486
+1024 r1 throughput payload=     64B iterations=  5000000 elapsed=   56.881ms msgs/s=  87.902M MB/s=5365.138
+256 r2 throughput payload=     64B iterations=  5000000 elapsed=   70.731ms msgs/s=  70.690M MB/s=4314.583
+1024 r2 throughput payload=     64B iterations=  5000000 elapsed=   54.164ms msgs/s=  92.312M MB/s=5634.293
+256 r3 throughput payload=     64B iterations=  5000000 elapsed=   69.598ms msgs/s=  71.841M MB/s=4384.804
+1024 r3 throughput payload=     64B iterations=  5000000 elapsed=   57.126ms msgs/s=  87.525M MB/s=5342.115
+256 r1 throughput payload=   4096B iterations=  5000000 elapsed=   80.226ms msgs/s=  62.324M MB/s=243451.475
+1024 r1 throughput payload=   4096B iterations=  5000000 elapsed=   76.247ms msgs/s=  65.576M MB/s=256156.175
+256 r2 throughput payload=   4096B iterations=  5000000 elapsed=   79.533ms msgs/s=  62.867M MB/s=245572.747
+1024 r2 throughput payload=   4096B iterations=  5000000 elapsed=   70.844ms msgs/s=  70.578M MB/s=275693.618
+256 r3 throughput payload=   4096B iterations=  5000000 elapsed=   80.623ms msgs/s=  62.017M MB/s=242254.501
+1024 r3 throughput payload=   4096B iterations=  5000000 elapsed=   74.663ms msgs/s=  66.968M MB/s=261591.954
+# MPMC 2x2
+256 r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   33.112ms msgs/s=  60.401M MB/s=3686.614
+1024 r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   26.919ms msgs/s=  74.296M MB/s=4534.677
+256 r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   32.396ms msgs/s=  61.736M MB/s=3768.073
+1024 r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   26.028ms msgs/s=  76.839M MB/s=4689.872
+256 r3 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   32.682ms msgs/s=  61.196M MB/s=3735.112
+1024 r3 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   26.062ms msgs/s=  76.739M MB/s=4683.806
+
+### 2026-11-08 fifth pass: hot-loop hoisting
+
+#### SPSC throughput
+throughput payload=     64B iterations=  5000000 elapsed=   52.796ms msgs/s=  94.704M MB/s=5780.267
+throughput payload=     64B iterations=  5000000 elapsed=   53.345ms msgs/s=  93.730M MB/s=5720.829
+throughput payload=     64B iterations=  5000000 elapsed=   53.228ms msgs/s=  93.936M MB/s=5733.373
+throughput payload=   4096B iterations=  5000000 elapsed=   71.305ms msgs/s=  70.121M MB/s=273910.913
+throughput payload=   4096B iterations=  5000000 elapsed=   71.949ms msgs/s=  69.494M MB/s=271459.532
+throughput payload=   4096B iterations=  5000000 elapsed=   69.257ms msgs/s=  72.195M MB/s=282010.891
+
+#### cross-process throughput
+process-throughput payload=     64B iterations=  3000000 elapsed=   31.328ms msgs/s=  95.760M MB/s=5844.700
+process-throughput payload=     64B iterations=  3000000 elapsed=   31.047ms msgs/s=  96.629M MB/s=5897.737
+process-throughput payload=     64B iterations=  3000000 elapsed=   31.353ms msgs/s=  95.684M MB/s=5840.103
+process-throughput payload=   4096B iterations=  3000000 elapsed=   45.249ms msgs/s=  66.300M MB/s=258983.870
+process-throughput payload=   4096B iterations=  3000000 elapsed=   42.782ms msgs/s=  70.122M MB/s=273915.759
+process-throughput payload=   4096B iterations=  3000000 elapsed=   44.764ms msgs/s=  67.018M MB/s=261787.368
+
+#### MPMC throughput
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   37.653ms msgs/s=  53.117M MB/s=3242.020
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   35.938ms msgs/s=  55.651M MB/s=3396.645
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   36.472ms msgs/s=  54.837M MB/s=3346.986
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   24.505ms msgs/s=  81.617M MB/s=4981.529
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   25.641ms msgs/s=  78.000M MB/s=4760.741
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   25.471ms msgs/s=  78.520M MB/s=4792.503
+mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   36.831ms msgs/s=  54.302M MB/s=212115.517
+mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   37.520ms msgs/s=  53.306M MB/s=208224.657
+mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   36.129ms msgs/s=  55.358M MB/s=216241.271
+mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   27.002ms msgs/s=  74.068M MB/s=289328.009
+mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   26.060ms msgs/s=  76.746M MB/s=299790.720
+mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   25.005ms msgs/s=  79.985M MB/s=312440.486
+
+#### hoisting A/B
+# hot-loop hoisting A/B, 2026-11-08T04:17:09+08:00, load 6.20 6.15 7.42 5/2194 209061
+# instructions for 4M messages
+hoist-base 64        788,341,730      cpu_core/instructions/                                                  (98.95%)
+hoist2 64        715,065,973      cpu_core/instructions/                                                  (98.94%)
+hoist-base 4096        812,661,422      cpu_core/instructions/                                                  (97.61%)
+hoist2 4096        736,320,807      cpu_core/instructions/                                                  (97.45%)
+# wall clock (64B / 4KB), CPUs 4/6
+base r1 throughput payload=     64B iterations=  5000000 elapsed=   54.789ms msgs/s=  91.259M MB/s=5569.978
+hoist r1 throughput payload=     64B iterations=  5000000 elapsed=   55.711ms msgs/s=  89.749M MB/s=5477.831
+base r2 throughput payload=     64B iterations=  5000000 elapsed=   55.449ms msgs/s=  90.173M MB/s=5503.703
+hoist r2 throughput payload=     64B iterations=  5000000 elapsed=   49.694ms msgs/s= 100.615M MB/s=6141.077
+base r3 throughput payload=     64B iterations=  5000000 elapsed=   55.824ms msgs/s=  89.567M MB/s=5466.744
+hoist r3 throughput payload=     64B iterations=  5000000 elapsed=   52.695ms msgs/s=  94.885M MB/s=5791.336
+base r1 throughput payload=   4096B iterations=  5000000 elapsed=   76.070ms msgs/s=  65.729M MB/s=256752.318
+hoist r1 throughput payload=   4096B iterations=  5000000 elapsed=   69.663ms msgs/s=  71.774M MB/s=280367.277
+base r2 throughput payload=   4096B iterations=  5000000 elapsed=   73.614ms msgs/s=  67.922M MB/s=265320.349
+hoist r2 throughput payload=   4096B iterations=  5000000 elapsed=   71.730ms msgs/s=  69.705M MB/s=272286.974
+base r3 throughput payload=   4096B iterations=  5000000 elapsed=   75.854ms msgs/s=  65.916M MB/s=257483.409
+hoist r3 throughput payload=   4096B iterations=  5000000 elapsed=   71.709ms msgs/s=  69.726M MB/s=272367.191
+
+### 2026-11-08 sixth pass: loanBatchSized
+# loanBatchSized A/B, 2026-11-08T04:20:35+08:00, load 6.21 5.87 7.03 8/2155 221327
+# instructions for 4M messages
+inline-base 64        717,506,282      cpu_core/instructions/                                                  (98.61%)
+sized 64        688,465,602      cpu_core/instructions/                                                  (98.86%)
+inline-base 4096        730,209,417      cpu_core/instructions/                                                  (99.50%)
+sized 4096        709,863,290      cpu_core/instructions/                                                  (97.46%)
+# wall clock, CPUs 4/6
+base r1 throughput payload=     64B iterations=  5000000 elapsed=   51.392ms msgs/s=  97.291M MB/s=5938.142
+sized r1 throughput payload=     64B iterations=  5000000 elapsed=   54.778ms msgs/s=  91.277M MB/s=5571.121
+base r2 throughput payload=     64B iterations=  5000000 elapsed=   52.936ms msgs/s=  94.454M MB/s=5765.002
+sized r2 throughput payload=     64B iterations=  5000000 elapsed=   52.602ms msgs/s=  95.054M MB/s=5801.626
+base r3 throughput payload=     64B iterations=  5000000 elapsed=   53.346ms msgs/s=  93.727M MB/s=5720.660
+sized r3 throughput payload=     64B iterations=  5000000 elapsed=   52.447ms msgs/s=  95.335M MB/s=5818.789
+base r1 throughput payload=   4096B iterations=  5000000 elapsed=   71.605ms msgs/s=  69.828M MB/s=272764.132
+sized r1 throughput payload=   4096B iterations=  5000000 elapsed=   71.825ms msgs/s=  69.614M MB/s=271928.006
+base r2 throughput payload=   4096B iterations=  5000000 elapsed=   72.289ms msgs/s=  69.167M MB/s=270182.283
+sized r2 throughput payload=   4096B iterations=  5000000 elapsed=   68.950ms msgs/s=  72.516M MB/s=283267.070
+base r3 throughput payload=   4096B iterations=  5000000 elapsed=   72.378ms msgs/s=  69.082M MB/s=269850.310
+sized r3 throughput payload=   4096B iterations=  5000000 elapsed=   69.751ms msgs/s=  71.683M MB/s=280012.606
+
+### 2026-11-08 seventh pass: 1 B block-backed default
+# 1 B path comparison (inline vs block-backed), 2026-11-08T04:23:11+08:00, load 5.39 5.67 6.77 5/2193 234608
+# --throughput --payload 1, CPUs 4
+inline32 r1 throughput payload=      1B iterations=  5000000 elapsed=  178.594ms msgs/s=  27.997M MB/s=  26.700
+block    r1 throughput payload=      1B iterations=  5000000 elapsed=   53.785ms msgs/s=  92.963M MB/s=  88.657
+inline32 r2 throughput payload=      1B iterations=  5000000 elapsed=  182.583ms msgs/s=  27.385M MB/s=  26.116
+block    r2 throughput payload=      1B iterations=  5000000 elapsed=   51.549ms msgs/s=  96.995M MB/s=  92.502
+inline32 r3 throughput payload=      1B iterations=  5000000 elapsed=  178.750ms msgs/s=  27.972M MB/s=  26.676
+block    r3 throughput payload=      1B iterations=  5000000 elapsed=   53.605ms msgs/s=  93.275M MB/s=  88.954
+# cross-process 1B block-backed
+proc r1 process-throughput payload=      1B iterations=  3000000 elapsed=   30.560ms msgs/s=  98.167M MB/s=  93.619
+proc r2 process-throughput payload=      1B iterations=  3000000 elapsed=   29.961ms msgs/s= 100.131M MB/s=  95.493
+proc r3 process-throughput payload=      1B iterations=  3000000 elapsed=   31.293ms msgs/s=  95.868M MB/s=  91.427
+
+### 2026-11-08 eighth pass: MPMC direct block batches
+# MPMC direct block batch paths A/B, 2026-11-08T04:25:24+08:00, load 7.43 6.38 6.88 5/2195 239185
+# instructions for 2M messages
+mpmc-base 64B 2x2        648,426,740      cpu_core/instructions/                                                  (97.39%)
+mpmc-direct 64B 2x2        548,454,705      cpu_core/instructions/                                                  (99.03%)
+mpmc-base 64B 4x4        723,295,832      cpu_core/instructions/                                                  (85.38%)
+mpmc-direct 64B 4x4        614,349,179      cpu_core/instructions/                                                  (86.81%)
+mpmc-base 4096B 2x2        658,593,546      cpu_core/instructions/                                                  (97.56%)
+mpmc-direct 4096B 2x2        564,278,703      cpu_core/instructions/                                                  (97.75%)
+mpmc-base 4096B 4x4        704,643,141      cpu_core/instructions/                                                  (85.58%)
+mpmc-direct 4096B 4x4        615,235,192      cpu_core/instructions/                                                  (85.87%)
+
+### 2026-11-08 ninth pass: 1 MiB batch size
+# 1 MiB batch-size sweep (32 blocks), 2026-11-08T04:28:22+08:00, load 5.43 5.91 6.61 6/2181 250247
+batch4 r1 throughput payload=1048576B iterations=  1000000 elapsed=   40.471ms msgs/s=  24.709M MB/s=24708836.629
+batch4 r2 throughput payload=1048576B iterations=  1000000 elapsed=   41.692ms msgs/s=  23.985M MB/s=23985450.234
+batch4 r3 throughput payload=1048576B iterations=  1000000 elapsed=   42.083ms msgs/s=  23.763M MB/s=23762743.454
+batch8 r1 throughput payload=1048576B iterations=  1000000 elapsed=   27.300ms msgs/s=  36.631M MB/s=36630582.734
+batch8 r2 throughput payload=1048576B iterations=  1000000 elapsed=   24.911ms msgs/s=  40.143M MB/s=40143277.781
+batch8 r3 throughput payload=1048576B iterations=  1000000 elapsed=   28.038ms msgs/s=  35.665M MB/s=35665412.635
+batch16 r1 throughput payload=1048576B iterations=  1000000 elapsed=   22.822ms msgs/s=  43.817M MB/s=43817150.331
+batch16 r2 throughput payload=1048576B iterations=  1000000 elapsed=   22.012ms msgs/s=  45.430M MB/s=45430411.581
+batch16 r3 throughput payload=1048576B iterations=  1000000 elapsed=   21.418ms msgs/s=  46.689M MB/s=46689344.927
+batch32 r1 throughput payload=1048576B iterations=  1000000 elapsed=   24.299ms msgs/s=  41.154M MB/s=41153796.057
+batch32 r2 throughput payload=1048576B iterations=  1000000 elapsed=   23.509ms msgs/s=  42.536M MB/s=42536240.345
+batch32 r3 throughput payload=1048576B iterations=  1000000 elapsed=   23.667ms msgs/s=  42.254M MB/s=42253747.274
+# final default (batch 16)
+spsc r1 throughput payload=1048576B iterations=  1000000 elapsed=   23.274ms msgs/s=  42.966M MB/s=42965839.064
+proc r1 process-throughput payload=1048576B iterations=   300000 elapsed=    8.162ms msgs/s=  36.754M MB/s=36753823.868
+spsc r2 throughput payload=1048576B iterations=  1000000 elapsed=   22.745ms msgs/s=  43.966M MB/s=43965849.790
+proc r2 process-throughput payload=1048576B iterations=   300000 elapsed=    7.728ms msgs/s=  38.822M MB/s=38822206.716
+spsc r3 throughput payload=1048576B iterations=  1000000 elapsed=   22.377ms msgs/s=  44.690M MB/s=44689727.490
+proc r3 process-throughput payload=1048576B iterations=   300000 elapsed=    8.089ms msgs/s=  37.085M MB/s=37085289.119
+
+### 2026-11-08 tenth pass: 128-block 1 MiB ring
+# 1 MiB block-count sweep (batch 16), 2026-11-08T04:34:45+08:00, load 2.78 4.21 5.67 3/2070 266466
+# SPSC
+1mb-32b r1 throughput payload=1048576B iterations=  1000000 elapsed=   23.632ms msgs/s=  42.315M MB/s=42314698.645
+1mb-64all r1 throughput payload=1048576B iterations=  1000000 elapsed=   15.773ms msgs/s=  63.399M MB/s=63399058.080
+1mb-128all r1 throughput payload=1048576B iterations=  1000000 elapsed=   18.752ms msgs/s=  53.328M MB/s=53327915.217
+1mb-32b r2 throughput payload=1048576B iterations=  1000000 elapsed=   23.862ms msgs/s=  41.908M MB/s=41908452.243
+1mb-64all r2 throughput payload=1048576B iterations=  1000000 elapsed=   15.725ms msgs/s=  63.595M MB/s=63594751.856
+1mb-128all r2 throughput payload=1048576B iterations=  1000000 elapsed=   18.509ms msgs/s=  54.028M MB/s=54027717.732
+# MPMC 4x4
+1mb-32b r1 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=   11.252ms msgs/s=  17.774M MB/s=17774211.876
+1mb-128all r1 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    3.867ms msgs/s=  51.725M MB/s=51725083.252
+1mb-32b r2 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=   10.903ms msgs/s=  18.343M MB/s=18343300.930
+1mb-128all r2 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    3.835ms msgs/s=  52.153M MB/s=52153224.086
+# final 128-block matrix
+spsc r1 throughput payload=1048576B iterations=  1000000 elapsed=   16.933ms msgs/s=  59.057M MB/s=59056925.857
+proc r1 process-throughput payload=1048576B iterations=   300000 elapsed=    4.354ms msgs/s=  68.897M MB/s=68896699.733
+spsc r2 throughput payload=1048576B iterations=  1000000 elapsed=   16.478ms msgs/s=  60.687M MB/s=60687370.649
+proc r2 process-throughput payload=1048576B iterations=   300000 elapsed=    4.878ms msgs/s=  61.506M MB/s=61506377.289
+spsc r3 throughput payload=1048576B iterations=  1000000 elapsed=   16.629ms msgs/s=  60.135M MB/s=60134883.747
+proc r3 process-throughput payload=1048576B iterations=   300000 elapsed=    4.345ms msgs/s=  69.049M MB/s=69049026.881
+
+### 2026-11-08 eleventh pass: plain RPC request-id counter
+# RPC plain request-id counter A/B, 2026-11-08T04:42:04+08:00, load 8.99 5.69 5.64 6/2238 302112
+# --rpc --rpc-loan --rpc-seq 64B
+atomic r1 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   139ns p50=   139ns p99=   162ns p999=  16731ns oneway_avg=    69ns server_avg=     0ns
+plain  r1 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   136ns p50=   134ns p99=   162ns p999=  15497ns oneway_avg=    68ns server_avg=     0ns
+atomic r2 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   154ns p50=   143ns p99=   196ns p999=  18304ns oneway_avg=    77ns server_avg=     0ns
+plain  r2 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   142ns p50=   137ns p99=   188ns p999=  29285ns oneway_avg=    71ns server_avg=     0ns
+atomic r3 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   139ns p50=   138ns p99=   166ns p999=  22624ns oneway_avg=    69ns server_avg=     0ns
+plain  r3 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   135ns p50=   134ns p99=   162ns p999=  22284ns oneway_avg=    67ns server_avg=     0ns
+atomic r4 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   140ns p50=   139ns p99=   164ns p999=  27775ns oneway_avg=    70ns server_avg=     0ns
+plain  r4 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   137ns p50=   135ns p99=   165ns p999=  12534ns oneway_avg=    68ns server_avg=     0ns
+
+### 2026-11-08 twelfth pass: THP collapse (negative)
+# 4 KiB THP collapse A/B (neutral), 2026-11-08T04:44:55+08:00, load 7.18 6.59 6.02 8/2267 311788
+thp-base r1 throughput payload=   4096B iterations=  5000000 elapsed=   71.067ms msgs/s=  70.357M MB/s=274830.485
+thp-4k r1 throughput payload=   4096B iterations=  5000000 elapsed=   69.017ms msgs/s=  72.446M MB/s=282993.479
+thp-4k r2 throughput payload=   4096B iterations=  5000000 elapsed=   70.423ms msgs/s=  71.000M MB/s=277342.530
+thp-base r2 throughput payload=   4096B iterations=  5000000 elapsed=   71.739ms msgs/s=  69.697M MB/s=272254.484
+thp-base r3 throughput payload=   4096B iterations=  5000000 elapsed=   69.830ms msgs/s=  71.602M MB/s=279695.960
+thp-4k r3 throughput payload=   4096B iterations=  5000000 elapsed=   69.510ms msgs/s=  71.932M MB/s=280982.762
+thp-4k r4 throughput payload=   4096B iterations=  5000000 elapsed=   68.917ms msgs/s=  72.551M MB/s=283403.091
+thp-base r4 throughput payload=   4096B iterations=  5000000 elapsed=   71.165ms msgs/s=  70.259M MB/s=274450.989
+
+### 2026-11-08 thirteenth pass: multi-KiB block-header prefetch
+# block-header prefetch A/B, 2026-11-08T04:52:22+08:00, load 6.78 5.98 5.91 6/2231 332407
+# SPSC 4KB / 64B, CPUs 13
+base r1 throughput payload=   4096B iterations=  5000000 elapsed=   72.752ms msgs/s=  68.727M MB/s=268464.118
+prefetch r1 throughput payload=   4096B iterations=  5000000 elapsed=   67.288ms msgs/s=  74.308M MB/s=290264.888
+base r2 throughput payload=   4096B iterations=  5000000 elapsed=   71.153ms msgs/s=  70.271M MB/s=274497.927
+prefetch r2 throughput payload=   4096B iterations=  5000000 elapsed=   66.028ms msgs/s=  75.726M MB/s=295804.268
+base r3 throughput payload=   4096B iterations=  5000000 elapsed=   67.367ms msgs/s=  74.220M MB/s=289922.281
+prefetch r3 throughput payload=   4096B iterations=  5000000 elapsed=   65.518ms msgs/s=  76.315M MB/s=298106.202
+base r1 throughput payload=     64B iterations=  5000000 elapsed=   53.463ms msgs/s=  93.522M MB/s=5708.134
+prefetch r1 throughput payload=     64B iterations=  5000000 elapsed=   50.749ms msgs/s=  98.524M MB/s=6013.402
+base r2 throughput payload=     64B iterations=  5000000 elapsed=   49.676ms msgs/s= 100.653M MB/s=6143.382
+prefetch r2 throughput payload=     64B iterations=  5000000 elapsed=   52.158ms msgs/s=  95.863M MB/s=5851.041
+base r3 throughput payload=     64B iterations=  5000000 elapsed=   49.620ms msgs/s= 100.765M MB/s=6150.237
+prefetch r3 throughput payload=     64B iterations=  5000000 elapsed=   51.055ms msgs/s=  97.933M MB/s=5977.382
+# cross-process 4KB
+base r1 process-throughput payload=   4096B iterations=  3000000 elapsed=   45.549ms msgs/s=  65.863M MB/s=257276.301
+prefetch r1 process-throughput payload=   4096B iterations=  3000000 elapsed=   37.672ms msgs/s=  79.635M MB/s=311073.929
+base r2 process-throughput payload=   4096B iterations=  3000000 elapsed=   44.408ms msgs/s=  67.555M MB/s=263886.986
+prefetch r2 process-throughput payload=   4096B iterations=  3000000 elapsed=   39.102ms msgs/s=  76.722M MB/s=299696.356
+base r3 process-throughput payload=   4096B iterations=  3000000 elapsed=   40.396ms msgs/s=  74.264M MB/s=290093.697
+prefetch r3 process-throughput payload=   4096B iterations=  3000000 elapsed=   38.078ms msgs/s=  78.785M MB/s=307755.655
+
+### 2026-11-08 final validation pass (CPUs 4/6, host shared)
+
+#### ping-pong
+commz local IPC ping-pong benchmark (2 threads, CPUs 4/6)
+payload=      1B iterations=  2000000 avg=   262ns p50=   273ns p99=   283ns p999=  25544ns min=  175ns max=  25544ns oneway_avg=   131ns oneway_p50=   136ns oneway_p99=   141ns throughput=  3.817 Mroundtrips/s
+payload=     64B iterations=  2000000 avg=   262ns p50=   273ns p99=   284ns p999=  25242ns min=  170ns max=  25242ns oneway_avg=   131ns oneway_p50=   136ns oneway_p99=   142ns throughput=  3.817 Mroundtrips/s
+payload=   4096B iterations=   500000 avg=   249ns p50=   267ns p99=   283ns p999=  11899ns min=  172ns max=  11899ns oneway_avg=   124ns oneway_p50=   133ns oneway_p99=   141ns throughput=  4.016 Mroundtrips/s
+payload=1048576B iterations=    50000 avg=   198ns p50=   187ns p99=   261ns p999=   4295ns min=  180ns max=   4295ns oneway_avg=    99ns oneway_p50=    93ns oneway_p99=   130ns throughput=  5.051 Mroundtrips/s
+
+#### throughput
+throughput payload=      1B iterations=  5000000 elapsed=   52.717ms msgs/s=  94.846M MB/s=  90.452
+throughput payload=      1B iterations=  5000000 elapsed=   54.060ms msgs/s=  92.491M MB/s=  88.206
+throughput payload=      1B iterations=  5000000 elapsed=   55.280ms msgs/s=  90.449M MB/s=  86.258
+throughput payload=     64B iterations=  5000000 elapsed=   54.610ms msgs/s=  91.558M MB/s=5588.244
+throughput payload=     64B iterations=  5000000 elapsed=   55.483ms msgs/s=  90.118M MB/s=5500.363
+throughput payload=     64B iterations=  5000000 elapsed=   54.618ms msgs/s=  91.544M MB/s=5587.422
+throughput payload=   4096B iterations=  5000000 elapsed=   67.066ms msgs/s=  74.554M MB/s=291226.475
+throughput payload=   4096B iterations=  5000000 elapsed=   65.865ms msgs/s=  75.913M MB/s=296534.281
+throughput payload=   4096B iterations=  5000000 elapsed=   70.134ms msgs/s=  71.293M MB/s=278486.461
+throughput payload=1048576B iterations=  1000000 elapsed=   17.002ms msgs/s=  58.815M MB/s=58815388.670
+throughput payload=1048576B iterations=  1000000 elapsed=   18.423ms msgs/s=  54.281M MB/s=54280768.687
+throughput payload=1048576B iterations=  1000000 elapsed=   16.779ms msgs/s=  59.600M MB/s=59599571.932
+
+### 2026-11-08 fourteenth pass: MPMC batch 64 and large-payload batch 32
+# MPMC batch size A/B (32 vs 64), 2026-11-08T05:07:33+08:00, load 4.72 5.64 6.00 4/2194 385782
+64B 2x2 b32 r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   33.645ms msgs/s=  59.444M MB/s=3628.198
+64B 2x2 b64 r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   28.900ms msgs/s=  69.204M MB/s=4223.851
+64B 2x2 b32 r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   33.859ms msgs/s=  59.068M MB/s=3605.220
+64B 2x2 b64 r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   28.912ms msgs/s=  69.174M MB/s=4222.064
+64B 4x4 b32 r1 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   24.652ms msgs/s=  81.131M MB/s=4951.816
+64B 4x4 b64 r1 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   22.581ms msgs/s=  88.569M MB/s=5405.794
+64B 4x4 b32 r2 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   25.622ms msgs/s=  78.058M MB/s=4764.269
+64B 4x4 b64 r2 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   22.225ms msgs/s=  89.991M MB/s=5492.600
+4096B 2x2 b32 r1 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   34.528ms msgs/s=  57.923M MB/s=226262.894
+4096B 2x2 b64 r1 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   30.919ms msgs/s=  64.686M MB/s=252677.884
+4096B 2x2 b32 r2 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   34.260ms msgs/s=  58.377M MB/s=228035.630
+4096B 2x2 b64 r2 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   31.515ms msgs/s=  63.463M MB/s=247900.540
+4096B 4x4 b32 r1 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   25.417ms msgs/s=  78.688M MB/s=307376.404
+4096B 4x4 b64 r1 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   22.329ms msgs/s=  89.572M MB/s=349889.030
+4096B 4x4 b32 r2 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   25.840ms msgs/s=  77.401M MB/s=302345.754
+4096B 4x4 b64 r2 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   23.581ms msgs/s=  84.813M MB/s=331299.399
+# SPSC / cross-process 1 MiB batch 16 vs 32 (128 blocks)
+spsc b16 r1 throughput payload=1048576B iterations=  1000000 elapsed=   15.824ms msgs/s=  63.197M MB/s=63196800.017
+spsc b32 r1 throughput payload=1048576B iterations=  1000000 elapsed=   16.945ms msgs/s=  59.014M MB/s=59013838.627
+proc b16 r1 process-throughput payload=1048576B iterations=   300000 elapsed=    7.596ms msgs/s=  39.495M MB/s=39495385.886
+proc b32 r1 process-throughput payload=1048576B iterations=   300000 elapsed=    5.760ms msgs/s=  52.079M MB/s=52079436.417
+spsc b16 r2 throughput payload=1048576B iterations=  1000000 elapsed=   16.019ms msgs/s=  62.425M MB/s=62425206.799
+spsc b32 r2 throughput payload=1048576B iterations=  1000000 elapsed=   15.623ms msgs/s=  64.009M MB/s=64009229.619
+proc b16 r2 process-throughput payload=1048576B iterations=   300000 elapsed=    6.320ms msgs/s=  47.465M MB/s=47464839.629
+proc b32 r2 process-throughput payload=1048576B iterations=   300000 elapsed=    6.043ms msgs/s=  49.641M MB/s=49641308.452
+
+### 2026-11-08 fifteenth pass: batch cap 128
+# MPMC batch 64 vs 128 A/B (max_batch raised to 128), 2026-11-08T05:11:11+08:00, load 7.06 6.38 6.23 6/2227 398113
+64B 2x2 b64 r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   32.496ms msgs/s=  61.547M MB/s=3756.519
+64B 2x2 b128 r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   21.506ms msgs/s=  92.996M MB/s=5676.030
+64B 2x2 b64 r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   23.758ms msgs/s=  84.182M MB/s=5138.047
+64B 2x2 b128 r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   21.759ms msgs/s=  91.914M MB/s=5609.986
+64B 4x4 b64 r1 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   23.969ms msgs/s=  83.441M MB/s=5092.863
+64B 4x4 b128 r1 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   22.825ms msgs/s=  87.623M MB/s=5348.103
+64B 4x4 b64 r2 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   24.175ms msgs/s=  82.729M MB/s=5049.361
+64B 4x4 b128 r2 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   22.396ms msgs/s=  89.303M MB/s=5450.600
+4096B 2x2 b64 r1 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   28.471ms msgs/s=  70.247M MB/s=274404.201
+4096B 2x2 b128 r1 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   24.776ms msgs/s=  80.725M MB/s=315331.526
+4096B 2x2 b64 r2 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   29.860ms msgs/s=  66.979M MB/s=261636.424
+4096B 2x2 b128 r2 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   27.504ms msgs/s=  72.717M MB/s=284048.849
+4096B 4x4 b64 r1 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   25.182ms msgs/s=  79.421M MB/s=310237.044
+4096B 4x4 b128 r1 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   24.169ms msgs/s=  82.751M MB/s=323247.742
+4096B 4x4 b64 r2 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   25.234ms msgs/s=  79.259M MB/s=309604.443
+4096B 4x4 b128 r2 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   22.644ms msgs/s=  88.325M MB/s=345020.912
+
+### 2026-11-08 sixteenth pass: 256-block 1 MiB ring
+# 1 MiB block count 128 vs 256 A/B, 2026-11-08T05:14:30+08:00, load 6.94 6.38 6.24 8/2280 406679
+# SPSC
+128 r1 throughput payload=1048576B iterations=  1000000 elapsed=   15.913ms msgs/s=  62.843M MB/s=62843486.788
+256 r1 throughput payload=1048576B iterations=  1000000 elapsed=   15.534ms msgs/s=  64.374M MB/s=64373929.099
+128 r2 throughput payload=1048576B iterations=  1000000 elapsed=   16.136ms msgs/s=  61.973M MB/s=61972835.819
+256 r2 throughput payload=1048576B iterations=  1000000 elapsed=   15.264ms msgs/s=  65.513M MB/s=65512734.103
+128 r3 throughput payload=1048576B iterations=  1000000 elapsed=   16.128ms msgs/s=  62.004M MB/s=62004360.395
+256 r3 throughput payload=1048576B iterations=  1000000 elapsed=   16.410ms msgs/s=  60.939M MB/s=60938582.136
+# cross-process
+128 r1 process-throughput payload=1048576B iterations=   300000 elapsed=    5.205ms msgs/s=  57.632M MB/s=57631528.596
+256 r1 process-throughput payload=1048576B iterations=   300000 elapsed=    5.326ms msgs/s=  56.331M MB/s=56330750.130
+128 r2 process-throughput payload=1048576B iterations=   300000 elapsed=   10.054ms msgs/s=  29.839M MB/s=29839214.377
+256 r2 process-throughput payload=1048576B iterations=   300000 elapsed=    4.393ms msgs/s=  68.288M MB/s=68287835.046
+128 r3 process-throughput payload=1048576B iterations=   300000 elapsed=    5.043ms msgs/s=  59.484M MB/s=59484141.627
+256 r3 process-throughput payload=1048576B iterations=   300000 elapsed=    4.726ms msgs/s=  63.473M MB/s=63473444.615
+# MPMC 4x4
+128 r1 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    4.886ms msgs/s=  40.937M MB/s=40937049.053
+256 r1 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    3.172ms msgs/s=  63.058M MB/s=63058302.445
+128 r2 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    4.713ms msgs/s=  42.435M MB/s=42435284.600
+256 r2 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    2.993ms msgs/s=  66.827M MB/s=66827252.555
+128 r3 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    6.944ms msgs/s=  28.803M MB/s=28803042.062
+256 r3 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    2.864ms msgs/s=  69.820M MB/s=69820456.696
+
+### 2026-11-08 seventeenth pass: compact cached SPSC ring
+# compact ring A/B (pre-compact vs compact), 2026-11-08T05:29:37+08:00, load 10.60 9.50 7.65 6/2278 464191
+# SPSC 64B / 1MB
+base r1 throughput payload=     64B iterations=  5000000 elapsed=   56.390ms msgs/s=  88.668M MB/s=5411.884
+compact r1 throughput payload=     64B iterations=  5000000 elapsed=   66.362ms msgs/s=  75.344M MB/s=4598.642
+base r2 throughput payload=     64B iterations=  5000000 elapsed=   72.962ms msgs/s=  68.529M MB/s=4182.688
+compact r2 throughput payload=     64B iterations=  5000000 elapsed=   66.091ms msgs/s=  75.654M MB/s=4617.538
+base r3 throughput payload=     64B iterations=  5000000 elapsed=   74.708ms msgs/s=  66.927M MB/s=4084.888
+compact r3 throughput payload=     64B iterations=  5000000 elapsed=   65.400ms msgs/s=  76.453M MB/s=4666.303
+base r1 throughput payload=1048576B iterations=  1000000 elapsed=   17.925ms msgs/s=  55.787M MB/s=55786941.192
+compact r1 throughput payload=1048576B iterations=  1000000 elapsed=   15.395ms msgs/s=  64.955M MB/s=64955458.418
+base r2 throughput payload=1048576B iterations=  1000000 elapsed=   18.235ms msgs/s=  54.840M MB/s=54839912.971
+compact r2 throughput payload=1048576B iterations=  1000000 elapsed=   16.296ms msgs/s=  61.364M MB/s=61364160.888
+base r3 throughput payload=1048576B iterations=  1000000 elapsed=   18.676ms msgs/s=  53.546M MB/s=53545519.233
+compact r3 throughput payload=1048576B iterations=  1000000 elapsed=   16.099ms msgs/s=  62.114M MB/s=62114498.015
+# cross-process 64B / 1MB
+base r1 process-throughput payload=     64B iterations=  3000000 elapsed=   43.139ms msgs/s=  69.543M MB/s=4244.570
+compact r1 process-throughput payload=     64B iterations=  3000000 elapsed=   37.103ms msgs/s=  80.856M MB/s=4935.038
+base r2 process-throughput payload=     64B iterations=  3000000 elapsed=   42.868ms msgs/s=  69.981M MB/s=4271.330
+compact r2 process-throughput payload=     64B iterations=  3000000 elapsed=   33.953ms msgs/s=  88.357M MB/s=5392.883
+base r3 process-throughput payload=     64B iterations=  3000000 elapsed=   42.462ms msgs/s=  70.652M MB/s=4312.239
+compact r3 process-throughput payload=     64B iterations=  3000000 elapsed=   36.328ms msgs/s=  82.581M MB/s=5040.320
+base r1 process-throughput payload=1048576B iterations=   300000 elapsed=    5.250ms msgs/s=  57.142M MB/s=57141605.470
+compact r1 process-throughput payload=1048576B iterations=   300000 elapsed=    4.065ms msgs/s=  73.793M MB/s=73792677.995
+base r2 process-throughput payload=1048576B iterations=   300000 elapsed=    4.553ms msgs/s=  65.886M MB/s=65886280.280
+compact r2 process-throughput payload=1048576B iterations=   300000 elapsed=    4.040ms msgs/s=  74.253M MB/s=74252628.729
+base r3 process-throughput payload=1048576B iterations=   300000 elapsed=    4.635ms msgs/s=  64.718M MB/s=64718412.345
+compact r3 process-throughput payload=1048576B iterations=   300000 elapsed=    3.991ms msgs/s=  75.162M MB/s=75162256.521
+
+### 2026-11-08 eighteenth pass: publishBatchTrusted
+# publishBatchTrusted A/B, 2026-11-08T05:38:07+08:00, load 13.91 11.12 8.99 17/2355 492392
+# instructions for 4M messages
+trusted-base 64        705,055,989      cpu_core/instructions/                                                  (99.02%)
+trusted 64        669,473,708      cpu_core/instructions/                                                  (99.00%)
+trusted-base 4096        762,858,623      cpu_core/instructions/                                                  (97.31%)
+trusted 4096        737,775,467      cpu_core/instructions/                                                  (97.33%)
+# wall clock, CPUs 0/2
+base r1 throughput payload=     64B iterations=  5000000 elapsed=   71.645ms msgs/s=  69.788M MB/s=4259.529
+trusted r1 throughput payload=     64B iterations=  5000000 elapsed=   73.196ms msgs/s=  68.310M MB/s=4169.306
+base r2 throughput payload=     64B iterations=  5000000 elapsed=   73.350ms msgs/s=  68.166M MB/s=4160.544
+trusted r2 throughput payload=     64B iterations=  5000000 elapsed=   74.290ms msgs/s=  67.303M MB/s=4107.875
+base r3 throughput payload=     64B iterations=  5000000 elapsed=   71.256ms msgs/s=  70.170M MB/s=4282.823
+trusted r3 throughput payload=     64B iterations=  5000000 elapsed=   71.882ms msgs/s=  69.558M MB/s=4245.495
+base r1 throughput payload=   4096B iterations=  5000000 elapsed=   81.477ms msgs/s=  61.367M MB/s=239715.804
+trusted r1 throughput payload=   4096B iterations=  5000000 elapsed=   70.748ms msgs/s=  70.673M MB/s=276067.563
+base r2 throughput payload=   4096B iterations=  5000000 elapsed=   71.506ms msgs/s=  69.925M MB/s=273143.283
+trusted r2 throughput payload=   4096B iterations=  5000000 elapsed=   74.234ms msgs/s=  67.354M MB/s=263102.299
+base r3 throughput payload=   4096B iterations=  5000000 elapsed=   71.519ms msgs/s=  69.911M MB/s=273091.143
+trusted r3 throughput payload=   4096B iterations=  5000000 elapsed=   72.244ms msgs/s=  69.210M MB/s=270350.479
+
+### 2026-11-08 trusted-batch stability suite (load 14)
+# trusted-batch stability suite, 2026-11-08T05:39:10+08:00, load 14.02 11.73 9.35 8/2200 495229
+throughput payload=     64B iterations= 20000000 elapsed=  190.825ms msgs/s= 104.808M MB/s=6396.967
+throughput payload=   4096B iterations= 10000000 elapsed=  139.448ms msgs/s=  71.711M MB/s=280122.890
+throughput payload=1048576B iterations=  2000000 elapsed=   30.500ms msgs/s=  65.575M MB/s=65574512.236
+mpmc producers=4 consumers=4 payload=     64B iterations= 10000000 elapsed=  127.782ms msgs/s=  78.258M MB/s=4776.517
+process-throughput payload=     64B iterations= 10000000 elapsed=   86.246ms msgs/s= 115.947M MB/s=7076.864
+rpc copy=false loan=true seq=false payload=     64B iterations=  5000000 avg=   327ns p50=   305ns p99=   503ns p999=  20791ns oneway_avg=   163ns server_avg=   345ns

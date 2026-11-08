@@ -1,0 +1,17 @@
+# MPMC batch 64 vs 128 A/B (max_batch raised to 128), 2026-11-08T05:11:11+08:00, load 7.06 6.38 6.23 6/2227 398113
+64B 2x2 b64 r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   32.496ms msgs/s=  61.547M MB/s=3756.519
+64B 2x2 b128 r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   21.506ms msgs/s=  92.996M MB/s=5676.030
+64B 2x2 b64 r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   23.758ms msgs/s=  84.182M MB/s=5138.047
+64B 2x2 b128 r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   21.759ms msgs/s=  91.914M MB/s=5609.986
+64B 4x4 b64 r1 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   23.969ms msgs/s=  83.441M MB/s=5092.863
+64B 4x4 b128 r1 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   22.825ms msgs/s=  87.623M MB/s=5348.103
+64B 4x4 b64 r2 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   24.175ms msgs/s=  82.729M MB/s=5049.361
+64B 4x4 b128 r2 mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   22.396ms msgs/s=  89.303M MB/s=5450.600
+4096B 2x2 b64 r1 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   28.471ms msgs/s=  70.247M MB/s=274404.201
+4096B 2x2 b128 r1 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   24.776ms msgs/s=  80.725M MB/s=315331.526
+4096B 2x2 b64 r2 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   29.860ms msgs/s=  66.979M MB/s=261636.424
+4096B 2x2 b128 r2 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   27.504ms msgs/s=  72.717M MB/s=284048.849
+4096B 4x4 b64 r1 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   25.182ms msgs/s=  79.421M MB/s=310237.044
+4096B 4x4 b128 r1 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   24.169ms msgs/s=  82.751M MB/s=323247.742
+4096B 4x4 b64 r2 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   25.234ms msgs/s=  79.259M MB/s=309604.443
+4096B 4x4 b128 r2 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   22.644ms msgs/s=  88.325M MB/s=345020.912

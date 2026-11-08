@@ -1,0 +1,31 @@
+# block-header prefetch A/B, 2026-11-08T04:52:22+08:00, load 6.78 5.98 5.91 6/2231 332407
+# SPSC 4KB / 64B, CPUs 13
+base r1 throughput payload=   4096B iterations=  5000000 elapsed=   72.752ms msgs/s=  68.727M MB/s=268464.118
+prefetch r1 throughput payload=   4096B iterations=  5000000 elapsed=   67.288ms msgs/s=  74.308M MB/s=290264.888
+base r2 throughput payload=   4096B iterations=  5000000 elapsed=   71.153ms msgs/s=  70.271M MB/s=274497.927
+prefetch r2 throughput payload=   4096B iterations=  5000000 elapsed=   66.028ms msgs/s=  75.726M MB/s=295804.268
+base r3 throughput payload=   4096B iterations=  5000000 elapsed=   67.367ms msgs/s=  74.220M MB/s=289922.281
+prefetch r3 throughput payload=   4096B iterations=  5000000 elapsed=   65.518ms msgs/s=  76.315M MB/s=298106.202
+base r1 throughput payload=     64B iterations=  5000000 elapsed=   53.463ms msgs/s=  93.522M MB/s=5708.134
+prefetch r1 throughput payload=     64B iterations=  5000000 elapsed=   50.749ms msgs/s=  98.524M MB/s=6013.402
+base r2 throughput payload=     64B iterations=  5000000 elapsed=   49.676ms msgs/s= 100.653M MB/s=6143.382
+prefetch r2 throughput payload=     64B iterations=  5000000 elapsed=   52.158ms msgs/s=  95.863M MB/s=5851.041
+base r3 throughput payload=     64B iterations=  5000000 elapsed=   49.620ms msgs/s= 100.765M MB/s=6150.237
+prefetch r3 throughput payload=     64B iterations=  5000000 elapsed=   51.055ms msgs/s=  97.933M MB/s=5977.382
+# cross-process 4KB
+base r1 process-throughput payload=   4096B iterations=  3000000 elapsed=   45.549ms msgs/s=  65.863M MB/s=257276.301
+prefetch r1 process-throughput payload=   4096B iterations=  3000000 elapsed=   37.672ms msgs/s=  79.635M MB/s=311073.929
+base r2 process-throughput payload=   4096B iterations=  3000000 elapsed=   44.408ms msgs/s=  67.555M MB/s=263886.986
+prefetch r2 process-throughput payload=   4096B iterations=  3000000 elapsed=   39.102ms msgs/s=  76.722M MB/s=299696.356
+base r3 process-throughput payload=   4096B iterations=  3000000 elapsed=   40.396ms msgs/s=  74.264M MB/s=290093.697
+prefetch r3 process-throughput payload=   4096B iterations=  3000000 elapsed=   38.078ms msgs/s=  78.785M MB/s=307755.655
+
+# MPMC 4KB prefetch A/B
+base 2x2 r1 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   36.932ms msgs/s=  54.154M MB/s=211538.314
+prefetch 2x2 r1 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   35.131ms msgs/s=  56.930M MB/s=222381.809
+base 2x2 r2 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   36.842ms msgs/s=  54.286M MB/s=212055.282
+prefetch 2x2 r2 mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   34.708ms msgs/s=  57.624M MB/s=225094.351
+base 4x4 r1 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   26.658ms msgs/s=  75.024M MB/s=293061.039
+prefetch 4x4 r1 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   26.056ms msgs/s=  76.759M MB/s=299839.677
+base 4x4 r2 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   26.454ms msgs/s=  75.603M MB/s=295324.673
+prefetch 4x4 r2 mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   26.311ms msgs/s=  76.013M MB/s=296926.524

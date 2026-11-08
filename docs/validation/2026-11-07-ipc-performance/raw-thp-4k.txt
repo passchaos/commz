@@ -1,0 +1,9 @@
+# 4 KiB THP collapse A/B (neutral), 2026-11-08T04:44:55+08:00, load 7.18 6.59 6.02 8/2267 311788
+thp-base r1 throughput payload=   4096B iterations=  5000000 elapsed=   71.067ms msgs/s=  70.357M MB/s=274830.485
+thp-4k r1 throughput payload=   4096B iterations=  5000000 elapsed=   69.017ms msgs/s=  72.446M MB/s=282993.479
+thp-4k r2 throughput payload=   4096B iterations=  5000000 elapsed=   70.423ms msgs/s=  71.000M MB/s=277342.530
+thp-base r2 throughput payload=   4096B iterations=  5000000 elapsed=   71.739ms msgs/s=  69.697M MB/s=272254.484
+thp-base r3 throughput payload=   4096B iterations=  5000000 elapsed=   69.830ms msgs/s=  71.602M MB/s=279695.960
+thp-4k r3 throughput payload=   4096B iterations=  5000000 elapsed=   69.510ms msgs/s=  71.932M MB/s=280982.762
+thp-4k r4 throughput payload=   4096B iterations=  5000000 elapsed=   68.917ms msgs/s=  72.551M MB/s=283403.091
+thp-base r4 throughput payload=   4096B iterations=  5000000 elapsed=   71.165ms msgs/s=  70.259M MB/s=274450.989

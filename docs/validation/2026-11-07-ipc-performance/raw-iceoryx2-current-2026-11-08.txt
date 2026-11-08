@@ -1,0 +1,15 @@
+== iceoryx2 pubsub payload=64
+iceoryx2::service::ipc::Service ::: Iterations: 2000000, Time: 3.05910291 s, Latency: 764 ns, Sample Size: 64
+iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 2000000, Time: 1.424126195 s, Latency: 356 ns, Sample Size: 64
+== iceoryx2 pubsub payload=4096
+iceoryx2::service::ipc::Service ::: Iterations: 2000000, Time: 1.185719745 s, Latency: 296 ns, Sample Size: 4096
+iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 2000000, Time: 1.30816204 s, Latency: 327 ns, Sample Size: 4096
+== iceoryx2 pubsub payload=1048576
+iceoryx2::service::ipc::Service ::: Iterations: 2000000, Time: 1.553530949 s, Latency: 388 ns, Sample Size: 1048576
+iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 2000000, Time: 1.2469708640000001 s, Latency: 311 ns, Sample Size: 1048576
+== iceoryx2 request-response
+[REQUESTS] iceoryx2::service::local_threadsafe::Service ::: Iterations: 2000000, Time: 1.682905989 s, Latency: 420 ns
+[RESPONSE_STREAM] iceoryx2::service::ipc::Service ::: Iterations: 2000000, Time: 1.434938501 s, Latency: 358 ns
+[RESPONSE_STREAM] iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 2000000, Time: 1.736951731 s, Latency: 434 ns
+[RESPONSE_STREAM] iceoryx2::service::local::Service ::: Iterations: 2000000, Time: 1.570310616 s, Latency: 392 ns
+[RESPONSE_STREAM] iceoryx2::service::local_threadsafe::Service ::: Iterations: 2000000, Time: 1.648547955 s, Latency: 412 ns

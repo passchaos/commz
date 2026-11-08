@@ -269,6 +269,7 @@ pub const Client = struct {
     }
 
     pub fn registerTopic(self: *const Client, topic: *Topic) Error!void {
+        topic.markShared();
         const header = topic.segment.header;
         const layout = abi.Layout.compute(
             header.block_size,

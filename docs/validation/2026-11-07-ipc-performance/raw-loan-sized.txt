@@ -1,0 +1,19 @@
+# loanBatchSized A/B, 2026-11-08T04:20:35+08:00, load 6.21 5.87 7.03 8/2155 221327
+# instructions for 4M messages
+inline-base 64        717,506,282      cpu_core/instructions/                                                  (98.61%)
+sized 64        688,465,602      cpu_core/instructions/                                                  (98.86%)
+inline-base 4096        730,209,417      cpu_core/instructions/                                                  (99.50%)
+sized 4096        709,863,290      cpu_core/instructions/                                                  (97.46%)
+# wall clock, CPUs 4/6
+base r1 throughput payload=     64B iterations=  5000000 elapsed=   51.392ms msgs/s=  97.291M MB/s=5938.142
+sized r1 throughput payload=     64B iterations=  5000000 elapsed=   54.778ms msgs/s=  91.277M MB/s=5571.121
+base r2 throughput payload=     64B iterations=  5000000 elapsed=   52.936ms msgs/s=  94.454M MB/s=5765.002
+sized r2 throughput payload=     64B iterations=  5000000 elapsed=   52.602ms msgs/s=  95.054M MB/s=5801.626
+base r3 throughput payload=     64B iterations=  5000000 elapsed=   53.346ms msgs/s=  93.727M MB/s=5720.660
+sized r3 throughput payload=     64B iterations=  5000000 elapsed=   52.447ms msgs/s=  95.335M MB/s=5818.789
+base r1 throughput payload=   4096B iterations=  5000000 elapsed=   71.605ms msgs/s=  69.828M MB/s=272764.132
+sized r1 throughput payload=   4096B iterations=  5000000 elapsed=   71.825ms msgs/s=  69.614M MB/s=271928.006
+base r2 throughput payload=   4096B iterations=  5000000 elapsed=   72.289ms msgs/s=  69.167M MB/s=270182.283
+sized r2 throughput payload=   4096B iterations=  5000000 elapsed=   68.950ms msgs/s=  72.516M MB/s=283267.070
+base r3 throughput payload=   4096B iterations=  5000000 elapsed=   72.378ms msgs/s=  69.082M MB/s=269850.310
+sized r3 throughput payload=   4096B iterations=  5000000 elapsed=   69.751ms msgs/s=  71.683M MB/s=280012.606

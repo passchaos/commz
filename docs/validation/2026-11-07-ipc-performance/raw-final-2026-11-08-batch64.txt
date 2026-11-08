@@ -1,0 +1,99 @@
+== in-process throughput payload=1 rep=1
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 2/4)
+throughput payload=      1B iterations= 20000000 elapsed=  149.596ms msgs/s= 133.694M MB/s= 127.500
+== in-process throughput payload=64 rep=1
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 2/4)
+throughput payload=     64B iterations= 20000000 elapsed=  143.958ms msgs/s= 138.930M MB/s=8479.607
+== in-process throughput payload=4096 rep=1
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 2/4)
+throughput payload=   4096B iterations= 10000000 elapsed=  118.036ms msgs/s=  84.720M MB/s=330938.428
+== in-process throughput payload=1048576 rep=1
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 2/4)
+throughput payload=1048576B iterations=  3000000 elapsed=   35.784ms msgs/s=  83.836M MB/s=83835611.110
+== process throughput payload=1 rep=1
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=      1B iterations= 10000000 elapsed=   75.492ms msgs/s= 132.464M MB/s= 126.328
+== process throughput payload=64 rep=1
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=     64B iterations= 10000000 elapsed=  110.142ms msgs/s=  90.792M MB/s=5541.520
+== process throughput payload=4096 rep=1
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=   4096B iterations=  5000000 elapsed=   72.358ms msgs/s=  69.101M MB/s=269924.278
+== process throughput payload=1048576 rep=1
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=1048576B iterations=  2000000 elapsed=   25.092ms msgs/s=  79.706M MB/s=79706202.936
+== mpmc 2x2 payload=64 rep=1
+commz local IPC MPMC throughput benchmark
+mpmc producers=2 consumers=2 payload=     64B iterations=  5000000 elapsed=   66.490ms msgs/s=  75.199M MB/s=4589.794
+== mpmc 2x2 payload=4096 rep=1
+commz local IPC MPMC throughput benchmark
+mpmc producers=2 consumers=2 payload=   4096B iterations=  3000000 elapsed=   43.058ms msgs/s=  69.673M MB/s=272160.647
+== mpmc 2x2 payload=1048576 rep=1
+commz local IPC MPMC throughput benchmark
+mpmc producers=2 consumers=2 payload=1048576B iterations=  1000000 elapsed=   18.924ms msgs/s=  52.842M MB/s=52841872.915
+== in-process throughput payload=1 rep=2
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 2/4)
+throughput payload=      1B iterations= 20000000 elapsed=  147.141ms msgs/s= 135.924M MB/s= 129.627
+== in-process throughput payload=64 rep=2
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 2/4)
+throughput payload=     64B iterations= 20000000 elapsed=  145.951ms msgs/s= 137.032M MB/s=8363.799
+== in-process throughput payload=4096 rep=2
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 2/4)
+throughput payload=   4096B iterations= 10000000 elapsed=  119.276ms msgs/s=  83.839M MB/s=327497.617
+== in-process throughput payload=1048576 rep=2
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 2/4)
+throughput payload=1048576B iterations=  3000000 elapsed=   36.393ms msgs/s=  82.433M MB/s=82432576.541
+== process throughput payload=1 rep=2
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=      1B iterations= 10000000 elapsed=   71.300ms msgs/s= 140.252M MB/s= 133.754
+== process throughput payload=64 rep=2
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=     64B iterations= 10000000 elapsed=   71.274ms msgs/s= 140.303M MB/s=8563.420
+== process throughput payload=4096 rep=2
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=   4096B iterations=  5000000 elapsed=   58.327ms msgs/s=  85.723M MB/s=334856.768
+== process throughput payload=1048576 rep=2
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=1048576B iterations=  2000000 elapsed=   22.481ms msgs/s=  88.962M MB/s=88962443.037
+== mpmc 2x2 payload=64 rep=2
+commz local IPC MPMC throughput benchmark
+mpmc producers=2 consumers=2 payload=     64B iterations=  5000000 elapsed=   66.669ms msgs/s=  74.997M MB/s=4577.456
+== mpmc 2x2 payload=4096 rep=2
+commz local IPC MPMC throughput benchmark
+mpmc producers=2 consumers=2 payload=   4096B iterations=  3000000 elapsed=   41.666ms msgs/s=  72.001M MB/s=281254.433
+== mpmc 2x2 payload=1048576 rep=2
+commz local IPC MPMC throughput benchmark
+mpmc producers=2 consumers=2 payload=1048576B iterations=  1000000 elapsed=   18.762ms msgs/s=  53.299M MB/s=53299042.861
+== in-process throughput payload=1 rep=3
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 2/4)
+throughput payload=      1B iterations= 20000000 elapsed=  151.422ms msgs/s= 132.082M MB/s= 125.963
+== in-process throughput payload=64 rep=3
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 2/4)
+throughput payload=     64B iterations= 20000000 elapsed=  143.780ms msgs/s= 139.102M MB/s=8490.084
+== in-process throughput payload=4096 rep=3
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 2/4)
+throughput payload=   4096B iterations= 10000000 elapsed=  116.703ms msgs/s=  85.688M MB/s=334717.079
+== in-process throughput payload=1048576 rep=3
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 2/4)
+throughput payload=1048576B iterations=  3000000 elapsed=   40.966ms msgs/s=  73.232M MB/s=73232021.551
+== process throughput payload=1 rep=3
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=      1B iterations= 10000000 elapsed=   69.577ms msgs/s= 143.725M MB/s= 137.067
+== process throughput payload=64 rep=3
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=     64B iterations= 10000000 elapsed=   69.657ms msgs/s= 143.560M MB/s=8762.204
+== process throughput payload=4096 rep=3
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=   4096B iterations=  5000000 elapsed=   57.588ms msgs/s=  86.824M MB/s=339155.872
+== process throughput payload=1048576 rep=3
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=1048576B iterations=  2000000 elapsed=   30.271ms msgs/s=  66.069M MB/s=66069497.513
+== mpmc 2x2 payload=64 rep=3
+commz local IPC MPMC throughput benchmark
+mpmc producers=2 consumers=2 payload=     64B iterations=  5000000 elapsed=   67.409ms msgs/s=  74.174M MB/s=4527.250
+== mpmc 2x2 payload=4096 rep=3
+commz local IPC MPMC throughput benchmark
+mpmc producers=2 consumers=2 payload=   4096B iterations=  3000000 elapsed=   43.629ms msgs/s=  68.761M MB/s=268597.656
+== mpmc 2x2 payload=1048576 rep=3
+commz local IPC MPMC throughput benchmark
+mpmc producers=2 consumers=2 payload=1048576B iterations=  1000000 elapsed=   17.952ms msgs/s=  55.704M MB/s=55703870.205

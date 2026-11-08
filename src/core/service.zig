@@ -1,6 +1,6 @@
-//! Service/action descriptors. The local IPC milestone does not implement
-//! request/reply yet; these types define the stable surface that the RPC
-//! milestone will fill in.
+//! Service/action descriptors. The mainline implements minimal local
+//! request/reply in `commz.rpc`; streaming, cancel, capability and actions are
+//! deferred.
 
 const std = @import("std");
 const qos_mod = @import("qos.zig");

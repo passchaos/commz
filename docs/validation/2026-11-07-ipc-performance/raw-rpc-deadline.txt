@@ -1,0 +1,10 @@
+# RPC server deadline check A/B (exact clock vs coarse fast path), 2026-11-08T04:00:55+08:00, load 11.48 12.14 9.58 4/2158 139695
+# --rpc --rpc-loan --rpc-seq 64B, CPUs 4
+rpcbase2 r1 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   174ns p50=   173ns p99=   192ns p999=  22504ns oneway_avg=    87ns server_avg=     0ns
+rpchybrid8 r1 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   168ns p50=   167ns p99=   200ns p999=  29634ns oneway_avg=    84ns server_avg=     0ns
+rpchybrid8 r2 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   167ns p50=   164ns p99=   207ns p999=  25154ns oneway_avg=    83ns server_avg=     0ns
+rpcbase2 r2 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   172ns p50=   171ns p99=   191ns p999=  19133ns oneway_avg=    86ns server_avg=     0ns
+rpcbase2 r3 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   175ns p50=   174ns p99=   193ns p999=  22308ns oneway_avg=    87ns server_avg=     0ns
+rpchybrid8 r3 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   164ns p50=   163ns p99=   182ns p999=  22277ns oneway_avg=    82ns server_avg=     0ns
+rpchybrid8 r4 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   165ns p50=   164ns p99=   190ns p999=  24043ns oneway_avg=    82ns server_avg=     0ns
+rpcbase2 r4 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   174ns p50=   173ns p99=   193ns p999=  35816ns oneway_avg=    87ns server_avg=     0ns

@@ -1,0 +1,18 @@
+# MPMC direct block batch paths A/B, 2026-11-08T04:25:24+08:00, load 7.43 6.38 6.88 5/2195 239185
+# instructions for 2M messages
+mpmc-base 64B 2x2        648,426,740      cpu_core/instructions/                                                  (97.39%)
+mpmc-direct 64B 2x2        548,454,705      cpu_core/instructions/                                                  (99.03%)
+mpmc-base 64B 4x4        723,295,832      cpu_core/instructions/                                                  (85.38%)
+mpmc-direct 64B 4x4        614,349,179      cpu_core/instructions/                                                  (86.81%)
+mpmc-base 4096B 2x2        658,593,546      cpu_core/instructions/                                                  (97.56%)
+mpmc-direct 4096B 2x2        564,278,703      cpu_core/instructions/                                                  (97.75%)
+mpmc-base 4096B 4x4        704,643,141      cpu_core/instructions/                                                  (85.58%)
+mpmc-direct 4096B 4x4        615,235,192      cpu_core/instructions/                                                  (85.87%)
+
+# MPMC 2x2 64B confirmation (6 alternating rounds)
+base r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   33.835ms msgs/s=  59.110M MB/s=3607.764
+direct r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   33.429ms msgs/s=  59.827M MB/s=3651.577
+base r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   35.173ms msgs/s=  56.861M MB/s=3470.536
+direct r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   32.495ms msgs/s=  61.548M MB/s=3756.612
+base r3 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   34.765ms msgs/s=  57.530M MB/s=3511.336
+direct r3 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   36.176ms msgs/s=  55.285M MB/s=3374.339

@@ -1,0 +1,19 @@
+# hot-loop hoisting A/B, 2026-11-08T04:17:09+08:00, load 6.20 6.15 7.42 5/2194 209061
+# instructions for 4M messages
+hoist-base 64        788,341,730      cpu_core/instructions/                                                  (98.95%)
+hoist2 64        715,065,973      cpu_core/instructions/                                                  (98.94%)
+hoist-base 4096        812,661,422      cpu_core/instructions/                                                  (97.61%)
+hoist2 4096        736,320,807      cpu_core/instructions/                                                  (97.45%)
+# wall clock (64B / 4KB), CPUs 4/6
+base r1 throughput payload=     64B iterations=  5000000 elapsed=   54.789ms msgs/s=  91.259M MB/s=5569.978
+hoist r1 throughput payload=     64B iterations=  5000000 elapsed=   55.711ms msgs/s=  89.749M MB/s=5477.831
+base r2 throughput payload=     64B iterations=  5000000 elapsed=   55.449ms msgs/s=  90.173M MB/s=5503.703
+hoist r2 throughput payload=     64B iterations=  5000000 elapsed=   49.694ms msgs/s= 100.615M MB/s=6141.077
+base r3 throughput payload=     64B iterations=  5000000 elapsed=   55.824ms msgs/s=  89.567M MB/s=5466.744
+hoist r3 throughput payload=     64B iterations=  5000000 elapsed=   52.695ms msgs/s=  94.885M MB/s=5791.336
+base r1 throughput payload=   4096B iterations=  5000000 elapsed=   76.070ms msgs/s=  65.729M MB/s=256752.318
+hoist r1 throughput payload=   4096B iterations=  5000000 elapsed=   69.663ms msgs/s=  71.774M MB/s=280367.277
+base r2 throughput payload=   4096B iterations=  5000000 elapsed=   73.614ms msgs/s=  67.922M MB/s=265320.349
+hoist r2 throughput payload=   4096B iterations=  5000000 elapsed=   71.730ms msgs/s=  69.705M MB/s=272286.974
+base r3 throughput payload=   4096B iterations=  5000000 elapsed=   75.854ms msgs/s=  65.916M MB/s=257483.409
+hoist r3 throughput payload=   4096B iterations=  5000000 elapsed=   71.709ms msgs/s=  69.726M MB/s=272367.191

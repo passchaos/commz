@@ -1,0 +1,4 @@
+# Idle subscriber CPU cost: one subscriber blocked in takeBlocking(1s), no publisher.
+# Command: perf stat -e task-clock -x, /tmp/commz-idle-test
+# (topic: block_size=1024, block_count=8, ring_capacity=8, spsc=true)
+0.85,msec,task-clock,851928,100.00,0.001,CPUs utilized

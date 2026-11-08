@@ -1,0 +1,24 @@
+== commz pingpong payload=64 rep=1
+payload=     64B iterations=  1000000 avg=   199ns p50=   197ns p99=   271ns p999=  25642ns min=  189ns max=  25642ns oneway_avg=    99ns oneway_p50=    98ns oneway_p99=   135ns throughput=  5.025 Mroundtrips/s
+== commz pingpong payload=4096 rep=1
+payload=   4096B iterations=  1000000 avg=   261ns p50=   274ns p99=   291ns p999=  25034ns min=  175ns max=  25034ns oneway_avg=   130ns oneway_p50=   137ns oneway_p99=   145ns throughput=  3.831 Mroundtrips/s
+== commz pingpong payload=1048576 rep=1
+payload=1048576B iterations=  1000000 avg=   195ns p50=   193ns p99=   258ns p999=  33588ns min=  186ns max=  33588ns oneway_avg=    97ns oneway_p50=    96ns oneway_p99=   129ns throughput=  5.128 Mroundtrips/s
+== commz rpc rep=1
+rpc copy=false loan=true seq=false payload=     64B iterations=  1000000 avg=   310ns p50=   306ns p99=   392ns p999=  35032ns oneway_avg=   155ns server_avg=   327ns
+== commz pingpong payload=64 rep=2
+payload=     64B iterations=  1000000 avg=   205ns p50=   202ns p99=   292ns p999=  22124ns min=  194ns max=  22124ns oneway_avg=   102ns oneway_p50=   101ns oneway_p99=   146ns throughput=  4.878 Mroundtrips/s
+== commz pingpong payload=4096 rep=2
+payload=   4096B iterations=  1000000 avg=   192ns p50=   171ns p99=   265ns p999=  75375ns min=  166ns max=  75375ns oneway_avg=    96ns oneway_p50=    85ns oneway_p99=   132ns throughput=  5.208 Mroundtrips/s
+== commz pingpong payload=1048576 rep=2
+payload=1048576B iterations=  1000000 avg=   290ns p50=   294ns p99=   309ns p999=  83620ns min=  194ns max=  83620ns oneway_avg=   145ns oneway_p50=   147ns oneway_p99=   154ns throughput=  3.448 Mroundtrips/s
+== commz rpc rep=2
+rpc copy=false loan=true seq=false payload=     64B iterations=  1000000 avg=   421ns p50=   413ns p99=   586ns p999=  26021ns oneway_avg=   210ns server_avg=   438ns
+== commz pingpong payload=64 rep=3
+payload=     64B iterations=  1000000 avg=   202ns p50=   202ns p99=   219ns p999= 154487ns min=  190ns max= 154487ns oneway_avg=   101ns oneway_p50=   101ns oneway_p99=   109ns throughput=  4.950 Mroundtrips/s
+== commz pingpong payload=4096 rep=3
+payload=   4096B iterations=  1000000 avg=   189ns p50=   188ns p99=   245ns p999=  18569ns min=  178ns max=  18569ns oneway_avg=    94ns oneway_p50=    94ns oneway_p99=   122ns throughput=  5.291 Mroundtrips/s
+== commz pingpong payload=1048576 rep=3
+payload=1048576B iterations=  1000000 avg=   239ns p50=   240ns p99=   327ns p999=  14179ns min=  170ns max=  14179ns oneway_avg=   119ns oneway_p50=   120ns oneway_p99=   163ns throughput=  4.184 Mroundtrips/s
+== commz rpc rep=3
+rpc copy=false loan=true seq=false payload=     64B iterations=  1000000 avg=   324ns p50=   332ns p99=   442ns p999=3004140ns oneway_avg=   162ns server_avg=   346ns

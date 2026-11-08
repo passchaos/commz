@@ -1,15 +1,18 @@
-//! commz: Project-Z unified communication layer.
+//! commz: Project-Z single-host communication layer.
 //!
-//! Current implementation status is tracked in `status.zig`. The first
-//! milestone covers local shared-memory IPC: a versioned ABI, memfd segments,
-//! a bounded block arena, a lock-free ring, loan/publish/take/release, and a
-//! Unix-domain control plane with `SCM_RIGHTS` fd passing.
+//! Current implementation status is tracked in `status.zig`. The mainline
+//! covers local shared-memory IPC: a versioned ABI, memfd segments, a bounded
+//! block arena, a lock-free ring, loan/publish/take/release, and a Unix-domain
+//! control plane with `SCM_RIGHTS` fd passing.
 //!
-//! Local RPC (`commz.rpc`) provides request/reply, streaming, cancel, deadline
-//! and capability checks over IPC topics, with raw/Cap'n Proto/FlatBuffers
-//! payload validation. Cross-machine transport, generated cpz RPC dispatch,
-//! ROS2/Zenoh adapters, recording and device memory adapters are still
-//! incomplete or scaffolded.
+//! `commz.rpc` is a minimal local request/reply layer over IPC topics with
+//! deadline handling and raw/Cap'n Proto/FlatBuffers payload validation.
+//! `commz.discovery` keeps the local registry and UDS broker; `commz.device`
+//! keeps DMA-BUF, CUDA IPC, topology and NVML.
+//!
+//! Cross-machine transport, gRPC, ROS2, Zenoh, MCAP and the multi-node device
+//! adapters are deferred: their source stays in the tree but they are not
+//! exported or built by default.
 
 const std = @import("std");
 
@@ -44,19 +47,18 @@ pub const shm = struct {
 
 pub const ipc = struct {
     pub const control = @import("ipc/control.zig");
+    pub const wakeup = @import("ipc/wakeup.zig");
 
     pub const Server = control.Server;
     pub const Connection = control.Connection;
     pub const Offer = control.Offer;
     pub const ControlMessage = control.ControlMessage;
+    pub const EventFd = wakeup.EventFd;
 };
 
 pub const discovery = struct {
     pub const registry = @import("discovery/registry.zig");
     pub const broker = @import("discovery/broker.zig");
-    pub const mdns = @import("discovery/mdns.zig");
-    pub const ssdp = @import("discovery/ssdp.zig");
-    pub const gossip = @import("discovery/gossip.zig");
     pub const persist = @import("discovery/persist.zig");
     pub const Registry = registry.Registry;
     pub const Broker = broker.Broker;
@@ -64,12 +66,7 @@ pub const discovery = struct {
 };
 
 pub const rpc = @import("rpc/root.zig");
-pub const transport = @import("transport/root.zig");
-pub const tcp = transport.tcp;
 pub const device = @import("device/root.zig");
-pub const ros = @import("ros/root.zig");
-pub const zenoh = @import("zenoh/root.zig");
-pub const record = @import("record/root.zig");
 
 pub const Qos = core.qos.Qos;
 pub const Participant = core.participant.Participant;
@@ -89,18 +86,12 @@ comptime {
     _ = shm.ring;
     _ = shm.topic;
     _ = ipc.control;
+    _ = ipc.wakeup;
     _ = discovery.registry;
     _ = discovery.broker;
-    _ = discovery.mdns;
-    _ = discovery.ssdp;
-    _ = discovery.gossip;
     _ = discovery.persist;
     _ = rpc;
-    _ = transport;
     _ = device;
-    _ = ros;
-    _ = zenoh;
-    _ = record;
 }
 
 test {

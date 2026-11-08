@@ -1,0 +1,52 @@
+# commz flat free-list throughput (2026-11-08)
+# host load:  01:56:40 up 3 days,  3:26,  4 users,  load average: 5.16, 5.45, 5.67
+
+## payload 1
+throughput payload=      1B iterations=  3000000 elapsed=  126.289ms msgs/s=  23.755M MB/s=  22.655
+throughput payload=      1B iterations=  3000000 elapsed=  126.753ms msgs/s=  23.668M MB/s=  22.572
+throughput payload=      1B iterations=  3000000 elapsed=  126.676ms msgs/s=  23.682M MB/s=  22.585
+throughput payload=      1B iterations=  3000000 elapsed=  126.783ms msgs/s=  23.662M MB/s=  22.566
+throughput payload=      1B iterations=  3000000 elapsed=  130.869ms msgs/s=  22.924M MB/s=  21.862
+
+## payload 64
+throughput payload=     64B iterations=  3000000 elapsed=   63.152ms msgs/s=  47.504M MB/s=2899.436
+throughput payload=     64B iterations=  3000000 elapsed=   95.386ms msgs/s=  31.451M MB/s=1919.633
+throughput payload=     64B iterations=  3000000 elapsed=  139.568ms msgs/s=  21.495M MB/s=1311.941
+throughput payload=     64B iterations=  3000000 elapsed=   96.859ms msgs/s=  30.973M MB/s=1890.434
+throughput payload=     64B iterations=  3000000 elapsed=   60.804ms msgs/s=  49.339M MB/s=3011.424
+
+## payload 4096
+throughput payload=   4096B iterations=  3000000 elapsed=   74.115ms msgs/s=  40.478M MB/s=158115.373
+throughput payload=   4096B iterations=  3000000 elapsed=   72.256ms msgs/s=  41.519M MB/s=162182.917
+throughput payload=   4096B iterations=  3000000 elapsed=   96.660ms msgs/s=  31.037M MB/s=121237.320
+throughput payload=   4096B iterations=  3000000 elapsed=   75.584ms msgs/s=  39.691M MB/s=155043.202
+throughput payload=   4096B iterations=  3000000 elapsed=   90.661ms msgs/s=  33.090M MB/s=129259.028
+
+## payload 1048576
+throughput payload=1048576B iterations=  3000000 elapsed=  182.436ms msgs/s=  16.444M MB/s=16444099.705
+throughput payload=1048576B iterations=  3000000 elapsed=  188.285ms msgs/s=  15.933M MB/s=15933263.335
+throughput payload=1048576B iterations=  3000000 elapsed=  187.172ms msgs/s=  16.028M MB/s=16028040.009
+throughput payload=1048576B iterations=  3000000 elapsed=  190.081ms msgs/s=  15.783M MB/s=15782716.356
+throughput payload=1048576B iterations=  3000000 elapsed=  192.432ms msgs/s=  15.590M MB/s=15589950.138
+
+## process-throughput payload 1
+process-throughput payload=      1B iterations=  3000000 elapsed=  124.243ms msgs/s=  24.146M MB/s=  23.028
+process-throughput payload=      1B iterations=  3000000 elapsed=  124.058ms msgs/s=  24.182M MB/s=  23.062
+process-throughput payload=      1B iterations=  3000000 elapsed=  124.170ms msgs/s=  24.161M MB/s=  23.041
+process-throughput payload=      1B iterations=  3000000 elapsed=  124.055ms msgs/s=  24.183M MB/s=  23.063
+process-throughput payload=      1B iterations=  3000000 elapsed=  124.316ms msgs/s=  24.132M MB/s=  23.014
+
+## process-throughput payload 64
+process-throughput payload=     64B iterations=  3000000 elapsed=  130.550ms msgs/s=  22.980M MB/s=1402.574
+process-throughput payload=     64B iterations=  3000000 elapsed=   68.853ms msgs/s=  43.571M MB/s=2659.372
+process-throughput payload=     64B iterations=  3000000 elapsed=   59.230ms msgs/s=  50.650M MB/s=3091.423
+process-throughput payload=     64B iterations=  3000000 elapsed=  130.732ms msgs/s=  22.948M MB/s=1400.617
+process-throughput payload=     64B iterations=  3000000 elapsed=  130.637ms msgs/s=  22.964M MB/s=1401.637
+
+## process-throughput payload 4096
+process-throughput payload=   4096B iterations=  3000000 elapsed=  143.536ms msgs/s=  20.901M MB/s=81643.394
+process-throughput payload=   4096B iterations=  3000000 elapsed=   70.464ms msgs/s=  42.575M MB/s=166308.561
+process-throughput payload=   4096B iterations=  3000000 elapsed=   71.082ms msgs/s=  42.205M MB/s=164861.561
+process-throughput payload=   4096B iterations=  3000000 elapsed=   82.802ms msgs/s=  36.231M MB/s=141527.543
+process-throughput payload=   4096B iterations=  3000000 elapsed=   73.784ms msgs/s=  40.659M MB/s=158824.090
+

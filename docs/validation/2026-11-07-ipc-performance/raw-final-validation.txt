@@ -1,0 +1,108 @@
+# final validation matrix (CPUs 4/6, host load ~6), 2026-11-08T05:19:33+08:00
+
+## ping-pong
+commz local IPC ping-pong benchmark (2 threads, CPUs 4/6)
+payload=      1B iterations=  2000000 avg=   225ns p50=   184ns p99=   289ns p999=  12749ns min=  175ns max=  12749ns oneway_avg=   112ns oneway_p50=    92ns oneway_p99=   144ns throughput=  4.444 Mroundtrips/s
+payload=     64B iterations=  2000000 avg=   205ns p50=   181ns p99=   288ns p999=3058835ns min=  169ns max=3058835ns oneway_avg=   102ns oneway_p50=    90ns oneway_p99=   144ns throughput=  4.878 Mroundtrips/s
+payload=   4096B iterations=   500000 avg=   192ns p50=   174ns p99=   267ns p999=   9612ns min=  169ns max=   9612ns oneway_avg=    96ns oneway_p50=    87ns oneway_p99=   133ns throughput=  5.208 Mroundtrips/s
+payload=1048576B iterations=    50000 avg=   176ns p50=   175ns p99=   229ns p999=   9737ns min=  171ns max=   9737ns oneway_avg=    88ns oneway_p50=    87ns oneway_p99=   114ns throughput=  5.682 Mroundtrips/s
+
+## throughput
+throughput payload=      1B iterations=  5000000 elapsed=   52.984ms msgs/s=  94.368M MB/s=  89.997
+throughput payload=      1B iterations=  5000000 elapsed=   53.276ms msgs/s=  93.850M MB/s=  89.503
+throughput payload=      1B iterations=  5000000 elapsed=   54.027ms msgs/s=  92.546M MB/s=  88.258
+throughput payload=     64B iterations=  5000000 elapsed=   53.411ms msgs/s=  93.614M MB/s=5713.752
+throughput payload=     64B iterations=  5000000 elapsed=   52.594ms msgs/s=  95.068M MB/s=5802.495
+throughput payload=     64B iterations=  5000000 elapsed=   53.001ms msgs/s=  94.339M MB/s=5757.971
+throughput payload=   4096B iterations=  5000000 elapsed=   68.227ms msgs/s=  73.285M MB/s=286269.539
+throughput payload=   4096B iterations=  5000000 elapsed=   67.047ms msgs/s=  74.574M MB/s=291306.010
+throughput payload=   4096B iterations=  5000000 elapsed=   64.744ms msgs/s=  77.227M MB/s=301668.899
+throughput payload=1048576B iterations=  1000000 elapsed=   16.383ms msgs/s=  61.039M MB/s=61038866.865
+throughput payload=1048576B iterations=  1000000 elapsed=   16.704ms msgs/s=  59.866M MB/s=59866402.137
+throughput payload=1048576B iterations=  1000000 elapsed=   16.187ms msgs/s=  61.780M MB/s=61779729.441
+
+## cross-process
+process-throughput payload=      1B iterations=  3000000 elapsed=   32.267ms msgs/s=  92.973M MB/s=  88.666
+process-throughput payload=      1B iterations=  3000000 elapsed=   31.695ms msgs/s=  94.653M MB/s=  90.268
+process-throughput payload=      1B iterations=  3000000 elapsed=   30.551ms msgs/s=  98.195M MB/s=  93.646
+process-throughput payload=     64B iterations=  3000000 elapsed=   30.899ms msgs/s=  97.092M MB/s=5926.004
+process-throughput payload=     64B iterations=  3000000 elapsed=   31.176ms msgs/s=  96.228M MB/s=5873.274
+process-throughput payload=     64B iterations=  3000000 elapsed=   30.838ms msgs/s=  97.281M MB/s=5937.579
+process-throughput payload=   4096B iterations=  3000000 elapsed=   39.393ms msgs/s=  76.156M MB/s=297485.570
+process-throughput payload=   4096B iterations=  3000000 elapsed=   38.947ms msgs/s=  77.027M MB/s=300887.554
+process-throughput payload=   4096B iterations=  3000000 elapsed=   38.846ms msgs/s=  77.228M MB/s=301671.467
+process-throughput payload=1048576B iterations=   300000 elapsed=    4.927ms msgs/s=  60.887M MB/s=60886927.698
+process-throughput payload=1048576B iterations=   300000 elapsed=    6.060ms msgs/s=  49.508M MB/s=49508389.939
+process-throughput payload=1048576B iterations=   300000 elapsed=    5.073ms msgs/s=  59.133M MB/s=59132945.447
+
+## MPMC
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   27.253ms msgs/s=  73.386M MB/s=4479.142
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   27.217ms msgs/s=  73.485M MB/s=4485.150
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   26.442ms msgs/s=  75.637M MB/s=4616.510
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   22.610ms msgs/s=  88.455M MB/s=5398.840
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   22.035ms msgs/s=  90.764M MB/s=5539.769
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   22.559ms msgs/s=  88.657M MB/s=5411.222
+mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   27.976ms msgs/s=  71.490M MB/s=279258.518
+mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   27.607ms msgs/s=  72.446M MB/s=282993.491
+mpmc producers=2 consumers=2 payload=   4096B iterations=  2000000 elapsed=   27.502ms msgs/s=  72.722M MB/s=284068.762
+mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   21.183ms msgs/s=  94.416M MB/s=368813.307
+mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   23.419ms msgs/s=  85.399M MB/s=333590.385
+mpmc producers=4 consumers=4 payload=   4096B iterations=  2000000 elapsed=   21.920ms msgs/s=  91.240M MB/s=356405.021
+mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=    3.824ms msgs/s=  52.295M MB/s=52294991.866
+mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=    3.708ms msgs/s=  53.933M MB/s=53933054.517
+mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=    3.641ms msgs/s=  54.933M MB/s=54932830.881
+mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    4.105ms msgs/s=  48.723M MB/s=48722650.454
+mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    3.266ms msgs/s=  61.246M MB/s=61245575.773
+mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    2.938ms msgs/s=  68.083M MB/s=68083460.791
+
+## RPC
+rpc copy=false loan=true seq=false payload=      1B iterations=   500000 avg=   382ns p50=   366ns p99=   570ns p999=  20839ns oneway_avg=   191ns server_avg=   401ns
+rpc copy=false loan=true seq=false payload=      1B iterations=   500000 avg=   486ns p50=   479ns p99=   649ns p999=  42649ns oneway_avg=   243ns server_avg=   505ns
+rpc copy=false loan=true seq=false payload=      1B iterations=   500000 avg=   352ns p50=   297ns p99=   478ns p999=  27694ns oneway_avg=   176ns server_avg=   369ns
+rpc copy=false loan=true seq=false payload=     64B iterations=   500000 avg=   379ns p50=   385ns p99=   526ns p999=  28379ns oneway_avg=   189ns server_avg=   397ns
+rpc copy=false loan=true seq=false payload=     64B iterations=   500000 avg=   330ns p50=   295ns p99=   472ns p999=  23445ns oneway_avg=   165ns server_avg=   347ns
+rpc copy=false loan=true seq=false payload=     64B iterations=   500000 avg=   490ns p50=   480ns p99=   641ns p999=  27043ns oneway_avg=   245ns server_avg=   508ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=   500000 avg=   495ns p50=   501ns p99=   609ns p999=  35662ns oneway_avg=   247ns server_avg=   513ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=   500000 avg=   524ns p50=   542ns p99=   609ns p999=  25763ns oneway_avg=   262ns server_avg=   540ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=   500000 avg=   480ns p50=   505ns p99=   555ns p999=  14327ns oneway_avg=   240ns server_avg=   495ns
+rpc copy=true loan=false seq=false payload=      1B iterations=   500000 avg=   614ns p50=   614ns p99=   625ns p999=  22323ns oneway_avg=   307ns server_avg=   631ns
+rpc copy=true loan=false seq=false payload=      1B iterations=   500000 avg=   611ns p50=   615ns p99=   630ns p999=  19760ns oneway_avg=   305ns server_avg=   628ns
+rpc copy=true loan=false seq=false payload=      1B iterations=   500000 avg=   544ns p50=   555ns p99=   613ns p999=  19799ns oneway_avg=   272ns server_avg=   561ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   527ns p50=   550ns p99=   609ns p999=  15846ns oneway_avg=   263ns server_avg=   544ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   553ns p50=   549ns p99=   654ns p999=  40781ns oneway_avg=   276ns server_avg=   571ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   515ns p50=   517ns p99=   608ns p999=  34666ns oneway_avg=   257ns server_avg=   534ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   500000 avg=  1684ns p50=  1666ns p99=  1949ns p999=  53981ns oneway_avg=   842ns server_avg=  1725ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   500000 avg=  1680ns p50=  1660ns p99=  1932ns p999=  32983ns oneway_avg=   840ns server_avg=  1708ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   500000 avg=  1627ns p50=  1610ns p99=  1847ns p999=3008378ns oneway_avg=   813ns server_avg=  1647ns
+
+## long-run stability
+# final stability suite, 2026-11-08T05:18:52+08:00, load 6.11 6.44 6.32 4/2223 423532
+throughput payload=     64B iterations= 20000000 elapsed=  221.420ms msgs/s=  90.326M MB/s=5513.071
+throughput payload=   4096B iterations= 10000000 elapsed=  133.783ms msgs/s=  74.748M MB/s=291984.387
+throughput payload=1048576B iterations=  2000000 elapsed=   32.159ms msgs/s=  62.190M MB/s=62190093.162
+mpmc producers=4 consumers=4 payload=     64B iterations= 10000000 elapsed=  102.784ms msgs/s=  97.292M MB/s=5938.214
+process-throughput payload=     64B iterations= 10000000 elapsed=  101.280ms msgs/s=  98.736M MB/s=6026.361
+rpc copy=false loan=true seq=false payload=     64B iterations=  5000000 avg=   412ns p50=   407ns p99=   579ns p999=  24902ns oneway_avg=   206ns server_avg=   430ns
+
+### same-host iceoryx2 reference (2026-11-08, CPUs 4/6)
+# iceoryx2 same-host reference, 2026-11-08T05:22:08+08:00, CPUs 4/6, load 3.49 5.18 5.86 6/2167 435901
+== payload 1 ==
+iceoryx2::service::ipc::Service ::: Iterations: 2000000, Time: 1.22716194 s, Latency: 306 ns, Sample Size: 1
+iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 2000000, Time: 1.339183463 s, Latency: 334 ns, Sample Size: 1
+iceoryx2::service::ipc::Service ::: Iterations: 2000000, Time: 1.247861686 s, Latency: 311 ns, Sample Size: 1
+iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 2000000, Time: 1.302797338 s, Latency: 325 ns, Sample Size: 1
+iceoryx2::service::ipc::Service ::: Iterations: 2000000, Time: 1.1091104920000001 s, Latency: 277 ns, Sample Size: 1
+iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 2000000, Time: 1.279326538 s, Latency: 319 ns, Sample Size: 1
+== payload 64 ==
+iceoryx2::service::ipc::Service ::: Iterations: 2000000, Time: 1.068587933 s, Latency: 267 ns, Sample Size: 64
+iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 2000000, Time: 1.265128814 s, Latency: 316 ns, Sample Size: 64
+
+### same-host iceoryx2 request-response reference
+# iceoryx2 request-response reference, 2026-11-08T05:42:57+08:00, CPUs 4/6, load 11.45 11.90 9.96 5/2243 518518
+[REQUESTS] iceoryx2::service::ipc::Service ::: Iterations: 2000000, Time: 1.547272976 s, Latency: 386 ns
+[REQUESTS] iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 2000000, Time: 1.838123173 s, Latency: 459 ns
+[REQUESTS] iceoryx2::service::local::Service ::: Iterations: 2000000, Time: 1.58606086 s, Latency: 396 ns
+[REQUESTS] iceoryx2::service::local_threadsafe::Service ::: Iterations: 2000000, Time: 1.734796448 s, Latency: 433 ns
+[RESPONSE_STREAM] iceoryx2::service::ipc::Service ::: Iterations: 2000000, Time: 1.343981511 s, Latency: 335 ns
+[RESPONSE_STREAM] iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 2000000, Time: 1.714931361 s, Latency: 428 ns
+[RESPONSE_STREAM] iceoryx2::service::local::Service ::: Iterations: 2000000, Time: 1.298304392 s, Latency: 324 ns

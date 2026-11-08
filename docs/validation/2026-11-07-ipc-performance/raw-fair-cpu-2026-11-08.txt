@@ -1,0 +1,13 @@
+== commz direct 1M round trips ==
+payload=     64B iterations=  1000000 avg=   165ns p50=     0ns p99=     0ns p999=      0ns min=    0ns max=      0ns oneway_avg=    82ns oneway_p50=     0ns oneway_p99=     0ns throughput=  6.061 Mroundtrips/s
+325.93,msec,task-clock,325934635,100.00,1.903,CPUs utilized
+== commz ring8 1M ==
+payload=     64B iterations=  1000000 avg=   477ns p50=     0ns p99=     0ns p999=      0ns min=    0ns max=      0ns oneway_avg=   238ns oneway_p50=     0ns oneway_p99=     0ns throughput=  2.096 Mroundtrips/s
+965.61,msec,task-clock,965613359,100.00,1.996,CPUs utilized
+== commz ring8+stats 1M ==
+payload=     64B iterations=  1000000 avg=   503ns p50=     0ns p99=     0ns p999=      0ns min=    0ns max=      0ns oneway_avg=   251ns oneway_p50=     0ns oneway_p99=     0ns throughput=  1.988 Mroundtrips/s
+1018.01,msec,task-clock,1018011143,100.00,1.996,CPUs utilized
+== iceoryx2 ipc+ipc_threadsafe 1M each ==
+iceoryx2::service::ipc::Service ::: Iterations: 1000000, Time: 0.601863886 s, Latency: 300 ns, Sample Size: 64
+iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 1000000, Time: 0.658329701 s, Latency: 329 ns, Sample Size: 64
+2527.28,msec,task-clock,2527283416,100.00,0.141,CPUs utilized

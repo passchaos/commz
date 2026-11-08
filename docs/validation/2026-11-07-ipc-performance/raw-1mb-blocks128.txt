@@ -1,0 +1,20 @@
+# 1 MiB block-count sweep (batch 16), 2026-11-08T04:34:45+08:00, load 2.78 4.21 5.67 3/2070 266466
+# SPSC
+1mb-32b r1 throughput payload=1048576B iterations=  1000000 elapsed=   23.632ms msgs/s=  42.315M MB/s=42314698.645
+1mb-64all r1 throughput payload=1048576B iterations=  1000000 elapsed=   15.773ms msgs/s=  63.399M MB/s=63399058.080
+1mb-128all r1 throughput payload=1048576B iterations=  1000000 elapsed=   18.752ms msgs/s=  53.328M MB/s=53327915.217
+1mb-32b r2 throughput payload=1048576B iterations=  1000000 elapsed=   23.862ms msgs/s=  41.908M MB/s=41908452.243
+1mb-64all r2 throughput payload=1048576B iterations=  1000000 elapsed=   15.725ms msgs/s=  63.595M MB/s=63594751.856
+1mb-128all r2 throughput payload=1048576B iterations=  1000000 elapsed=   18.509ms msgs/s=  54.028M MB/s=54027717.732
+# MPMC 4x4
+1mb-32b r1 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=   11.252ms msgs/s=  17.774M MB/s=17774211.876
+1mb-128all r1 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    3.867ms msgs/s=  51.725M MB/s=51725083.252
+1mb-32b r2 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=   10.903ms msgs/s=  18.343M MB/s=18343300.930
+1mb-128all r2 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    3.835ms msgs/s=  52.153M MB/s=52153224.086
+# final 128-block matrix
+spsc r1 throughput payload=1048576B iterations=  1000000 elapsed=   16.933ms msgs/s=  59.057M MB/s=59056925.857
+proc r1 process-throughput payload=1048576B iterations=   300000 elapsed=    4.354ms msgs/s=  68.897M MB/s=68896699.733
+spsc r2 throughput payload=1048576B iterations=  1000000 elapsed=   16.478ms msgs/s=  60.687M MB/s=60687370.649
+proc r2 process-throughput payload=1048576B iterations=   300000 elapsed=    4.878ms msgs/s=  61.506M MB/s=61506377.289
+spsc r3 throughput payload=1048576B iterations=  1000000 elapsed=   16.629ms msgs/s=  60.135M MB/s=60134883.747
+proc r3 process-throughput payload=1048576B iterations=   300000 elapsed=    4.345ms msgs/s=  69.049M MB/s=69049026.881

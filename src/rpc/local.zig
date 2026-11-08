@@ -1,16 +1,17 @@
-//! Local RPC over commz IPC topics.
+//! Minimal local RPC over commz IPC topics.
 //!
-//! Three shared-memory topics form one service:
+//! Two shared-memory topics form one service:
 //!
 //! - `request`: client -> server
-//! - `reply`:   server -> client (unary or streaming replies)
-//! - `control`: client -> server (cancel records)
+//! - `reply`:   server -> client
 //!
 //! Request and reply payloads are `wire.RequestHeader`/`wire.ReplyHeader`
 //! followed by the application payload. The header travels in the loan, so the
-//! payload bytes remain in shared memory; only small headers and control
-//! records are copied. Schema validation for Cap'n Proto / FlatBuffers payloads
-//! is performed by `codec.zig` before a handler runs.
+//! payload bytes remain in shared memory; only small headers are copied.
+//! Payload validation for raw/Cap'n Proto/FlatBuffers is performed by
+//! `codec.zig` before a handler runs.
+//!
+//! Streaming, cancel and capability are deferred and intentionally absent.
 
 const std = @import("std");
 const platform = @import("../platform.zig");
@@ -20,11 +21,9 @@ const topic_mod = @import("../shm/topic.zig");
 const Topic = topic_mod.Topic;
 const Publisher = topic_mod.Publisher;
 const Subscriber = topic_mod.Subscriber;
-const PublishResult = topic_mod.PublishResult;
 const service_mod = @import("service.zig");
 const wire = @import("wire.zig");
 const codec = @import("codec.zig");
-const cpz = @import("cpz");
 
 pub const Error = error{
     InvalidState,
@@ -39,19 +38,50 @@ pub const Error = error{
     InvalidReply,
     InvalidRequest,
     DeadlineExceeded,
-    Cancelled,
     ReplyQueueFull,
 } || topic_mod.Error;
 
 pub const CallOptions = struct {
     codec: wire.Codec = .raw,
-    capability_id: u64 = 0,
     timeout_ns: ?u64 = null,
+    /// Spin duration before falling back to a blocking wait.
+    spin_ns: u64 = 50_000,
 };
 
 pub const CallResult = struct {
     status: wire.Status,
     written: usize,
+};
+
+/// Zero-copy reply view. `payload` points into the shared-memory reply block;
+/// call `release` when done.
+pub const CallView = struct {
+    status: wire.Status,
+    payload: []const u8,
+    sample: topic_mod.Received,
+
+    pub fn release(self: *CallView) void {
+        self.sample.release();
+    }
+};
+
+/// Zero-copy request loan. The caller writes the payload in shared memory and
+/// calls `send`, avoiding the request copy performed by `sendRequest`.
+pub const RequestLoan = struct {
+    client: *Client,
+    loan: topic_mod.Loan,
+    request_id: u64,
+    payload_len: usize,
+
+    pub fn payload(self: *RequestLoan) []u8 {
+        return self.loan.payload[0..self.payload_len];
+    }
+
+    pub fn send(self: *RequestLoan) Error!u64 {
+        try self.loan.setLength(self.payload_len);
+        try Client.publishLoan(&self.client.request_pub, &self.loan);
+        return self.request_id;
+    }
 };
 
 pub const Handler = *const fn (
@@ -66,59 +96,12 @@ pub const HandlerEntry = struct {
     handler: Handler,
 };
 
-pub const max_cancellations = 256;
-
-const CancelSet = struct {
-    ids: [max_cancellations]u64 = undefined,
-    count: usize = 0,
-
-    fn add(self: *CancelSet, id: u64) void {
-        if (self.contains(id)) return;
-        if (self.count == max_cancellations) {
-            // Drop the oldest entry rather than rejecting a newer cancel.
-            std.mem.copyForwards(u64, self.ids[0 .. self.count - 1], self.ids[1..self.count]);
-            self.count -= 1;
-        }
-        self.ids[self.count] = id;
-        self.count += 1;
-    }
-
-    fn contains(self: *const CancelSet, id: u64) bool {
-        for (self.ids[0..self.count]) |candidate| {
-            if (candidate == id) return true;
-        }
-        return false;
-    }
-
-    fn remove(self: *CancelSet, id: u64) void {
-        for (self.ids[0..self.count], 0..) |candidate, index| {
-            if (candidate == id) {
-                self.ids[index] = self.ids[self.count - 1];
-                self.count -= 1;
-                return;
-            }
-        }
-    }
-
-    fn clear(self: *CancelSet) void {
-        self.count = 0;
-    }
-};
-
 pub const CallContext = struct {
-    server: *Server,
-    request_id: u64,
     method: service_mod.Method,
     deadline_ns: u64,
 
     pub fn isExpired(self: *const CallContext) bool {
         return self.deadline_ns != 0 and platform.epochNanos() > self.deadline_ns;
-    }
-
-    /// Drain cancel records and report whether this call should stop.
-    pub fn checkCancelled(self: *CallContext) bool {
-        self.server.drainControl();
-        return self.server.cancellations.contains(self.request_id) or self.isExpired();
     }
 };
 
@@ -127,31 +110,67 @@ pub const ReplySink = struct {
     request_id: u64,
     method_id: u32,
     codec_value: wire.Codec,
-    sent_any: bool = false,
     finished: bool = false,
-
-    pub fn send(self: *ReplySink, payload: []const u8, more: bool) Error!void {
-        if (self.finished) return error.InvalidState;
-        const flags: u16 = if (more) wire.ReplyFlags.more else wire.ReplyFlags.final;
-        try self.sendWith(.ok, flags, payload);
-        self.sent_any = true;
-        if (!more) self.finished = true;
-    }
+    /// Reply loan staged by `sendFinal`/`sendError`. `serveOnce` publishes it
+    /// only after releasing the request block: a direct single-block request
+    /// topic must be free before the client can observe the reply and issue
+    /// the next request.
+    pending: ?topic_mod.Loan = null,
 
     pub fn sendFinal(self: *ReplySink, payload: []const u8) Error!void {
-        return self.send(payload, false);
-    }
-
-    pub fn sendError(self: *ReplySink, status: wire.Status, message: []const u8) Error!void {
-        try self.sendWith(status, wire.ReplyFlags.final | wire.ReplyFlags.error_reply, message);
-        self.sent_any = true;
+        if (self.finished) return error.InvalidState;
+        try self.stage(.ok, 0, payload);
         self.finished = true;
     }
 
-    fn sendWith(self: *ReplySink, status: wire.Status, flags: u16, payload: []const u8) Error!void {
+    pub fn sendError(self: *ReplySink, status: wire.Status, message: []const u8) Error!void {
+        if (self.finished) return error.InvalidState;
+        try self.stage(status, wire.ReplyFlags.error_reply, message);
+        self.finished = true;
+    }
+
+    /// Loan the reply payload directly. The handler writes `payload_len` bytes
+    /// and returns; `flush` publishes the staged loan. This avoids the copy in
+    /// `sendFinal` for large generated replies.
+    pub fn loanFinal(self: *ReplySink, payload_len: usize) Error![]u8 {
+        if (self.finished or self.pending != null) return error.InvalidState;
         var loan = try self.publisher.loan();
-        const total = wire.header_bytes + payload.len;
-        if (total > loan.capacity()) {
+        if (payload_len > loan.capacity()) {
+            self.publisher.cancel(&loan);
+            return error.ReplyTooLarge;
+        }
+        const header = wire.ReplyHeader{
+            .flags = 0,
+            .status = @intFromEnum(wire.Status.ok),
+            .codec = @intFromEnum(self.codec_value),
+            .request_id = self.request_id,
+            .method_id = self.method_id,
+            .payload_len = @intCast(payload_len),
+        };
+        const block = loan.block orelse {
+            self.publisher.cancel(&loan);
+            return error.InvalidState;
+        };
+        @memcpy(block.metadata(), std.mem.asBytes(&header));
+        try loan.setLength(payload_len);
+        self.pending = loan;
+        self.finished = true;
+        return loan.payload[0..payload_len];
+    }
+
+    /// Drop a staged reply and allow an error reply to be staged instead.
+    pub fn cancelPending(self: *ReplySink) void {
+        if (self.pending) |*old| {
+            self.publisher.cancel(old);
+            self.pending = null;
+        }
+        self.finished = false;
+    }
+
+    fn stage(self: *ReplySink, status: wire.Status, flags: u16, payload: []const u8) Error!void {
+        self.cancelPending();
+        var loan = try self.publisher.loan();
+        if (payload.len > loan.capacity()) {
             self.publisher.cancel(&loan);
             return error.ReplyTooLarge;
         }
@@ -164,9 +183,21 @@ pub const ReplySink = struct {
             .method_id = self.method_id,
             .payload_len = @intCast(payload.len),
         };
-        @memcpy(loan.payload[0..wire.header_bytes], std.mem.asBytes(&header));
-        @memcpy(loan.payload[wire.header_bytes..total], payload);
-        try loan.setLength(total);
+        const block = loan.block orelse {
+            self.publisher.cancel(&loan);
+            return error.InvalidState;
+        };
+        @memcpy(block.metadata(), std.mem.asBytes(&header));
+        @memcpy(loan.payload[0..payload.len], payload);
+        try loan.setLength(payload.len);
+        self.pending = loan;
+    }
+
+    /// Publish the staged reply. Called by the server after the request block
+    /// has been released.
+    pub fn flush(self: *ReplySink) Error!void {
+        var loan = self.pending orelse return;
+        self.pending = null;
 
         var attempts: usize = 0;
         while (true) : (attempts += 1) {
@@ -196,12 +227,9 @@ pub const Server = struct {
     context: ?*anyopaque,
     request_topic: *Topic,
     reply_topic: *Topic,
-    control_topic: *Topic,
     request_sub: Subscriber,
-    control_sub: Subscriber,
     reply_pub: Publisher,
-    cancellations: CancelSet = .{},
-    tracker: cpz.rpc.State,
+    spin_ns: u64,
 
     pub fn create(
         allocator: std.mem.Allocator,
@@ -230,10 +258,8 @@ pub const Server = struct {
 
         var request_name_buf: [abi.max_name_len]u8 = undefined;
         var reply_name_buf: [abi.max_name_len]u8 = undefined;
-        var control_name_buf: [abi.max_name_len]u8 = undefined;
         const request_name = try std.fmt.bufPrint(request_name_buf[0..], "{s}/request", .{descriptor.name});
         const reply_name = try std.fmt.bufPrint(reply_name_buf[0..], "{s}/reply", .{descriptor.name});
-        const control_name = try std.fmt.bufPrint(control_name_buf[0..], "{s}/control", .{descriptor.name});
 
         server.* = .{
             .allocator = allocator,
@@ -242,11 +268,9 @@ pub const Server = struct {
             .context = context,
             .request_topic = undefined,
             .reply_topic = undefined,
-            .control_topic = undefined,
             .request_sub = undefined,
-            .control_sub = undefined,
             .reply_pub = undefined,
-            .tracker = cpz.rpc.State.init(allocator),
+            .spin_ns = config.spin_ns,
         };
 
         server.request_topic = try Topic.create(allocator, .{
@@ -255,6 +279,8 @@ pub const Server = struct {
             .block_count = config.block_count,
             .ring_capacity = config.ring_capacity,
             .qos = config.qos,
+            .spsc = config.spsc,
+            .track_stats = config.track_stats,
         });
         errdefer server.request_topic.deinit();
 
@@ -264,75 +290,94 @@ pub const Server = struct {
             .block_count = config.block_count,
             .ring_capacity = config.ring_capacity,
             .qos = config.qos,
+            .spsc = config.spsc,
+            .track_stats = config.track_stats,
         });
         errdefer server.reply_topic.deinit();
 
-        server.control_topic = try Topic.create(allocator, .{
-            .name = control_name,
-            .block_size = config.block_size,
-            .block_count = 8,
-            .ring_capacity = 8,
-            .qos = config.qos,
-        });
-        errdefer server.control_topic.deinit();
-
         server.request_sub = server.request_topic.subscriber();
-        server.control_sub = server.control_topic.subscriber();
         server.reply_pub = server.reply_topic.publisher();
         return server;
     }
 
     pub fn deinit(self: *Server) void {
-        self.tracker.deinit();
-        self.control_topic.deinit();
         self.reply_topic.deinit();
         self.request_topic.deinit();
         self.allocator.destroy(self);
     }
 
-    /// Send the three segment descriptors in request, reply, control order.
+    /// Send the two segment descriptors in request, reply order.
     pub fn offerTo(self: *Server, connection: *control.Connection) !void {
+        self.request_topic.markShared();
+        self.reply_topic.markShared();
         try sendTopicOffer(connection, self.request_topic);
         try sendTopicOffer(connection, self.reply_topic);
-        try sendTopicOffer(connection, self.control_topic);
     }
 
     /// Serve one request. Returns false when `timeout_ns` expires without a
-    /// request. Control records are drained before each request.
+    /// request.
     pub fn serveOnce(self: *Server, timeout_ns: ?u64) !bool {
-        self.drainControl();
-        var entry = (try self.request_sub.takeBlocking(timeout_ns)) orelse return false;
-        defer entry.release();
+        var entry = (try self.request_sub.takeSpinBlocking(timeout_ns, self.spin_ns)) orelse return false;
 
-        if (entry.payload.len < wire.header_bytes) {
+        var replies = ReplySink{
+            .publisher = self.reply_pub,
+            .request_id = 0,
+            .method_id = 0,
+            .codec_value = .raw,
+        };
+
+        const request_block = entry.block orelse {
             _ = self.request_topic.segment.header.dropped_count.fetchAdd(1, .acq_rel);
+            entry.release();
             return true;
-        }
-        const header = std.mem.bytesToValue(wire.RequestHeader, entry.payload[0..wire.header_bytes]);
-        const payload = entry.payload[wire.header_bytes..];
+        };
+        const header = std.mem.bytesToValue(
+            wire.RequestHeader,
+            request_block.metadataConst()[0..wire.metadata_bytes],
+        );
+        const payload = entry.payload;
+        replies.request_id = header.request_id;
+        replies.method_id = header.method_id;
+
         header.validate(payload.len) catch {
-            self.sendStatus(header.request_id, header.method_id, .invalid_request);
+            self.sendStatus(&replies, .invalid_request);
+            entry.release();
+            replies.flush() catch {};
             return true;
         };
 
-        if (header.isCancel()) {
-            self.cancellations.add(header.request_id);
-            return true;
-        }
-        self.openTracked(header.request_id);
-        defer self.completeTracked(header.request_id);
-        if (header.deadline_ns != 0 and platform.epochNanos() > header.deadline_ns) {
-            self.cancellations.remove(header.request_id);
-            self.sendStatus(header.request_id, header.method_id, .deadline_exceeded);
-            return true;
-        }
-        if (self.cancellations.contains(header.request_id)) {
-            self.cancellations.remove(header.request_id);
-            self.sendStatus(header.request_id, header.method_id, .cancelled);
-            return true;
+        // Server-side rejection. The coarse clock is within one tick of the
+        // exact monotonic clock, so requests far from the deadline are decided
+        // without an exact clock read; requests near the boundary pay for the
+        // exact comparison. The client still enforces the deadline when it
+        // waits for the reply.
+        if (header.deadline_ns != 0) {
+            const deadline = header.deadline_ns;
+            const coarse = platform.coarseMonotonicNanos();
+            const expired = if (coarse > deadline and coarse - deadline > coarse_slack_ns)
+                true
+            else if (deadline > coarse and deadline - coarse > coarse_slack_ns)
+                false
+            else
+                platform.monotonicNanos() > deadline;
+            if (expired) {
+                self.sendStatus(&replies, .deadline_exceeded);
+                entry.release();
+                replies.flush() catch {};
+                return true;
+            }
         }
 
-        try self.dispatch(header, payload);
+        // The handler reads the request payload, so the request block can only
+        // be released after dispatch. The reply is staged, not published, so
+        // the release happens before the client can observe the reply and
+        // reuse the request block.
+        self.dispatch(header, payload, &replies) catch |err| {
+            entry.release();
+            return err;
+        };
+        entry.release();
+        try replies.flush();
         return true;
     }
 
@@ -344,24 +389,19 @@ pub const Server = struct {
         return served;
     }
 
-    fn dispatch(self: *Server, header: wire.RequestHeader, payload: []const u8) !void {
+    fn dispatch(self: *Server, header: wire.RequestHeader, payload: []const u8, replies: *ReplySink) !void {
         const method = self.descriptor.findMethod(header.method_id) orelse {
-            self.sendStatus(header.request_id, header.method_id, .method_not_found);
+            self.sendStatus(replies, .method_not_found);
             return;
         };
-        if (method.capability) |required| {
-            if (header.capability_id != required) {
-                self.sendStatus(header.request_id, header.method_id, .capability_denied);
-                return;
-            }
-        }
 
         const codec_value = header.codecValue() catch {
-            self.sendStatus(header.request_id, header.method_id, .codec_invalid);
+            self.sendStatus(replies, .codec_invalid);
             return;
         };
+        replies.codec_value = codec_value;
         codec.validate(codec_value, payload) catch {
-            self.sendStatus(header.request_id, header.method_id, .codec_invalid);
+            self.sendStatus(replies, .codec_invalid);
             return;
         };
 
@@ -373,87 +413,40 @@ pub const Server = struct {
             }
         }
         const handler = handler_fn orelse {
-            self.sendStatus(header.request_id, header.method_id, .method_not_found);
+            self.sendStatus(replies, .method_not_found);
             return;
         };
 
         var call = CallContext{
-            .server = self,
-            .request_id = header.request_id,
             .method = method,
             .deadline_ns = header.deadline_ns,
         };
-        var replies = ReplySink{
-            .publisher = self.reply_pub,
-            .request_id = header.request_id,
-            .method_id = header.method_id,
-            .codec_value = codec_value,
-        };
 
-        handler(self.context, &call, payload, &replies) catch |err| {
-            if (!replies.finished) {
-                if (self.cancellations.contains(header.request_id)) {
-                    replies.sendError(.cancelled, "cancelled") catch {};
-                } else if (call.isExpired()) {
-                    replies.sendError(.deadline_exceeded, "deadline") catch {};
-                } else {
-                    replies.sendError(.handler_error, @errorName(err)) catch {};
-                }
+        handler(self.context, &call, payload, replies) catch |err| {
+            // A handler may have staged a reply loan before failing; drop it
+            // so the error reply can be staged instead.
+            replies.cancelPending();
+            if (call.isExpired()) {
+                replies.sendError(.deadline_exceeded, "deadline") catch {};
+            } else {
+                replies.sendError(.handler_error, @errorName(err)) catch {};
             }
-            self.cancellations.remove(header.request_id);
             return;
         };
 
         if (!replies.finished) {
-            if (self.cancellations.contains(header.request_id)) {
-                replies.sendError(.cancelled, "cancelled") catch {};
-            } else if (call.isExpired()) {
+            if (call.isExpired()) {
                 replies.sendError(.deadline_exceeded, "deadline") catch {};
-            } else if (!replies.sent_any) {
-                replies.sendFinal("") catch {};
             } else {
-                replies.sendError(.handler_error, "stream not finished") catch {};
+                replies.sendFinal("") catch {};
             }
         }
-        self.cancellations.remove(header.request_id);
     }
 
-    pub fn rpcState(self: *const Server) *const cpz.rpc.State {
-        return &self.tracker;
-    }
-
-    fn openTracked(self: *Server, request_id: u64) void {
-        const id: cpz.rpc.QuestionId = @truncate(request_id);
-        if (!self.tracker.canReuseQuestionId(id)) return;
-        self.tracker.apply(.{ .call = id }) catch {};
-    }
-
-    fn completeTracked(self: *Server, request_id: u64) void {
-        const id: cpz.rpc.QuestionId = @truncate(request_id);
-        self.tracker.apply(.{ .return_ = id }) catch {};
-        self.tracker.apply(.{ .finish = id }) catch {};
-        self.tracker.forgetQuestion(id) catch {};
-    }
-
-    fn sendStatus(self: *Server, request_id: u64, method_id: u32, status: wire.Status) void {
-        var replies = ReplySink{
-            .publisher = self.reply_pub,
-            .request_id = request_id,
-            .method_id = method_id,
-            .codec_value = .raw,
-        };
+    fn sendStatus(self: *Server, replies: *ReplySink, status: wire.Status) void {
+        _ = self;
+        replies.codec_value = .raw;
         replies.sendError(status, @tagName(status)) catch {};
-    }
-
-    fn drainControl(self: *Server) void {
-        while (true) {
-            var entry = (self.control_sub.take() catch break) orelse break;
-            defer entry.release();
-            if (entry.payload.len < wire.header_bytes) continue;
-            const header = std.mem.bytesToValue(wire.RequestHeader, entry.payload[0..wire.header_bytes]);
-            header.validate(entry.payload.len - wire.header_bytes) catch continue;
-            if (header.isCancel()) self.cancellations.add(header.request_id);
-        }
     }
 };
 
@@ -461,13 +454,18 @@ pub const Client = struct {
     allocator: std.mem.Allocator,
     request_topic: *Topic,
     reply_topic: *Topic,
-    control_topic: *Topic,
     owns_topics: bool,
     request_pub: Publisher,
     reply_sub: Subscriber,
-    control_pub: Publisher,
-    next_request_id: std.atomic.Value(u64) = std.atomic.Value(u64).init(0),
-    tracker: cpz.rpc.State,
+    /// Plain counter: the request/reply topics are SPSC, so a `Client` is
+    /// single-threaded like its `Publisher`.
+    next_request_id: u64 = 0,
+    /// Absolute deadline of the most recent request, reused by
+    /// `receiveReply`/`receiveReplyView` so the common path needs one clock
+    /// read per wait instead of two. `last_request_id` guards the reuse for
+    /// out-of-order receives.
+    last_request_id: u64 = 0,
+    last_deadline_ns: u64 = 0,
     options: CallOptions,
 
     /// Borrow topics owned by a same-process `Server`.
@@ -476,17 +474,17 @@ pub const Client = struct {
         server: *Server,
         options: CallOptions,
     ) !*Client {
-        return init(allocator, server.request_topic, server.reply_topic, server.control_topic, false, options);
+        return init(allocator, server.request_topic, server.reply_topic, false, options);
     }
 
-    /// Receive request, reply and control offers in that order and own the
-    /// resulting topics.
+    /// Receive request and reply offers in that order and own the resulting
+    /// topics.
     pub fn attachFromOffers(
         allocator: std.mem.Allocator,
         connection: *control.Connection,
         options: CallOptions,
     ) !*Client {
-        var offers: [3]control.Offer = undefined;
+        var offers: [2]control.Offer = undefined;
         var received: usize = 0;
         errdefer {
             for (offers[0..received]) |*offer| offer.close();
@@ -495,12 +493,12 @@ pub const Client = struct {
             offers[received] = try connection.receiveOffer();
         }
 
-        const expected_suffixes = [_][]const u8{ "/request", "/reply", "/control" };
+        const expected_suffixes = [_][]const u8{ "/request", "/reply" };
         for (&offers, expected_suffixes) |offer, suffix| {
             if (!std.mem.endsWith(u8, offer.name(), suffix)) return error.InvalidService;
         }
 
-        var topics: [3]*Topic = undefined;
+        var topics: [2]*Topic = undefined;
         var created: usize = 0;
         errdefer {
             for (topics[0..created]) |topic| topic.deinit();
@@ -509,14 +507,13 @@ pub const Client = struct {
             topics[created] = try Topic.attach(allocator, offers[created].fd, .{ .overflow = .block });
             offers[created].fd = -1;
         }
-        return init(allocator, topics[0], topics[1], topics[2], true, options);
+        return init(allocator, topics[0], topics[1], true, options);
     }
 
     fn init(
         allocator: std.mem.Allocator,
         request_topic: *Topic,
         reply_topic: *Topic,
-        control_topic: *Topic,
         owns_topics: bool,
         options: CallOptions,
     ) !*Client {
@@ -525,119 +522,105 @@ pub const Client = struct {
             .allocator = allocator,
             .request_topic = request_topic,
             .reply_topic = reply_topic,
-            .control_topic = control_topic,
             .owns_topics = owns_topics,
             .request_pub = request_topic.publisher(),
             .reply_sub = reply_topic.subscriber(),
-            .control_pub = control_topic.publisher(),
-            .tracker = cpz.rpc.State.init(allocator),
             .options = options,
         };
         return client;
     }
 
     pub fn deinit(self: *Client) void {
-        self.tracker.deinit();
         if (self.owns_topics) {
-            self.control_topic.deinit();
             self.reply_topic.deinit();
             self.request_topic.deinit();
         }
         self.allocator.destroy(self);
     }
 
-    /// Publish a request and return its id. The caller must separately receive
-    /// the reply (or use `call`).
-    pub fn sendRequest(self: *Client, method_id: u32, payload: []const u8, streaming: bool) Error!u64 {
-        const request_id = self.next_request_id.fetchAdd(1, .monotonic) + 1;
+    /// Loan a request block and write the header, leaving the payload region
+    /// for the caller. Call `RequestLoan.send` when the payload is ready.
+    pub fn loanRequest(self: *Client, method_id: u32, payload_len: usize) Error!RequestLoan {
+        self.next_request_id +%= 1;
+        const request_id = self.next_request_id;
         const deadline_ns: u64 = if (self.options.timeout_ns) |timeout|
-            platform.epochNanos() + timeout
+            deadlineAfter(timeout)
         else
             0;
 
         var loan = try self.request_pub.loan();
-        const total = wire.header_bytes + payload.len;
-        if (total > loan.capacity()) {
+        if (payload_len > loan.capacity()) {
             self.request_pub.cancel(&loan);
             return error.RequestTooLarge;
         }
 
+        const block = loan.block orelse {
+            self.request_pub.cancel(&loan);
+            return error.InvalidState;
+        };
         const header = wire.RequestHeader{
-            .flags = if (streaming) wire.RequestFlags.streaming else 0,
             .method_id = method_id,
             .codec = @intFromEnum(self.options.codec),
             .request_id = request_id,
             .deadline_ns = deadline_ns,
-            .capability_id = self.options.capability_id,
-            .payload_len = @intCast(payload.len),
         };
-        @memcpy(loan.payload[0..wire.header_bytes], std.mem.asBytes(&header));
-        @memcpy(loan.payload[wire.header_bytes..total], payload);
-        try loan.setLength(total);
+        @memcpy(block.metadata(), std.mem.asBytes(&header));
+        self.last_request_id = request_id;
+        self.last_deadline_ns = deadline_ns;
+        return .{
+            .client = self,
+            .loan = loan,
+            .request_id = request_id,
+            .payload_len = payload_len,
+        };
+    }
+
+    /// Publish a request and return its id. The caller must separately receive
+    /// the reply (or use `call`).
+    pub fn sendRequest(self: *Client, method_id: u32, payload: []const u8) Error!u64 {
+        self.next_request_id +%= 1;
+        const request_id = self.next_request_id;
+        const deadline_ns: u64 = if (self.options.timeout_ns) |timeout|
+            deadlineAfter(timeout)
+        else
+            0;
+
+        var loan = try self.request_pub.loan();
+        if (payload.len > loan.capacity()) {
+            self.request_pub.cancel(&loan);
+            return error.RequestTooLarge;
+        }
+
+        const block = loan.block orelse {
+            self.request_pub.cancel(&loan);
+            return error.InvalidState;
+        };
+        const header = wire.RequestHeader{
+            .method_id = method_id,
+            .codec = @intFromEnum(self.options.codec),
+            .request_id = request_id,
+            .deadline_ns = deadline_ns,
+        };
+        @memcpy(block.metadata(), std.mem.asBytes(&header));
+        @memcpy(loan.payload[0..payload.len], payload);
+        try loan.setLength(payload.len);
+        self.last_request_id = request_id;
+        self.last_deadline_ns = deadline_ns;
         try publishLoan(&self.request_pub, &loan);
-        self.openTracked(request_id);
         return request_id;
     }
 
-    /// Receive the final reply for `request_id`. Intermediate streaming replies
-    /// are discarded unless the caller uses `receiveStreaming`.
+    /// Receive the final reply for `request_id`.
     pub fn receiveReply(self: *Client, request_id: u64, out: []u8, timeout_ns: ?u64) Error!CallResult {
-        const start = platform.epochNanos();
+        const deadline_ns = self.replyDeadline(request_id, timeout_ns);
         while (true) {
-            const remaining = deadlineRemaining(start, timeout_ns) catch {
-                self.abandonTracked(request_id);
-                return error.DeadlineExceeded;
-            };
-            var entry = (try self.reply_sub.takeBlocking(remaining)) orelse {
-                self.abandonTracked(request_id);
-                return error.DeadlineExceeded;
-            };
+            const remaining = remainingUntil(deadline_ns) catch return error.DeadlineExceeded;
+            var entry = (try self.reply_sub.takeSpinBlocking(remaining, self.options.spin_ns)) orelse return error.DeadlineExceeded;
             defer entry.release();
 
-            const parsed = self.parseReply(entry.payload) orelse continue;
+            const parsed = self.parseReply(&entry) orelse continue;
             if (parsed.header.request_id != request_id) continue;
-            if (parsed.header.isMore()) continue;
-
-            self.completeTracked(request_id);
             return self.copyResult(parsed, out);
-        }
-    }
-
-    /// Consume all replies for a streaming call. `callback` returning false
-    /// cancels the call.
-    pub fn receiveStreaming(
-        self: *Client,
-        request_id: u64,
-        ctx: ?*anyopaque,
-        callback: *const fn (ctx: ?*anyopaque, header: *const wire.ReplyHeader, payload: []const u8) bool,
-        timeout_ns: ?u64,
-    ) Error!void {
-        const start = platform.epochNanos();
-        while (true) {
-            const remaining = deadlineRemaining(start, timeout_ns) catch {
-                self.abandonTracked(request_id);
-                self.cancel(request_id) catch {};
-                return error.DeadlineExceeded;
-            };
-            var entry = (try self.reply_sub.takeBlocking(remaining)) orelse {
-                self.abandonTracked(request_id);
-                self.cancel(request_id) catch {};
-                return error.DeadlineExceeded;
-            };
-            defer entry.release();
-
-            const parsed = self.parseReply(entry.payload) orelse continue;
-            if (parsed.header.request_id != request_id) continue;
-
-            if (!callback(ctx, &parsed.header, parsed.payload)) {
-                self.abandonTracked(request_id);
-                self.cancel(request_id) catch {};
-                return error.Cancelled;
-            }
-            if (parsed.header.isFinal()) {
-                self.completeTracked(request_id);
-                return;
-            }
         }
     }
 
@@ -646,47 +629,42 @@ pub const Client = struct {
         self.options.timeout_ns = timeout_ns orelse previous_timeout;
         defer self.options.timeout_ns = previous_timeout;
 
-        const request_id = try self.sendRequest(method_id, payload, false);
-        return self.receiveReply(request_id, out, timeout_ns) catch |err| {
-            self.cancel(request_id) catch {};
-            return err;
-        };
+        const request_id = try self.sendRequest(method_id, payload);
+        return self.receiveReply(request_id, out, timeout_ns);
     }
 
-    pub fn cancel(self: *Client, request_id: u64) Error!void {
-        var loan = try self.control_pub.loan();
-        const header = wire.RequestHeader{
-            .flags = wire.RequestFlags.cancel,
-            .method_id = 0,
-            .codec = @intFromEnum(wire.Codec.raw),
-            .request_id = request_id,
-            .payload_len = 0,
-        };
-        @memcpy(loan.payload[0..wire.header_bytes], std.mem.asBytes(&header));
-        try loan.setLength(wire.header_bytes);
-        try publishLoan(&self.control_pub, &loan);
-        self.abandonTracked(request_id);
+    /// Receive the final reply without copying it out of shared memory.
+    pub fn receiveReplyView(self: *Client, request_id: u64, timeout_ns: ?u64) Error!CallView {
+        const deadline_ns = self.replyDeadline(request_id, timeout_ns);
+        while (true) {
+            const remaining = remainingUntil(deadline_ns) catch return error.DeadlineExceeded;
+            var entry = (try self.reply_sub.takeSpinBlocking(remaining, self.options.spin_ns)) orelse
+                return error.DeadlineExceeded;
+
+            const parsed = self.parseReply(&entry) orelse {
+                entry.release();
+                continue;
+            };
+            if (parsed.header.request_id != request_id) {
+                entry.release();
+                continue;
+            }
+            return .{
+                .status = parsed.header.statusValue(),
+                .payload = parsed.payload,
+                .sample = entry,
+            };
+        }
     }
 
-    pub fn rpcState(self: *const Client) *const cpz.rpc.State {
-        return &self.tracker;
-    }
+    /// Zero-copy `call` variant. The caller must release the returned view.
+    pub fn callView(self: *Client, method_id: u32, payload: []const u8, timeout_ns: ?u64) Error!CallView {
+        const previous_timeout = self.options.timeout_ns;
+        self.options.timeout_ns = timeout_ns orelse previous_timeout;
+        defer self.options.timeout_ns = previous_timeout;
 
-    fn openTracked(self: *Client, request_id: u64) void {
-        const id: cpz.rpc.QuestionId = @truncate(request_id);
-        if (!self.tracker.canReuseQuestionId(id)) return;
-        self.tracker.apply(.{ .call = id }) catch {};
-    }
-
-    fn completeTracked(self: *Client, request_id: u64) void {
-        const id: cpz.rpc.QuestionId = @truncate(request_id);
-        self.tracker.apply(.{ .return_ = id }) catch {};
-        self.tracker.apply(.{ .finish = id }) catch {};
-        self.tracker.forgetQuestion(id) catch {};
-    }
-
-    fn abandonTracked(self: *Client, request_id: u64) void {
-        self.completeTracked(request_id);
+        const request_id = try self.sendRequest(method_id, payload);
+        return self.receiveReplyView(request_id, timeout_ns);
     }
 
     const ParsedReply = struct {
@@ -694,11 +672,14 @@ pub const Client = struct {
         payload: []const u8,
     };
 
-    fn parseReply(self: *Client, bytes: []const u8) ?ParsedReply {
+    fn parseReply(self: *Client, entry: *const topic_mod.Received) ?ParsedReply {
         _ = self;
-        if (bytes.len < wire.header_bytes) return null;
-        const header = std.mem.bytesToValue(wire.ReplyHeader, bytes[0..wire.header_bytes]);
-        const payload = bytes[wire.header_bytes..];
+        const block = entry.block orelse return null;
+        const header = std.mem.bytesToValue(
+            wire.ReplyHeader,
+            block.metadataConst()[0..wire.metadata_bytes],
+        );
+        const payload = entry.payload;
         header.validate(payload.len) catch return null;
         const codec_value = header.codecValue() catch return null;
         codec.validate(codec_value, payload) catch return null;
@@ -736,13 +717,48 @@ pub const Client = struct {
         }
     }
 
-    fn deadlineRemaining(start_ns: u64, timeout_ns: ?u64) Error!?u64 {
-        const timeout = timeout_ns orelse return null;
-        const elapsed = platform.epochNanos() -% start_ns;
-        if (elapsed >= timeout) return error.DeadlineExceeded;
-        return timeout - elapsed;
+    /// Reuse the request deadline when the caller passes the client's
+    /// configured timeout; otherwise compute a fresh absolute deadline.
+    fn replyDeadline(self: *Client, request_id: u64, timeout_ns: ?u64) u64 {
+        const timeout = timeout_ns orelse return 0;
+        if (request_id == self.last_request_id and self.last_deadline_ns != 0) {
+            if (self.options.timeout_ns) |configured| {
+                if (timeout == configured) return self.last_deadline_ns;
+            }
+        }
+        return deadlineAfter(timeout);
     }
 };
+
+/// Conservative bound on how far `CLOCK_MONOTONIC_COARSE` can lag the exact
+/// monotonic clock (one tick plus update latency; measured under 2 ms here).
+const coarse_slack_ns: u64 = 8_000_000;
+
+/// Absolute deadline for a relative timeout. Large timeouts use the coarse
+/// clock so the send path avoids an exact clock read; the deadline can be up
+/// to `coarse_slack_ns` early, which only shortens the wait. Short timeouts
+/// use the exact clock.
+fn deadlineAfter(timeout_ns: u64) u64 {
+    const now = if (timeout_ns > 2 * coarse_slack_ns)
+        platform.coarseMonotonicNanos()
+    else
+        platform.epochNanos();
+    return now + timeout_ns;
+}
+
+/// Remaining time until an absolute deadline. Zero means wait forever.
+/// Deadlines farther than `coarse_slack_ns` use the coarse clock; near the
+/// boundary the exact clock decides.
+fn remainingUntil(deadline_ns: u64) Error!?u64 {
+    if (deadline_ns == 0) return null;
+    const coarse = platform.coarseMonotonicNanos();
+    if (deadline_ns > coarse and deadline_ns - coarse > coarse_slack_ns) {
+        return deadline_ns - coarse;
+    }
+    const now = platform.epochNanos();
+    if (now >= deadline_ns) return error.DeadlineExceeded;
+    return deadline_ns - now;
+}
 
 fn sendTopicOffer(connection: *control.Connection, topic: *Topic) !void {
     const header = topic.segment.header;
@@ -770,9 +786,8 @@ fn sendTopicOffer(connection: *control.Connection, topic: *Topic) !void {
 
 const test_methods = [_]service_mod.Method{
     .{ .id = 1, .name = "echo" },
-    .{ .id = 2, .name = "stream" },
-    .{ .id = 3, .name = "slow" },
-    .{ .id = 4, .name = "secured", .capability = 42 },
+    .{ .id = 2, .name = "slow" },
+    .{ .id = 3, .name = "boom" },
 };
 
 const test_service = service_mod.Service{
@@ -787,21 +802,11 @@ fn echoHandler(ctx: ?*anyopaque, call: *CallContext, request: []const u8, replie
     try replies.sendFinal(request);
 }
 
-fn streamHandler(ctx: ?*anyopaque, call: *CallContext, request: []const u8, replies: *ReplySink) !void {
-    _ = ctx;
-    _ = request;
-    try replies.send("one", true);
-    if (call.checkCancelled()) return;
-    try replies.send("two", true);
-    if (call.checkCancelled()) return;
-    try replies.sendFinal("three");
-}
-
 fn slowHandler(ctx: ?*anyopaque, call: *CallContext, request: []const u8, replies: *ReplySink) !void {
     _ = ctx;
+    _ = call;
     _ = request;
     platform.sleepNanos(2_000_000);
-    if (call.checkCancelled()) return;
     try replies.sendFinal("slow");
 }
 
@@ -813,17 +818,10 @@ fn errorHandler(ctx: ?*anyopaque, call: *CallContext, request: []const u8, repli
     return error.Boom;
 }
 
-fn securedHandler(ctx: ?*anyopaque, call: *CallContext, request: []const u8, replies: *ReplySink) !void {
-    _ = ctx;
-    _ = call;
-    try replies.sendFinal(request);
-}
-
 const test_handlers = [_]HandlerEntry{
     .{ .method = test_methods[0], .handler = echoHandler },
-    .{ .method = test_methods[1], .handler = streamHandler },
-    .{ .method = test_methods[2], .handler = slowHandler },
-    .{ .method = test_methods[3], .handler = securedHandler },
+    .{ .method = test_methods[1], .handler = slowHandler },
+    .{ .method = test_methods[2], .handler = errorHandler },
 };
 
 fn makePair() !struct { server: *Server, client: *Client } {
@@ -846,16 +844,85 @@ test "rpc: unary echo call round trip" {
         pair.server.deinit();
     }
 
-    const id = try pair.client.sendRequest(1, "ping", false);
-    try std.testing.expectEqual(@as(usize, 1), pair.client.rpcState().questionCount());
+    const id = try pair.client.sendRequest(1, "ping");
     try std.testing.expect(try pair.server.serveOnce(1_000_000));
-    try std.testing.expectEqual(@as(usize, 0), pair.server.rpcState().questionCount());
     var out: [64]u8 = undefined;
     const result = try pair.client.receiveReply(id, &out, 1_000_000);
     try std.testing.expectEqual(wire.Status.ok, result.status);
     try std.testing.expectEqual(@as(usize, 4), result.written);
     try std.testing.expectEqualStrings("ping", out[0..4]);
-    try std.testing.expectEqual(@as(usize, 0), pair.client.rpcState().questionCount());
+}
+
+test "rpc: callView returns a zero-copy reply" {
+    var pair = try makePair();
+    defer {
+        pair.client.deinit();
+        pair.server.deinit();
+    }
+
+    const id = try pair.client.sendRequest(1, "ping");
+    try std.testing.expect(try pair.server.serveOnce(1_000_000));
+    var view = try pair.client.receiveReplyView(id, 1_000_000);
+    defer view.release();
+    try std.testing.expectEqual(wire.Status.ok, view.status);
+    try std.testing.expectEqualStrings("ping", view.payload);
+}
+
+fn loanFinalHandler(
+    ctx: ?*anyopaque,
+    call: *CallContext,
+    request: []const u8,
+    replies: *ReplySink,
+) !void {
+    _ = ctx;
+    _ = call;
+    _ = request;
+    const out = try replies.loanFinal(4);
+    @memcpy(out, "loan");
+}
+
+test "rpc: loanFinal writes the reply directly into the loan" {
+    const method = service_mod.Method{ .id = 1, .name = "loan" };
+    const methods = [_]service_mod.Method{method};
+    const service = service_mod.Service{
+        .name = "rpc-loan-final",
+        .interface_id = 2,
+        .methods = &methods,
+    };
+    const handlers = [_]HandlerEntry{.{ .method = method, .handler = loanFinalHandler }};
+    const server = try Server.create(std.testing.allocator, service, &handlers, null, .{
+        .block_size = 512,
+        .block_count = 4,
+        .ring_capacity = 4,
+    });
+    defer server.deinit();
+    const client = try Client.initFromServer(std.testing.allocator, server, .{ .timeout_ns = 1_000_000 });
+    defer client.deinit();
+
+    const id = try client.sendRequest(1, "x");
+    try std.testing.expect(try server.serveOnce(1_000_000));
+    var view = try client.receiveReplyView(id, 1_000_000);
+    defer view.release();
+    try std.testing.expectEqual(wire.Status.ok, view.status);
+    try std.testing.expectEqualStrings("loan", view.payload);
+}
+
+test "rpc: loanRequest writes the payload in shared memory" {
+    var pair = try makePair();
+    defer {
+        pair.client.deinit();
+        pair.server.deinit();
+    }
+
+    var request = try pair.client.loanRequest(1, 4);
+    @memcpy(request.payload()[0..4], "ping");
+    const id = try request.send();
+    try std.testing.expect(try pair.server.serveOnce(1_000_000));
+
+    var view = try pair.client.receiveReplyView(id, 1_000_000);
+    defer view.release();
+    try std.testing.expectEqual(wire.Status.ok, view.status);
+    try std.testing.expectEqualStrings("ping", view.payload);
 }
 
 test "rpc: method not found produces an error reply" {
@@ -866,99 +933,24 @@ test "rpc: method not found produces an error reply" {
     }
 
     var out: [64]u8 = undefined;
-    const missing = try pair.client.sendRequest(99, "x", false);
+    const missing = try pair.client.sendRequest(99, "x");
     _ = try pair.server.serveOnce(1_000_000);
     const missing_result = try pair.client.receiveReply(missing, &out, 1_000_000);
     try std.testing.expectEqual(wire.Status.method_not_found, missing_result.status);
 }
 
 test "rpc: handler error is reported as handler_error" {
-    const methods = [_]service_mod.Method{.{ .id = 1, .name = "boom" }};
-    const handlers = [_]HandlerEntry{.{ .method = methods[0], .handler = errorHandler }};
-    const descriptor = service_mod.Service{ .name = "errors", .interface_id = 1, .methods = &methods };
-
-    const server = try Server.create(std.testing.allocator, descriptor, &handlers, null, .{
-        .block_size = 512,
-        .block_count = 16,
-        .ring_capacity = 8,
-    });
-    defer server.deinit();
-    const client = try Client.initFromServer(std.testing.allocator, server, .{ .timeout_ns = 1_000_000 });
-    defer client.deinit();
-
-    const id = try client.sendRequest(1, "x", false);
-    _ = try server.serveOnce(1_000_000);
-    var out: [64]u8 = undefined;
-    const result = try client.receiveReply(id, &out, 1_000_000);
-    try std.testing.expectEqual(wire.Status.handler_error, result.status);
-}
-
-test "rpc: streaming replies are delivered in order" {
     var pair = try makePair();
     defer {
         pair.client.deinit();
         pair.server.deinit();
     }
 
-    const Collector = struct {
-        chunks: std.ArrayList(u8) = .empty,
-        allocator: std.mem.Allocator,
-        fn cb(ctx: ?*anyopaque, header: *const wire.ReplyHeader, payload: []const u8) bool {
-            _ = header;
-            const self: *@This() = @ptrCast(@alignCast(ctx.?));
-            self.chunks.appendSlice(self.allocator, payload) catch return false;
-            self.chunks.append(self.allocator, ',') catch return false;
-            return true;
-        }
-    };
-    var collector = Collector{ .allocator = std.testing.allocator };
-    defer collector.chunks.deinit(std.testing.allocator);
-
-    const id = try pair.client.sendRequest(2, "", true);
-    try std.testing.expectEqual(@as(usize, 1), pair.client.rpcState().questionCount());
-    _ = try pair.server.serveOnce(1_000_000);
-    try pair.client.receiveStreaming(id, &collector, Collector.cb, 1_000_000);
-    try std.testing.expectEqual(@as(usize, 0), pair.client.rpcState().questionCount());
-    try std.testing.expectEqualStrings("one,two,three,", collector.chunks.items);
-}
-
-test "rpc: capability and codec checks reject before dispatch" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    var out: [64]u8 = undefined;
-    pair.client.options.capability_id = 41;
-    const denied = try pair.client.sendRequest(4, "x", false);
-    _ = try pair.server.serveOnce(1_000_000);
-    const denied_result = try pair.client.receiveReply(denied, &out, 1_000_000);
-    try std.testing.expectEqual(wire.Status.capability_denied, denied_result.status);
-
-    pair.client.options.capability_id = 42;
-    pair.client.options.codec = .capnp;
-    const bad_codec = try pair.client.sendRequest(4, "not capnp", false);
-    _ = try pair.server.serveOnce(1_000_000);
-    const codec_result = try pair.client.receiveReply(bad_codec, &out, 1_000_000);
-    try std.testing.expectEqual(wire.Status.codec_invalid, codec_result.status);
-}
-
-test "rpc: cancel before dispatch produces a cancelled reply" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    const id = try pair.client.sendRequest(2, "", true);
-    try pair.client.cancel(id);
-    try std.testing.expectEqual(@as(usize, 0), pair.client.rpcState().questionCount());
+    const id = try pair.client.sendRequest(3, "x");
     _ = try pair.server.serveOnce(1_000_000);
     var out: [64]u8 = undefined;
     const result = try pair.client.receiveReply(id, &out, 1_000_000);
-    try std.testing.expectEqual(wire.Status.cancelled, result.status);
-    try std.testing.expectEqual(@as(usize, 0), pair.server.rpcState().questionCount());
+    try std.testing.expectEqual(wire.Status.handler_error, result.status);
 }
 
 test "rpc: expired request is rejected by the server" {
@@ -969,7 +961,7 @@ test "rpc: expired request is rejected by the server" {
     }
 
     pair.client.options.timeout_ns = 0;
-    const id = try pair.client.sendRequest(1, "x", false);
+    const id = try pair.client.sendRequest(1, "x");
     platform.sleepNanos(1_000);
     _ = try pair.server.serveOnce(1_000_000);
     var out: [64]u8 = undefined;
@@ -977,15 +969,123 @@ test "rpc: expired request is rejected by the server" {
     try std.testing.expectEqual(wire.Status.deadline_exceeded, result.status);
 }
 
-test "rpc: deadline expiry is reported on both sides" {
+test "rpc: client receive timeout returns DeadlineExceeded" {
     var pair = try makePair();
     defer {
         pair.client.deinit();
         pair.server.deinit();
     }
 
-    const id = try pair.client.sendRequest(3, "x", false);
+    _ = try pair.client.sendRequest(1, "x");
     var out: [64]u8 = undefined;
-    try std.testing.expectError(error.DeadlineExceeded, pair.client.receiveReply(id, &out, 1_000_000));
-    try std.testing.expectEqual(@as(usize, 0), pair.client.rpcState().questionCount());
+    try std.testing.expectError(error.DeadlineExceeded, pair.client.receiveReply(1, &out, 1_000));
+}
+
+test "rpc: malformed Cap'n Proto payload is rejected" {
+    var pair = try makePair();
+    defer {
+        pair.client.deinit();
+        pair.server.deinit();
+    }
+
+    pair.client.options.codec = .capnp;
+    const id = try pair.client.sendRequest(1, "not capnp");
+    _ = try pair.server.serveOnce(1_000_000);
+    var out: [64]u8 = undefined;
+    const result = try pair.client.receiveReply(id, &out, 1_000_000);
+    try std.testing.expectEqual(wire.Status.codec_invalid, result.status);
+}
+
+test "rpc: oversized request is rejected before publish" {
+    var pair = try makePair();
+    defer {
+        pair.client.deinit();
+        pair.server.deinit();
+    }
+
+    var payload: [1024]u8 = [_]u8{0} ** 1024;
+    try std.testing.expectError(error.RequestTooLarge, pair.client.sendRequest(1, &payload));
+}
+
+test "rpc: direct single-block topics serve sequential calls" {
+    const server = try Server.create(
+        std.testing.allocator,
+        test_service,
+        &test_handlers,
+        null,
+        .{
+            .block_size = 512,
+            .block_count = 1,
+            .ring_capacity = 8,
+            .spsc = true,
+            .track_stats = false,
+            .qos = .{ .history = .keep_all, .overflow = .block },
+        },
+    );
+    defer server.deinit();
+    const client = try Client.initFromServer(std.testing.allocator, server, .{ .timeout_ns = 1_000_000 });
+    defer client.deinit();
+
+    try std.testing.expect(server.request_topic.direct);
+    try std.testing.expect(server.reply_topic.direct);
+
+    var i: usize = 0;
+    while (i < 1000) : (i += 1) {
+        var request = try client.loanRequest(1, 4);
+        @memcpy(request.payload()[0..4], "ping");
+        const id = try request.send();
+        try std.testing.expect(try server.serveOnce(1_000_000));
+        var view = try client.receiveReplyView(id, 1_000_000);
+        try std.testing.expectEqual(wire.Status.ok, view.status);
+        try std.testing.expectEqualStrings("ping", view.payload);
+        view.release();
+    }
+}
+
+test "rpc: direct topics release the request before the reply becomes visible" {
+    const server = try Server.create(
+        std.testing.allocator,
+        test_service,
+        &test_handlers,
+        null,
+        .{
+            .block_size = 512,
+            .block_count = 1,
+            .ring_capacity = 8,
+            .spsc = true,
+            .track_stats = false,
+            .qos = .{ .history = .keep_all, .overflow = .block },
+        },
+    );
+    defer server.deinit();
+    const client = try Client.initFromServer(std.testing.allocator, server, .{ .timeout_ns = 1_000_000 });
+    defer client.deinit();
+
+    const Context = struct {
+        client: *Client,
+        server: *Server,
+        iterations: usize,
+
+        fn run(ctx: *@This()) void {
+            var i: usize = 0;
+            while (i < ctx.iterations) : (i += 1) {
+                _ = ctx.server.serveOnce(1_000_000) catch return;
+            }
+        }
+    };
+
+    var ctx = Context{ .client = client, .server = server, .iterations = 5000 };
+    const thread = try std.Thread.spawn(.{}, Context.run, .{&ctx});
+    defer thread.join();
+
+    var i: usize = 0;
+    while (i < ctx.iterations) : (i += 1) {
+        var request = try client.loanRequest(1, 4);
+        @memcpy(request.payload()[0..4], "ping");
+        const id = try request.send();
+        var view = try client.receiveReplyView(id, 1_000_000);
+        try std.testing.expectEqual(wire.Status.ok, view.status);
+        try std.testing.expectEqualStrings("ping", view.payload);
+        view.release();
+    }
 }

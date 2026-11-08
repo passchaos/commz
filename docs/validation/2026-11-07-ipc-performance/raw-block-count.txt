@@ -1,0 +1,21 @@
+# block-count sweep (256 vs 1024 for <=64KiB), 2026-11-08T04:12:36+08:00, load 4.41 6.54 7.99 5/2200 191651
+# SPSC
+256 r1 throughput payload=     64B iterations=  5000000 elapsed=   73.634ms msgs/s=  67.903M MB/s=4144.486
+1024 r1 throughput payload=     64B iterations=  5000000 elapsed=   56.881ms msgs/s=  87.902M MB/s=5365.138
+256 r2 throughput payload=     64B iterations=  5000000 elapsed=   70.731ms msgs/s=  70.690M MB/s=4314.583
+1024 r2 throughput payload=     64B iterations=  5000000 elapsed=   54.164ms msgs/s=  92.312M MB/s=5634.293
+256 r3 throughput payload=     64B iterations=  5000000 elapsed=   69.598ms msgs/s=  71.841M MB/s=4384.804
+1024 r3 throughput payload=     64B iterations=  5000000 elapsed=   57.126ms msgs/s=  87.525M MB/s=5342.115
+256 r1 throughput payload=   4096B iterations=  5000000 elapsed=   80.226ms msgs/s=  62.324M MB/s=243451.475
+1024 r1 throughput payload=   4096B iterations=  5000000 elapsed=   76.247ms msgs/s=  65.576M MB/s=256156.175
+256 r2 throughput payload=   4096B iterations=  5000000 elapsed=   79.533ms msgs/s=  62.867M MB/s=245572.747
+1024 r2 throughput payload=   4096B iterations=  5000000 elapsed=   70.844ms msgs/s=  70.578M MB/s=275693.618
+256 r3 throughput payload=   4096B iterations=  5000000 elapsed=   80.623ms msgs/s=  62.017M MB/s=242254.501
+1024 r3 throughput payload=   4096B iterations=  5000000 elapsed=   74.663ms msgs/s=  66.968M MB/s=261591.954
+# MPMC 2x2
+256 r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   33.112ms msgs/s=  60.401M MB/s=3686.614
+1024 r1 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   26.919ms msgs/s=  74.296M MB/s=4534.677
+256 r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   32.396ms msgs/s=  61.736M MB/s=3768.073
+1024 r2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   26.028ms msgs/s=  76.839M MB/s=4689.872
+256 r3 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   32.682ms msgs/s=  61.196M MB/s=3735.112
+1024 r3 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   26.062ms msgs/s=  76.739M MB/s=4683.806

@@ -1,0 +1,8 @@
+# iceoryx2 request-response reference, 2026-11-08T05:42:57+08:00, CPUs 4/6, load 11.45 11.90 9.96 5/2243 518518
+[REQUESTS] iceoryx2::service::ipc::Service ::: Iterations: 2000000, Time: 1.547272976 s, Latency: 386 ns
+[REQUESTS] iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 2000000, Time: 1.838123173 s, Latency: 459 ns
+[REQUESTS] iceoryx2::service::local::Service ::: Iterations: 2000000, Time: 1.58606086 s, Latency: 396 ns
+[REQUESTS] iceoryx2::service::local_threadsafe::Service ::: Iterations: 2000000, Time: 1.734796448 s, Latency: 433 ns
+[RESPONSE_STREAM] iceoryx2::service::ipc::Service ::: Iterations: 2000000, Time: 1.343981511 s, Latency: 335 ns
+[RESPONSE_STREAM] iceoryx2::service::ipc_threadsafe::Service ::: Iterations: 2000000, Time: 1.714931361 s, Latency: 428 ns
+[RESPONSE_STREAM] iceoryx2::service::local::Service ::: Iterations: 2000000, Time: 1.298304392 s, Latency: 324 ns

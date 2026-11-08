@@ -1,0 +1,12 @@
+p=64 sendFinal run=1 rpc copy=false loan=true seq=false payload=     64B iterations=   300000 avg=   360ns p50=   323ns p99=   563ns p999= 162829ns oneway_avg=   180ns server_avg=   384ns
+p=64 loanFinal run=1 rpc copy=false loan=true seq=false payload=     64B iterations=   300000 avg=   362ns p50=   391ns p99=   500ns p999=  37664ns oneway_avg=   181ns server_avg=   381ns
+p=4096 sendFinal run=1 rpc copy=false loan=true seq=false payload=   4096B iterations=   300000 avg=   511ns p50=   523ns p99=   617ns p999=  25617ns oneway_avg=   255ns server_avg=   528ns
+p=4096 loanFinal run=1 rpc copy=false loan=true seq=false payload=   4096B iterations=   300000 avg=   416ns p50=   407ns p99=   490ns p999=  26576ns oneway_avg=   208ns server_avg=   433ns
+p=64 sendFinal run=2 rpc copy=false loan=true seq=false payload=     64B iterations=   300000 avg=   361ns p50=   368ns p99=   449ns p999=  25758ns oneway_avg=   180ns server_avg=   377ns
+p=64 loanFinal run=2 rpc copy=false loan=true seq=false payload=     64B iterations=   300000 avg=   382ns p50=   377ns p99=   532ns p999=  22966ns oneway_avg=   191ns server_avg=   403ns
+p=4096 sendFinal run=2 rpc copy=false loan=true seq=false payload=   4096B iterations=   300000 avg=   573ns p50=   577ns p99=   629ns p999=  25849ns oneway_avg=   286ns server_avg=   587ns
+p=4096 loanFinal run=2 rpc copy=false loan=true seq=false payload=   4096B iterations=   300000 avg=   593ns p50=   605ns p99=   663ns p999=  29883ns oneway_avg=   296ns server_avg=   607ns
+p=64 sendFinal run=3 rpc copy=false loan=true seq=false payload=     64B iterations=   300000 avg=   324ns p50=   296ns p99=   399ns p999=  27436ns oneway_avg=   162ns server_avg=   341ns
+p=64 loanFinal run=3 rpc copy=false loan=true seq=false payload=     64B iterations=   300000 avg=   362ns p50=   355ns p99=   491ns p999=  19242ns oneway_avg=   181ns server_avg=   379ns
+p=4096 sendFinal run=3 rpc copy=false loan=true seq=false payload=   4096B iterations=   300000 avg=   491ns p50=   505ns p99=   559ns p999=  25309ns oneway_avg=   245ns server_avg=   508ns
+p=4096 loanFinal run=3 rpc copy=false loan=true seq=false payload=   4096B iterations=   300000 avg=   417ns p50=   412ns p99=   492ns p999=  13697ns oneway_avg=   208ns server_avg=   435ns

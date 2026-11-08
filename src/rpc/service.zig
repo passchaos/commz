@@ -1,5 +1,5 @@
-//! Service/method descriptors for local RPC. Handler function pointers live in
-//! `local.zig` because they reference the call context and reply sink.
+//! Service/method descriptors for minimal local RPC. Handler function pointers
+//! live in `local.zig` because they reference the call context and reply sink.
 
 const std = @import("std");
 const qos_mod = @import("../core/qos.zig");
@@ -7,8 +7,6 @@ const qos_mod = @import("../core/qos.zig");
 pub const Method = struct {
     id: u32,
     name: []const u8,
-    /// Optional capability id the caller must present.
-    capability: ?u64 = null,
 };
 
 pub const Service = struct {
@@ -41,6 +39,13 @@ pub const Config = struct {
     block_count: u64 = 64,
     ring_capacity: u64 = 32,
     qos: qos_mod.Qos = .{ .overflow = .block, .history = .keep_all },
+    /// Single-producer/single-consumer topic fast path. Only enable when the
+    /// service has one client.
+    spsc: bool = false,
+    /// Skip statistics counters on the RPC topics.
+    track_stats: bool = true,
+    /// Spin duration before falling back to a blocking wait.
+    spin_ns: u64 = 50_000,
 };
 
 test "service: duplicate and invalid methods are rejected" {

@@ -1,0 +1,48 @@
+# commz consolidated benchmark (2026-11-08)
+# host: Linux 6.8.0-147-generic x86_64, 32 CPUs, governor powersave
+# load:  03:02:23 up 3 days,  4:32,  4 users,  load average: 3.33, 4.46, 5.34
+# cpu-base 4 (P-cores 4/6; MPMC 4/6/8/10/12/14/16/18)
+
+## ping-pong
+payload=      1B iterations=  2000000 avg=   265ns p50=   259ns p99=   324ns p999=  25497ns min=  188ns max=  25497ns oneway_avg=   132ns oneway_p50=   129ns oneway_p99=   162ns throughput=  3.774 Mroundtrips/s
+payload=     64B iterations=  2000000 avg=   198ns p50=   197ns p99=   253ns p999=  20494ns min=  185ns max=  20494ns oneway_avg=    99ns oneway_p50=    98ns oneway_p99=   126ns throughput=  5.051 Mroundtrips/s
+payload=   4096B iterations=   500000 avg=   198ns p50=   196ns p99=   252ns p999=  27767ns min=  186ns max=  27767ns oneway_avg=    99ns oneway_p50=    98ns oneway_p99=   126ns throughput=  5.051 Mroundtrips/s
+payload=1048576B iterations=    50000 avg=   252ns p50=   252ns p99=   309ns p999=  18233ns min=  185ns max=  18233ns oneway_avg=   126ns oneway_p50=   126ns oneway_p99=   154ns throughput=  3.968 Mroundtrips/s
+
+## throughput
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 4/6)
+throughput payload=      1B iterations=  3000000 elapsed=  142.833ms msgs/s=  21.004M MB/s=  20.031
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 4/6)
+throughput payload=     64B iterations=  3000000 elapsed=   64.435ms msgs/s=  46.559M MB/s=2841.722
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 4/6)
+throughput payload=   4096B iterations=  3000000 elapsed=   76.081ms msgs/s=  39.432M MB/s=154029.476
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 4/6)
+throughput payload=1048576B iterations=  3000000 elapsed=  186.967ms msgs/s=  16.046M MB/s=16045592.589
+
+## process-throughput
+process-throughput payload=      1B iterations=  3000000 elapsed=  121.647ms msgs/s=  24.662M MB/s=  23.519
+process-throughput payload=     64B iterations=  3000000 elapsed=   59.866ms msgs/s=  50.112M MB/s=3058.578
+process-throughput payload=   4096B iterations=  3000000 elapsed=   71.549ms msgs/s=  41.930M MB/s=163787.327
+
+## multiprocess ping-pong 64B
+multiprocess payload=     64B iterations=   500000 avg=   217ns p50=   181ns p99=   276ns p999=  28284ns oneway_avg=   108ns
+
+## MPMC
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   37.594ms msgs/s=  53.200M MB/s=3247.080
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   28.659ms msgs/s=  69.785M MB/s=4259.337
+mpmc producers=2 consumers=2 payload=   4096B iterations=  1000000 elapsed=   20.469ms msgs/s=  48.855M MB/s=190840.506
+mpmc producers=4 consumers=4 payload=   4096B iterations=  1000000 elapsed=   15.539ms msgs/s=  64.353M MB/s=251376.999
+
+## RPC
+rpc copy=false loan=true seq=false payload=      1B iterations=  1000000 avg=   371ns p50=   331ns p99=   441ns p999=  28861ns oneway_avg=   185ns server_avg=   388ns
+rpc copy=false loan=true seq=false payload=     64B iterations=  1000000 avg=   363ns p50=   324ns p99=   436ns p999=  23012ns oneway_avg=   181ns server_avg=   381ns
+rpc copy=false loan=true seq=false payload=   4096B iterations=  1000000 avg=   420ns p50=   414ns p99=   518ns p999=  27237ns oneway_avg=   210ns server_avg=   437ns
+rpc copy=true loan=false seq=false payload=     64B iterations=   500000 avg=   574ns p50=   573ns p99=   589ns p999=  24506ns oneway_avg=   287ns server_avg=   591ns
+rpc copy=true loan=false seq=false payload=   4096B iterations=   300000 avg=  1671ns p50=  1659ns p99=  1828ns p999=  26902ns oneway_avg=   835ns server_avg=  1686ns
+
+## long-run stability (2026-11-08)
+# SPSC 20M, MPMC 4x4 10M, RPC 5M, cross-process 10M
+throughput payload=     64B iterations= 20000000 elapsed=  414.211ms msgs/s=  48.285M
+mpmc producers=4 consumers=4 payload=64B iterations=10000000 elapsed=148.429ms msgs/s=67.372M
+rpc copy=false loan=true payload=64B iterations=5000000 avg=352ns p50=307ns p99=493ns p999=94666ns oneway_avg=176ns
+process-throughput payload=64B iterations=10000000 elapsed=203.826ms msgs/s=49.061M

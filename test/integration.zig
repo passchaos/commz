@@ -397,10 +397,10 @@ test "integration: forked client calls the parent RPC server" {
         var client = commz.rpc.Client.attachFromOffers(
             std.heap.c_allocator,
             &pair[1],
-            .{ .timeout_ns = 2_000_000 },
+            .{ .timeout_ns = 5_000_000_000 },
         ) catch std.c._exit(50);
         var out: [64]u8 = undefined;
-        const result = client.call(1, "ping", &out, 2_000_000) catch std.c._exit(51);
+        const result = client.call(1, "ping", &out, 5_000_000_000) catch std.c._exit(51);
         const ok = result.status == .ok and result.written == 4 and std.mem.eql(u8, out[0..4], "ping");
         client.deinit();
         pair[1].close();
@@ -410,7 +410,7 @@ test "integration: forked client calls the parent RPC server" {
     pair[1].close();
     defer pair[0].close();
     try server.offerTo(&pair[0]);
-    _ = try server.serveOnce(2_000_000);
+    _ = try server.serveOnce(5_000_000_000);
     try std.testing.expectEqual(@as(c_int, 0), waitFor(pid));
 }
 

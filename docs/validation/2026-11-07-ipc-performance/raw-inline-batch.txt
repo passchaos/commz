@@ -1,0 +1,18 @@
+== --throughput 1B ==
+hugebase r1 throughput payload=      1B iterations=  5000000 elapsed=  263.597ms msgs/s=  18.968M MB/s=  18.090
+inlinebatch2 r1 throughput payload=      1B iterations=  5000000 elapsed=  176.476ms msgs/s=  28.332M MB/s=  27.020
+hugebase r2 throughput payload=      1B iterations=  5000000 elapsed=  263.326ms msgs/s=  18.988M MB/s=  18.108
+inlinebatch2 r2 throughput payload=      1B iterations=  5000000 elapsed=  178.079ms msgs/s=  28.077M MB/s=  26.777
+hugebase r3 throughput payload=      1B iterations=  5000000 elapsed=  262.155ms msgs/s=  19.073M MB/s=  18.189
+inlinebatch2 r3 throughput payload=      1B iterations=  5000000 elapsed=  176.321ms msgs/s=  28.357M MB/s=  27.044
+hugebase r4 throughput payload=      1B iterations=  5000000 elapsed=  264.844ms msgs/s=  18.879M MB/s=  18.004
+inlinebatch2 r4 throughput payload=      1B iterations=  5000000 elapsed=  176.814ms msgs/s=  28.278M MB/s=  26.968
+== --process-throughput 1B ==
+hugebase r1 process-throughput payload=      1B iterations=  5000000 elapsed=  262.324ms msgs/s=  19.060M MB/s=  18.177
+inlinebatch2 r1 process-throughput payload=      1B iterations=  5000000 elapsed=  170.885ms msgs/s=  29.259M MB/s=  27.904
+hugebase r2 process-throughput payload=      1B iterations=  5000000 elapsed=  266.018ms msgs/s=  18.796M MB/s=  17.925
+inlinebatch2 r2 process-throughput payload=      1B iterations=  5000000 elapsed=  172.519ms msgs/s=  28.982M MB/s=  27.640
+hugebase r3 process-throughput payload=      1B iterations=  5000000 elapsed=  264.741ms msgs/s=  18.886M MB/s=  18.011
+inlinebatch2 r3 process-throughput payload=      1B iterations=  5000000 elapsed=  172.459ms msgs/s=  28.992M MB/s=  27.649
+hugebase r4 process-throughput payload=      1B iterations=  5000000 elapsed=  258.198ms msgs/s=  19.365M MB/s=  18.468
+inlinebatch2 r4 process-throughput payload=      1B iterations=  5000000 elapsed=  170.055ms msgs/s=  29.402M MB/s=  28.040

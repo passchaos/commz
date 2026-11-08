@@ -1,0 +1,26 @@
+# commz MPMC throughput with the flat free ring (2026-11-08)
+# CPUs base 4; load:  02:51:42 up 3 days,  4:21,  4 users,  load average: 7.91, 6.26, 6.43
+
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   38.657ms msgs/s=  51.737M MB/s=3157.763
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   39.108ms msgs/s=  51.140M MB/s=3121.359
+mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   34.798ms msgs/s=  57.474M MB/s=3507.925
+
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   26.542ms msgs/s=  75.352M MB/s=4599.130
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   27.161ms msgs/s=  73.636M MB/s=4494.398
+mpmc producers=4 consumers=4 payload=     64B iterations=  2000000 elapsed=   26.901ms msgs/s=  74.347M MB/s=4537.785
+
+mpmc producers=2 consumers=2 payload=   4096B iterations=  1000000 elapsed=   18.669ms msgs/s=  53.564M MB/s=209233.248
+mpmc producers=2 consumers=2 payload=   4096B iterations=  1000000 elapsed=   18.585ms msgs/s=  53.807M MB/s=210184.990
+mpmc producers=2 consumers=2 payload=   4096B iterations=  1000000 elapsed=   20.509ms msgs/s=  48.760M MB/s=190469.257
+
+mpmc producers=4 consumers=4 payload=   4096B iterations=  1000000 elapsed=   14.057ms msgs/s=  71.139M MB/s=277888.083
+mpmc producers=4 consumers=4 payload=   4096B iterations=  1000000 elapsed=   13.459ms msgs/s=  74.300M MB/s=290235.113
+mpmc producers=4 consumers=4 payload=   4096B iterations=  1000000 elapsed=   14.013ms msgs/s=  71.361M MB/s=278752.266
+
+mpmc producers=2 consumers=2 payload=1048576B iterations=   500000 elapsed=   48.726ms msgs/s=  10.261M MB/s=10261359.073
+mpmc producers=2 consumers=2 payload=1048576B iterations=   500000 elapsed=   47.182ms msgs/s=  10.597M MB/s=10597166.661
+mpmc producers=2 consumers=2 payload=1048576B iterations=   500000 elapsed=   48.719ms msgs/s=  10.263M MB/s=10262832.790
+
+mpmc producers=4 consumers=4 payload=1048576B iterations=   500000 elapsed=   57.317ms msgs/s=   8.723M MB/s=8723465.921
+mpmc producers=4 consumers=4 payload=1048576B iterations=   500000 elapsed=   57.064ms msgs/s=   8.762M MB/s=8762117.329
+mpmc producers=4 consumers=4 payload=1048576B iterations=   500000 elapsed=   56.844ms msgs/s=   8.796M MB/s=8795993.348

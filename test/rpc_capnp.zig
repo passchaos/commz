@@ -58,7 +58,7 @@ test "rpc: generated cpz schema round trip" {
     const request_bytes = try builder.toFlatBytes();
     defer std.testing.allocator.free(request_bytes);
 
-    const id = try client.sendRequest(1, request_bytes, false);
+    const id = try client.sendRequest(1, request_bytes);
     _ = try server.serveOnce(1_000_000);
 
     var reply_bytes: [256]u8 = undefined;

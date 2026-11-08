@@ -15,39 +15,14 @@ pub fn build(b: *std.Build) void {
     const test_filter = b.option([]const u8, "test-filter", "Only run tests whose name contains this substring");
     const filters: []const []const u8 = if (test_filter) |filter| &.{filter} else &.{};
 
-    const zio_dep = b.dependency("zio", .{
-        .target = target,
-        .optimize = optimize,
-    });
+    // Mainline dependencies. Cross-machine transport, gRPC, ROS2, Zenoh, MCAP
+    // and the extended RPC codecs are deferred; their source stays in the tree
+    // but is not part of the default module graph.
     const cpz_dep = b.dependency("cpz", .{
         .target = target,
         .optimize = optimize,
     });
     const fbz_dep = b.dependency("fbz", .{
-        .target = target,
-        .optimize = optimize,
-    });
-    const mcap_dep = b.dependency("mcap", .{
-        .target = target,
-        .optimize = optimize,
-    });
-    const netz_dep = b.dependency("netz", .{
-        .target = target,
-        .optimize = optimize,
-    });
-    const vort_dep = b.dependency("vort", .{
-        .target = target,
-        .optimize = optimize,
-    });
-    const vail_dep = b.dependency("vail", .{
-        .target = target,
-        .optimize = optimize,
-    });
-    const pbz_dep = b.dependency("pbz", .{
-        .target = target,
-        .optimize = optimize,
-    });
-    const boltha_dep = b.dependency("boltha", .{
         .target = target,
         .optimize = optimize,
     });
@@ -58,15 +33,8 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .link_libc = true,
         .imports = &.{
-            .{ .name = "zio", .module = zio_dep.module("zio") },
             .{ .name = "cpz", .module = cpz_dep.module("cpz") },
             .{ .name = "fbz", .module = fbz_dep.module("fbz") },
-            .{ .name = "mcap", .module = mcap_dep.module("mcap") },
-            .{ .name = "netz", .module = netz_dep.module("netz") },
-            .{ .name = "vort", .module = vort_dep.module("vort") },
-            .{ .name = "vail", .module = vail_dep.module("vail") },
-            .{ .name = "pbz", .module = pbz_dep.module("pbz") },
-            .{ .name = "boltha", .module = boltha_dep.module("boltha") },
         },
     });
 
@@ -88,12 +56,6 @@ pub fn build(b: *std.Build) void {
             .imports = &.{
                 .{ .name = "cpz", .module = cpz_dep.module("cpz") },
                 .{ .name = "fbz", .module = fbz_dep.module("fbz") },
-                .{ .name = "mcap", .module = mcap_dep.module("mcap") },
-                .{ .name = "netz", .module = netz_dep.module("netz") },
-                .{ .name = "vort", .module = vort_dep.module("vort") },
-                .{ .name = "vail", .module = vail_dep.module("vail") },
-                .{ .name = "pbz", .module = pbz_dep.module("pbz") },
-                .{ .name = "boltha", .module = boltha_dep.module("boltha") },
             },
         }),
     });
@@ -156,84 +118,6 @@ pub fn build(b: *std.Build) void {
     });
     const run_rpc_capnp_tests = b.addRunArtifact(rpc_capnp_tests);
 
-    const pbz_plugin = pbz_dep.artifact("protoc-gen-pbz");
-    const run_protoc = b.addSystemCommand(&.{"protoc"});
-    run_protoc.addPrefixedArtifactArg("--plugin=protoc-gen-pbz=", pbz_plugin);
-    run_protoc.addArg("--proto_path=.");
-    const pbz_out = run_protoc.addPrefixedOutputDirectoryArg("--pbz_out=", "pbz-generated");
-    run_protoc.addFileInput(b.path("schemas/ping.proto"));
-    run_protoc.addArg("schemas/ping.proto");
-    const pbz_schema = b.createModule(.{
-        .root_source_file = pbz_out.path(b, "schemas/ping.pb.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{
-            .{ .name = "pbz", .module = pbz_dep.module("pbz") },
-        },
-    });
-    const rpc_pbz_tests = b.addTest(.{
-        .name = "commz-rpc-pbz-tests",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("test/rpc_pbz.zig"),
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-            .imports = &.{
-                .{ .name = "commz", .module = commz },
-                .{ .name = "pbz", .module = pbz_dep.module("pbz") },
-                .{ .name = "ping_proto", .module = pbz_schema },
-            },
-        }),
-    });
-    const run_rpc_pbz_tests = b.addRunArtifact(rpc_pbz_tests);
-
-    const rpc_grpc_tests = b.addTest(.{
-        .name = "commz-rpc-grpc-tests",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("test/rpc_grpc.zig"),
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-            .imports = &.{
-                .{ .name = "commz", .module = commz },
-                .{ .name = "netz", .module = netz_dep.module("netz") },
-                .{ .name = "pbz", .module = pbz_dep.module("pbz") },
-                .{ .name = "ping_proto", .module = pbz_schema },
-            },
-        }),
-    });
-    const run_rpc_grpc_tests = b.addRunArtifact(rpc_grpc_tests);
-
-    const rpc_parquet_tests = b.addTest(.{
-        .name = "commz-rpc-parquet-tests",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("test/rpc_parquet.zig"),
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-            .imports = &.{
-                .{ .name = "commz", .module = commz },
-                .{ .name = "boltha", .module = boltha_dep.module("boltha") },
-            },
-        }),
-    });
-    const run_rpc_parquet_tests = b.addRunArtifact(rpc_parquet_tests);
-
-    const rpc_arrow_tests = b.addTest(.{
-        .name = "commz-rpc-arrow-tests",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("test/rpc_arrow.zig"),
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-            .imports = &.{
-                .{ .name = "commz", .module = commz },
-                .{ .name = "boltha", .module = boltha_dep.module("boltha") },
-            },
-        }),
-    });
-    const run_rpc_arrow_tests = b.addRunArtifact(rpc_arrow_tests);
-
     const fbzc = fbz_dep.artifact("fbzc");
     const run_fbzc = b.addRunArtifact(fbzc);
     run_fbzc.addFileArg(b.path("schemas/ping.fbs"));
@@ -263,48 +147,53 @@ pub fn build(b: *std.Build) void {
 
     const test_step = b.step("test", "Run commz unit and integration tests");
     test_step.dependOn(&run_rpc_capnp_tests.step);
-    test_step.dependOn(&run_rpc_pbz_tests.step);
-    test_step.dependOn(&run_rpc_grpc_tests.step);
-    test_step.dependOn(&run_rpc_parquet_tests.step);
-    test_step.dependOn(&run_rpc_arrow_tests.step);
     test_step.dependOn(&run_rpc_flatbuffers_tests.step);
     test_step.dependOn(&run_unit_tests.step);
     test_step.dependOn(&run_integration_tests.step);
 
-    const enable_ros = b.option(bool, "ros", "Build the optional r2z ROS2 bridge") orelse false;
-    if (enable_ros) {
-        const r2z_dep = b.dependency("r2z", .{
+    // The benchmark is always built optimized so `zig build bench` produces
+    // meaningful latency numbers without extra flags. When the CLI already
+    // selected ReleaseFast the existing library module is reused; otherwise a
+    // dedicated ReleaseFast module is built, because reusing `commz` would
+    // make a plain `zig build bench` run a Debug library and silently inflate
+    // every number.
+    const bench_commz = if (optimize == .ReleaseFast)
+        commz
+    else blk: {
+        const bench_cpz_dep = b.dependency("cpz", .{
             .target = target,
-            .optimize = optimize,
+            .optimize = .ReleaseFast,
         });
-        const ros_module = b.addModule("commz_ros", .{
-            .root_source_file = b.path("src/ros/bridge.zig"),
+        const bench_fbz_dep = b.dependency("fbz", .{
             .target = target,
-            .optimize = optimize,
+            .optimize = .ReleaseFast,
+        });
+        break :blk b.addModule("commz-bench", .{
+            .root_source_file = b.path("src/root.zig"),
+            .target = target,
+            .optimize = .ReleaseFast,
             .link_libc = true,
             .imports = &.{
-                .{ .name = "commz", .module = commz },
-                .{ .name = "r2z", .module = r2z_dep.module("r2z") },
+                .{ .name = "cpz", .module = bench_cpz_dep.module("cpz") },
+                .{ .name = "fbz", .module = bench_fbz_dep.module("fbz") },
             },
         });
-        const ros_tests = b.addTest(.{
-            .name = "commz-ros-tests",
-            .root_module = b.createModule(.{
-                .root_source_file = b.path("test/ros.zig"),
-                .target = target,
-                .optimize = optimize,
-                .link_libc = true,
-                .imports = &.{
-                    .{ .name = "commz", .module = commz },
-                    .{ .name = "commz_ros", .module = ros_module },
-                },
-            }),
-        });
-        const run_ros_tests = b.addRunArtifact(ros_tests);
-        run_ros_tests.setEnvironmentVariable("CYCLONEDDS_URI", "");
-        const ros_test_step = b.step("test-ros", "Run the optional r2z ROS2 bridge test");
-        ros_test_step.dependOn(&run_ros_tests.step);
-    }
+    };
+    const bench = b.addExecutable(.{
+        .name = "commz-ipc-bench",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/ipc_bench.zig"),
+            .target = target,
+            .optimize = .ReleaseFast,
+            .imports = &.{
+                .{ .name = "commz", .module = bench_commz },
+            },
+        }),
+    });
+    b.installArtifact(bench);
+    const run_bench = b.addRunArtifact(bench);
+    const bench_step = b.step("bench", "Run the local IPC latency/throughput benchmark");
+    bench_step.dependOn(&run_bench.step);
 
     const demo = b.addExecutable(.{
         .name = "commz-ipc-demo",

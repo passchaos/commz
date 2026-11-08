@@ -1,0 +1,10 @@
+# RPC plain request-id counter A/B, 2026-11-08T04:42:04+08:00, load 8.99 5.69 5.64 6/2238 302112
+# --rpc --rpc-loan --rpc-seq 64B
+atomic r1 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   139ns p50=   139ns p99=   162ns p999=  16731ns oneway_avg=    69ns server_avg=     0ns
+plain  r1 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   136ns p50=   134ns p99=   162ns p999=  15497ns oneway_avg=    68ns server_avg=     0ns
+atomic r2 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   154ns p50=   143ns p99=   196ns p999=  18304ns oneway_avg=    77ns server_avg=     0ns
+plain  r2 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   142ns p50=   137ns p99=   188ns p999=  29285ns oneway_avg=    71ns server_avg=     0ns
+atomic r3 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   139ns p50=   138ns p99=   166ns p999=  22624ns oneway_avg=    69ns server_avg=     0ns
+plain  r3 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   135ns p50=   134ns p99=   162ns p999=  22284ns oneway_avg=    67ns server_avg=     0ns
+atomic r4 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   140ns p50=   139ns p99=   164ns p999=  27775ns oneway_avg=    70ns server_avg=     0ns
+plain  r4 rpc copy=false loan=true seq=true payload=     64B iterations=  2000000 avg=   137ns p50=   135ns p99=   165ns p999=  12534ns oneway_avg=    68ns server_avg=     0ns

@@ -1,0 +1,24 @@
+# 1 MiB buffering A/B (8 blocks vs 32 blocks), 2026-11-08T04:08:24+08:00, load 6.95 8.63 8.90 5/2124 171107
+# SPSC throughput
+8blk r1 throughput payload=1048576B iterations=  1000000 elapsed=   69.902ms msgs/s=  14.306M MB/s=14305712.241
+32blk r1 throughput payload=1048576B iterations=  1000000 elapsed=   52.831ms msgs/s=  18.928M MB/s=18928437.314
+8blk r2 throughput payload=1048576B iterations=  1000000 elapsed=   66.662ms msgs/s=  15.001M MB/s=15001064.701
+32blk r2 throughput payload=1048576B iterations=  1000000 elapsed=   49.927ms msgs/s=  20.029M MB/s=20029158.048
+8blk r3 throughput payload=1048576B iterations=  1000000 elapsed=   72.726ms msgs/s=  13.750M MB/s=13750249.515
+32blk r3 throughput payload=1048576B iterations=  1000000 elapsed=   46.799ms msgs/s=  21.368M MB/s=21367984.797
+# cross-process throughput
+8blk r1 process-throughput payload=1048576B iterations=   300000 elapsed=   23.347ms msgs/s=  12.849M MB/s=12849436.132
+32blk r1 process-throughput payload=1048576B iterations=   300000 elapsed=   11.080ms msgs/s=  27.075M MB/s=27075150.057
+8blk r2 process-throughput payload=1048576B iterations=   300000 elapsed=   17.943ms msgs/s=  16.720M MB/s=16719706.219
+32blk r2 process-throughput payload=1048576B iterations=   300000 elapsed=    9.984ms msgs/s=  30.049M MB/s=30049425.295
+8blk r3 process-throughput payload=1048576B iterations=   300000 elapsed=   17.771ms msgs/s=  16.882M MB/s=16881679.236
+32blk r3 process-throughput payload=1048576B iterations=   300000 elapsed=   10.012ms msgs/s=  29.964M MB/s=29964357.397
+# MPMC 2x2 / 4x4
+8blk 2x2 r1 mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=   21.661ms msgs/s=   9.233M MB/s=9233301.712
+32blk 2x2 r1 mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=   11.905ms msgs/s=  16.800M MB/s=16800337.149
+8blk 2x2 r2 mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=   20.658ms msgs/s=   9.682M MB/s=9681586.653
+32blk 2x2 r2 mpmc producers=2 consumers=2 payload=1048576B iterations=   200000 elapsed=   10.428ms msgs/s=  19.179M MB/s=19178675.154
+8blk 4x4 r1 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=   23.686ms msgs/s=   8.444M MB/s=8443912.703
+32blk 4x4 r1 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    9.544ms msgs/s=  20.956M MB/s=20955708.120
+8blk 4x4 r2 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=   23.374ms msgs/s=   8.557M MB/s=8556642.815
+32blk 4x4 r2 mpmc producers=4 consumers=4 payload=1048576B iterations=   200000 elapsed=    9.181ms msgs/s=  21.784M MB/s=21783810.925

@@ -1,0 +1,19 @@
+# publishBatchTrusted A/B, 2026-11-08T05:38:07+08:00, load 13.91 11.12 8.99 17/2355 492392
+# instructions for 4M messages
+trusted-base 64        705,055,989      cpu_core/instructions/                                                  (99.02%)
+trusted 64        669,473,708      cpu_core/instructions/                                                  (99.00%)
+trusted-base 4096        762,858,623      cpu_core/instructions/                                                  (97.31%)
+trusted 4096        737,775,467      cpu_core/instructions/                                                  (97.33%)
+# wall clock, CPUs 0/2
+base r1 throughput payload=     64B iterations=  5000000 elapsed=   71.645ms msgs/s=  69.788M MB/s=4259.529
+trusted r1 throughput payload=     64B iterations=  5000000 elapsed=   73.196ms msgs/s=  68.310M MB/s=4169.306
+base r2 throughput payload=     64B iterations=  5000000 elapsed=   73.350ms msgs/s=  68.166M MB/s=4160.544
+trusted r2 throughput payload=     64B iterations=  5000000 elapsed=   74.290ms msgs/s=  67.303M MB/s=4107.875
+base r3 throughput payload=     64B iterations=  5000000 elapsed=   71.256ms msgs/s=  70.170M MB/s=4282.823
+trusted r3 throughput payload=     64B iterations=  5000000 elapsed=   71.882ms msgs/s=  69.558M MB/s=4245.495
+base r1 throughput payload=   4096B iterations=  5000000 elapsed=   81.477ms msgs/s=  61.367M MB/s=239715.804
+trusted r1 throughput payload=   4096B iterations=  5000000 elapsed=   70.748ms msgs/s=  70.673M MB/s=276067.563
+base r2 throughput payload=   4096B iterations=  5000000 elapsed=   71.506ms msgs/s=  69.925M MB/s=273143.283
+trusted r2 throughput payload=   4096B iterations=  5000000 elapsed=   74.234ms msgs/s=  67.354M MB/s=263102.299
+base r3 throughput payload=   4096B iterations=  5000000 elapsed=   71.519ms msgs/s=  69.911M MB/s=273091.143
+trusted r3 throughput payload=   4096B iterations=  5000000 elapsed=   72.244ms msgs/s=  69.210M MB/s=270350.479

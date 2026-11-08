@@ -1,0 +1,3 @@
+rpc ring run=1 task_clock_ms=2032.05 rpc copy=false loan=true seq=false payload=     64B iterations=  1000000 avg=   959ns p50=   954ns p99=  1078ns p999=  33002ns oneway_avg=   479ns server_avg=   978ns
+rpc ring run=2 task_clock_ms=1922.55 rpc copy=false loan=true seq=false payload=     64B iterations=  1000000 avg=   906ns p50=   898ns p99=  1012ns p999=  31233ns oneway_avg=   453ns server_avg=   924ns
+rpc ring run=3 task_clock_ms=1904.17 rpc copy=false loan=true seq=false payload=     64B iterations=  1000000 avg=   897ns p50=   885ns p99=  1003ns p999=  40484ns oneway_avg=   448ns server_avg=   915ns

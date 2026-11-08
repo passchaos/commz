@@ -1,13 +1,43 @@
 # commz
 
-`commz` is Project-Z's unified communication layer. It targets iceoryx2 / Zenoh /
-ROS-like semantics for local IPC, local RPC and cross-machine transport while
-keeping one endpoint/topic/service model across shared memory, network transports
-and heterogeneous device memory.
+`commz` is Project-Z's **single-host communication layer**. The mainline targets
+iceoryx2-like local IPC and a minimal local RPC surface:
 
-This repository is under active construction. **Do not assume any module below
-is complete unless the status table says so.** The source of truth is
+- shared-memory topics with loan/publish/take/release;
+- Unix-domain control plane with `SCM_RIGHTS` fd passing;
+- minimal request/reply RPC over IPC topics;
+- local discovery registry and UDS broker;
+- single-host device memory (DMA-BUF, CUDA IPC, topology, NVML).
+
+Cross-machine transport, gRPC, ROS2, Zenoh, MCAP and multi-node device adapters
+are **deferred**. Their source remains in the tree, but they are not exported,
+not built by default and not part of the mainline test graph.
+
+This repository is under active construction. **Do not assume any module is
+complete unless the status table says so.** The source of truth is
 `src/status.zig` and the tests that exercise it.
+
+## Scope
+
+Mainline:
+
+- `shm`: segment, arena, ring, topic.
+- `ipc`: Unix-domain control plane and fd passing.
+- `rpc`: local request/reply, deadline, raw/Cap'n Proto/FlatBuffers validation.
+- `discovery`: local registry, UDS broker, metadata persistence.
+- `device`: DMA-BUF, CUDA IPC, topology, NVML.
+- `core`: participant, endpoint, service, QoS, types.
+
+Deferred:
+
+- `transport`: TCP/TLS/HTTP2/3/WebTransport.
+- `rpc` advanced: streaming, cancel, capability, pipelining, gRPC,
+  protobuf/Parquet/Arrow codecs.
+- `discovery` network: mDNS, SSDP, UDP gossip.
+- `ros`: r2z bridge.
+- `zenoh`: local key-expression adapter.
+- `record`: MCAP recording/replay.
+- `device` multi-node: NCCL, NVSHMEM, GPUDirect.
 
 ## Current status
 
@@ -15,31 +45,42 @@ is complete unless the status table says so.** The source of truth is
 | --- | --- | --- |
 | `shm/abi` | implemented | Versioned fixed-layout segment/block/ring/handle ABI with bounds validation |
 | `shm/segment` | implemented | `memfd_create` + `mmap(MAP_SHARED)`, attach-by-fd, pidfd owner liveness, stale reclaim |
-| `shm/allocator` | implemented | Bounded intrusive free list, refcount + generation use-after-free guard |
-| `shm/ring` | implemented | Bounded Vyukov multi-producer/multi-consumer ring |
-| `shm/topic` | partial | loan/publish/take/release, overflow policies, keep-last depth, best-effort degradation, timeout/deadline take with cross-process futex wakeup, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting; no zio event-source adapter |
+| `shm/allocator` | implemented | Bounded allocator with a compact flat free list for volatile topics (8-byte SPSC entries, 16-byte MPMC sequence ring, no block-header write on publish), a contiguous flat SPSC generation array (MPMC keeps per-block headers to avoid false sharing), direct single-block handoff without a claim store, batch alloc/release, refcount + generation use-after-free guard, optional statistics counters |
+| `shm/ring` | implemented | Bounded Vyukov MPMC ring with 64-byte slots, inline payloads up to 32 B, reservation-based batch push/pop, a CAS-free SPSC fast path, and a compact cached SPSC mode that packs two handles per slot |
+| `shm/topic` | partial | loan/publish/take/release, direct single-block handoff (`spsc` + one block), compact cached SPSC ring (two handles per slot when no timestamp is consumed), inline small-message path, batch publish/take/release, overflow policies, keep-last depth, best-effort degradation, timeout/deadline take with cross-process futex wakeup, local eventfd wakeup, waiter-counted wake syscalls, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting; cross-process eventfd passing and zio adapter deferred |
 | `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, descriptor-leak resistance |
+| `ipc/wakeup` | implemented | eventfd adapter with signal/drain/poll for same-process event loops; cross-process fd passing deferred |
 | `core/participant` | partial | Local topic ownership only |
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, automatic publish liveliness + manual heartbeat/lease expiry; no background liveliness timers |
-| `discovery` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, mDNS/SSDP responder/browser loops, UDP gossip, and durable metadata snapshots; broker descriptor persistence absent |
-| `rpc` | partial | Local request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation (including full Arrow record-batch decode), `cpz.rpc` question tracking, generated cpz/pbz/fbz schemas, and a gRPC unary adapter over `netz`; no full wire events/capability lifetimes |
-| `transport` | partial | TCP, TLS (test identity + PEM cert/key/CA files), HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport frame adapters over `netz` + `zio`, all with optional LZ4 frame compression; RDMA/DPDK absent |
-| `device` | partial | DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, NVML GPU probe, dynamic NCCL/NVSHMEM/GPUDirect adapters; vendor libraries absent on this host |
-| `record` | partial | MCAP recording, file persistence, replay and diagnostics via `mcap`; no live recording daemon |
-| `ros` | partial | Optional `r2z` bridge maps commz payloads to `std_msgs/ByteMultiArray` with QoS translation, provides a `std_srvs/Trigger` service bridge and an `example_interfaces/Fibonacci` action bridge; built with `-Dros=true` |
-| `zenoh` | partial | Local key-expression adapter subset (`KeyExpr`, put/subscribe over commz IPC); no Zenoh wire protocol |
+| `discovery/local` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, durable metadata snapshots; broker descriptor persistence absent |
+| `rpc` | partial | Local request/reply, deadline, spin-wait, zero-copy request loan and reply view, direct reply loan (`loanFinal`), raw/Cap'n Proto/FlatBuffers payload validation; streaming/cancel/capability and protobuf/Parquet/Arrow/gRPC deferred |
+| `device` | partial | DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, NVML GPU probe; NCCL/NVSHMEM/GPUDirect deferred |
 
-## Milestone progress
+### Deferred modules
 
-| AGENTS milestone | State |
+These modules are retained for later work but are not in `src/root.zig`, not in
+`src/tests.zig`, and not in the default `zig build test` graph.
+
+| Module | Status | Notes |
+| --- | --- | --- |
+| `transport` | deferred | TCP, TLS, HTTP/2 h2c, HTTP/3 over QUIC, WebTransport adapters over `netz` + `vort` + `vail` |
+| `rpc/advanced` | deferred | streaming, cancel, capability, pipelining, gRPC, protobuf/Parquet/Arrow codecs |
+| `discovery/network` | deferred | mDNS, SSDP, UDP gossip |
+| `ros` | deferred | Optional `r2z` ByteMultiArray, Trigger-service and Fibonacci-action bridges |
+| `zenoh` | deferred | Local key-expression adapter subset |
+| `record` | deferred | MCAP recording, replay and diagnostics via `mcap` |
+| `device` multi-node | deferred | NCCL, NVSHMEM, GPUDirect adapters |
+
+## Milestones
+
+| Milestone | State |
 | --- | --- |
-| 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, cross-process futex wakeup, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
-| 2. Local RPC | Partial: request/reply, server streaming, cancel, deadline, capability, raw/Cap'n Proto/FlatBuffers/protobuf/Parquet/Arrow IPC validation (including full Arrow record-batch decode), `cpz.rpc` question tracking, generated cpz/pbz/fbz schemas, gRPC unary adapter and large-data payloads; no full wire events/capability lifetimes |
-| 3. Cross-machine transport | Partial: TCP, TLS (test identity + PEM cert/key/CA), HTTP/2 (h2c), HTTP/3 over QUIC and WebTransport adapters over `netz`+`zio`, with LZ4 frame compression; RDMA/DPDK absent |
-| 4. QoS/discovery | Partial: QoS policy + transient-local latch + deadline-missed take + automatic/manual liveliness reporting + local registry + UDS broker with TTL purge + mDNS/SSDP + UDP gossip + durable metadata snapshots; no broker descriptor persistence or automatic liveliness enforcement |
-| 5. Device | Partial: DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology + NVML probe, dynamic NCCL/NVSHMEM/GPUDirect adapters; vendor libraries absent on this host |
-| 6. ROS2/Zenoh/record | Partial: MCAP recording/replay + optional `r2z` ByteMultiArray, Trigger-service and Fibonacci-action bridges + local Zenoh key-expression adapter subset; no Zenoh wire protocol |
-| 7. Optional RDMA/DPDK | Not started |
+| 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, cross-process futex wakeup, local eventfd wakeup, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
+| 2. Minimal local RPC | Partial: request/reply, deadline, raw/Cap'n Proto/FlatBuffers payload validation; streaming/cancel/capability deferred |
+| 3. Local discovery | Partial: registry + UDS broker + TTL purge + metadata snapshots; descriptor persistence absent |
+| 4. Device memory | Partial: DMA-BUF, CUDA IPC, topology model, NVML; NCCL/NVSHMEM/GPUDirect deferred |
+| 5. QoS | Partial: policy values + transient-local latch + deadline/liveliness reporting; no background timers |
+| 6. Deferred expansion | Not started: cross-machine transport, gRPC, ROS2, Zenoh, MCAP, multi-node device adapters |
 
 ## Local IPC design (implemented milestone)
 
@@ -55,9 +96,28 @@ is complete unless the status table says so.** The source of truth is
 - **Lifetime:** allocation bumps the block generation; release bumps it again.
   Stale or forged handles therefore fail validation. The queue owns one reference
   per published block; `take` transfers it and `release` drops it.
-- **Queue:** bounded, power-of-two, lock-free MPMC ring (Vyukov algorithm).
-  Overflow is policy-driven: `drop_newest`, `drop_oldest`, or `block` (loan stays
+- **Queue:** bounded, power-of-two, lock-free MPMC ring (Vyukov algorithm)
+  with 64-byte slots. Topics created with `spsc = true` use a CAS-free
+  single-producer/single-consumer fast path; `block_count = 1` selects a
+  single-block allocator fast path. When such a topic is also `keep_all` /
+  `block` / volatile with no lifespan, it uses the **direct single-block
+  handoff**: the block state is the queue, the ring is bypassed, and a
+  publish/take hop transfers only the block header cache line. Overflow is
+  policy-driven: `drop_newest`, `drop_oldest`, or `block` (loan stays
   retryable).
+- **Wakeup:** publishers increment a shared futex word for cross-process
+  wakeups. Topics created in-process also own an eventfd (`Topic.wakeFd()`), so
+  subscribers can wait in a `poll`/`epoll` loop via `Topic.waitEvent()`.
+  Publishers only signal when a matching waiter is registered, which keeps the
+  active ping-pong path syscall-free. Cross-process eventfd passing over
+  `SCM_RIGHTS` is deferred.
+- **Batch:** `Publisher.loanBatch`/`publishBatch` allocate and enqueue multiple
+  block samples with one free-list CAS and one ring-head update;
+  `Subscriber.takeBatch`/`Received.releaseBatch` pop/release multiple samples,
+  and the freed blocks are linked locally and pushed with one CAS.
+- **Cache lines:** the ring head and tail live on separate cache lines, and
+  statistics counters can be disabled per topic (`track_stats = false`) to keep
+  the hot path free of extra atomic RMWs.
 - **Crash cleanup:** the segment records the owner pid. `reclaim()` uses
   `pidfd_open` liveness, bumps the segment generation, rebuilds the free list and
   resets the ring, so handles issued before a crash cannot validate.
@@ -65,8 +125,8 @@ is complete unless the status table says so.** The source of truth is
 ### Shared-memory layout
 
 ```
-offset 0                     SegmentHeader (256 B, explicit padding, magic/version)
-offset ring_offset           RingSlot[capacity] (48 B each)
+offset 0                     SegmentHeader (384 B, explicit padding, magic/version)
+offset ring_offset           RingSlot[capacity] (128 B each, two cache lines)
 offset data_offset           BlockHeader[block_count] + payload (block_size each)
 ```
 
@@ -115,118 +175,33 @@ var offer = try connection.receiveOffer();
 var attached = try commz.shm.Topic.attach(allocator, offer.fd, .{});
 ```
 
-## Validation
+## Minimal local RPC (partial)
 
-```sh
-zig fmt .
-zig build test
-```
+`commz.rpc` layers a local request/reply service over two IPC topics
+(`<service>/request`, `<service>/reply`):
 
-The current gate covers 120 tests:
-
-- ABI layout/validation, allocator exhaustion, stale/foreign/misaligned handles.
-- Ring FIFO/full/empty/wrap, all overflow policies, keep-last depth, best-effort
-  degradation, forged ring entries, timeout take, lifespan, transient-local
-  latch, liveliness/deadline reporting.
-- UDS control records, `SCM_RIGHTS` transfer, fd-leak resistance, live/stale
-  socket paths.
-- Forked-child attach, cross-process publish/take, four-producer MPMC stress,
-  crashed-owner reclaim.
-- RPC unary/streaming/cancel/deadline/capability/codec paths, forked RPC client,
-  `cpz.rpc` question tracking.
-- TCP, TLS, HTTP/2 h2c, HTTP/3 over QUIC and WebTransport loopback round trips,
-  plus LZ4 frame compression round trips.
-- Zenoh key-expression matching and local put/subscribe over commz topics.
-- Broker heartbeat refresh and TTL purge of expired registrations.
-- A synthetic host + two-GPU PCIe/NVLink topology with path and domain checks.
-- Dynamic NCCL/NVSHMEM adapters report missing runtimes; a GPUDirect model
-  checks network-link paths.
-- TLS with PEM certificate/key files and a CA bundle verifies a CA-signed
-  localhost server.
-- NVML probes the local GPU name and PCI bus id.
-- QoS `takeDeadline` rejects an empty wait with `DeadlineMissed`.
-- A `fbzc`-generated FlatBuffers `Ping` schema used in a typed unary RPC
-  round trip.
-- Build-time `cpzc` and `protoc-gen-pbz` generated `Ping` schemas used in typed
-  unary RPC round trips, a gRPC unary round trip over `netz`, and Parquet/Arrow
-  IPC payload round trips via `boltha`.
-- mDNS codec/multicast, SSDP, broker register/lookup/unregister, gossip
-  convergence, registry metadata snapshot.
-- DMA-BUF `SCM_RIGHTS` transfer, CUDA allocation/copy/handle and cross-process
-  open via `execve`.
-- MCAP record/replay and file persistence.
-
-`docs/validation/2026-11-03-ipc-mvp/README.md` records the command output.
-
-## Local RPC (partial)
-
-`commz.rpc` layers a local service transport over three IPC topics
-(`<service>/request`, `<service>/reply`, `<service>/control`):
-
-- `Server` owns the three segments and dispatches method ids to handlers.
-- `Client` publishes a `wire.RequestHeader` + payload loan and receives
-  `wire.ReplyHeader` + payload samples. `call` is unary; `sendRequest` /
-  `receiveReply` allow split-phase use; `receiveStreaming` consumes multiple
-  replies until a final record.
-- Cancel records travel on the control topic. The server drains them before
-  dispatch and handlers may call `CallContext.checkCancelled()` between chunks.
+- `Server` owns the two segments and dispatches method ids to handlers.
+- `Client` publishes a `wire.RequestHeader` + payload loan and receives a
+  `wire.ReplyHeader` + payload sample. `call` is the unary helper;
+  `sendRequest` / `receiveReply` allow split-phase use.
 - Deadlines are absolute epoch nanoseconds in the request header; expired
   requests are rejected by the server and clients return `DeadlineExceeded`.
-- Methods may require a capability id; mismatches are rejected before dispatch.
 - Payloads are validated according to `wire.Codec`: `raw`, Cap'n Proto flat
   messages (`cpz`), or FlatBuffers (`fbz`) before a handler sees them.
-- `Server` and `Client` maintain a `cpz.rpc.State` that tracks call questions:
-  `call` opens a question, a final reply resolves the answer, and `finish` +
-  forget reclaims the id. Timeout/cancel paths abandon and forget the question.
+- Handlers can write the reply directly into a loaned block with
+  `ReplySink.loanFinal(payload_len)`, avoiding the `sendFinal` staging copy for
+  generated replies; a handler error cancels the staged loan.
 - `schemas/ping.capnp` is compiled by `cpzc` at build time; `test/rpc_capnp.zig`
   encodes a typed `Ping` request, runs a unary RPC, and decodes the typed reply.
-- `schemas/ping.proto` is compiled by `protoc-gen-pbz`; `test/rpc_pbz.zig`
-  performs the same typed round trip with `codec = .protobuf`.
 - `schemas/ping.fbs` is compiled by `fbzc`; `test/rpc_flatbuffers.zig` performs
   the same typed round trip with `codec = .flatbuffers`.
-- `rpc.grpc` wraps `netz`'s HTTP/2+gRPC runtime: one unary call per connection,
-  opaque protobuf payloads, typed decode by generated pbz code. Streaming, retry
-  policy and full channel features are not exposed yet.
-- `codec = .parquet` validates boltha Parquet payloads; `test/rpc_parquet.zig`
-  carries a RecordBatch through unary RPC and decodes the reply batch.
-- `codec = .arrow` fully decodes Arrow IPC streams and files through boltha's
-  record-batch reader before dispatch; `test/rpc_arrow.zig` carries a boltha
-  stream through unary RPC and rejects a truncated stream.
 
-This is not yet a full Cap'n Proto RPC dispatcher: interface method dispatch is
-still commz-owned, `cpz.rpc` wire-event decoding and capability
-lifetimes/pipelining are absent, and RPC over `netz` is not wired.
+Streaming, cancel, capability, pipelining, gRPC and the
+protobuf/Parquet/Arrow codecs are deferred. `src/rpc/grpc.zig`,
+`test/rpc_grpc.zig`, `test/rpc_pbz.zig`, `test/rpc_parquet.zig` and
+`test/rpc_arrow.zig` remain in the tree but are not built.
 
-## Cross-machine transport (partial)
-
-`transport.tcp` is a bounded-frame adapter over `netz`/`zio`:
-
-- `Server.init` uses `netz.runtime.listenTcp`; `accept` returns a heap-owned
-  `Connection` with `std.Io` stream reader/writer buffers.
-- `connect` uses `netz.stream.connect.ip` with an optional timeout.
-- Frames carry an explicit `FrameHeader` (magic, version, kind, stream id, flags,
-  payload length, sequence). Payloads are bounded by `max_frame_bytes` (1 MiB) and
-  validated before allocation.
-- `transport.http2` maps one commz frame to one POST request body and the
-  response body, using `netz`'s HTTP/2 runtime; the server echoes the request
-  stream id.
-- `transport.tls` wraps `netz` TLS 1.2/1.3 streams. `create` uses the
-  deterministic localhost test identity with a pinned P-256 key;
-  `Server.createFromFiles` loads PEM cert/key files, and
-  `Client.connectWithCa` verifies a CA-signed server through a PEM CA bundle
-  with DNS hostname checks.
-- `transport.http3` maps one commz frame to one HTTP/3 POST over QUIC and the
-  response body, using `netz`'s handshake runtime with generated connection ids
-  and keys (no certificate verification in the local adapter).
-- `transport.webtransport` carries one commz frame per WebTransport datagram,
-  bounded to 4 KiB; it uses `netz`'s WebTransport runtime with generated ids and
-  keys (no certificate verification in the local adapter).
-- TCP, HTTP/2, HTTP/3 and WebTransport frames optionally compress payloads
-  >=256 bytes with `vort` LZ4 frames; the compressed flag is cleared on decode
-  and `payload_len` is restored to the logical length.
-- RDMA/DPDK return `available == false` and are not implemented.
-
-## Discovery (partial)
+## Local discovery (partial)
 
 - `discovery.registry.Registry` is the in-process name/metadata registry.
 - `discovery.broker.Broker` serves a Unix-domain socket and stores registered
@@ -237,16 +212,12 @@ lifetimes/pipelining are absent, and RPC over `netz` is not wired.
   exists; unregister closes the stored descriptor.
 - `Broker.runWithTtl`/`serveOnceWithTtl` purge entries whose last
   registration/heartbeat is older than the TTL and close their descriptors.
-- `discovery.mdns` provides bounded mDNS announcement/query encoding, parsing
-  with pointer-loop protection, a UDP socket wrapper, and `Responder`/`Browser`
-  multicast query/announce loops with receive timeouts.
-- `discovery.ssdp` provides bounded NOTIFY/M-SEARCH/200 OK encoding, parsing,
-  UDP transport, and unicast/multicast responder/browser helpers.
-- `discovery.gossip` exchanges bounded metadata over UDP and merges entries by
-  name; two nodes converge in the tests. Gossip never carries segment descriptors.
 - `discovery.persist` saves/loads registry metadata snapshots with a bounded
   binary format. Descriptors/fds are not persisted; a loaded snapshot is
   metadata-only and must be re-registered by a live owner.
+
+`discovery.mdns`, `discovery.ssdp`, `discovery.gossip` and `discovery.udp`
+remain in the tree as deferred network-discovery code.
 
 ## QoS semantics (partial)
 
@@ -264,60 +235,6 @@ lifetimes/pipelining are absent, and RPC over `netz` is not wired.
 - Background liveliness timers and deadline callbacks are not implemented;
   callers poll `livelinessExpired()`/`deadlineMissed()`.
 
-## Recording (partial)
-
-`commz.record` maps IPC samples to MCAP messages and back:
-
-- `Recorder` registers an optional schema and a channel, then writes
-  `log_time`/`publish_time` and the payload bytes for each taken sample.
-- `finish()` returns the complete MCAP byte buffer; `saveToFile()` persists it.
-- `Player` streams message records from a finished buffer with zero-copy payload
-  views; `replay()` publishes them back into a topic.
-- `diagnose()` summarizes message/channel counts, payload bytes, time range and
-  per-channel sequence gaps.
-
-There is no live recording daemon yet.
-
-## Zenoh adapter subset (partial)
-
-`commz.zenoh` is a local adapter subset, not the Zenoh wire protocol:
-
-- `KeyExpr` supports literal segments, `*` (one segment) and `**` (recursive).
-- `Session.put(key, payload)` maps a literal key to a `zn/<key>` commz topic.
-- `Session.subscribe(pattern, callback)` registers a wildcard pattern;
-  `Session.poll()` consumes queued samples and dispatches them to matching
-  subscriptions.
-- Keys are limited to 60 bytes so the derived topic name stays within 64 bytes.
-
-There is no Zenoh protocol bridge, peer discovery, session/resource model or
-network interoperability yet.
-
-## ROS2 bridge (optional, partial)
-
-`commz.ros` maps commz topic payloads to `std_msgs/msg/ByteMultiArray` through
-`r2z`. It is built only when requested:
-
-```sh
-zig build test-ros -Dros=true
-```
-
-- `Bridge.publishRos` / `takeRosInto` publish and receive ByteMultiArray.
-- `pumpRosToCommz` / `pumpCommzToRos` move one sample between ROS and a commz
-  topic.
-- `service_bridge.TriggerBridge` sends/serves `std_srvs/srv/Trigger` requests
-  and returns the success flag/message.
-- `action_bridge.FibonacciActionBridge` drives an
-  `example_interfaces/action/Fibonacci` goal through r2z: goal acceptance,
-  feedback, result request/response and terminal goal state. One goal is
-  outstanding at a time.
-- `mapQos` translates commz QoS history/depth/reliability/durability/liveliness
-  and deadline/lifespan/lease durations to the r2z/RMW profile used by the
-  bridge's publisher and subscription.
-- The test clears `CYCLONEDDS_URI` because the host environment points it at a
-  non-existent config file.
-- Zenoh bridging, custom ROS message types, non-Fibonacci action types and
-  non-Trigger service types are not implemented.
-
 ## Device memory (partial)
 
 `device.dmabuf` implements Linux DMA-BUF handling:
@@ -334,23 +251,156 @@ zig build test-ros -Dros=true
 `DeviceLinkKind` (PCIe/NVLink/XGMI/CXL/network), with memory-domain masks,
 direct-link lookup and bounded path reachability. It does not probe hardware.
 `device.nvml` dynamically loads `libnvidia-ml.so.1` and probes GPU count,
-name and PCI bus id. `device.nccl`/`device.nvshmem` dynamically load vendor
-libraries and report `RuntimeNotFound` when absent. `device.gpudirect` models
-network-link RDMA paths and requires both CUDA IPC and `libibverbs` for
-`available()`.
+name and PCI bus id.
 
 `device.cuda_ipc` dynamically loads `libcudart` and exposes device allocation,
 host/device copies, `cudaIpcGetMemHandle` and `cudaIpcOpenMemHandle`/close.
 Allocation, copies, handle generation and cross-process opening are tested on a
 real GPU. The cross-process test launches `commz-cuda-ipc-child` with `execve`
-because CUDA contexts cannot be used across `fork`. NVSHMEM/NCCL/GPUDirect and device
-topology discovery are not implemented. NVLink/NVSwitch are physical interconnects; commz only plans to
-adopt vendor APIs.
+because CUDA contexts cannot be used across `fork`.
+
+`device.nccl`, `device.nvshmem` and `device.gpudirect` remain in the tree as
+deferred multi-node/multi-device adapters. NVLink/NVSwitch are physical
+interconnects; commz only plans to adopt vendor APIs.
+
+## Validation
+
+```sh
+zig fmt .
+zig build test
+```
+
+The default gate covers:
+
+- ABI layout/validation, allocator exhaustion, stale/foreign/misaligned handles.
+- Ring FIFO/full/empty/wrap, all overflow policies, keep-last depth, best-effort
+  degradation, forged ring entries, timeout take, lifespan, transient-local
+  latch, liveliness/deadline reporting.
+- SPSC ring fast path and single-block allocator fast path.
+- Eventfd signal/drain/poll, local publish wakeup and `takeBlocking` wakeup.
+- Zero-allocation assertion for the publish/take/release hot path.
+- UDS control records, `SCM_RIGHTS` transfer, fd-leak resistance, live/stale
+  socket paths.
+- Forked-child attach, cross-process publish/take, four-producer MPMC stress,
+  crashed-owner reclaim.
+- Minimal RPC unary/deadline/codec paths and malformed/oversized requests.
+- Generated `cpz` and `fbz` typed unary round trips.
+- Broker heartbeat refresh and TTL purge of expired registrations; registry
+  metadata snapshots.
+- DMA-BUF `SCM_RIGHTS` transfer, CUDA allocation/copy/handle and cross-process
+  open via `execve`.
+- A synthetic host + two-GPU PCIe/NVLink topology with path and domain checks.
+- NVML probes the local GPU name and PCI bus id.
+- QoS `takeDeadline` rejects an empty wait with `DeadlineMissed`.
+
+Deferred transport/ROS/Zenoh/MCAP and advanced RPC tests are not part of this
+gate.
+
+`docs/validation/2026-11-03-ipc-mvp/README.md` records the original IPC MVP
+command output.
+
+## Performance
+
+```sh
+zig build bench
+./zig-out/bin/commz-ipc-bench --payload 64 --iterations 2000000 --warmup 10000
+./zig-out/bin/commz-ipc-bench --throughput --payload 64 --iterations 2000000
+./zig-out/bin/commz-ipc-bench --processes --payload 64 --iterations 500000 --warmup 1000
+```
+
+The default benchmark is a two-thread, zero-copy ping-pong over two topics,
+with CPU pinning and SPSC/single-block/statistics-off configuration. A topic
+with `spsc = true`, one block, `keep_all`, `block` overflow and volatile
+durability uses the **direct single-block handoff**: the block state is the
+queue, so the ring is not touched and each hop transfers one cache line instead
+of two. It reports round-trip and one-way latency (avg/p50/p99/p999) plus
+throughput. `--throughput` runs a one-producer/one-consumer throughput test;
+`--processes` runs the same ping-pong across a fork + `SCM_RIGHTS` boundary.
+
+On the 2026-11-08 validation host (i9-13900K, powersave, CPUs 2/4, shared with
+other builds), with `--total-timing` (total-loop timing, the same convention as
+iceoryx2's benchmarks), commz measured 68-90 ns one-way for 1 B / 64 B / 4 KiB /
+1 MiB payloads through the direct handoff, and 240-246 ns through the general
+ring path. Cross-process ring ping-pong was 244-255 ns one-way. The same-host
+iceoryx2 reference measured 295-309 ns (`ipc`), 270-280 ns (`local`),
+323-340 ns (`ipc_threadsafe`) and 352-362 ns across a real process boundary
+(our harness in `docs/validation/2026-11-07-ipc-performance/harness/`). The
+corrected fair comparison therefore finds: the direct path is **3.4-4.5x
+faster** than iceoryx2 `ipc`; the general ring path is **1.23-1.28x faster**
+than `ipc`, **1.12-1.15x faster** than `local`, and **1.42-1.46x faster**
+cross-process. `track_stats` costs 0-10% on the ring. An earlier version of
+this comparison reported the ring path as 1.1-1.3x slower; that run measured a
+Debug build of the commz library because `zig build bench` did not install a
+release build, and timed each iteration instead of the whole loop. The
+benchmark step now always builds a `ReleaseFast` commz module.
+
+commz's batched throughput (155-165 M messages/s) is a different workload that
+iceoryx2's ping-pong benchmark does not measure; single-sample cross-process
+throughput is 13.8 M/s versus 2.54-2.70 M/s for the iceoryx2 cross-process
+harness. iceoryx2 also provides dynamic ports, multiple endpoints, history/QoS
+and service management that the fixed SPSC benchmark does not exercise. The
+claim is a faster data plane and high batched throughput, not feature parity;
+see `docs/validation/2026-11-07-ipc-performance/iceoryx2-fair-comparison.md`.
+Minimal RPC measured ~163-165 ns one-way at 64 B with `callView` or
+`loanRequest` + zero-copy reply view, ~246 ns for the copying client and
+~346 ns on the ring path. iceoryx2's `benchmark-request-response` measured
+~400 ns, but it sends a zero-size request and a zero-copy response, so the fair
+zero-copy analog is commz's loan path (~2.4x faster); `--rpc-copy` was ~0.79 µs
+for 4 KiB because the copies dominate. Throughput was ~158.1 M
+messages/s for 1 B block-backed (~28 M/s through the inline path), ~157.9 M/s
+for 64 B, ~155.5 M/s for 4 KiB and ~118.6 M/s for 1 MiB (1024 blocks up to
+64 KiB with batch 64, 256 blocks above with batch 32; alternating A/B medians
+on a shared host). The
+flat free-list allocator (volatile topics) raised 64 B throughput from
+~16.5 M/s and 4 KiB from ~14.5 M/s; the block-only batch writer, the
+cached-index/compact SPSC ring (block-only topics) and fused flat-block release
+took 64 B / 4 KiB from ~46.6/39.4 M/s to ~104.9/77.0 M/s, and batched inline
+publish/take took 1 B from ~19.0 to ~27.9 M/s. Moving `free_lock` to the
+consumer-owned ring-tail line and dropping the consumer's `free_head` guard
+load added another ~8-10% at batch 32-64; fusing the compact ring pop with
+`Received` construction (`takeCompactBatch`) added another ~10-12% for 1 B /
+64 B / 1 MiB. Flat SPSC generations moved to a contiguous array after the data
+region (ABI minor 10), so validation/release no longer chase 8 KiB-strided
+block headers: 4 KiB +89.5% in-process and +85.6% cross-process, 1 MiB
++38.4% / +21.7%. See
+`docs/validation/2026-11-07-ipc-performance/flat-free-list.md`,
+`docs/validation/2026-11-07-ipc-performance/cached-ring.md`,
+`docs/validation/2026-11-07-ipc-performance/compact-ring.md`,
+`docs/validation/2026-11-07-ipc-performance/inline-batch.md`,
+`docs/validation/2026-11-07-ipc-performance/free-lock-placement.md`,
+`docs/validation/2026-11-07-ipc-performance/take-fusion.md` and
+`docs/validation/2026-11-07-ipc-performance/generation-array.md`. MPMC throughput
+was ~68.6-98.1 M messages/s for 2x2 / 4x4 64 B, ~72.3-98.2 M/s for 4 KiB and
+~60.0-76.5 M/s for 1 MiB; the fused MPMC block take added ~5% at 64 B and
+~3-8% at 1 MiB, while flat MPMC keeps per-block header generations to avoid
+false sharing. Cross-process throughput was ~156 M/s for 1 B and
+~161.4/154.8/105.2 M/s for 64 B / 4 KiB / 1 MiB. See `bench/README.md`,
+`docs/validation/2026-11-07-ipc-performance/README.md`,
+`docs/validation/2026-11-07-ipc-performance/raw-generation-array-ab-2026-11-08.txt`,
+`docs/validation/2026-11-07-ipc-performance/raw-take-fusion-ab-2026-11-08.txt`
+and `docs/validation/2026-11-07-ipc-performance/raw-free-lock-ab-2026-11-08.txt`
+for commands, raw output and caveats.
+
+This is a microbenchmark, not a general claim of superiority. The low-latency
+numbers use a short spin window; an idle consumer can call `takeBlocking` (or
+set `spin_ns = 0`) to sleep on eventfd/futex with near-zero CPU, trading the
+~100 ns hot path for microsecond wakeups.
+
+## Dependencies
+
+Mainline:
+
+- `cpz`: Cap'n Proto payload validation.
+- `fbz`: FlatBuffers payload validation.
+
+Deferred modules previously used `netz`, `vail`, `vort`, `pbz`, `boltha`,
+`mcap`, `r2z` and `zio`; those dependencies are intentionally absent from
+`build.zig.zon` until the corresponding modules are re-enabled.
 
 ## Boundaries
 
-Per `AGENTS.md`, `commz` does not implement media codecs, HTTP/QUIC/TLS codecs,
-RTP/ICE, DDS/RTPS, or vendor NVLink/NVSHMEM/NCCL drivers. Those remain in sibling
-repositories (`meridian`, `netz`, `horizon`, `r2z`, vendor adapters). The shared
-memory region is a same-host trust boundary, not a security boundary; handles are
-validated for memory safety, not against a malicious same-user peer.
+`commz` does not implement media codecs, HTTP/QUIC/TLS codecs, RTP/ICE,
+DDS/RTPS, or vendor NVLink/NVSHMEM/NCCL drivers. Cross-machine transport and
+network discovery are deferred. The shared-memory region is a same-host trust
+boundary, not a security boundary; handles are validated for memory safety, not
+against a malicious same-user peer.

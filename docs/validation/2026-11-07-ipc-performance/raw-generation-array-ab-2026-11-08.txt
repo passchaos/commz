@@ -1,0 +1,72 @@
+inproc payload=64 base run=1 rate=151.475M
+inproc payload=64 new run=1 rate=160.342M
+proc payload=64 base run=1 rate=155.255M
+proc payload=64 new run=1 rate=163.281M
+mpmc 2x2 payload=64 base run=1 rate=68.857M
+mpmc 2x2 payload=64 new run=1 rate=68.494M
+mpmc 4x4 payload=64 base run=1 rate=104.272M
+mpmc 4x4 payload=64 new run=1 rate=102.496M
+inproc payload=4096 base run=1 rate=82.488M
+inproc payload=4096 new run=1 rate=155.463M
+proc payload=4096 base run=1 rate=85.191M
+proc payload=4096 new run=1 rate=154.785M
+mpmc 2x2 payload=4096 base run=1 rate=75.779M
+mpmc 2x2 payload=4096 new run=1 rate=72.203M
+mpmc 4x4 payload=4096 base run=1 rate=98.756M
+mpmc 4x4 payload=4096 new run=1 rate=98.170M
+inproc payload=1048576 base run=1 rate=80.912M
+inproc payload=1048576 new run=1 rate=127.571M
+proc payload=1048576 base run=1 rate=91.297M
+proc payload=1048576 new run=1 rate=129.458M
+mpmc 2x2 payload=1048576 base run=1 rate=63.514M
+mpmc 2x2 payload=1048576 new run=1 rate=56.844M
+mpmc 4x4 payload=1048576 base run=1 rate=78.677M
+mpmc 4x4 payload=1048576 new run=1 rate=75.084M
+inproc payload=64 base run=2 rate=154.212M
+inproc payload=64 new run=2 rate=157.930M
+proc payload=64 base run=2 rate=157.166M
+proc payload=64 new run=2 rate=161.368M
+mpmc 2x2 payload=64 base run=2 rate=68.126M
+mpmc 2x2 payload=64 new run=2 rate=68.545M
+mpmc 4x4 payload=64 base run=2 rate=100.667M
+mpmc 4x4 payload=64 new run=2 rate=98.131M
+inproc payload=4096 base run=2 rate=82.020M
+inproc payload=4096 new run=2 rate=162.494M
+proc payload=4096 base run=2 rate=83.419M
+proc payload=4096 new run=2 rate=156.289M
+mpmc 2x2 payload=4096 base run=2 rate=75.566M
+mpmc 2x2 payload=4096 new run=2 rate=72.320M
+mpmc 4x4 payload=4096 base run=2 rate=97.304M
+mpmc 4x4 payload=4096 new run=2 rate=98.164M
+inproc payload=1048576 base run=2 rate=88.920M
+inproc payload=1048576 new run=2 rate=118.558M
+proc payload=1048576 base run=2 rate=86.452M
+proc payload=1048576 new run=2 rate=105.220M
+mpmc 2x2 payload=1048576 base run=2 rate=63.720M
+mpmc 2x2 payload=1048576 new run=2 rate=62.847M
+mpmc 4x4 payload=1048576 base run=2 rate=79.580M
+mpmc 4x4 payload=1048576 new run=2 rate=78.567M
+inproc payload=64 base run=3 rate=158.980M
+inproc payload=64 new run=3 rate=155.149M
+proc payload=64 base run=3 rate=156.100M
+proc payload=64 new run=3 rate=134.208M
+mpmc 2x2 payload=64 base run=3 rate=103.895M
+mpmc 2x2 payload=64 new run=3 rate=90.368M
+mpmc 4x4 payload=64 base run=3 rate=92.581M
+mpmc 4x4 payload=64 new run=3 rate=84.880M
+inproc payload=4096 base run=3 rate=60.882M
+inproc payload=4096 new run=3 rate=82.859M
+proc payload=4096 base run=3 rate=74.029M
+proc payload=4096 new run=3 rate=153.995M
+mpmc 2x2 payload=4096 base run=3 rate=72.933M
+mpmc 2x2 payload=4096 new run=3 rate=74.794M
+mpmc 4x4 payload=4096 base run=3 rate=100.099M
+mpmc 4x4 payload=4096 new run=3 rate=94.328M
+inproc payload=1048576 base run=3 rate=85.674M
+inproc payload=1048576 new run=3 rate=86.245M
+proc payload=1048576 base run=3 rate=78.304M
+proc payload=1048576 new run=3 rate=77.975M
+mpmc 2x2 payload=1048576 base run=3 rate=61.969M
+mpmc 2x2 payload=1048576 new run=3 rate=60.036M
+mpmc 4x4 payload=1048576 base run=3 rate=77.752M
+mpmc 4x4 payload=1048576 new run=3 rate=76.465M

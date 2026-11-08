@@ -1,0 +1,16 @@
+commz-local batch=1 throughput payload=      1B iterations=  2000000 elapsed=  177.660ms msgs/s=  11.257M MB/s=  10.736
+commz-local batch=64 throughput payload=      1B iterations=  2000000 elapsed=   20.839ms msgs/s=  95.972M MB/s=  91.526
+commz-local batch=1 throughput payload=     64B iterations=  2000000 elapsed=  158.985ms msgs/s=  12.580M MB/s= 767.812
+commz-local batch=64 throughput payload=     64B iterations=  2000000 elapsed=   14.600ms msgs/s= 136.989M MB/s=8361.136
+commz-local batch=1 throughput payload=   4096B iterations=  2000000 elapsed=  167.732ms msgs/s=  11.924M MB/s=46577.213
+commz-local batch=64 throughput payload=   4096B iterations=  2000000 elapsed=   17.533ms msgs/s= 114.069M MB/s=445581.432
+commz-local batch=1 throughput payload=1048576B iterations=  2000000 elapsed=  135.149ms msgs/s=  14.798M MB/s=14798489.341
+commz-local batch=64 throughput payload=1048576B iterations=  2000000 elapsed=   18.916ms msgs/s= 105.731M MB/s=105730643.151
+commz-proc batch=1 process-throughput payload=     64B iterations=  2000000 elapsed=  144.457ms msgs/s=  13.845M MB/s= 845.029
+commz-proc batch=64 process-throughput payload=     64B iterations=  2000000 elapsed=   24.820ms msgs/s=  80.580M MB/s=4918.224
+commz-proc batch=1 process-throughput payload=   4096B iterations=  2000000 elapsed=  145.645ms msgs/s=  13.732M MB/s=53640.554
+commz-proc batch=64 process-throughput payload=   4096B iterations=  2000000 elapsed=   23.318ms msgs/s=  85.770M MB/s=335038.409
+commz-mpmc-2x2 mpmc producers=2 consumers=2 payload=     64B iterations=  2000000 elapsed=   26.869ms msgs/s=  74.435M MB/s=4543.128
+iceoryx-proc iceoryx2-proc ipc throughput payload=64 sent=2000000 seconds=0.788322 msgs_per_sec=2537034
+iceoryx-proc iceoryx2-proc ipc throughput payload=64 sent=2000000 seconds=0.760780 msgs_per_sec=2628879
+iceoryx-proc iceoryx2-proc ipc throughput payload=64 sent=2000000 seconds=0.740787 msgs_per_sec=2699831

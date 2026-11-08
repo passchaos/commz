@@ -4,16 +4,11 @@
     .fingerprint = 0x5b79c86eb12bd580,
     .minimum_zig_version = "0.16.0",
     .dependencies = .{
-        .zio = .{ .path = "../zio" },
+        // Mainline payload validation. Everything else (netz, vail, vort,
+        // pbz, boltha, mcap, r2z, zio) belongs to deferred modules and is
+        // intentionally absent from the default build.
         .cpz = .{ .path = "../cpz" },
         .fbz = .{ .path = "../fbz" },
-        .mcap = .{ .path = "../mcap" },
-        .netz = .{ .path = "../netz" },
-        .r2z = .{ .path = "../r2z" },
-        .vort = .{ .path = "../vort" },
-        .vail = .{ .path = "../vail" },
-        .pbz = .{ .path = "../pbz" },
-        .boltha = .{ .path = "../boltha" },
     },
     .paths = .{
         "build.zig",
