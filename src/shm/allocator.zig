@@ -54,6 +54,10 @@ pub const Arena = struct {
     generations: [*]u32,
     block_is_pow2: bool,
     block_shift: u6,
+    /// Reciprocal for non-power-of-two block indexing. Valid block offsets are
+    /// exact multiples of `block_size`, so `(relative * reciprocal) >> 64`
+    /// returns the block index without a division.
+    block_reciprocal: u64 = 0,
     spsc: bool,
     /// True when the producer never writes the block header on publish; the
     /// ring slot is the publication signal.
@@ -100,6 +104,10 @@ pub const Arena = struct {
             .generations = segment.generations(),
             .block_is_pow2 = block_is_pow2,
             .block_shift = if (block_is_pow2) @intCast(@ctz(header.block_size)) else 0,
+            .block_reciprocal = if (block_is_pow2)
+                0
+            else
+                @intCast(((@as(u128, 1) << 64) / header.block_size) + 1),
             .spsc = spsc,
             .flat = flat,
             .check_state = !flat and (header.flags & abi.Flags.direct == 0),
@@ -109,7 +117,8 @@ pub const Arena = struct {
     /// Block index for an offset relative to the data region. The hot flat
     /// paths use a shift for power-of-two block sizes.
     fn blockIndex(self: *const Arena, relative: u64) u64 {
-        return if (self.block_is_pow2) relative >> self.block_shift else relative / self.block_size;
+        if (self.block_is_pow2) return relative >> self.block_shift;
+        return @intCast((@as(u128, relative) * self.block_reciprocal) >> 64);
     }
 
     /// Block index for a validated block pointer. Release paths use this so a
@@ -999,4 +1008,31 @@ test "arena: stale and foreign handles are rejected" {
         .offset = segment.header.data_offset,
         .length = arena.payloadCapacity() + 1,
     }));
+}
+
+test "arena: non-power-of-two block indexing is exact" {
+    var segment = try Segment.create(.{
+        .name = "arena-reciprocal",
+        .block_size = 4160,
+        .block_count = 8,
+        .ring_capacity = 4,
+        .spsc = true,
+    });
+    defer segment.deinit();
+    var arena = Arena.init(&segment);
+    try std.testing.expect(!arena.block_is_pow2);
+
+    var index: u64 = 0;
+    while (index < 8) : (index += 1) {
+        const relative = index * 4160;
+        try std.testing.expectEqual(index, arena.blockIndex(relative));
+    }
+
+    const allocation = try arena.alloc();
+    const relative = allocation.handle.offset - arena.data_offset;
+    try std.testing.expectEqual(@as(u64, 0), relative % 4160);
+    const allocated_index = arena.blockIndex(relative);
+    try std.testing.expect(allocated_index < 8);
+    try std.testing.expectEqual(allocated_index, arena.blockIndexFromPtr(allocation.block));
+    try arena.release(allocation.handle);
 }

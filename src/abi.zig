@@ -413,9 +413,10 @@ pub const SegmentHeader = extern struct {
         const fanout = self.flags & Flags.fanout != 0;
         if (fanout != (self.max_subscribers > 1)) return false;
         if (fanout) {
-            // The first fan-out implementation uses the generic per-subscriber
-            // ring: no direct handoff, flat free list or cached/compact rings.
-            if (self.flags & (Flags.direct | Flags.flat_free | Flags.cached_ring | Flags.compact_ring) != 0) {
+            // Fan-out keeps the generic free list (shared block refcounts) and
+            // does not use the single-block direct handoff. Cached/compact
+            // per-subscriber SPSC rings are allowed.
+            if (self.flags & (Flags.direct | Flags.flat_free) != 0) {
                 return false;
             }
             if (self.subscriber_offset < segment_header_bytes) return false;

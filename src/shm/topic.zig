@@ -323,13 +323,17 @@ pub const Topic = struct {
         // single-message path is dominated by the payload copy and the extra
         // cache bookkeeping regresses it. Restrict the mode to block-backed
         // topics; direct topics never touch the ring anyway.
-        const cached_ring = !fanout and config.spsc and
+        const cached_ring = config.spsc and
             config.inline_max_bytes == 0 and
             config.qos.history == .keep_all and
             config.qos.overflow != .drop_oldest;
         // Block-only cached rings can pack two handles per slot when no QoS
-        // feature consumes the per-sample timestamp.
-        const compact_ring = cached_ring and !qosNeedsTimestamp(config.qos);
+        // feature consumes the per-sample timestamp. Fan-out compact rings
+        // cannot be evicted by the publisher (the subscriber owns the ring),
+        // so only drop-newest/block policies use them.
+        const compact_ring = cached_ring and
+            !qosNeedsTimestamp(config.qos) and
+            (!fanout or config.subscriber_overflow != .drop_oldest);
 
         const topic = try allocator.create(Topic);
         errdefer allocator.destroy(topic);
@@ -488,7 +492,7 @@ pub const Topic = struct {
             self.segment.ringSlotsAt(slot_index),
             self.header.ring_capacity,
             self.header.flags & abi.Flags.spsc != 0,
-            false,
+            self.compact_ring,
         ) catch unreachable;
     }
 
@@ -908,6 +912,10 @@ pub const Publisher = struct {
     slot_snapshot: [abi.max_fanout_subscribers]u32 = undefined,
     slot_snapshot_count: u32 = 0,
     slot_snapshot_word: u32 = 0,
+    /// Per-slot consumer-tail cache for compact fan-out rings. Invalidated
+    /// whenever the subscriber snapshot changes.
+    fanout_tail_cache: [abi.max_fanout_subscribers]u64 = [_]u64{0} ** abi.max_fanout_subscribers,
+    fanout_cache_valid: [abi.max_fanout_subscribers]bool = [_]bool{false} ** abi.max_fanout_subscribers,
 
     fn refreshCache(self: *Publisher) void {
         const header = self.topic.header;
@@ -986,6 +994,26 @@ pub const Publisher = struct {
         }
         self.slot_snapshot_count = count;
         self.slot_snapshot_word = topic.header.subscriber_count.load(.acquire);
+        @memset(self.fanout_cache_valid[0..], false);
+    }
+
+    /// Push one handle into a compact fan-out ring without a per-slot
+    /// sequence word. Returns false when the subscriber ring is full.
+    fn pushFanoutCompact(self: *Publisher, slot_index: u32, handle: abi.MessageHandle) bool {
+        var ring = self.topic.ringForSlot(slot_index);
+        const capacity = ring.logicalCapacity();
+        const pos = ring.head.load(.monotonic);
+        if (!self.fanout_cache_valid[slot_index]) {
+            self.fanout_tail_cache[slot_index] = ring.tail.load(.acquire);
+            self.fanout_cache_valid[slot_index] = true;
+        }
+        if (pos -% self.fanout_tail_cache[slot_index] >= capacity) {
+            self.fanout_tail_cache[slot_index] = ring.tail.load(.acquire);
+            if (pos -% self.fanout_tail_cache[slot_index] >= capacity) return false;
+        }
+        ring.writeCompactHandle(pos, handle);
+        ring.head.store(pos + 1, .release);
+        return true;
     }
 
     fn recordHistory(self: *Publisher, handle: abi.MessageHandle) void {
@@ -1030,10 +1058,22 @@ pub const Publisher = struct {
                 continue;
             }
 
+            // Take the subscriber reference before making the sample visible:
+            // a fast subscriber must not be able to release the last reference
+            // while the publisher is still delivering to the remaining slots.
             topic.arena.retain(entry.handle) catch {
                 dropped += 1;
                 continue;
             };
+            if (topic.compact_ring) {
+                if (self.pushFanoutCompact(slot_index, entry.handle)) {
+                    delivered += 1;
+                    continue;
+                }
+                topic.arena.release(entry.handle) catch {};
+                dropped += 1;
+                continue;
+            }
             ring.tryPush(entry) catch {
                 topic.arena.release(entry.handle) catch {};
                 const policy: qos_mod.OverflowPolicy = @enumFromInt(slot.overflow);
@@ -3962,4 +4002,45 @@ test "topic: user header and payload alignment round trip" {
     try std.testing.expectEqualStrings("hdr!", received.userHeader()[0..4]);
     try std.testing.expectEqualStrings("data", received.payload);
     try std.testing.expectEqual(@as(usize, 0), @intFromPtr(received.payload.ptr) % 64);
+}
+
+test "topic: compact fan-out rings deliver to every subscriber" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-fanout-compact",
+        .block_size = 256,
+        .block_count = 16,
+        .ring_capacity = 4,
+        .spsc = true,
+        .track_stats = true,
+        .max_subscribers = 2,
+        .subscriber_overflow = .drop_newest,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer topic.deinit();
+    try std.testing.expect(topic.fanout);
+    try std.testing.expect(topic.compact_ring);
+
+    var first = try topic.subscribe();
+    defer first.deinit();
+    var second = try topic.subscribe();
+    defer second.deinit();
+
+    var publisher = topic.publisher();
+    var value: u8 = 0;
+    while (value < 6) : (value += 1) {
+        var loan = try publisher.loan();
+        loan.payload[0] = value;
+        try loan.setLength(1);
+        try std.testing.expectEqual(PublishResult.published, try publisher.publish(&loan));
+    }
+
+    for ([_]*Subscriber{ &first, &second }) |sub| {
+        value = 0;
+        while (value < 6) : (value += 1) {
+            var received = (try sub.take()) orelse return error.MissingSample;
+            try std.testing.expectEqual(value, received.payload[0]);
+            received.release();
+        }
+    }
+    try std.testing.expectEqual(@as(u64, 16), topic.stats().free_blocks);
 }

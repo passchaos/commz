@@ -52,6 +52,10 @@ Options:
   `ReleaseFast`; use it only when no peer can forge handles.
 - `--total-timing`: measure the whole loop and divide, instead of timing each
   round trip with two clock reads.
+- `--exact-blocks`: use exact 64-byte-aligned block sizes instead of
+  power-of-two sizes. Large payloads use roughly half the segment memory; the
+  arena's reciprocal block index keeps validation division-free, so latency is
+  neutral (4 KiB 243 vs 243 ns, 1 MiB 238 vs 237 ns in an interleaved A/B).
 - `--fanout <n>`: run one publisher and `n` fan-out subscribers; the publisher
   waits until every subscriber has taken and released each sample, so the
   reported latency is a full publish-to-all round trip. Use a longer `--spins`

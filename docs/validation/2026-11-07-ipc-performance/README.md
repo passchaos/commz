@@ -37,6 +37,22 @@ The throughput and MPMC rows are alternating A/B medians from
 three-run check); the ping-pong and RPC rows are from the earlier, quieter
 runs cited by the sections below.
 
+## 2026-11-08 update: exact block sizes and fan-out fast path
+
+`Arena.blockIndex` now uses a reciprocal multiply for non-power-of-two block
+sizes. Valid block offsets are exact multiples of the stride, so the multiply
+is exact. Exact 64-byte-aligned blocks halve the segment for large payloads:
+4 KiB uses 4160 B instead of 8192 B, 1 MiB uses 1048640 B instead of 2 MiB.
+Interleaved A/B with `--exact-blocks` is neutral (4 KiB 243 vs 243 ns, 1 MiB
+238 vs 237 ns), so the memory saving no longer costs latency.
+
+Fan-out topics can now use compact per-subscriber SPSC rings when
+`subscriber_overflow` is `drop_newest`/`block`; the publisher writes one
+handle per subscriber instead of a full ring entry. Measured publish-to-all
+p50 (64 B, 2/4 subscribers): 563/756 ns compact vs 568/777 ns generic in an
+interleaved A/B. The compact path is selected only when the publisher never
+has to evict from a subscriber ring.
+
 ## 2026-11-08 update: free-list lock placement and batch 64
 
 `perf annotate` on the 64 B throughput shape showed the consumer's free-list

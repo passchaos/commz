@@ -18,6 +18,9 @@ const platform = commz.platform;
 /// Base CPU for the requester/producer. The responder/consumer uses
 /// `cpu_base + 2`, and MPMC workers use `cpu_base + index * 2`.
 var cpu_base: u32 = 2;
+/// Use exact 64-byte-aligned block sizes instead of power-of-two sizes. The
+/// arena's reciprocal index makes non-power-of-two validation division-free.
+var exact_blocks = false;
 
 const Case = struct {
     payload_size: usize,
@@ -164,9 +167,13 @@ fn runCase(
     trusted_local: bool,
     total_timing: bool,
 ) !void {
-    // Power-of-two block sizes let the arena validate offsets with a mask
-    // instead of a division.
-    const block_size = nextPowerOfTwo(commz.abi.block_header_bytes + case.payload_size);
+    // Power-of-two block sizes let the arena validate offsets with a mask;
+    // exact 64-byte-aligned blocks halve memory for large payloads and the
+    // reciprocal index keeps them division-free.
+    const block_size = if (exact_blocks)
+        std.mem.alignForward(u64, commz.abi.block_header_bytes + case.payload_size, 64)
+    else
+        nextPowerOfTwo(commz.abi.block_header_bytes + case.payload_size);
     // Inline storage is only reachable for payloads within the inline limit.
     // Disabling it for larger payloads lets single-block topics use the direct
     // handoff path instead of the ring.
@@ -463,7 +470,10 @@ fn runMultiProcess(
     ring_capacity: u64,
     total_timing: bool,
 ) !void {
-    const block_size = nextPowerOfTwo(commz.abi.block_header_bytes + case.payload_size);
+    const block_size = if (exact_blocks)
+        std.mem.alignForward(u64, commz.abi.block_header_bytes + case.payload_size, 64)
+    else
+        nextPowerOfTwo(commz.abi.block_header_bytes + case.payload_size);
     const effective_inline: u16 = if (case.payload_size <= inline_limit) inline_limit else 0;
     const qos: commz.Qos = .{
         .history = .keep_all,
@@ -670,7 +680,8 @@ fn fanoutSubscriber(ctx: *FanoutContext, id: usize) void {
     while (ctx.ready.load(.acquire) < ctx.subscribers + 1) std.atomic.spinLoopHint();
 
     while (!ctx.stop.load(.acquire)) {
-        const maybe = subscriber.takeSpinBlocking(ctx.timeout_ns, ctx.spin_ns) catch {
+        const maybe = subscriber.takeSpinBlocking(ctx.timeout_ns, ctx.spin_ns) catch |err| {
+            std.debug.print("fanout subscriber slot={d} error={s}\n", .{ subscriber.slot_index, @errorName(err) });
             _ = ctx.errors.fetchAdd(1, .acq_rel);
             return;
         };
@@ -706,7 +717,7 @@ fn runFanout(
         .spsc = true,
         .track_stats = false,
         .max_subscribers = @intCast(subscribers),
-        .subscriber_overflow = .drop_oldest,
+        .subscriber_overflow = .drop_newest,
         .qos = .{ .history = .keep_all, .overflow = .block, .liveliness = .manual_by_node },
     });
     defer topic.deinit();
@@ -738,7 +749,17 @@ fn runFanout(
         const target = (index + 1) * subscribers;
         const deadline = platform.monotonicNanos() + 5_000_000_000;
         while (ctx.acks.load(.acquire) < target) {
-            if (platform.monotonicNanos() > deadline) return error.FanoutTimeout;
+            if (platform.monotonicNanos() > deadline) {
+                std.debug.print("fanout timeout index={d} acks={d} target={d}\n", .{ index, ctx.acks.load(.acquire), target });
+                const slots = topic.segment.subscriberSlots();
+                var s: u32 = 0;
+                while (s < topic.max_subscribers) : (s += 1) {
+                    std.debug.print("  slot {d} state={d} head={d} tail={d}\n", .{
+                        s, slots[s].state.load(.acquire), slots[s].ring_head.load(.acquire), slots[s].ring_tail.load(.acquire),
+                    });
+                }
+                return error.FanoutTimeout;
+            }
             std.atomic.spinLoopHint();
         }
         latencies[index] = platform.monotonicNanos() - start;
@@ -1292,6 +1313,8 @@ pub fn main(init: std.process.Init.Minimal) !void {
             trusted_local = true;
         } else if (std.mem.eql(u8, arg, "--total-timing")) {
             total_timing = true;
+        } else if (std.mem.eql(u8, arg, "--exact-blocks")) {
+            exact_blocks = true;
         } else if (std.mem.eql(u8, arg, "--fanout")) {
             const value = arg_it.next() orelse return error.MissingValue;
             fanout_subscribers = try std.fmt.parseInt(usize, value, 10);
