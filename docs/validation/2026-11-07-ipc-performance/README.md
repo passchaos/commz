@@ -91,6 +91,16 @@ validated path is within run-to-run noise of the trusted path, and ordinary
 `publishBatch` moves from the old per-loan fallback (5.6/4.0 M msgs/s) to
 ~19.7/14.5 M. `--fanout-untrusted` selects the validated path in the bench.
 
+Fan-out reference reservation no longer uses a locked read-modify-write: the
+published block is still exclusively owned by the loan until the ring head
+stores, so the publisher sets the subscriber reference count directly. This
+covers both the batch path and single-sample `publishFanout`. Six interleaved
+A/B pairs at 4 subscribers (5 M messages, batch 64) improved from
+14.5-14.9 M to 16.1-16.6 M msgs/s (+10-11%) with every pair improving; 2
+subscribers moved from a ~18.9 M to a ~20.6 M median in a noisier run. Fan-out
+latency p50 at 2 subscribers improved ~2-3% (583 -> 568 ns); the 4-subscriber
+latency stayed within run-to-run noise.
+
 ## 2026-11-08 update: free-list lock placement and batch 64
 
 `perf annotate` on the 64 B throughput shape showed the consumer's free-list

@@ -1150,19 +1150,15 @@ pub const Publisher = struct {
         // outcome (including a partially published prefix).
         if (comptime !trusted) try self.validateFanoutBatch(loans, max_count);
 
-        // Mark each block published, then reserve the N-1 non-loan references
-        // with one atomic add per sample. No handle is visible to a subscriber
-        // until the ring head stores below.
+        // Mark each block published and reserve one reference per subscriber.
+        // The loan exclusively owns the block until the ring head stores
+        // below, so the publisher can set the reference count directly instead
+        // of a locked read-modify-write per sample.
         var reserved: usize = 0;
         while (reserved < max_count) : (reserved += 1) {
             const block = loans[reserved].block orelse return error.InvalidState;
             topic.arena.markPublishedAssumeLoaned(block, loans[reserved].handle);
-        }
-        if (active > 1) {
-            reserved = 0;
-            while (reserved < max_count) : (reserved += 1) {
-                _ = loans[reserved].block.?.refcount.fetchAdd(@intCast(active - 1), .acq_rel);
-            }
+            if (active > 1) block.refcount.store(@intCast(active), .release);
         }
 
         for (self.slot_snapshot[0..active], 0..) |_, position| {
@@ -1212,7 +1208,18 @@ pub const Publisher = struct {
         var loan_ref_owned = is_block;
         if (is_block and active_count > 1) {
             prepaid = active_count - 1;
-            topic.arena.retainMany(entry.handle, @intCast(prepaid)) catch return error.InvalidState;
+            // The published block is still exclusively owned by this loan, so
+            // its subscriber reference count can be set directly instead of a
+            // locked read-modify-write.
+            if (sample) |pending| {
+                if (pending.block) |block| {
+                    block.refcount.store(@intCast(active_count), .release);
+                } else {
+                    topic.arena.retainMany(entry.handle, @intCast(prepaid)) catch return error.InvalidState;
+                }
+            } else {
+                topic.arena.retainMany(entry.handle, @intCast(prepaid)) catch return error.InvalidState;
+            }
         }
 
         var delivered: usize = 0;
