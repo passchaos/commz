@@ -7,6 +7,7 @@ const types = @import("types.zig");
 const qos_mod = @import("qos.zig");
 const Topic = @import("../shm/topic.zig").Topic;
 const topic_mod = @import("../shm/topic.zig");
+const broker_mod = @import("../discovery/broker.zig");
 
 pub const Options = struct {
     name: []const u8 = "commz",
@@ -51,6 +52,29 @@ pub const Participant = struct {
     pub fn attachTopic(self: *Participant, fd: std.posix.fd_t, qos: qos_mod.Qos) Error!*Topic {
         if (self.topics.items.len >= types.Limits.max_segments_per_participant) return error.TooManyTopics;
         const topic = try Topic.attach(self.allocator, fd, qos);
+        errdefer topic.deinit();
+        try self.topics.append(self.allocator, topic);
+        return topic;
+    }
+
+    /// Register a topic with the local discovery broker so peers can find it
+    /// by name instead of receiving an out-of-band descriptor.
+    pub fn registerTopic(self: *Participant, topic: *Topic, broker_path: []const u8) !void {
+        _ = self;
+        const client = broker_mod.Client.init(broker_path);
+        try client.registerTopic(topic);
+    }
+
+    /// Look up, attach and adopt a topic by name. The caller can then call
+    /// `Topic.subscribe()` for a fan-out subscriber slot.
+    pub fn openTopic(
+        self: *Participant,
+        name: []const u8,
+        broker_path: []const u8,
+        qos: qos_mod.Qos,
+    ) !*Topic {
+        const client = broker_mod.Client.init(broker_path);
+        const topic = (try client.openTopic(self.allocator, name, qos)) orelse return error.TopicNotFound;
         errdefer topic.deinit();
         try self.topics.append(self.allocator, topic);
         return topic;

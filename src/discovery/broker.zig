@@ -9,7 +9,9 @@ const posix = std.posix;
 const abi = @import("../abi.zig");
 const control = @import("../ipc/control.zig");
 const platform = @import("../platform.zig");
-const Topic = @import("../shm/topic.zig").Topic;
+const topic_mod = @import("../shm/topic.zig");
+const Topic = topic_mod.Topic;
+const qos_mod = @import("../core/qos.zig");
 
 pub const max_entries: usize = 1024;
 
@@ -327,6 +329,34 @@ pub const Client = struct {
         return .{ .message = result.message, .fd = result.fd.? };
     }
 
+    /// Look up a registered topic and attach it. This is the automatic
+    /// connect path: the broker returns the segment descriptor, the caller
+    /// does not need an out-of-band offer. The caller owns the topic.
+    pub fn openTopic(self: *const Client, allocator: std.mem.Allocator, name: []const u8, qos: qos_mod.Qos) !?*Topic {
+        var offer = (try self.lookup(name)) orelse return null;
+        defer {
+            if (offer.fd >= 0) _ = std.c.close(offer.fd);
+        }
+        const topic = try Topic.attach(allocator, offer.fd, qos);
+        offer.fd = -1;
+        return topic;
+    }
+
+    pub const OpenedSubscriber = struct {
+        topic: *Topic,
+        subscriber: topic_mod.Subscriber,
+    };
+
+    /// Look up, attach and subscribe in one step. Fan-out topics claim a
+    /// subscriber slot and receive late-joiner history. The caller owns both
+    /// the topic and the subscriber and must deinit the subscriber first.
+    pub fn openSubscriber(self: *const Client, allocator: std.mem.Allocator, name: []const u8, qos: qos_mod.Qos) !?OpenedSubscriber {
+        const topic = (try self.openTopic(allocator, name, qos)) orelse return null;
+        errdefer topic.deinit();
+        const subscriber = try topic.subscribe();
+        return .{ .topic = topic, .subscriber = subscriber };
+    }
+
     pub fn unregister(self: *const Client, name: []const u8) Error!bool {
         var message = control.ControlMessage.initControl(.unregister);
         if (name.len == 0 or name.len > abi.max_name_len) return error.InvalidName;
@@ -449,6 +479,85 @@ test "broker: heartbeat refreshes TTL and expired entries are purged" {
     try std.testing.expect((try client.lookup("ttl/topic")) == null);
     try client.shutdown();
 
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
+    try std.testing.expectEqual(@as(c_int, 0), status);
+}
+
+test "broker: openSubscriber auto-connects fan-out topics with history" {
+    var path_buffer: [108]u8 = undefined;
+    const path = try std.fmt.bufPrint(path_buffer[0..], "/tmp/commz-broker-fanout-{d}.sock", .{std.c.getpid()});
+
+    const broker = try Broker.init(std.heap.c_allocator, path);
+    defer broker.deinit();
+    const client = Client.init(path);
+
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "broker/fanout",
+        .block_size = 128,
+        .block_count = 16,
+        .ring_capacity = 8,
+        .spsc = true,
+        .track_stats = true,
+        .max_subscribers = 3,
+        .history_depth = 2,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer topic.deinit();
+
+    const pid = std.c.fork();
+    if (pid < 0) return error.ForkFailed;
+    if (pid == 0) {
+        broker.run() catch std.c._exit(1);
+        std.c._exit(0);
+    }
+
+    try client.registerTopic(topic);
+    var publisher = topic.publisher();
+    var value: u8 = 0;
+    while (value < 2) : (value += 1) {
+        var loan = try publisher.loan();
+        loan.payload[0] = value;
+        try loan.setLength(1);
+        try std.testing.expectEqual(topic_mod.PublishResult.published, try publisher.publish(&loan));
+    }
+
+    var first = (try client.openSubscriber(std.testing.allocator, "broker/fanout", .{})).?;
+    defer {
+        first.subscriber.deinit();
+        first.topic.deinit();
+    }
+    value = 0;
+    while (value < 2) : (value += 1) {
+        var received = (try first.subscriber.take()) orelse return error.MissingSample;
+        try std.testing.expectEqual(value, received.payload[0]);
+        received.release();
+    }
+
+    // Publish a live sample, then open a second subscriber. The late joiner
+    // must receive the last two history samples (1 and 2).
+    var loan = try publisher.loan();
+    loan.payload[0] = 2;
+    try loan.setLength(1);
+    try std.testing.expectEqual(topic_mod.PublishResult.published, try publisher.publish(&loan));
+
+    var second = (try client.openSubscriber(std.testing.allocator, "broker/fanout", .{})).?;
+    defer {
+        second.subscriber.deinit();
+        second.topic.deinit();
+    }
+    value = 1;
+    while (value < 3) : (value += 1) {
+        var received = (try second.subscriber.take()) orelse return error.MissingSample;
+        try std.testing.expectEqual(value, received.payload[0]);
+        received.release();
+    }
+    var live = (try first.subscriber.take()) orelse return error.MissingSample;
+    try std.testing.expectEqual(@as(u8, 2), live.payload[0]);
+    live.release();
+
+    try std.testing.expect(try client.unregister("broker/fanout"));
+    try client.shutdown();
     var status: c_int = 0;
     _ = std.c.waitpid(pid, &status, 0);
     try std.testing.expectEqual(@as(c_int, 0), status);
