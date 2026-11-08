@@ -212,3 +212,25 @@ test "dmabuf: non-page-aligned requests are rejected" {
     try std.testing.expectError(error.NotPageAligned, DmaBuf.createFromMemfd(0, 1, 4096));
     try std.testing.expectError(error.NotPageAligned, DmaBuf.createFromMemfd(0, 0, 1));
 }
+
+test "dmabuf: descriptor received over SCM_RIGHTS is adopted" {
+    const control = @import("../ipc/control.zig");
+    var pair = try control.socketPair();
+    defer {
+        pair[0].close();
+        pair[1].close();
+    }
+
+    const fd = try posix.memfd_create("commz-dmabuf-offer", posix.MFD.CLOEXEC);
+    defer _ = std.c.close(fd);
+    if (std.c.ftruncate(fd, 4096) != 0) return error.InvalidArgument;
+
+    try pair[0].sendFdOffer("dmabuf/test", control.FdKind.dma_buf, fd);
+    var offer = try pair[1].receiveFdOffer();
+    var buffer = try DmaBuf.fromFd(offer.fd, 4096);
+    offer.fd = -1;
+    defer buffer.deinit();
+
+    @memcpy(buffer.slice()[0..4], "data");
+    try std.testing.expectEqualStrings("data", buffer.slice()[0..4]);
+}

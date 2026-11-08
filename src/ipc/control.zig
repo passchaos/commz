@@ -26,6 +26,17 @@ pub const Kind = enum(u16) {
     shutdown = 9,
     list = 10,
     list_reply = 11,
+    /// One arbitrary file descriptor (DMA-BUF, CUDA IPC handle, eventfd, ...)
+    /// with a name and a kind tag.
+    fd_offer = 12,
+};
+
+/// Descriptor kinds carried by `fd_offer`.
+pub const FdKind = struct {
+    pub const generic: u32 = 0;
+    pub const dma_buf: u32 = 1;
+    pub const cuda_ipc: u32 = 2;
+    pub const eventfd: u32 = 3;
 };
 
 pub const Status = struct {
@@ -55,8 +66,10 @@ pub const ControlMessage = extern struct {
     /// Block payload geometry.
     user_header_bytes: u16 = 0,
     payload_alignment: u16 = 8,
+    /// Kind tag for `fd_offer` (`FdKind`).
+    fd_kind: u32 = 0,
     name: [abi.max_name_len]u8 = [_]u8{0} ** abi.max_name_len,
-    _reserved: [12]u8 = [_]u8{0} ** 12,
+    _reserved: [8]u8 = [_]u8{0} ** 8,
 
     pub fn initOffer(name: []const u8, segment_id: u32, layout: abi.Layout, block_size: u64, block_count: u64, ring_capacity: u64, generation: u64) !ControlMessage {
         return initSegmentRecord(.offer_segment, name, segment_id, layout, block_size, block_count, ring_capacity, generation);
@@ -64,6 +77,16 @@ pub const ControlMessage = extern struct {
 
     pub fn initRegister(name: []const u8, segment_id: u32, layout: abi.Layout, block_size: u64, block_count: u64, ring_capacity: u64, generation: u64) !ControlMessage {
         return initSegmentRecord(.register, name, segment_id, layout, block_size, block_count, ring_capacity, generation);
+    }
+
+    pub fn initFdOffer(name: []const u8, fd_kind: u32) !ControlMessage {
+        if (name.len == 0 or name.len > abi.max_name_len) return error.InvalidName;
+        var message = ControlMessage{};
+        message.kind = @intFromEnum(Kind.fd_offer);
+        message.fd_count = 1;
+        message.fd_kind = fd_kind;
+        @memcpy(message.name[0..name.len], name);
+        return message;
     }
 
     pub fn initList() ControlMessage {
@@ -133,15 +156,17 @@ pub const ControlMessage = extern struct {
             .offer_segment, .register, .lookup_reply => true,
             else => false,
         };
-        const needs_name = carries_segment or kind == .lookup or kind == .unregister;
+        const carries_fd = carries_segment or kind == .fd_offer;
+        const needs_name = carries_segment or kind == .lookup or kind == .unregister or kind == .fd_offer;
         if (needs_name and self.nameSlice().len == 0) return error.InvalidName;
 
         if (kind == .lookup_reply and self.status == Status.not_found) {
             if (self.fd_count != 0) return error.UnexpectedDescriptor;
             return;
         }
+        if (carries_fd and self.fd_count != 1) return error.MissingDescriptor;
+        if (!carries_fd and self.fd_count != 0) return error.UnexpectedDescriptor;
         if (carries_segment) {
-            if (self.fd_count != 1) return error.MissingDescriptor;
             const layout = abi.Layout.compute(
                 self.block_size,
                 self.block_count,
@@ -153,8 +178,6 @@ pub const ControlMessage = extern struct {
                 std.heap.page_size_min,
             ) catch return error.InvalidLayout;
             if (layout.total_size != self.total_size) return error.InvalidLayout;
-        } else if (self.fd_count != 0) {
-            return error.UnexpectedDescriptor;
         }
     }
 };
@@ -167,6 +190,10 @@ pub const Offer = struct {
         return self.message.nameSlice();
     }
 
+    pub fn fdKind(self: *const Offer) u32 {
+        return self.message.fd_kind;
+    }
+
     pub fn close(self: *Offer) void {
         _ = std.c.close(self.fd);
         self.fd = -1;
@@ -176,6 +203,26 @@ pub const Offer = struct {
 const cmsg_align = @alignOf(std.posix.system.cmsghdr);
 const cmsg_data_offset = std.mem.alignForward(usize, @sizeOf(std.posix.system.cmsghdr), cmsg_align);
 const cmsg_space = std.mem.alignForward(usize, cmsg_data_offset + @sizeOf(posix.fd_t), cmsg_align);
+
+pub const PeerCred = extern struct {
+    pid: i32,
+    uid: u32,
+    gid: u32,
+};
+
+fn peerCredLinux(fd: posix.fd_t) !PeerCred {
+    var cred: PeerCred = undefined;
+    var len: std.c.socklen_t = @sizeOf(PeerCred);
+    const rc = std.c.getsockopt(
+        fd,
+        @intCast(std.c.SOL.SOCKET),
+        @intCast(std.os.linux.SO.PEERCRED),
+        @ptrCast(&cred),
+        &len,
+    );
+    if (rc != 0 or len < @sizeOf(PeerCred)) return error.PeerCredFailed;
+    return cred;
+}
 
 pub const Connection = struct {
     fd: posix.fd_t,
@@ -299,9 +346,34 @@ pub const Connection = struct {
         return .{ .message = message, .fd = received_fd };
     }
 
+    /// Send an arbitrary descriptor with a name and a kind tag. The receiver
+    /// must use `receiveFdOffer`; the descriptor is duplicated into the peer
+    /// process by `SCM_RIGHTS`.
+    pub fn sendFdOffer(self: *Connection, name: []const u8, fd_kind: u32, descriptor: posix.fd_t) !void {
+        const message = try ControlMessage.initFdOffer(name, fd_kind);
+        try self.send(message, descriptor);
+    }
+
+    /// Receive an `fd_offer`. The caller owns the returned descriptor.
+    pub fn receiveFdOffer(self: *Connection) !Offer {
+        const result = try self.receive();
+        const kind = std.enums.fromInt(Kind, result.message.kind) orelse return error.InvalidKind;
+        if (kind != .fd_offer) return error.InvalidKind;
+        const fd = result.fd orelse return error.MissingDescriptor;
+        return .{ .message = result.message, .fd = fd };
+    }
+
     pub fn sendOffer(self: *Connection, message: ControlMessage, descriptor: posix.fd_t) !void {
         try message.validate();
         try self.send(message, descriptor);
+    }
+
+    /// Peer credentials captured at connect time. Linux uses `SO_PEERCRED`;
+    /// other platforms return `UnsupportedPlatform`. The caller decides which
+    /// uid/gid/pids are allowed.
+    pub fn peerCred(self: *const Connection) !PeerCred {
+        if (comptime builtin.os.tag == .linux) return peerCredLinux(self.fd);
+        return error.UnsupportedPlatform;
     }
 
     pub fn receiveOffer(self: *Connection) !Offer {
@@ -466,4 +538,54 @@ test "control: descriptor passing over a socket pair" {
     try std.testing.expectEqual(@as(u32, 7), offer.message.segment_id);
     try std.testing.expectEqualStrings("seg", offer.name());
     try std.testing.expect(offer.fd >= 0);
+}
+
+test "control: fd offer transfers an arbitrary descriptor" {
+    var pair = try socketPair();
+    defer {
+        pair[0].close();
+        pair[1].close();
+    }
+
+    const fd = try posix.memfd_create("commz-fd-offer", posix.MFD.CLOEXEC);
+    defer _ = std.c.close(fd);
+    if (std.c.ftruncate(fd, 4096) != 0) return error.TruncateFailed;
+    const payload = "hello";
+    if (std.c.pwrite(fd, payload.ptr, payload.len, 0) != payload.len) return error.WriteFailed;
+
+    try pair[0].sendFdOffer("graphics/dmabuf", FdKind.dma_buf, fd);
+    var offer = try pair[1].receiveFdOffer();
+    defer offer.close();
+    try std.testing.expectEqualStrings("graphics/dmabuf", offer.name());
+    try std.testing.expectEqual(FdKind.dma_buf, offer.fdKind());
+
+    var buffer: [payload.len]u8 = undefined;
+    const read_count = std.c.pread(offer.fd, &buffer, buffer.len, 0);
+    try std.testing.expectEqual(@as(isize, payload.len), read_count);
+    try std.testing.expectEqualStrings(payload, &buffer);
+}
+
+test "control: peer credentials identify the socket peer" {
+    var pair = try socketPair();
+    defer {
+        pair[0].close();
+        pair[1].close();
+    }
+
+    const cred = try pair[0].peerCred();
+    try std.testing.expectEqual(@as(i32, @intCast(std.c.getpid())), cred.pid);
+    try std.testing.expectEqual(@as(u32, @intCast(std.c.getuid())), cred.uid);
+}
+
+test "control: fd offer validation requires exactly one descriptor" {
+    var message = try ControlMessage.initFdOffer("fd/test", FdKind.generic);
+    try message.validate();
+    message.fd_count = 0;
+    try std.testing.expectError(error.MissingDescriptor, message.validate());
+    message.fd_count = 2;
+    try std.testing.expectError(error.TooManyDescriptors, message.validate());
+
+    var plain = ControlMessage.initControl(.heartbeat);
+    plain.fd_count = 1;
+    try std.testing.expectError(error.UnexpectedDescriptor, plain.validate());
 }

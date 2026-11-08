@@ -4,7 +4,7 @@
 iceoryx2-like local IPC and a minimal local RPC surface:
 
 - shared-memory topics with loan/publish/take/release, n:m fan-out subscriber slots, late-joiner history, user headers and payload alignment;
-- Unix-domain control plane with `SCM_RIGHTS` fd passing;
+- Unix-domain control plane with `SCM_RIGHTS` fd passing, generic descriptor offers (DMA-BUF/CUDA/eventfd) and peer credentials;
 - minimal request/reply RPC over IPC topics;
 - local discovery registry, UDS broker, auto-connect by name, and `commz-cli`/`commz-broker` tools;
 - single-host device memory (DMA-BUF, CUDA IPC, topology, NVML).
