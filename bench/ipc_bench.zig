@@ -753,8 +753,8 @@ fn runFanoutThroughput(
             std.atomic.spinLoopHint();
             continue;
         }
-        const pushed = publisher.publishBatch(loans[0..count]) catch
-            @panic("fanout throughput publishBatch failed");
+        const pushed = publisher.publishBatchTrusted(loans[0..count]) catch
+            @panic("fanout throughput publishBatchTrusted failed");
         produced += pushed;
         if (pushed < count) {
             for (loans[pushed..count]) |*pending| publisher.cancel(pending);

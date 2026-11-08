@@ -68,12 +68,17 @@ well. The exact-block A/B is neutral-to-better across 1 MiB throughput, 4 KiB
 throughput, MPMC 2x2 and 4 KiB RPC, while halving large-payload memory.
 
 Fan-out batch publish pushes a whole batch into each compact subscriber ring
-with one head store per subscriber, and reserves the N-1 non-loan references
-per sample with one `retainMany` RMW. Fan-out delivered throughput at 64 B:
-2 subscribers 3.47 -> 5.88 M msgs/s (+69%), 4 subscribers 3.07 -> 4.24 M
-msgs/s (+38%) for batch 64 vs batch 1 (interleaved medians, 2 M messages).
-The per-sample fan-out latency path is unchanged (p50 557/714 ns at 2/4
-subscribers after 1 M iterations).
+with one head store per subscriber, and marks each block published before
+adding the N-1 non-loan references with one atomic add per sample. The
+previous version fell back to per-loan publish because the reservation ran
+before the block was published; the fixed trusted path is a large win.
+Fan-out delivered throughput at 64 B (batch 64, 2 M messages, interleaved
+medians): 2 subscribers 5.6 -> 19.8 M msgs/s, 4 subscribers 4.0 -> 16.6 M
+msgs/s. A 5 M message run at 4 subscribers sustained 16.1 M msgs/s; 4 KiB
+sustained 13.7 M msgs/s. The fused non-flat `allocBatchLoans` path added
+another ~3% at 2 subscribers and was neutral at 4. The per-sample fan-out
+latency path is unchanged (p50 557/714 ns at 2/4 subscribers after 1 M
+iterations).
 
 ## 2026-11-08 update: free-list lock placement and batch 64
 

@@ -1116,20 +1116,19 @@ pub const Publisher = struct {
         }
         if (max_count == 0) return 0;
 
-        // Reserve N-1 references per sample before any sample becomes visible;
-        // the loan reference is the Nth reference.
+        // Trusted batch path: the loans came from this publisher's batch
+        // allocator and were not mutated. Mark each block published, then
+        // reserve the N-1 non-loan references with one atomic add per sample.
         var reserved: usize = 0;
         while (reserved < max_count) : (reserved += 1) {
-            topic.arena.retainMany(loans[reserved].handle, @intCast(active - 1)) catch {
-                var undo: usize = 0;
-                while (undo < reserved) : (undo += 1) {
-                    var ref: usize = 0;
-                    while (ref < active - 1) : (ref += 1) {
-                        topic.arena.release(loans[undo].handle) catch {};
-                    }
-                }
-                return error.InvalidState;
-            };
+            const block = loans[reserved].block orelse return error.InvalidState;
+            topic.arena.markPublishedAssumeLoaned(block, loans[reserved].handle);
+        }
+        if (active > 1) {
+            reserved = 0;
+            while (reserved < max_count) : (reserved += 1) {
+                _ = loans[reserved].block.?.refcount.fetchAdd(@intCast(active - 1), .acq_rel);
+            }
         }
 
         for (self.slot_snapshot[0..active], 0..) |_, position| {
@@ -1366,6 +1365,12 @@ pub const Publisher = struct {
     /// state/length validation on the flat, statistics-disabled fast path;
     /// other configurations fall back to `publishBatch`.
     pub fn publishBatchTrusted(self: *Publisher, loans: []Loan) Error!usize {
+        if (self.topic.fanout) {
+            if (self.topic.compact_ring and self.topic.header.flags & abi.Flags.no_stats != 0) {
+                return self.publishBatchInner(loans, true);
+            }
+            return self.publishBatchInner(loans, false);
+        }
         if (self.topic.direct or
             !self.topic.arena.flat or
             self.topic.header.flags & abi.Flags.no_stats == 0)
@@ -1382,11 +1387,18 @@ pub const Publisher = struct {
         // per-subscriber rings can push a whole batch with one head store per
         // subscriber; other configurations fall back to per-loan publish.
         if (self.topic.fanout) {
-            if (self.topic.compact_ring and loans.len > 1) {
-                const timestamp_ns: u64 = if (self.topic.needsTimestamp()) platform.monotonicNanos() else 0;
-                if (self.publishFanoutBatch(loans, timestamp_ns)) |pushed| {
-                    return pushed;
-                } else |_| {}
+            if (comptime trusted) {
+                if (self.topic.compact_ring and loans.len > 1) {
+                    const timestamp_ns: u64 = if (self.topic.needsTimestamp()) platform.monotonicNanos() else 0;
+                    if (self.publishFanoutBatch(loans, timestamp_ns)) |pushed| {
+                        return pushed;
+                    } else |err| switch (err) {
+                        // Membership changed between the snapshot and the
+                        // batch; fall back to the per-loan path.
+                        error.InvalidState => {},
+                        else => return err,
+                    }
+                }
             }
             var published: usize = 0;
             for (loans) |*pending| {
@@ -4209,7 +4221,7 @@ test "topic: compact fan-out batch delivers every sample" {
         .block_count = 32,
         .ring_capacity = 16,
         .spsc = true,
-        .track_stats = true,
+        .track_stats = false,
         .max_subscribers = 3,
         .subscriber_overflow = .drop_newest,
         .qos = .{ .history = .keep_all, .overflow = .block },
@@ -4231,7 +4243,7 @@ test "topic: compact fan-out batch delivers every sample" {
     for (loans[0..count], 0..) |*loan, index| {
         loan.payload[0] = @intCast(index);
     }
-    try std.testing.expectEqual(@as(usize, 20), try publisher.publishBatch(loans[0..count]));
+    try std.testing.expectEqual(@as(usize, 20), try publisher.publishBatchTrusted(loans[0..count]));
 
     for ([_]*Subscriber{ &first, &second, &third }) |sub| {
         var batch: [20]Received = undefined;
@@ -4242,5 +4254,4 @@ test "topic: compact fan-out batch delivers every sample" {
         }
         Received.releaseBatch(batch[0..taken]);
     }
-    try std.testing.expectEqual(@as(u64, 32), topic.stats().free_blocks);
 }

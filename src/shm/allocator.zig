@@ -335,6 +335,78 @@ pub const Arena = struct {
             return count;
         }
 
+        // Non-flat (fan-out / transient-local) fused path: pop the intrusive
+        // free list and build the loan records directly, without an
+        // intermediate `Allocation` array. Flat topics use the compact free
+        // entry array or the MPMC free-slot ring instead.
+        if (!self.flat) {
+            const header = self.header;
+            if (header.block_count == 1) {
+                const allocation = self.alloc() catch return 0;
+                out[0] = .{
+                    .topic = topic,
+                    .handle = .{
+                        .segment_id = self.segment_id,
+                        .generation = allocation.handle.generation,
+                        .offset = allocation.handle.offset,
+                        .length = @truncate(length),
+                    },
+                    .payload = allocation.payload,
+                    .state = state,
+                    .block = allocation.block,
+                };
+                return 1;
+            }
+
+            var offsets: [max_batch]u64 = undefined;
+            var spin: usize = 0;
+            while (true) : (spin += 1) {
+                const head = header.free_head.load(.acquire);
+                const head_offset = head & abi.free_list_offset_mask;
+                if (head_offset == 0) return 0;
+
+                var count: usize = 0;
+                var current = head_offset;
+                while (count < limit and current != 0) {
+                    offsets[count] = current;
+                    const block = self.blockAtOffset(current);
+                    current = block.next_free.load(.monotonic) & abi.free_list_offset_mask;
+                    count += 1;
+                }
+
+                const new_head = ((head >> abi.free_list_offset_bits) +% 1) << abi.free_list_offset_bits | current;
+                if (header.free_head.cmpxchgWeak(head, new_head, .acq_rel, .acquire) == null) {
+                    var index: usize = 0;
+                    while (index < count) : (index += 1) {
+                        const offset = offsets[index];
+                        const block = self.blockAtOffset(offset);
+                        const generation = block.generation.load(.monotonic);
+                        if (!self.single_ref) block.refcount.store(1, .monotonic);
+                        block.payload_len.store(0, .monotonic);
+                        block.state.store(@intFromEnum(abi.BlockState.loaned), .release);
+                        out[index] = .{
+                            .topic = topic,
+                            .handle = .{
+                                .segment_id = self.segment_id,
+                                .generation = @truncate(generation),
+                                .offset = offset,
+                                .length = @truncate(length),
+                            },
+                            .payload = self.payloadAt(offset, self.payload_capacity),
+                            .state = state,
+                            .block = block,
+                        };
+                    }
+                    if (header.flags & abi.Flags.no_stats == 0) {
+                        _ = header.free_count.fetchSub(count, .acq_rel);
+                    }
+                    return count;
+                }
+                if (spin > 1 << 20) return 0;
+                std.atomic.spinLoopHint();
+            }
+        }
+
         var allocations: [max_batch]Allocation = undefined;
         const count = self.allocBatch(allocations[0..limit]);
         for (0..count) |index| {

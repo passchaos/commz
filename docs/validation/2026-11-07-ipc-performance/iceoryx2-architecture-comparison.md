@@ -283,7 +283,7 @@ From `iceoryx2-fair-comparison.md` (5 rounds, 64 B/4 KiB, total-loop timing):
 | Batched in-process throughput | up to 137 M/s | per-sample API |
 | CPU per delivered message | 483 ns | 632 ns |
 | Fan-out publish-to-all p50, 2/4 subscribers | 543/692 ns | publisher-side 352/464 ns with non-receiving subscribers (not comparable to full delivery) |
-| Fan-out delivered throughput, 2/4 subscribers | 5.88/4.24 M published/s (batch 64) | not measured in the same shape |
+| Fan-out delivered throughput, 2/4 subscribers | 19.8/16.6 M published/s (batch 64) | not measured in the same shape |
 
 Caveats: shared `powersave` host, different benchmark shapes, iceoryx2 `ipc`
 runs both participants in one process, commz's cross-process numbers use a real
