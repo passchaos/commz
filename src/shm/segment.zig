@@ -58,6 +58,7 @@ pub const Error = error{
     InvalidConfiguration,
     TruncateFailed,
     CreateFailed,
+    DoesNotExist,
     InvalidHeader,
     VersionMismatch,
     SegmentTooLarge,
@@ -79,19 +80,7 @@ pub const Segment = struct {
         if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.UnsupportedPlatform;
         if (config.name.len == 0 or config.name.len > abi.max_name_len) return error.InvalidName;
 
-        const layout = abi.Layout.compute(
-            config.block_size,
-            config.block_count,
-            config.ring_capacity,
-            config.max_subscribers,
-            config.history_depth,
-            config.user_header_bytes,
-            config.payload_alignment,
-            page_size,
-        ) catch |err| switch (err) {
-            error.LayoutOverflow => return error.SegmentTooLarge,
-            else => return error.InvalidConfiguration,
-        };
+        const layout = try computeLayout(config);
 
         const fd = try createSharedFd(config.name, layout.total_size);
         errdefer _ = std.c.close(fd);
@@ -124,6 +113,61 @@ pub const Segment = struct {
         };
         try segment.initialize(config, layout);
         return segment;
+    }
+
+    /// Create a named POSIX shared-memory segment. The name is kept in the
+    /// filesystem namespace (for example `/dev/shm` on Linux); the registry is
+    /// responsible for unlinking it when the owner exits.
+    pub fn createNamed(segment_name: []const u8, shm_name: []const u8, config: Config) Error!Segment {
+        if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.UnsupportedPlatform;
+        if (segment_name.len == 0 or segment_name.len > abi.max_name_len) return error.InvalidName;
+        const layout = try computeLayout(config);
+        const fd = try createNamedFd(shm_name, layout.total_size);
+        errdefer _ = std.c.close(fd);
+
+        const memory = try posix.mmap(
+            null,
+            @intCast(layout.total_size),
+            .{ .READ = true, .WRITE = true },
+            if (builtin.os.tag == .linux)
+                .{ .TYPE = .SHARED, .POPULATE = config.prefault }
+            else
+                .{ .TYPE = .SHARED },
+            fd,
+            0,
+        );
+        errdefer posix.munmap(memory);
+        if (builtin.os.tag == .linux) {
+            posix.madvise(memory.ptr, memory.len, std.posix.MADV.HUGEPAGE) catch {};
+        }
+        const locked = config.lock_memory and
+            std.c.mlock(@ptrCast(memory.ptr), memory.len) == 0;
+
+        var segment = Segment{
+            .fd = fd,
+            .memory = memory,
+            .header = @ptrCast(@alignCast(memory.ptr)),
+            .owns_fd = true,
+            .owns_mapping = true,
+            .locked = locked,
+        };
+        try segment.initialize(config, layout);
+        return segment;
+    }
+
+    /// Attach to a named POSIX shared-memory segment.
+    pub fn attachNamed(shm_name: []const u8) Error!Segment {
+        if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.UnsupportedPlatform;
+        if (shm_name.len == 0 or shm_name.len >= 108 or shm_name[0] != '/') return error.InvalidName;
+        var name_buf: [108]u8 = [_]u8{0} ** 108;
+        @memcpy(name_buf[0..shm_name.len], shm_name);
+        const flags: c_int = @intCast(@as(u32, @bitCast(std.c.O{ .ACCMODE = .RDWR })));
+        const fd = std.c.shm_open(@ptrCast(&name_buf), flags, @as(c_uint, 0));
+        if (fd < 0) return error.DoesNotExist;
+        return attach(fd) catch |err| {
+            _ = std.c.close(fd);
+            return err;
+        };
     }
 
     /// Attach to a segment received over a control plane. The caller owns `fd`
@@ -393,6 +437,36 @@ pub const Segment = struct {
 
     pub fn segmentId(self: *const Segment) u32 {
         return self.header.segment_id;
+    }
+
+    fn computeLayout(config: Config) Error!abi.Layout {
+        return abi.Layout.compute(
+            config.block_size,
+            config.block_count,
+            config.ring_capacity,
+            config.max_subscribers,
+            config.history_depth,
+            config.user_header_bytes,
+            config.payload_alignment,
+            page_size,
+        ) catch |err| switch (err) {
+            error.LayoutOverflow => return error.SegmentTooLarge,
+            else => return error.InvalidConfiguration,
+        };
+    }
+
+    fn createNamedFd(shm_name: []const u8, size: u64) Error!posix.fd_t {
+        if (shm_name.len == 0 or shm_name.len >= 108 or shm_name[0] != '/') return error.InvalidName;
+        var name_buf: [108]u8 = [_]u8{0} ** 108;
+        @memcpy(name_buf[0..shm_name.len], shm_name);
+        const flags: c_int = @intCast(@as(u32, @bitCast(std.c.O{ .ACCMODE = .RDWR, .CREAT = true, .EXCL = true })));
+        const fd = std.c.shm_open(@ptrCast(&name_buf), flags, @as(c_uint, 0o600));
+        if (fd < 0) return error.CreateFailed;
+        if (std.c.ftruncate(fd, @intCast(size)) != 0) {
+            _ = std.c.close(fd);
+            return error.TruncateFailed;
+        }
+        return fd;
     }
 
     fn createSharedFd(segment_name: []const u8, size: u64) Error!posix.fd_t {

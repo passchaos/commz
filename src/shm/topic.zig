@@ -299,6 +299,16 @@ pub const Topic = struct {
     /// Create a topic in a fresh memfd segment. The returned pointer is stable;
     /// endpoints keep a borrowed reference to it.
     pub fn create(allocator: std.mem.Allocator, config: CreateConfig) Error!*Topic {
+        return createInternal(allocator, config, null);
+    }
+
+    /// Create a topic in a named POSIX shared-memory segment. The registry is
+    /// responsible for unlinking the name when the owner exits.
+    pub fn createNamed(allocator: std.mem.Allocator, config: CreateConfig, shm_name: []const u8) Error!*Topic {
+        return createInternal(allocator, config, shm_name);
+    }
+
+    fn createInternal(allocator: std.mem.Allocator, config: CreateConfig, named_shm: ?[]const u8) Error!*Topic {
         try config.qos.validate();
         if (config.inline_max_bytes > abi.inline_payload_capacity) return error.InvalidConfiguration;
         if (config.max_subscribers == 0 or config.max_subscribers > abi.max_fanout_subscribers) {
@@ -355,7 +365,7 @@ pub const Topic = struct {
         const flat_spsc = flat_free and config.spsc;
         topic.prefetch_block_headers =
             !flat_spsc and config.block_size >= 4096 and config.block_size <= 65536;
-        topic.segment = try Segment.create(.{
+        const segment_config = segment_mod.Config{
             .name = config.name,
             .segment_id = config.segment_id,
             .block_size = config.block_size,
@@ -374,7 +384,11 @@ pub const Topic = struct {
             .history_depth = config.history_depth,
             .prefault = config.prefault,
             .lock_memory = config.lock_memory,
-        });
+        };
+        topic.segment = if (named_shm) |shm_name|
+            try Segment.createNamed(config.name, shm_name, segment_config)
+        else
+            try Segment.create(segment_config);
         errdefer topic.segment.deinit();
         topic.header = topic.segment.header;
         topic.arena = Arena.init(&topic.segment);
@@ -395,15 +409,29 @@ pub const Topic = struct {
     /// Attach to a segment received over a control plane. The topic takes
     /// ownership of `fd` on success.
     pub fn attach(allocator: std.mem.Allocator, fd: std.posix.fd_t, qos: qos_mod.Qos) Error!*Topic {
-        try qos.validate();
+        const segment = try Segment.attach(fd);
+        return attachFromSegment(allocator, segment, qos);
+    }
 
-        const topic = try allocator.create(Topic);
+    /// Attach to a named POSIX shared-memory segment.
+    pub fn attachNamed(allocator: std.mem.Allocator, shm_name: []const u8, qos: qos_mod.Qos) Error!*Topic {
+        const segment = try Segment.attachNamed(shm_name);
+        return attachFromSegment(allocator, segment, qos);
+    }
+
+    fn attachFromSegment(allocator: std.mem.Allocator, segment_in: Segment, qos: qos_mod.Qos) Error!*Topic {
+        try qos.validate();
+        var segment = segment_in;
+        const topic = allocator.create(Topic) catch |err| {
+            segment.deinit();
+            return err;
+        };
         errdefer allocator.destroy(topic);
 
         topic.* = undefined;
         topic.allocator = allocator;
         topic.wake_event = null;
-        topic.segment = try Segment.attach(fd);
+        topic.segment = segment;
         errdefer topic.segment.deinit();
         topic.header = topic.segment.header;
         topic.direct = topic.header.flags & abi.Flags.direct != 0;

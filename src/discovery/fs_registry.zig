@@ -1,0 +1,411 @@
+//! Daemonless filesystem service registry.
+//!
+//! A topic creator writes a small metadata file under a registry directory and
+//! creates a named POSIX shared-memory segment (`shm_open`). Peers discover the
+//! topic by name, read the metadata, and attach the named segment directly.
+//! There is no broker process on the data or control path.
+//!
+//! Creation is atomic: the metadata is written to a temporary file and
+//! hard-linked into place; `link` fails if another creator won the race. The
+//! loser unlinks its own segment and attaches the winner's. A dead owner is
+//! detected by pid liveness; `reap` unlinks its metadata and segment name.
+
+const std = @import("std");
+const builtin = @import("builtin");
+const posix = std.posix;
+const abi = @import("../abi.zig");
+const qos_mod = @import("../core/qos.zig");
+const platform = @import("../platform.zig");
+const Topic = @import("../shm/topic.zig").Topic;
+const topic_mod = @import("../shm/topic.zig");
+
+pub const magic: u64 = 0x434D_5A46_5352_4547; // "CMZFSREG"
+pub const version: u32 = 1;
+pub const max_name: usize = 64;
+pub const max_shm_name: usize = 96;
+
+pub const Entry = extern struct {
+    magic: u64 = magic,
+    version: u32 = version,
+    _pad0: u32 = 0,
+    name: [max_name]u8 = [_]u8{0} ** max_name,
+    shm_name: [max_shm_name]u8 = [_]u8{0} ** max_shm_name,
+    owner_pid: u32 = 0,
+    segment_id: u32 = 0,
+    total_size: u64 = 0,
+    block_size: u64 = 0,
+    block_count: u64 = 0,
+    ring_capacity: u64 = 0,
+    max_subscribers: u32 = 1,
+    history_depth: u32 = 0,
+    user_header_bytes: u16 = 0,
+    payload_alignment: u16 = 8,
+    qos_reliability: u8 = 0,
+    qos_history: u8 = 0,
+    qos_durability: u8 = 0,
+    qos_liveliness: u8 = 0,
+    qos_overflow: u8 = 0,
+    _pad1: [3]u8 = [_]u8{0} ** 3,
+    qos_depth: u32 = 16,
+    deadline_ns: u64 = 0,
+    lifespan_ns: u64 = 0,
+    lease_ns: u64 = 0,
+    generation: u64 = 0,
+    created_ns: u64 = 0,
+
+    pub fn nameSlice(self: *const Entry) []const u8 {
+        const len = std.mem.indexOfScalar(u8, &self.name, 0) orelse self.name.len;
+        return self.name[0..len];
+    }
+
+    pub fn shmNameSlice(self: *const Entry) []const u8 {
+        const len = std.mem.indexOfScalar(u8, &self.shm_name, 0) orelse self.shm_name.len;
+        return self.shm_name[0..len];
+    }
+
+    pub fn qos(self: *const Entry) !qos_mod.Qos {
+        return .{
+            .reliability = std.enums.fromInt(qos_mod.Reliability, self.qos_reliability) orelse
+                return error.InvalidEntry,
+            .history = std.enums.fromInt(qos_mod.History, self.qos_history) orelse
+                return error.InvalidEntry,
+            .durability = std.enums.fromInt(qos_mod.Durability, self.qos_durability) orelse
+                return error.InvalidEntry,
+            .liveliness = std.enums.fromInt(qos_mod.Liveliness, self.qos_liveliness) orelse
+                return error.InvalidEntry,
+            .overflow = std.enums.fromInt(qos_mod.OverflowPolicy, self.qos_overflow) orelse
+                return error.InvalidEntry,
+            .depth = self.qos_depth,
+            .deadline_ns = if (self.deadline_ns != 0) self.deadline_ns else null,
+            .lifespan_ns = if (self.lifespan_ns != 0) self.lifespan_ns else null,
+            .liveliness_lease_ns = if (self.lease_ns != 0) self.lease_ns else null,
+        };
+    }
+};
+
+pub const OpenResult = struct {
+    topic: *Topic,
+    created: bool,
+};
+
+pub const Registry = struct {
+    allocator: std.mem.Allocator,
+    root: []const u8,
+
+    pub fn init(allocator: std.mem.Allocator, root: []const u8) Registry {
+        return .{ .allocator = allocator, .root = root };
+    }
+
+    pub fn createOrOpen(self: Registry, name: []const u8, config: topic_mod.CreateConfig) !OpenResult {
+        try self.ensureRoot();
+        if (try self.open(name)) |topic| return .{ .topic = topic, .created = false };
+
+        var shm_buf: [max_shm_name]u8 = undefined;
+        const shm_name = try std.fmt.bufPrint(&shm_buf, "/commz-{x}-{d}-{x}", .{
+            hashName(name),
+            platform.pid(),
+            platform.randomU32(),
+        });
+        var topic_config = config;
+        topic_config.name = name;
+        var topic = try Topic.createNamed(self.allocator, topic_config, shm_name);
+        errdefer topic.deinit();
+
+        const entry = entryFromTopic(name, shm_name, topic);
+        var meta_buf: [256]u8 = undefined;
+        const meta = try self.metaPathZ(name, &meta_buf);
+        var temp_buf: [256]u8 = undefined;
+        const temp = try std.fmt.bufPrintZ(&temp_buf, "{s}/.tmp-{d}-{x}", .{
+            self.root,
+            platform.pid(),
+            platform.randomU32(),
+        });
+        try writeFile(temp.ptr, std.mem.asBytes(&entry));
+        defer _ = std.c.unlink(temp.ptr);
+
+        if (std.c.link(temp.ptr, meta.ptr) != 0) {
+            // Another creator won the race; drop our segment and attach theirs.
+            topic.deinit();
+            unlinkShm(shm_name);
+            var attempt: usize = 0;
+            while (attempt < 100) : (attempt += 1) {
+                if (try self.open(name)) |existing| return .{ .topic = existing, .created = false };
+                platform.sleepNanos(1_000_000);
+            }
+            return error.CreateFailed;
+        }
+        return .{ .topic = topic, .created = true };
+    }
+
+    pub fn open(self: Registry, name: []const u8) !?*Topic {
+        var meta_buf: [256]u8 = undefined;
+        const meta = self.metaPathZ(name, &meta_buf) catch return null;
+        var entry: Entry = undefined;
+        if (!readEntry(meta.ptr, &entry)) return null;
+        if (entry.magic != magic or entry.version != version) return null;
+        if (!platform.processAlive(entry.owner_pid)) {
+            self.removeEntry(&entry);
+            return null;
+        }
+        const qos = entry.qos() catch {
+            self.removeEntry(&entry);
+            return null;
+        };
+        const topic = Topic.attachNamed(self.allocator, entry.shmNameSlice(), qos) catch |err| switch (err) {
+            error.DoesNotExist => {
+                self.removeEntry(&entry);
+                return null;
+            },
+            else => return err,
+        };
+        return topic;
+    }
+
+    /// Remove a topic's metadata and segment name. Returns true when an entry
+    /// was found and removed.
+    pub fn remove(self: Registry, name: []const u8) bool {
+        var meta_buf: [256]u8 = undefined;
+        const meta = self.metaPathZ(name, &meta_buf) catch return false;
+        var entry: Entry = undefined;
+        if (readEntry(meta.ptr, &entry) and entry.magic == magic) {
+            unlinkShm(entry.shmNameSlice());
+        }
+        _ = std.c.unlink(meta.ptr);
+        return true;
+    }
+
+    /// Scan the registry and remove entries whose owner process is dead.
+    pub fn reap(self: Registry) usize {
+        var root_buf: [256]u8 = undefined;
+        const root = std.fmt.bufPrintZ(&root_buf, "{s}", .{self.root}) catch return 0;
+        const dir = std.c.opendir(root.ptr) orelse return 0;
+        defer _ = std.c.closedir(dir);
+
+        var reaped: usize = 0;
+        while (std.c.readdir(dir)) |item| {
+            const name = std.mem.span(@as([*:0]const u8, @ptrCast(&item.name)));
+            if (!std.mem.endsWith(u8, name, ".meta")) continue;
+            var path_buf: [256]u8 = undefined;
+            const path = std.fmt.bufPrintZ(&path_buf, "{s}/{s}", .{ self.root, name }) catch continue;
+            var entry: Entry = undefined;
+            if (!readEntry(path.ptr, &entry)) continue;
+            if (entry.magic != magic or entry.version != version) continue;
+            if (platform.processAlive(entry.owner_pid)) continue;
+            unlinkShm(entry.shmNameSlice());
+            _ = std.c.unlink(path.ptr);
+            reaped += 1;
+        }
+        return reaped;
+    }
+
+    fn ensureRoot(self: Registry) !void {
+        var root_buf: [256]u8 = undefined;
+        const root = std.fmt.bufPrintZ(&root_buf, "{s}", .{self.root}) catch return error.NameTooLong;
+        if (std.c.opendir(root.ptr)) |dir| {
+            _ = std.c.closedir(dir);
+            return;
+        }
+        if (std.c.mkdir(root.ptr, 0o755) != 0) {
+            if (std.c.opendir(root.ptr)) |dir| {
+                _ = std.c.closedir(dir);
+                return;
+            }
+            return error.CreateFailed;
+        }
+    }
+
+    fn metaPathZ(self: Registry, name: []const u8, buf: *[256]u8) ![:0]u8 {
+        return std.fmt.bufPrintZ(buf, "{s}/{x}.meta", .{ self.root, hashName(name) }) catch
+            return error.NameTooLong;
+    }
+
+    fn removeEntry(self: Registry, entry: *const Entry) void {
+        unlinkShm(entry.shmNameSlice());
+        var meta_buf: [256]u8 = undefined;
+        const meta = self.metaPathZ(entry.nameSlice(), &meta_buf) catch return;
+        _ = std.c.unlink(meta.ptr);
+    }
+};
+
+fn entryFromTopic(name: []const u8, shm_name: []const u8, topic: *Topic) Entry {
+    var entry = Entry{};
+    copyName(&entry.name, name);
+    copyName(&entry.shm_name, shm_name);
+    entry.owner_pid = topic.header.owner_pid;
+    entry.segment_id = topic.header.segment_id;
+    entry.total_size = topic.header.total_size;
+    entry.block_size = topic.header.block_size;
+    entry.block_count = topic.header.block_count;
+    entry.ring_capacity = topic.header.ring_capacity;
+    entry.max_subscribers = topic.header.max_subscribers;
+    entry.history_depth = topic.header.history_depth;
+    entry.user_header_bytes = topic.header.user_header_bytes;
+    entry.payload_alignment = topic.header.payload_alignment;
+    entry.qos_reliability = @intFromEnum(topic.qos.reliability);
+    entry.qos_history = @intFromEnum(topic.qos.history);
+    entry.qos_durability = @intFromEnum(topic.qos.durability);
+    entry.qos_liveliness = @intFromEnum(topic.qos.liveliness);
+    entry.qos_overflow = @intFromEnum(topic.qos.overflow);
+    entry.qos_depth = topic.qos.depth;
+    entry.deadline_ns = topic.qos.deadline_ns orelse 0;
+    entry.lifespan_ns = topic.qos.lifespan_ns orelse 0;
+    entry.lease_ns = topic.qos.liveliness_lease_ns orelse 0;
+    entry.generation = topic.header.generation;
+    entry.created_ns = platform.epochNanos();
+    return entry;
+}
+
+fn copyName(destination: anytype, value: []const u8) void {
+    @memset(destination, 0);
+    const length = @min(value.len, destination.len);
+    @memcpy(destination[0..length], value[0..length]);
+}
+
+fn writeFile(path: [*:0]const u8, bytes: []const u8) !void {
+    const flags: std.c.O = .{
+        .ACCMODE = .WRONLY,
+        .CREAT = true,
+        .TRUNC = true,
+    };
+    const fd = std.c.open(path, flags, @as(c_uint, 0o600));
+    if (fd < 0) return error.CreateFailed;
+    defer _ = std.c.close(fd);
+    var offset: usize = 0;
+    while (offset < bytes.len) {
+        const written = std.c.write(fd, bytes[offset..].ptr, bytes.len - offset);
+        if (written <= 0) return error.WriteFailed;
+        offset += @intCast(written);
+    }
+}
+
+fn readEntry(path: [*:0]const u8, entry: *Entry) bool {
+    const flags: std.c.O = .{ .ACCMODE = .RDONLY };
+    const fd = std.c.open(path, flags, @as(c_uint, 0));
+    if (fd < 0) return false;
+    defer _ = std.c.close(fd);
+    var offset: usize = 0;
+    const bytes = std.mem.asBytes(entry);
+    while (offset < bytes.len) {
+        const read = std.c.read(fd, bytes[offset..].ptr, bytes.len - offset);
+        if (read <= 0) return false;
+        offset += @intCast(read);
+    }
+    return true;
+}
+
+fn unlinkShm(shm_name: []const u8) void {
+    if (shm_name.len == 0 or shm_name.len >= 108 or shm_name[0] != '/') return;
+    var buf: [108]u8 = [_]u8{0} ** 108;
+    @memcpy(buf[0..shm_name.len], shm_name);
+    _ = std.c.shm_unlink(@ptrCast(&buf));
+}
+
+fn hashName(name: []const u8) u64 {
+    var hash: u64 = 0xcbf29ce484222325;
+    for (name) |byte| {
+        hash ^= byte;
+        hash *%= 0x100000001b3;
+    }
+    return hash;
+}
+
+test "fs_registry: create, open and remove a named topic" {
+    var root_buf: [128]u8 = undefined;
+    const root = try std.fmt.bufPrint(&root_buf, "/tmp/commz-fsreg-{d}", .{std.c.getpid()});
+    var root_z_buf: [128]u8 = undefined;
+    const root_z = try std.fmt.bufPrintZ(&root_z_buf, "{s}", .{root});
+    defer _ = std.c.rmdir(root_z.ptr);
+
+    const registry = Registry.init(std.testing.allocator, root);
+    const result = try registry.createOrOpen("fs/topic", .{
+        .block_size = 128,
+        .block_count = 8,
+        .ring_capacity = 4,
+        .spsc = true,
+        .track_stats = true,
+        .max_subscribers = 2,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer result.topic.deinit();
+    try std.testing.expect(result.created);
+
+    const opened = (try registry.open("fs/topic")).?;
+    defer opened.deinit();
+    try std.testing.expectEqual(result.topic.segmentId(), opened.segmentId());
+
+    var subscriber = try opened.subscribe();
+    defer subscriber.deinit();
+    var publisher = result.topic.publisher();
+    try std.testing.expectEqual(topic_mod.PublishResult.published, try publisher.publishSlice("fs"));
+    var received = (try subscriber.take()) orelse return error.MissingSample;
+    defer received.release();
+    try std.testing.expectEqualStrings("fs", received.payload);
+
+    try std.testing.expect(registry.remove("fs/topic"));
+    try std.testing.expect((try registry.open("fs/topic")) == null);
+}
+
+test "fs_registry: a forked process opens the named topic without a broker" {
+    var root_buf: [128]u8 = undefined;
+    const root = try std.fmt.bufPrint(&root_buf, "/tmp/commz-fsreg-proc-{d}", .{std.c.getpid()});
+    var root_z_buf: [128]u8 = undefined;
+    const root_z = try std.fmt.bufPrintZ(&root_z_buf, "{s}", .{root});
+    defer _ = std.c.rmdir(root_z.ptr);
+
+    const registry = Registry.init(std.testing.allocator, root);
+    const result = try registry.createOrOpen("fs/proc", .{
+        .block_size = 128,
+        .block_count = 16,
+        .ring_capacity = 8,
+        .spsc = true,
+        .track_stats = true,
+        .max_subscribers = 2,
+        .subscriber_overflow = .drop_newest,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer result.topic.deinit();
+
+    var pipe_fds: [2]posix.fd_t = undefined;
+    if (std.c.pipe(&pipe_fds) != 0) return error.PipeFailed;
+    const pid = std.c.fork();
+    if (pid < 0) {
+        _ = std.c.close(pipe_fds[0]);
+        _ = std.c.close(pipe_fds[1]);
+        return error.ForkFailed;
+    }
+    if (pid == 0) {
+        _ = std.c.close(pipe_fds[0]);
+        const child_registry = Registry.init(std.testing.allocator, root);
+        const topic = (child_registry.open("fs/proc") catch std.c._exit(10)) orelse std.c._exit(11);
+        var subscriber = topic.subscribe() catch std.c._exit(12);
+        const ready = [_]u8{'r'};
+        _ = std.c.write(pipe_fds[1], &ready, 1);
+        const received = (subscriber.takeSpinBlocking(1_000_000_000, 50_000) catch
+            std.c._exit(13)) orelse std.c._exit(14);
+        var sample = received;
+        sample.release();
+        const done = [_]u8{'d'};
+        _ = std.c.write(pipe_fds[1], &done, 1);
+        subscriber.deinit();
+        topic.deinit();
+        _ = std.c.close(pipe_fds[1]);
+        std.c._exit(0);
+    }
+
+    _ = std.c.close(pipe_fds[1]);
+    var byte: [1]u8 = undefined;
+    if (std.c.read(pipe_fds[0], &byte, 1) != 1 or byte[0] != 'r') {
+        _ = std.c.close(pipe_fds[0]);
+        return error.ChildFailed;
+    }
+    var publisher = result.topic.publisher();
+    try std.testing.expectEqual(topic_mod.PublishResult.published, try publisher.publishSlice("proc"));
+    if (std.c.read(pipe_fds[0], &byte, 1) != 1 or byte[0] != 'd') {
+        _ = std.c.close(pipe_fds[0]);
+        return error.ChildFailed;
+    }
+    _ = std.c.close(pipe_fds[0]);
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
+    try std.testing.expectEqual(@as(c_int, 0), status);
+}

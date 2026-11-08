@@ -65,6 +65,7 @@ pub const discovery = struct {
     pub const registry = @import("discovery/registry.zig");
     pub const broker = @import("discovery/broker.zig");
     pub const persist = @import("discovery/persist.zig");
+    pub const fs_registry = @import("discovery/fs_registry.zig");
     pub const Registry = registry.Registry;
     pub const Broker = broker.Broker;
     pub const BrokerClient = broker.Client;
@@ -96,6 +97,7 @@ comptime {
     _ = discovery.registry;
     _ = discovery.broker;
     _ = discovery.persist;
+    _ = discovery.fs_registry;
     _ = rpc;
     _ = device;
 }

@@ -8,6 +8,7 @@ const qos_mod = @import("qos.zig");
 const Topic = @import("../shm/topic.zig").Topic;
 const topic_mod = @import("../shm/topic.zig");
 const broker_mod = @import("../discovery/broker.zig");
+const fs_registry = @import("../discovery/fs_registry.zig");
 
 pub const Options = struct {
     name: []const u8 = "commz",
@@ -15,6 +16,9 @@ pub const Options = struct {
     /// Optional discovery broker. When set, `createOrOpenTopic` registers new
     /// topics and opens existing ones by name, and `deinit` unregisters them.
     broker_path: ?[]const u8 = null,
+    /// Optional daemonless filesystem registry directory. Takes precedence
+    /// over `broker_path` for `createOrOpenTopic`.
+    registry_dir: ?[]const u8 = null,
 };
 
 pub const Error = error{
@@ -27,6 +31,7 @@ pub const Participant = struct {
     id: types.ParticipantId,
     name: []const u8,
     broker_path: ?[]const u8 = null,
+    registry_dir: ?[]const u8 = null,
     topics: std.ArrayList(*Topic) = .empty,
     /// Topics this participant registered with the broker. Only these are
     /// unregistered on deinit; attached topics belong to their creator.
@@ -40,11 +45,17 @@ pub const Participant = struct {
             .id = id,
             .name = options.name,
             .broker_path = options.broker_path,
+            .registry_dir = options.registry_dir,
         };
     }
 
     pub fn deinit(self: *Participant) void {
-        if (self.broker_path) |path| {
+        if (self.registry_dir) |dir| {
+            const registry = fs_registry.Registry.init(self.allocator, dir);
+            for (self.registered.items) |topic| {
+                _ = registry.remove(topic.name());
+            }
+        } else if (self.broker_path) |path| {
             const client = broker_mod.Client.init(path);
             for (self.registered.items) |topic| {
                 _ = client.unregister(topic.name()) catch false;
@@ -100,6 +111,13 @@ pub const Participant = struct {
     /// segment with the broker, later participants attach it. The creation
     /// race is resolved by retrying the lookup after `AlreadyRegistered`.
     pub fn createOrOpenTopic(self: *Participant, name: []const u8, config: topic_mod.CreateConfig) !*Topic {
+        if (self.registry_dir) |dir| {
+            const registry = fs_registry.Registry.init(self.allocator, dir);
+            const result = try registry.createOrOpen(name, config);
+            try self.topics.append(self.allocator, result.topic);
+            if (result.created) try self.registered.append(self.allocator, result.topic);
+            return result.topic;
+        }
         const broker_path = self.broker_path orelse {
             var local = config;
             local.name = name;
@@ -142,6 +160,7 @@ pub const Participant = struct {
     /// the application event loop; the broker purges entries that stop
     /// heartbeating.
     pub fn heartbeat(self: *Participant) void {
+        if (self.registry_dir != null) return; // pid liveness replaces TTL
         const broker_path = self.broker_path orelse return;
         const client = broker_mod.Client.init(broker_path);
         for (self.topics.items) |topic| {
@@ -154,6 +173,10 @@ pub const Participant = struct {
     /// is never touched.
     pub fn reapDeadTopics(self: *Participant) usize {
         var reaped: usize = 0;
+        if (self.registry_dir) |dir| {
+            const registry = fs_registry.Registry.init(self.allocator, dir);
+            reaped += registry.reap();
+        }
         for (self.topics.items) |topic| {
             if (topic.reclaimIfStale()) reaped += 1;
         }
@@ -267,4 +290,45 @@ test "participant: createOrOpenTopic shares a broker-registered topic" {
     var status: c_int = 0;
     _ = std.c.waitpid(pid, &status, 0);
     try std.testing.expectEqual(@as(c_int, 0), status);
+}
+
+test "participant: registry_dir shares a topic without a broker" {
+    var root_buf: [128]u8 = undefined;
+    const root = try std.fmt.bufPrint(&root_buf, "/tmp/commz-participant-fs-{d}", .{std.c.getpid()});
+    var root_z_buf: [128]u8 = undefined;
+    const root_z = try std.fmt.bufPrintZ(&root_z_buf, "{s}", .{root});
+    defer _ = std.c.rmdir(root_z.ptr);
+
+    {
+        var first = try Participant.init(std.testing.allocator, .{ .name = "first", .registry_dir = root });
+        defer first.deinit();
+        const created = try first.createOrOpenTopic("auto/fs", .{
+            .block_size = 128,
+            .block_count = 16,
+            .ring_capacity = 8,
+            .spsc = true,
+            .track_stats = true,
+            .max_subscribers = 2,
+            .subscriber_overflow = .drop_newest,
+            .qos = .{ .history = .keep_all, .overflow = .block },
+        });
+
+        var second = try Participant.init(std.testing.allocator, .{ .name = "second", .registry_dir = root });
+        defer second.deinit();
+        const opened = try second.createOrOpenTopic("auto/fs", .{
+            .qos = .{ .history = .keep_all, .overflow = .block },
+        });
+        try std.testing.expectEqual(created.segmentId(), opened.segmentId());
+
+        var subscriber = try opened.subscribe();
+        defer subscriber.deinit();
+        var publisher = created.publisher();
+        try std.testing.expectEqual(topic_mod.PublishResult.published, try publisher.publishSlice("fs"));
+        var received = (try subscriber.take()) orelse return error.MissingSample;
+        defer received.release();
+        try std.testing.expectEqualStrings("fs", received.payload);
+    }
+
+    const registry = fs_registry.Registry.init(std.testing.allocator, root);
+    try std.testing.expect((try registry.open("auto/fs")) == null);
 }

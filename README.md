@@ -6,7 +6,7 @@ iceoryx2-like local IPC and a minimal local RPC surface:
 - shared-memory topics with loan/publish/take/release, n:m fan-out subscriber slots, late-joiner history, user headers and payload alignment;
 - Unix-domain control plane with `SCM_RIGHTS` fd passing, generic descriptor offers (DMA-BUF/CUDA/eventfd) and peer credentials;
 - minimal request/reply RPC over IPC topics;
-- local discovery registry, UDS broker, auto-connect by name, broker-backed `Participant.createOrOpenTopic`, dynamic RPC `Server.open`/`Client.open` with multi-server work sharing, and `commz-cli`/`commz-broker` tools;
+- local discovery: daemonless filesystem registry with named `shm_open` segments, optional UDS broker, auto-connect by name, `Participant.createOrOpenTopic`, dynamic RPC `Server.open`/`Client.open` with multi-server work sharing, and `commz-cli`/`commz-broker` tools;
 - single-host device memory (DMA-BUF, CUDA IPC, topology, NVML).
 
 Platforms: Linux is the primary target. macOS is supported through

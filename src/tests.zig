@@ -26,6 +26,7 @@ test {
     _ = @import("discovery/registry.zig");
     _ = @import("discovery/broker.zig");
     _ = @import("discovery/persist.zig");
+    _ = @import("discovery/fs_registry.zig");
     _ = @import("rpc/root.zig");
     _ = @import("rpc/wire.zig");
     _ = @import("rpc/codec.zig");

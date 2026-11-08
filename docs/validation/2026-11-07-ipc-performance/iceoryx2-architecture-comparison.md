@@ -380,6 +380,15 @@ iceoryx2-style workflow without changing the hot data plane:
 The data plane is unchanged: the dynamic path adds discovery/lifecycle on the
 control plane; the measured 1:1 and fan-out hot paths are the same.
 
+A daemonless variant is also available: `Participant` accepts a
+`registry_dir`, and `discovery/fs_registry.zig` stores a small metadata file
+per topic and creates a named POSIX shared-memory segment (`shm_open`).
+Peers read the metadata and attach the named segment directly; creation uses a
+temporary file plus hard-link for atomic claim, and `reap` removes entries
+whose owner pid is dead. This removes the broker process from the dynamic
+path. The cross-process test forks a child that opens the named topic without
+a broker, subscribes, and receives a published sample.
+
 ## 13. What commz should learn, and what it should not copy
 
 Learn:
