@@ -12,6 +12,9 @@ const broker_mod = @import("../discovery/broker.zig");
 pub const Options = struct {
     name: []const u8 = "commz",
     id: types.ParticipantId = 0,
+    /// Optional discovery broker. When set, `createOrOpenTopic` registers new
+    /// topics and opens existing ones by name, and `deinit` unregisters them.
+    broker_path: ?[]const u8 = null,
 };
 
 pub const Error = error{
@@ -23,7 +26,11 @@ pub const Participant = struct {
     allocator: std.mem.Allocator,
     id: types.ParticipantId,
     name: []const u8,
+    broker_path: ?[]const u8 = null,
     topics: std.ArrayList(*Topic) = .empty,
+    /// Topics this participant registered with the broker. Only these are
+    /// unregistered on deinit; attached topics belong to their creator.
+    registered: std.ArrayList(*Topic) = .empty,
 
     pub fn init(allocator: std.mem.Allocator, options: Options) !Participant {
         if (!types.validName(options.name, types.Limits.max_name_len)) return error.InvalidName;
@@ -32,11 +39,19 @@ pub const Participant = struct {
             .allocator = allocator,
             .id = id,
             .name = options.name,
+            .broker_path = options.broker_path,
         };
     }
 
     pub fn deinit(self: *Participant) void {
+        if (self.broker_path) |path| {
+            const client = broker_mod.Client.init(path);
+            for (self.registered.items) |topic| {
+                _ = client.unregister(topic.name()) catch false;
+            }
+        }
         for (self.topics.items) |topic| topic.deinit();
+        self.registered.deinit(self.allocator);
         self.topics.deinit(self.allocator);
     }
 
@@ -60,9 +75,9 @@ pub const Participant = struct {
     /// Register a topic with the local discovery broker so peers can find it
     /// by name instead of receiving an out-of-band descriptor.
     pub fn registerTopic(self: *Participant, topic: *Topic, broker_path: []const u8) !void {
-        _ = self;
         const client = broker_mod.Client.init(broker_path);
         try client.registerTopic(topic);
+        try self.registered.append(self.allocator, topic);
     }
 
     /// Look up, attach and adopt a topic by name. The caller can then call
@@ -78,6 +93,60 @@ pub const Participant = struct {
         errdefer topic.deinit();
         try self.topics.append(self.allocator, topic);
         return topic;
+    }
+
+    /// Create a topic or attach the existing one with the same name. This is
+    /// the dynamic multi-process path: the first participant registers the
+    /// segment with the broker, later participants attach it. The creation
+    /// race is resolved by retrying the lookup after `AlreadyRegistered`.
+    pub fn createOrOpenTopic(self: *Participant, name: []const u8, config: topic_mod.CreateConfig) !*Topic {
+        const broker_path = self.broker_path orelse {
+            var local = config;
+            local.name = name;
+            return self.createTopic(local);
+        };
+        const client = broker_mod.Client.init(broker_path);
+        if (try client.openTopic(self.allocator, name, config.qos)) |existing| {
+            try self.topics.append(self.allocator, existing);
+            return existing;
+        }
+
+        var local = config;
+        local.name = name;
+        const created = try self.createTopic(local);
+        client.registerTopic(created) catch |err| switch (err) {
+            error.AlreadyRegistered => {
+                self.destroyTopic(created);
+                // Another participant won the creation race. Wait until its
+                // broker registration becomes visible and attach it.
+                var attempt: usize = 0;
+                while (attempt < 100) : (attempt += 1) {
+                    if (try client.openTopic(self.allocator, name, config.qos)) |existing| {
+                        try self.topics.append(self.allocator, existing);
+                        return existing;
+                    }
+                    @import("../platform.zig").sleepNanos(1_000_000);
+                }
+                return error.TopicNotFound;
+            },
+            else => {
+                self.destroyTopic(created);
+                return err;
+            },
+        };
+        try self.registered.append(self.allocator, created);
+        return created;
+    }
+
+    /// Refresh the broker TTL for every owned topic. Call periodically from
+    /// the application event loop; the broker purges entries that stop
+    /// heartbeating.
+    pub fn heartbeat(self: *Participant) void {
+        const broker_path = self.broker_path orelse return;
+        const client = broker_mod.Client.init(broker_path);
+        for (self.topics.items) |topic| {
+            _ = client.heartbeat(topic.name()) catch false;
+        }
     }
 
     /// Reclaim every owned topic whose creator process died. Returns the
@@ -105,6 +174,12 @@ pub const Participant = struct {
     /// Destroy one topic and release its segment. The topic pointer must not
     /// have been used to create endpoints that outlive this call.
     pub fn destroyTopic(self: *Participant, topic: *Topic) void {
+        for (self.registered.items, 0..) |candidate, index| {
+            if (candidate == topic) {
+                _ = self.registered.swapRemove(index);
+                break;
+            }
+        }
         for (self.topics.items, 0..) |candidate, index| {
             if (candidate == topic) {
                 _ = self.topics.swapRemove(index);
@@ -132,4 +207,64 @@ test "participant: creates, finds and destroys topics" {
 
     participant.destroyTopic(topic);
     try std.testing.expectEqual(@as(usize, 0), participant.topicCount());
+}
+
+test "participant: createOrOpenTopic shares a broker-registered topic" {
+    var path_buffer: [108]u8 = undefined;
+    const path = try std.fmt.bufPrint(path_buffer[0..], "/tmp/commz-participant-{d}.sock", .{std.c.getpid()});
+
+    const broker = try broker_mod.Broker.init(std.heap.c_allocator, path);
+    defer broker.deinit();
+    const pid = std.c.fork();
+    if (pid < 0) return error.ForkFailed;
+    if (pid == 0) {
+        broker.run() catch std.c._exit(1);
+        std.c._exit(0);
+    }
+
+    {
+        var first = try Participant.init(std.testing.allocator, .{ .name = "first", .broker_path = path });
+        defer first.deinit();
+        const created = try first.createOrOpenTopic("auto/fanout", .{
+            .block_size = 128,
+            .block_count = 16,
+            .ring_capacity = 8,
+            .spsc = true,
+            .track_stats = true,
+            .max_subscribers = 2,
+            .subscriber_overflow = .drop_newest,
+            .qos = .{ .history = .keep_all, .overflow = .block },
+        });
+        try std.testing.expect(created.fanout);
+
+        var second = try Participant.init(std.testing.allocator, .{ .name = "second", .broker_path = path });
+        defer second.deinit();
+        const opened = try second.createOrOpenTopic("auto/fanout", .{
+            .qos = .{ .history = .keep_all, .overflow = .block },
+        });
+        try std.testing.expectEqual(created.segmentId(), opened.segmentId());
+
+        var subscriber = try opened.subscribe();
+        defer subscriber.deinit();
+        var publisher = created.publisher();
+        try std.testing.expectEqual(topic_mod.PublishResult.published, try publisher.publishSlice("dynamic"));
+        var received = (try subscriber.take()) orelse return error.MissingSample;
+        defer received.release();
+        try std.testing.expectEqualStrings("dynamic", received.payload);
+
+        first.heartbeat();
+        second.heartbeat();
+    }
+
+    const client = broker_mod.Client.init(path);
+    const entries = try client.list(std.testing.allocator);
+    defer {
+        for (entries) |entry| std.testing.allocator.free(entry.name);
+        std.testing.allocator.free(entries);
+    }
+    try std.testing.expectEqual(@as(usize, 0), entries.len);
+    try client.shutdown();
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
+    try std.testing.expectEqual(@as(c_int, 0), status);
 }

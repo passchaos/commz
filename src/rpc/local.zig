@@ -24,6 +24,7 @@ const Subscriber = topic_mod.Subscriber;
 const service_mod = @import("service.zig");
 const wire = @import("wire.zig");
 const codec = @import("codec.zig");
+const broker_mod = @import("../discovery/broker.zig");
 
 pub const Error = error{
     InvalidState,
@@ -240,6 +241,19 @@ pub const ReplySink = struct {
     }
 };
 
+fn validateHandlers(descriptor: service_mod.Service, entries: []const HandlerEntry) !void {
+    for (descriptor.methods) |method| {
+        var found = false;
+        for (entries) |entry| {
+            if (entry.method.id == method.id) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) return error.MissingHandler;
+    }
+}
+
 pub const Server = struct {
     allocator: std.mem.Allocator,
     descriptor: service_mod.Service,
@@ -250,6 +264,9 @@ pub const Server = struct {
     request_sub: Subscriber,
     reply_pub: Publisher,
     spin_ns: u64,
+    /// Set when this server registered the service with a discovery broker.
+    broker_path: ?[]const u8 = null,
+    registered: bool = false,
 
     pub fn create(
         allocator: std.mem.Allocator,
@@ -261,17 +278,7 @@ pub const Server = struct {
         try descriptor.validate();
         if (descriptor.name.len + "/request".len > abi.max_name_len) return error.InvalidService;
         try config.qos.validate();
-
-        for (descriptor.methods) |method| {
-            var found = false;
-            for (entries) |entry| {
-                if (entry.method.id == method.id) {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) return error.MissingHandler;
-        }
+        try validateHandlers(descriptor, entries);
 
         const server = try allocator.create(Server);
         errdefer allocator.destroy(server);
@@ -320,10 +327,100 @@ pub const Server = struct {
         return server;
     }
 
+    /// Register the request/reply topics with the discovery broker. Only the
+    /// creating server should call this; opening servers attach instead.
+    pub fn register(self: *Server, broker_path: []const u8) !void {
+        if (self.registered) return error.AlreadyRegistered;
+        const client = broker_mod.Client.init(broker_path);
+        try client.registerTopic(self.request_topic);
+        client.registerTopic(self.reply_topic) catch |err| {
+            _ = client.unregister(self.request_topic.name()) catch {};
+            return err;
+        };
+        self.broker_path = broker_path;
+        self.registered = true;
+    }
+
+    /// Refresh the broker TTL for this server's topics.
+    pub fn heartbeat(self: *Server) void {
+        const path = self.broker_path orelse return;
+        const client = broker_mod.Client.init(path);
+        _ = client.heartbeat(self.request_topic.name()) catch false;
+        _ = client.heartbeat(self.reply_topic.name()) catch false;
+    }
+
     pub fn deinit(self: *Server) void {
+        if (self.registered) {
+            if (self.broker_path) |path| {
+                const client = broker_mod.Client.init(path);
+                _ = client.unregister(self.request_topic.name()) catch false;
+                _ = client.unregister(self.reply_topic.name()) catch false;
+            }
+        }
         self.reply_topic.deinit();
         self.request_topic.deinit();
         self.allocator.destroy(self);
+    }
+
+    /// Open an existing service through the discovery broker and attach both
+    /// topics. Multiple servers can open the same service when the creator
+    /// used `spsc = false`; requests are work-shared and replies are filtered
+    /// by request id on the client side.
+    pub fn open(
+        allocator: std.mem.Allocator,
+        descriptor: service_mod.Service,
+        entries: []const HandlerEntry,
+        context: ?*anyopaque,
+        config: service_mod.Config,
+        broker_path: []const u8,
+    ) !*Server {
+        try descriptor.validate();
+        if (descriptor.name.len + "/request".len > abi.max_name_len) return error.InvalidService;
+        try config.qos.validate();
+        try validateHandlers(descriptor, entries);
+
+        var request_name_buf: [abi.max_name_len]u8 = undefined;
+        var reply_name_buf: [abi.max_name_len]u8 = undefined;
+        const request_name = try std.fmt.bufPrint(request_name_buf[0..], "{s}/request", .{descriptor.name});
+        const reply_name = try std.fmt.bufPrint(reply_name_buf[0..], "{s}/reply", .{descriptor.name});
+
+        const client = broker_mod.Client.init(broker_path);
+        var request_offer = (try client.lookup(request_name)) orelse return error.ServiceNotFound;
+        var reply_offer = (try client.lookup(reply_name)) orelse {
+            request_offer.close();
+            return error.ServiceNotFound;
+        };
+
+        const request_topic = Topic.attach(allocator, request_offer.fd, config.qos) catch |err| {
+            reply_offer.close();
+            return err;
+        };
+        request_offer.fd = -1;
+        const reply_topic = Topic.attach(allocator, reply_offer.fd, config.qos) catch |err| {
+            request_topic.deinit();
+            return err;
+        };
+        reply_offer.fd = -1;
+
+        if (request_topic.header.flags & abi.Flags.spsc != 0) {
+            reply_topic.deinit();
+            request_topic.deinit();
+            return error.IncompatibleService;
+        }
+
+        const server = try allocator.create(Server);
+        server.* = .{
+            .allocator = allocator,
+            .descriptor = descriptor,
+            .entries = entries,
+            .context = context,
+            .request_topic = request_topic,
+            .reply_topic = reply_topic,
+            .request_sub = request_topic.subscriber(),
+            .reply_pub = reply_topic.publisher(),
+            .spin_ns = config.spin_ns,
+        };
+        return server;
     }
 
     /// Send the two segment descriptors in request, reply order.
@@ -535,6 +632,39 @@ pub const Client = struct {
             offers[created].fd = -1;
         }
         return init(allocator, topics[0], topics[1], true, options);
+    }
+
+    /// Open an existing RPC service through the discovery broker. The caller
+    /// owns the attached request/reply topics.
+    pub fn open(
+        allocator: std.mem.Allocator,
+        service_name: []const u8,
+        broker_path: []const u8,
+        options: CallOptions,
+    ) !*Client {
+        var request_name_buf: [abi.max_name_len]u8 = undefined;
+        var reply_name_buf: [abi.max_name_len]u8 = undefined;
+        const request_name = try std.fmt.bufPrint(request_name_buf[0..], "{s}/request", .{service_name});
+        const reply_name = try std.fmt.bufPrint(reply_name_buf[0..], "{s}/reply", .{service_name});
+
+        const client = broker_mod.Client.init(broker_path);
+        var request_offer = (try client.lookup(request_name)) orelse return error.ServiceNotFound;
+        var reply_offer = (try client.lookup(reply_name)) orelse {
+            request_offer.close();
+            return error.ServiceNotFound;
+        };
+
+        const request_topic = Topic.attach(allocator, request_offer.fd, .{ .overflow = .block }) catch |err| {
+            reply_offer.close();
+            return err;
+        };
+        request_offer.fd = -1;
+        const reply_topic = Topic.attach(allocator, reply_offer.fd, .{ .overflow = .block }) catch |err| {
+            request_topic.deinit();
+            return err;
+        };
+        reply_offer.fd = -1;
+        return init(allocator, request_topic, reply_topic, true, options);
     }
 
     fn init(
@@ -1290,4 +1420,73 @@ test "rpc: two clients share one server and filter replies by request id" {
     try std.testing.expectEqualStrings("one", out[0..first.written]);
     const other = try second.receiveReply(second_id, &out, 1_000_000);
     try std.testing.expectEqualStrings("two", out[0..other.written]);
+}
+
+test "rpc: dynamic server open and multiple servers share a service" {
+    var path_buffer: [108]u8 = undefined;
+    const path = try std.fmt.bufPrint(path_buffer[0..], "/tmp/commz-rpc-dynamic-{d}.sock", .{std.c.getpid()});
+
+    const broker = try broker_mod.Broker.init(std.heap.c_allocator, path);
+    defer broker.deinit();
+    const pid = std.c.fork();
+    if (pid < 0) return error.ForkFailed;
+    if (pid == 0) {
+        broker.run() catch std.c._exit(1);
+        std.c._exit(0);
+    }
+
+    const config = service_mod.Config{
+        .block_size = 512,
+        .block_count = 32,
+        .ring_capacity = 16,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+        .spsc = false,
+        .track_stats = false,
+        .spin_ns = 50_000,
+    };
+    {
+        var first = try Server.create(std.testing.allocator, test_service, &test_handlers, null, config);
+        defer first.deinit();
+        try first.register(path);
+
+        var second = try Server.open(std.testing.allocator, test_service, &test_handlers, null, config, path);
+        defer second.deinit();
+
+        var client_a = try Client.open(std.testing.allocator, test_service.name, path, .{ .timeout_ns = 1_000_000 });
+        defer client_a.deinit();
+        var client_b = try Client.open(std.testing.allocator, test_service.name, path, .{ .timeout_ns = 1_000_000 });
+        defer client_b.deinit();
+
+        var out: [64]u8 = undefined;
+
+        const id_a = try client_a.sendRequest(1, "one");
+        try std.testing.expect(try first.serveOnce(1_000_000));
+        const result_a = try client_a.receiveReply(id_a, &out, 1_000_000);
+        try std.testing.expectEqualStrings("one", out[0..result_a.written]);
+
+        const id_b = try client_b.sendRequest(1, "two");
+        try std.testing.expect(try second.serveOnce(1_000_000));
+        const result_b = try client_b.receiveReply(id_b, &out, 1_000_000);
+        try std.testing.expectEqualStrings("two", out[0..result_b.written]);
+
+        // Any server can serve any client.
+        const id_c = try client_a.sendRequest(1, "three");
+        try std.testing.expect(try second.serveOnce(1_000_000));
+        const result_c = try client_a.receiveReply(id_c, &out, 1_000_000);
+        try std.testing.expectEqualStrings("three", out[0..result_c.written]);
+
+        first.heartbeat();
+    }
+
+    const list_client = broker_mod.Client.init(path);
+    const entries = try list_client.list(std.testing.allocator);
+    defer {
+        for (entries) |entry| std.testing.allocator.free(entry.name);
+        std.testing.allocator.free(entries);
+    }
+    try std.testing.expectEqual(@as(usize, 0), entries.len);
+    try list_client.shutdown();
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
+    try std.testing.expectEqual(@as(c_int, 0), status);
 }
