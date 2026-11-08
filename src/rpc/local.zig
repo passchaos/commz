@@ -39,6 +39,7 @@ pub const Error = error{
     InvalidRequest,
     DeadlineExceeded,
     ReplyQueueFull,
+    NoReplyExpected,
 } || topic_mod.Error;
 
 pub const CallOptions = struct {
@@ -59,6 +60,8 @@ pub const CallView = struct {
     status: wire.Status,
     payload: []const u8,
     sample: topic_mod.Received,
+    /// False when this is a streamed chunk; call `receiveReplyChunk` again.
+    is_final: bool = true,
 
     pub fn release(self: *CallView) void {
         self.sample.release();
@@ -99,6 +102,8 @@ pub const HandlerEntry = struct {
 pub const CallContext = struct {
     method: service_mod.Method,
     deadline_ns: u64,
+    /// The client used fire-and-forget; the handler must not reply.
+    no_reply: bool = false,
 
     pub fn isExpired(self: *const CallContext) bool {
         return self.deadline_ns != 0 and platform.epochNanos() > self.deadline_ns;
@@ -111,6 +116,8 @@ pub const ReplySink = struct {
     method_id: u32,
     codec_value: wire.Codec,
     finished: bool = false,
+    /// Fire-and-forget request: staging a reply is an error.
+    no_reply: bool = false,
     /// Reply loan staged by `sendFinal`/`sendError`. `serveOnce` publishes it
     /// only after releasing the request block: a direct single-block request
     /// topic must be free before the client can observe the reply and issue
@@ -119,13 +126,25 @@ pub const ReplySink = struct {
 
     pub fn sendFinal(self: *ReplySink, payload: []const u8) Error!void {
         if (self.finished) return error.InvalidState;
-        try self.stage(.ok, 0, payload);
+        if (self.no_reply) return error.NoReplyExpected;
+        try self.stage(.ok, wire.ReplyFlags.final_reply, payload);
         self.finished = true;
+    }
+
+    /// Send one streamed reply chunk immediately. The handler may call this
+    /// several times, then `sendFinal` for the last chunk. The client receives
+    /// each chunk as a separate reply with the same request id.
+    pub fn sendChunk(self: *ReplySink, payload: []const u8) Error!void {
+        if (self.finished) return error.InvalidState;
+        if (self.no_reply) return error.NoReplyExpected;
+        try self.stage(.ok, wire.ReplyFlags.stream_chunk, payload);
+        try self.flush();
     }
 
     pub fn sendError(self: *ReplySink, status: wire.Status, message: []const u8) Error!void {
         if (self.finished) return error.InvalidState;
-        try self.stage(status, wire.ReplyFlags.error_reply, message);
+        if (self.no_reply) return error.NoReplyExpected;
+        try self.stage(status, wire.ReplyFlags.error_reply | wire.ReplyFlags.final_reply, message);
         self.finished = true;
     }
 
@@ -134,13 +153,14 @@ pub const ReplySink = struct {
     /// `sendFinal` for large generated replies.
     pub fn loanFinal(self: *ReplySink, payload_len: usize) Error![]u8 {
         if (self.finished or self.pending != null) return error.InvalidState;
+        if (self.no_reply) return error.NoReplyExpected;
         var loan = try self.publisher.loan();
         if (payload_len > loan.capacity()) {
             self.publisher.cancel(&loan);
             return error.ReplyTooLarge;
         }
         const header = wire.ReplyHeader{
-            .flags = 0,
+            .flags = wire.ReplyFlags.final_reply,
             .status = @intFromEnum(wire.Status.ok),
             .codec = @intFromEnum(self.codec_value),
             .request_id = self.request_id,
@@ -338,6 +358,7 @@ pub const Server = struct {
         const payload = entry.payload;
         replies.request_id = header.request_id;
         replies.method_id = header.method_id;
+        replies.no_reply = header.flags & wire.RequestFlags.no_reply != 0;
 
         header.validate(payload.len) catch {
             self.sendStatus(&replies, .invalid_request);
@@ -376,6 +397,11 @@ pub const Server = struct {
             entry.release();
             return err;
         };
+        if (replies.no_reply) {
+            replies.cancelPending();
+            entry.release();
+            return true;
+        }
         entry.release();
         try replies.flush();
         return true;
@@ -420,6 +446,7 @@ pub const Server = struct {
         var call = CallContext{
             .method = method,
             .deadline_ns = header.deadline_ns,
+            .no_reply = replies.no_reply,
         };
 
         handler(self.context, &call, payload, replies) catch |err| {
@@ -434,7 +461,7 @@ pub const Server = struct {
             return;
         };
 
-        if (!replies.finished) {
+        if (!replies.finished and !replies.no_reply) {
             if (call.isExpired()) {
                 replies.sendError(.deadline_exceeded, "deadline") catch {};
             } else {
@@ -525,6 +552,9 @@ pub const Client = struct {
             .owns_topics = owns_topics,
             .request_pub = request_topic.publisher(),
             .reply_sub = reply_topic.subscriber(),
+            // Multiple clients share one reply topic. Seed the high 32 bits
+            // so request ids do not collide across clients.
+            .next_request_id = @as(u64, platform.randomU32()) << 32,
             .options = options,
         };
         return client;
@@ -610,6 +640,59 @@ pub const Client = struct {
         return request_id;
     }
 
+    /// Publish a request without waiting for a reply. The server still
+    /// dispatches the handler, but a reply is neither expected nor sent.
+    pub fn sendRequestFireAndForget(self: *Client, method_id: u32, payload: []const u8) Error!void {
+        self.next_request_id +%= 1;
+        const request_id = self.next_request_id;
+        var loan = try self.request_pub.loan();
+        if (payload.len > loan.capacity()) {
+            self.request_pub.cancel(&loan);
+            return error.RequestTooLarge;
+        }
+        const block = loan.block orelse {
+            self.request_pub.cancel(&loan);
+            return error.InvalidState;
+        };
+        const header = wire.RequestHeader{
+            .flags = wire.RequestFlags.no_reply,
+            .method_id = method_id,
+            .codec = @intFromEnum(self.options.codec),
+            .request_id = request_id,
+            .deadline_ns = 0,
+        };
+        @memcpy(block.metadata(), std.mem.asBytes(&header));
+        @memcpy(loan.payload[0..payload.len], payload);
+        try loan.setLength(payload.len);
+        try publishLoan(&self.request_pub, &loan);
+    }
+
+    /// Receive one reply chunk. `is_final` is false for a streamed chunk; the
+    /// caller must release the view and call again with the same request id.
+    pub fn receiveReplyChunk(self: *Client, request_id: u64, timeout_ns: ?u64) Error!CallView {
+        const deadline_ns = self.replyDeadline(request_id, timeout_ns);
+        while (true) {
+            const remaining = remainingUntil(deadline_ns) catch return error.DeadlineExceeded;
+            var entry = (try self.reply_sub.takeSpinBlocking(remaining, self.options.spin_ns)) orelse
+                return error.DeadlineExceeded;
+
+            const parsed = self.parseReply(&entry) orelse {
+                entry.release();
+                continue;
+            };
+            if (parsed.header.request_id != request_id) {
+                entry.release();
+                continue;
+            }
+            return .{
+                .status = parsed.header.statusValue(),
+                .payload = parsed.payload,
+                .sample = entry,
+                .is_final = parsed.header.isFinal(),
+            };
+        }
+    }
+
     /// Receive the final reply for `request_id`.
     pub fn receiveReply(self: *Client, request_id: u64, out: []u8, timeout_ns: ?u64) Error!CallResult {
         const deadline_ns = self.replyDeadline(request_id, timeout_ns);
@@ -620,7 +703,33 @@ pub const Client = struct {
 
             const parsed = self.parseReply(&entry) orelse continue;
             if (parsed.header.request_id != request_id) continue;
-            return self.copyResult(parsed, out);
+            if (!parsed.header.isChunk()) {
+                return self.copyResult(parsed, out);
+            }
+            // Streamed chunk: append it and keep receiving.
+            if (parsed.payload.len > out.len) return error.OutputTooSmall;
+            @memcpy(out[0..parsed.payload.len], parsed.payload);
+            var written = parsed.payload.len;
+            while (true) {
+                const next_remaining = remainingUntil(deadline_ns) catch return error.DeadlineExceeded;
+                var next_entry = (try self.reply_sub.takeSpinBlocking(next_remaining, self.options.spin_ns)) orelse
+                    return error.DeadlineExceeded;
+                const next = self.parseReply(&next_entry) orelse {
+                    next_entry.release();
+                    continue;
+                };
+                if (next.header.request_id != request_id) {
+                    next_entry.release();
+                    continue;
+                }
+                defer next_entry.release();
+                if (next.payload.len > out.len - written) return error.OutputTooSmall;
+                @memcpy(out[written..][0..next.payload.len], next.payload);
+                written += next.payload.len;
+                if (!next.header.isChunk()) {
+                    return .{ .status = next.header.statusValue(), .written = written };
+                }
+            }
         }
     }
 
@@ -645,7 +754,7 @@ pub const Client = struct {
                 entry.release();
                 continue;
             };
-            if (parsed.header.request_id != request_id) {
+            if (parsed.header.request_id != request_id or parsed.header.isChunk()) {
                 entry.release();
                 continue;
             }
@@ -653,6 +762,7 @@ pub const Client = struct {
                 .status = parsed.header.statusValue(),
                 .payload = parsed.payload,
                 .sample = entry,
+                .is_final = true,
             };
         }
     }
@@ -791,6 +901,7 @@ const test_methods = [_]service_mod.Method{
     .{ .id = 1, .name = "echo" },
     .{ .id = 2, .name = "slow" },
     .{ .id = 3, .name = "boom" },
+    .{ .id = 4, .name = "stream" },
 };
 
 const test_service = service_mod.Service{
@@ -821,10 +932,20 @@ fn errorHandler(ctx: ?*anyopaque, call: *CallContext, request: []const u8, repli
     return error.Boom;
 }
 
+fn streamHandler(ctx: ?*anyopaque, call: *CallContext, request: []const u8, replies: *ReplySink) !void {
+    _ = ctx;
+    _ = call;
+    _ = request;
+    try replies.sendChunk("a");
+    try replies.sendChunk("b");
+    try replies.sendFinal("c");
+}
+
 const test_handlers = [_]HandlerEntry{
     .{ .method = test_methods[0], .handler = echoHandler },
     .{ .method = test_methods[1], .handler = slowHandler },
     .{ .method = test_methods[2], .handler = errorHandler },
+    .{ .method = test_methods[3], .handler = streamHandler },
 };
 
 fn makePair() !struct { server: *Server, client: *Client } {
@@ -1091,4 +1212,79 @@ test "rpc: direct topics release the request before the reply becomes visible" {
         try std.testing.expectEqualStrings("ping", view.payload);
         view.release();
     }
+}
+
+test "rpc: fire-and-forget dispatches without a reply" {
+    var pair = try makePair();
+    defer {
+        pair.client.deinit();
+        pair.server.deinit();
+    }
+
+    try pair.client.sendRequestFireAndForget(1, "fire");
+    try std.testing.expect(try pair.server.serveOnce(1_000_000));
+    try std.testing.expectEqual(@as(?topic_mod.Received, null), try pair.client.reply_sub.take());
+}
+
+test "rpc: streamed reply chunks are delivered in order" {
+    var pair = try makePair();
+    defer {
+        pair.client.deinit();
+        pair.server.deinit();
+    }
+
+    const id = try pair.client.sendRequest(4, "x");
+    try std.testing.expect(try pair.server.serveOnce(1_000_000));
+
+    var first = try pair.client.receiveReplyChunk(id, 1_000_000);
+    try std.testing.expect(!first.is_final);
+    try std.testing.expectEqualStrings("a", first.payload);
+    first.release();
+
+    var second = try pair.client.receiveReplyChunk(id, 1_000_000);
+    try std.testing.expect(!second.is_final);
+    try std.testing.expectEqualStrings("b", second.payload);
+    second.release();
+
+    var last = try pair.client.receiveReplyChunk(id, 1_000_000);
+    try std.testing.expect(last.is_final);
+    try std.testing.expectEqualStrings("c", last.payload);
+    last.release();
+}
+
+test "rpc: streamed chunks concatenate through receiveReply" {
+    var pair = try makePair();
+    defer {
+        pair.client.deinit();
+        pair.server.deinit();
+    }
+
+    const id = try pair.client.sendRequest(4, "x");
+    try std.testing.expect(try pair.server.serveOnce(1_000_000));
+    var out: [8]u8 = undefined;
+    const result = try pair.client.receiveReply(id, &out, 1_000_000);
+    try std.testing.expectEqual(wire.Status.ok, result.status);
+    try std.testing.expectEqual(@as(usize, 3), result.written);
+    try std.testing.expectEqualStrings("abc", out[0..3]);
+}
+
+test "rpc: two clients share one server and filter replies by request id" {
+    var pair = try makePair();
+    defer {
+        pair.client.deinit();
+        pair.server.deinit();
+    }
+    const second = try Client.initFromServer(std.testing.allocator, pair.server, .{ .timeout_ns = 1_000_000 });
+    defer second.deinit();
+
+    const first_id = try pair.client.sendRequest(1, "one");
+    const second_id = try second.sendRequest(1, "two");
+    try std.testing.expect(try pair.server.serveOnce(1_000_000));
+    try std.testing.expect(try pair.server.serveOnce(1_000_000));
+
+    var out: [16]u8 = undefined;
+    const first = try pair.client.receiveReply(first_id, &out, 1_000_000);
+    try std.testing.expectEqualStrings("one", out[0..first.written]);
+    const other = try second.receiveReply(second_id, &out, 1_000_000);
+    try std.testing.expectEqualStrings("two", out[0..other.written]);
 }

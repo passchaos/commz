@@ -22,6 +22,7 @@ test {
     _ = @import("shm/topic.zig");
     _ = @import("ipc/control.zig");
     _ = @import("ipc/wakeup.zig");
+    _ = @import("ipc/event.zig");
     _ = @import("discovery/registry.zig");
     _ = @import("discovery/broker.zig");
     _ = @import("discovery/persist.zig");

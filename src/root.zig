@@ -48,12 +48,17 @@ pub const shm = struct {
 pub const ipc = struct {
     pub const control = @import("ipc/control.zig");
     pub const wakeup = @import("ipc/wakeup.zig");
+    pub const event = @import("ipc/event.zig");
 
     pub const Server = control.Server;
     pub const Connection = control.Connection;
     pub const Offer = control.Offer;
     pub const ControlMessage = control.ControlMessage;
     pub const EventFd = wakeup.EventFd;
+    pub const Event = event.Event;
+    pub const Notifier = event.Notifier;
+    pub const Listener = event.Listener;
+    pub const WaitSet = event.WaitSet;
 };
 
 pub const discovery = struct {
@@ -87,6 +92,7 @@ comptime {
     _ = shm.topic;
     _ = ipc.control;
     _ = ipc.wakeup;
+    _ = ipc.event;
     _ = discovery.registry;
     _ = discovery.broker;
     _ = discovery.persist;

@@ -26,8 +26,20 @@ pub const Codec = enum(u8) {
     arrow = 5,
 };
 
+pub const RequestFlags = struct {
+    /// The client does not wait for a reply. The server still dispatches the
+    /// handler, but a reply is neither expected nor sent.
+    pub const no_reply: u16 = 1 << 0;
+};
+
 pub const ReplyFlags = struct {
     pub const error_reply: u16 = 1 << 0;
+    /// The reply is one chunk of a streamed response; the client should keep
+    /// receiving for the same request id.
+    pub const stream_chunk: u16 = 1 << 1;
+    /// The reply is the last one for the request. Legacy replies with flags 0
+    /// are also treated as final.
+    pub const final_reply: u16 = 1 << 2;
 };
 
 pub const Status = enum(u16) {
@@ -87,6 +99,15 @@ pub const ReplyHeader = extern struct {
 
     pub fn codecValue(self: *const ReplyHeader) !Codec {
         return std.enums.fromInt(Codec, self.codec) orelse error.InvalidCodec;
+    }
+
+    /// A reply is final unless it is explicitly marked as a stream chunk.
+    pub fn isFinal(self: *const ReplyHeader) bool {
+        return self.flags & ReplyFlags.stream_chunk == 0;
+    }
+
+    pub fn isChunk(self: *const ReplyHeader) bool {
+        return self.flags & ReplyFlags.stream_chunk != 0;
     }
 
     pub fn validate(self: *const ReplyHeader, payload_bytes: usize) !void {
