@@ -916,6 +916,10 @@ pub const Publisher = struct {
     /// whenever the subscriber snapshot changes.
     fanout_tail_cache: [abi.max_fanout_subscribers]u64 = [_]u64{0} ** abi.max_fanout_subscribers,
     fanout_cache_valid: [abi.max_fanout_subscribers]bool = [_]bool{false} ** abi.max_fanout_subscribers,
+    /// Ring views for the current snapshot, in snapshot order. The head/tail
+    /// pointers are stable for a subscriber slot, so they only need rebuilding
+    /// when the snapshot changes.
+    fanout_rings: [abi.max_fanout_subscribers]Ring = undefined,
 
     fn refreshCache(self: *Publisher) void {
         const header = self.topic.header;
@@ -995,12 +999,16 @@ pub const Publisher = struct {
         self.slot_snapshot_count = count;
         self.slot_snapshot_word = topic.header.subscriber_count.load(.acquire);
         @memset(self.fanout_cache_valid[0..], false);
+        var ring_index: u32 = 0;
+        while (ring_index < count) : (ring_index += 1) {
+            self.fanout_rings[ring_index] = topic.ringForSlot(self.slot_snapshot[ring_index]);
+        }
     }
 
     /// Push one handle into a compact fan-out ring without a per-slot
     /// sequence word. Returns false when the subscriber ring is full.
-    fn pushFanoutCompact(self: *Publisher, slot_index: u32, handle: abi.MessageHandle) bool {
-        var ring = self.topic.ringForSlot(slot_index);
+    fn pushFanoutCompact(self: *Publisher, slot_index: u32, ring_in: Ring, handle: abi.MessageHandle) bool {
+        var ring = ring_in;
         const capacity = ring.logicalCapacity();
         const pos = ring.head.load(.monotonic);
         if (!self.fanout_cache_valid[slot_index]) {
@@ -1072,7 +1080,7 @@ pub const Publisher = struct {
         for (self.slot_snapshot[0..self.slot_snapshot_count], 0..) |slot_index, position| {
             const slot = &topic.segment.subscriberSlots()[slot_index];
             if (slot.state.load(.acquire) != abi.subscriber_active) continue;
-            var ring = topic.ringForSlot(slot_index);
+            var ring = self.fanout_rings[position];
 
             if (!is_block) {
                 ring.tryPush(entry) catch {
@@ -1093,7 +1101,7 @@ pub const Publisher = struct {
             }
 
             if (topic.compact_ring) {
-                if (self.pushFanoutCompact(slot_index, entry.handle)) {
+                if (self.pushFanoutCompact(slot_index, ring, entry.handle)) {
                     if (use_loan_ref) loan_ref_owned = false;
                     delivered += 1;
                     continue;

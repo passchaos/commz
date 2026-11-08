@@ -59,7 +59,13 @@ the last subscriber. This removes one atomic RMW per publish while keeping
 the invariant that a fast subscriber cannot free the block before all
 subscribers have a reference. Interleaved A/B p50: 543/692 ns with the
 prepaid scheme vs 582/729 ns for the retain-all-then-release version; a 1 M
-iteration stress run completed without errors.
+iteration stress run completed without errors. The publisher also caches the
+per-slot `Ring` views for the current subscriber snapshot instead of rebuilding
+them on every publish (interleaved A/B ~2-3% lower p50 at 2/4 subscribers).
+
+`--exact-blocks` now applies to the throughput, MPMC and RPC benchmark modes as
+well. The exact-block A/B is neutral-to-better across 1 MiB throughput, 4 KiB
+throughput, MPMC 2x2 and 4 KiB RPC, while halving large-payload memory.
 
 ## 2026-11-08 update: free-list lock placement and batch 64
 

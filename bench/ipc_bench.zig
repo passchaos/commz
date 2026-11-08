@@ -156,6 +156,11 @@ fn nextPowerOfTwo(value: u64) u64 {
     return result;
 }
 
+fn benchBlockSize(payload_size: usize) u64 {
+    const raw = commz.abi.block_header_bytes + payload_size;
+    return if (exact_blocks) std.mem.alignForward(u64, raw, 64) else nextPowerOfTwo(raw);
+}
+
 fn runCase(
     allocator: std.mem.Allocator,
     case: Case,
@@ -170,10 +175,7 @@ fn runCase(
     // Power-of-two block sizes let the arena validate offsets with a mask;
     // exact 64-byte-aligned blocks halve memory for large payloads and the
     // reciprocal index keeps them division-free.
-    const block_size = if (exact_blocks)
-        std.mem.alignForward(u64, commz.abi.block_header_bytes + case.payload_size, 64)
-    else
-        nextPowerOfTwo(commz.abi.block_header_bytes + case.payload_size);
+    const block_size = benchBlockSize(case.payload_size);
     // Inline storage is only reachable for payloads within the inline limit.
     // Disabling it for larger payloads lets single-block topics use the direct
     // handoff path instead of the ring.
@@ -375,7 +377,7 @@ fn runThroughput(
     inline_limit: u16,
     batch_override: usize,
 ) !void {
-    const block_size = nextPowerOfTwo(commz.abi.block_header_bytes + payload_size);
+    const block_size = benchBlockSize(payload_size);
     const block_count: u64 = if (payload_size <= 64 * 1024) 1024 else 256;
     // Inline storage is unreachable for payloads above the limit; leaving it
     // disabled lets the topic take the block-only ring paths.
@@ -470,10 +472,7 @@ fn runMultiProcess(
     ring_capacity: u64,
     total_timing: bool,
 ) !void {
-    const block_size = if (exact_blocks)
-        std.mem.alignForward(u64, commz.abi.block_header_bytes + case.payload_size, 64)
-    else
-        nextPowerOfTwo(commz.abi.block_header_bytes + case.payload_size);
+    const block_size = benchBlockSize(case.payload_size);
     const effective_inline: u16 = if (case.payload_size <= inline_limit) inline_limit else 0;
     const qos: commz.Qos = .{
         .history = .keep_all,
@@ -708,7 +707,7 @@ fn runFanout(
     if (subscribers == 0 or subscribers > commz.abi.max_fanout_subscribers) {
         return error.InvalidSubscriberCount;
     }
-    const block_size = nextPowerOfTwo(commz.abi.block_header_bytes + payload_size);
+    const block_size = benchBlockSize(payload_size);
     const topic = try commz.shm.Topic.create(allocator, .{
         .name = "bench/fanout",
         .block_size = block_size,
@@ -808,7 +807,7 @@ fn runRpc(
 
     // The RPC header lives in the block-header metadata scratch area, so the
     // block only needs the block header plus the application payload.
-    const block_size = nextPowerOfTwo(commz.abi.block_header_bytes + payload_size);
+    const block_size = benchBlockSize(payload_size);
     const server = try commz.rpc.Server.create(allocator, descriptor, &handlers, null, .{
         .block_size = block_size,
         // One request and one reply in flight by default; larger block counts
@@ -1003,7 +1002,7 @@ fn runMpmc(
     inline_limit: u16,
     batch_override: usize,
 ) !void {
-    const block_size = nextPowerOfTwo(commz.abi.block_header_bytes + payload_size);
+    const block_size = benchBlockSize(payload_size);
     const block_count: u64 = if (payload_size <= 64 * 1024) 1024 else 256;
     const qos: commz.Qos = .{
         .history = .keep_all,
@@ -1091,7 +1090,7 @@ fn runProcessThroughput(
     batch_override: usize,
 ) !void {
     const batch_size = effectiveBatchSize(payload_size, batch_override);
-    const block_size = nextPowerOfTwo(commz.abi.block_header_bytes + payload_size);
+    const block_size = benchBlockSize(payload_size);
     const block_count: u64 = if (payload_size <= 64 * 1024) 1024 else 256;
     const effective_inline: u16 = if (payload_size <= inline_limit) inline_limit else 0;
     const qos: commz.Qos = .{
