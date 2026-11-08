@@ -63,6 +63,10 @@ pub const CreateConfig = struct {
     track_stats: bool = true,
     /// Maximum payload stored inline in a ring slot (0 disables inline).
     inline_max_bytes: u16 = 0,
+    /// Application user-header bytes between the block header and payload.
+    user_header_bytes: u16 = 0,
+    /// Payload start alignment inside a block. Must be a power of two.
+    payload_alignment: u16 = 8,
     /// Prefault the segment mapping at creation.
     prefault: bool = false,
     /// Best-effort `mlock` of the segment mapping.
@@ -125,6 +129,12 @@ pub const Loan = struct {
     pub fn capacity(self: *const Loan) usize {
         return self.payload.len;
     }
+
+    /// Application user header for this loan. Empty when the topic was created
+    /// without a user header.
+    pub fn userHeader(self: *Loan) []u8 {
+        return self.topic.arena.userHeaderAt(self.handle.offset);
+    }
 };
 
 pub const Received = struct {
@@ -153,6 +163,13 @@ pub const Received = struct {
         } else {
             self.topic.arena.release(self.handle) catch {};
         }
+    }
+
+    /// Application user header for this sample. Empty for inline samples or a
+    /// topic created without a user header.
+    pub fn userHeader(self: *const Received) []const u8 {
+        if (self.kind == .inline_payload) return &.{};
+        return self.topic.arena.userHeaderAtConst(self.handle.offset);
     }
 
     /// Release a batch of samples from the same topic with one free-list CAS
@@ -347,6 +364,8 @@ pub const Topic = struct {
             .compact_ring = compact_ring,
             .track_stats = config.track_stats,
             .inline_max_bytes = config.inline_max_bytes,
+            .user_header_bytes = config.user_header_bytes,
+            .payload_alignment = config.payload_alignment,
             .max_subscribers = config.max_subscribers,
             .history_depth = config.history_depth,
             .prefault = config.prefault,
@@ -3913,4 +3932,34 @@ test "topic: reclaimIfStale resets a dead owner's topic" {
     topic.header.owner_pid = 999_999_999;
     try std.testing.expect(topic.reclaimIfStale());
     try std.testing.expectEqual(@as(u64, 8), topic.header.free_count.load(.acquire));
+}
+
+test "topic: user header and payload alignment round trip" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-user-header",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 4,
+        .spsc = true,
+        .user_header_bytes = 16,
+        .payload_alignment = 64,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer topic.deinit();
+    try std.testing.expectEqual(@as(u64, 128), topic.arena.payload_offset);
+
+    var publisher = topic.publisher();
+    var subscriber = topic.subscriber();
+    var loan = try publisher.loan();
+    @memcpy(loan.userHeader()[0..4], "hdr!");
+    @memcpy(loan.payload[0..4], "data");
+    try loan.setLength(4);
+    try std.testing.expectEqual(PublishResult.published, try publisher.publish(&loan));
+
+    var received = (try subscriber.take()) orelse return error.MissingSample;
+    defer received.release();
+    try std.testing.expectEqual(@as(usize, 16), received.userHeader().len);
+    try std.testing.expectEqualStrings("hdr!", received.userHeader()[0..4]);
+    try std.testing.expectEqualStrings("data", received.payload);
+    try std.testing.expectEqual(@as(usize, 0), @intFromPtr(received.payload.ptr) % 64);
 }

@@ -37,6 +37,11 @@ pub const Arena = struct {
     block_size: u64,
     block_bytes: u64,
     payload_capacity: u64,
+    /// Offset of the application payload inside a block (block header + user
+    /// header, rounded to the configured alignment).
+    payload_offset: u64,
+    /// Application user-header bytes after the block header.
+    user_header_bytes: u64,
     /// Compact free-list slots (volatile topics). The SPSC path uses the
     /// packed 8-byte `free_entries` view; the MPMC path uses the 16-byte
     /// `free_slots` ring.
@@ -72,6 +77,11 @@ pub const Arena = struct {
         const flat = header.flags & abi.Flags.flat_free != 0;
         const spsc = header.flags & abi.Flags.spsc != 0;
         const block_is_pow2 = std.math.isPowerOfTwo(header.block_size);
+        const payload_offset = std.mem.alignForward(
+            u64,
+            @as(u64, abi.block_header_bytes) + header.user_header_bytes,
+            header.payload_alignment,
+        );
         return .{
             .segment = segment,
             .header = header,
@@ -79,7 +89,9 @@ pub const Arena = struct {
             .data_offset = header.data_offset,
             .block_size = header.block_size,
             .block_bytes = header.block_count * header.block_size,
-            .payload_capacity = header.block_size - abi.block_header_bytes,
+            .payload_capacity = header.block_size - payload_offset,
+            .payload_offset = payload_offset,
+            .user_header_bytes = header.user_header_bytes,
             .free_slots = segment.freeSlots(),
             .free_entries = segment.freeEntries(),
             .free_list_capacity = capacity,
@@ -572,13 +584,25 @@ pub const Arena = struct {
     }
 
     pub fn payloadAt(self: *Arena, offset: u64, length: u64) []u8 {
-        const base = self.segment.memory.ptr + offset + abi.block_header_bytes;
+        const base = self.segment.memory.ptr + offset + self.payload_offset;
         return base[0..@intCast(length)];
     }
 
     pub fn payloadAtConst(self: *const Arena, offset: u64, length: u64) []const u8 {
-        const base: [*]const u8 = self.segment.memory.ptr + offset + abi.block_header_bytes;
+        const base: [*]const u8 = self.segment.memory.ptr + offset + self.payload_offset;
         return base[0..@intCast(length)];
+    }
+
+    /// Application user header for a block. Empty when the topic has no user
+    /// header configured.
+    pub fn userHeaderAt(self: *Arena, offset: u64) []u8 {
+        const base = self.segment.memory.ptr + offset + abi.block_header_bytes;
+        return base[0..@intCast(self.user_header_bytes)];
+    }
+
+    pub fn userHeaderAtConst(self: *const Arena, offset: u64) []const u8 {
+        const base: [*]const u8 = self.segment.memory.ptr + offset + abi.block_header_bytes;
+        return base[0..@intCast(self.user_header_bytes)];
     }
 
     /// Validate a handle and return its block header. Never trusts offsets.

@@ -37,6 +37,8 @@ const Entry = struct {
     generation: u64,
     max_subscribers: u32,
     history_depth: u32,
+    user_header_bytes: u16,
+    payload_alignment: u16,
     last_seen_ns: u64,
 };
 
@@ -175,6 +177,8 @@ pub const Broker = struct {
             .generation = message.generation,
             .max_subscribers = message.max_subscribers,
             .history_depth = message.history_depth,
+            .user_header_bytes = message.user_header_bytes,
+            .payload_alignment = message.payload_alignment,
             .last_seen_ns = platform.epochNanos(),
         });
         self.replyStatus(connection, .accept_segment, control.Status.ok) catch {};
@@ -239,6 +243,8 @@ pub const Broker = struct {
             entry.ring_capacity,
             entry.max_subscribers,
             entry.history_depth,
+            entry.user_header_bytes,
+            entry.payload_alignment,
             std.heap.page_size_min,
         ) catch {
             self.replyStatus(connection, .reject, control.Status.invalid_request) catch {};
@@ -255,6 +261,7 @@ pub const Broker = struct {
         reply.ring_capacity = entry.ring_capacity;
         reply.generation = entry.generation;
         reply.setFanout(entry.max_subscribers, entry.history_depth);
+        reply.setPayloadLayout(entry.user_header_bytes, entry.payload_alignment);
         reply.name = message.name;
         connection.send(reply, entry.fd) catch {};
         return true;
@@ -312,6 +319,8 @@ pub const Client = struct {
             header.ring_capacity,
             header.max_subscribers,
             header.history_depth,
+            header.user_header_bytes,
+            header.payload_alignment,
             std.heap.page_size_min,
         ) catch return error.InvalidReply;
         var message = control.ControlMessage.initRegister(
@@ -324,6 +333,7 @@ pub const Client = struct {
             header.generation,
         ) catch return error.InvalidName;
         message.setFanout(header.max_subscribers, header.history_depth);
+        message.setPayloadLayout(header.user_header_bytes, header.payload_alignment);
         message.validate() catch return error.InvalidReply;
 
         var connection = control.connect(self.path) catch return error.InvalidPath;

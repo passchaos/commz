@@ -9,7 +9,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 pub const abi_version: u32 = 1;
-pub const abi_version_minor: u32 = 11;
+pub const abi_version_minor: u32 = 12;
 
 /// "COMMZSHM" as a little-endian u64. Stored in native byte order, but the
 /// magic is byte-composed so it reads identically in a hex dump.
@@ -253,10 +253,14 @@ pub const SegmentHeader = extern struct {
     /// Maximum payload stored inline in a ring slot. Zero disables inline
     /// messages.
     inline_max_bytes: u16 = 0,
+    /// Application user-header bytes between the block header and the payload.
+    user_header_bytes: u16 = 0,
+    /// Payload start alignment inside a block. Must be a power of two.
+    payload_alignment: u16 = 8,
     /// Deprecated loan counter slot. Outstanding blocks are derived from
     /// `block_count - free_count` to keep the allocator hot path free of an
     /// extra atomic RMW.
-    _pad_loan: [6]u8 = [_]u8{0} ** 6,
+    _pad_loan: [2]u8 = [_]u8{0} ** 2,
     published_count: std.atomic.Value(u64),
     dropped_count: std.atomic.Value(u64),
     /// Last transient-local sample (offset/generation/length). Zero offset
@@ -372,9 +376,15 @@ pub const SegmentHeader = extern struct {
         // exact match so old segments are rejected instead of misread.
         if (self.abi_version_minor != abi_version_minor) return false;
         if (self.header_size != segment_header_bytes) return false;
-        if (self.block_size < block_header_bytes + min_payload_capacity) return false;
         if (self.block_size > max_block_size) return false;
         if (self.inline_max_bytes > inline_payload_capacity) return false;
+        if (self.payload_alignment == 0 or !std.math.isPowerOfTwo(self.payload_alignment)) return false;
+        const payload_offset = std.mem.alignForward(
+            u64,
+            @as(u64, block_header_bytes) + self.user_header_bytes,
+            self.payload_alignment,
+        );
+        if (self.block_size < payload_offset + min_payload_capacity) return false;
         if (self.block_count == 0 or self.block_count > max_block_count) return false;
         if (self.flags & Flags.direct != 0) {
             if (self.block_count != 1) return false;
@@ -464,6 +474,9 @@ pub const Layout = struct {
     /// Zero when late-joiner history is disabled.
     history_offset: u64,
     free_list_offset: u64,
+    /// Offset of the payload inside a block (block header + user header,
+    /// rounded up to `payload_alignment`).
+    payload_offset: u64,
     /// Contiguous per-block `u32` generation array for flat topics. Keeping
     /// generations out of the 64-byte block headers turns release/validation
     /// into a few cache lines instead of one line per block for large blocks.
@@ -487,9 +500,19 @@ pub const Layout = struct {
         ring_capacity: u64,
         max_subscribers: u32,
         history_depth: u32,
+        user_header_bytes: u16,
+        payload_alignment: u16,
         page_size: u64,
     ) !Layout {
-        if (block_size < block_header_bytes + min_payload_capacity) return error.BlockSizeTooSmall;
+        if (payload_alignment == 0 or !std.math.isPowerOfTwo(payload_alignment)) {
+            return error.InvalidPayloadAlignment;
+        }
+        const payload_offset = std.mem.alignForward(
+            u64,
+            @as(u64, block_header_bytes) + user_header_bytes,
+            payload_alignment,
+        );
+        if (block_size < payload_offset + min_payload_capacity) return error.BlockSizeTooSmall;
         if (block_size > max_block_size) return error.BlockSizeTooLarge;
         if (block_count == 0 or block_count > max_block_count) return error.InvalidBlockCount;
         if (!std.math.isPowerOfTwo(ring_capacity)) return error.RingCapacityNotPowerOfTwo;
@@ -562,6 +585,7 @@ pub const Layout = struct {
             .subscriber_offset = subscriber_offset,
             .history_offset = history_offset,
             .free_list_offset = free_list_offset,
+            .payload_offset = payload_offset,
             .generation_offset = generation_offset,
             .data_offset = data_offset,
             .total_size = total_size,
@@ -606,7 +630,7 @@ test "abi: handle rejects zero payload for real messages" {
 }
 
 test "abi: layout is page aligned and monotonic" {
-    const layout = try Layout.compute(4096, 256, 64, 1, 0, 4096);
+    const layout = try Layout.compute(4096, 256, 64, 1, 0, 0, 8, 4096);
     try std.testing.expect(layout.ring_offset >= segment_header_bytes);
     try std.testing.expect(layout.data_offset >= layout.ring_offset);
     try std.testing.expectEqual(@as(u64, 0), layout.total_size % 4096);
@@ -614,7 +638,7 @@ test "abi: layout is page aligned and monotonic" {
 }
 
 test "abi: cached ring flag requires spsc and block-only" {
-    const layout = try Layout.compute(4096, 16, 16, 1, 0, 4096);
+    const layout = try Layout.compute(4096, 16, 16, 1, 0, 0, 8, 4096);
     var header = SegmentHeader.initEmpty();
     header.magic = magic;
     header.abi_version = abi_version;
@@ -638,22 +662,24 @@ test "abi: cached ring flag requires spsc and block-only" {
 }
 
 test "abi: layout rejects hostile configuration" {
-    try std.testing.expectError(error.RingCapacityNotPowerOfTwo, Layout.compute(4096, 16, 3, 1, 0, 4096));
-    try std.testing.expectError(error.InvalidBlockCount, Layout.compute(4096, 0, 16, 1, 0, 4096));
-    try std.testing.expectError(error.BlockSizeTooSmall, Layout.compute(64, 16, 16, 1, 0, 4096));
-    try std.testing.expectError(error.InvalidPageSize, Layout.compute(4096, 16, 16, 1, 0, 1000));
+    try std.testing.expectError(error.RingCapacityNotPowerOfTwo, Layout.compute(4096, 16, 3, 1, 0, 0, 8, 4096));
+    try std.testing.expectError(error.InvalidBlockCount, Layout.compute(4096, 0, 16, 1, 0, 0, 8, 4096));
+    try std.testing.expectError(error.BlockSizeTooSmall, Layout.compute(64, 16, 16, 1, 0, 0, 8, 4096));
+    try std.testing.expectError(error.InvalidPageSize, Layout.compute(4096, 16, 16, 1, 0, 0, 8, 1000));
+    try std.testing.expectError(error.InvalidPayloadAlignment, Layout.compute(4096, 16, 16, 1, 0, 0, 3, 4096));
+    try std.testing.expectError(error.BlockSizeTooSmall, Layout.compute(128, 16, 16, 1, 0, 128, 64, 4096));
 }
 
 test "abi: fanout layout reserves subscriber slots and per-subscriber rings" {
-    const layout = try Layout.compute(1024, 16, 8, 3, 0, 4096);
+    const layout = try Layout.compute(1024, 16, 8, 3, 0, 0, 8, 4096);
     try std.testing.expectEqual(@as(u64, segment_header_bytes), layout.subscriber_offset);
     try std.testing.expect(layout.ring_offset >= layout.subscriber_offset + 3 * @sizeOf(SubscriberSlot));
     try std.testing.expectEqual(@as(u64, 0), layout.total_size % 4096);
-    try std.testing.expectError(error.InvalidSubscriberCount, Layout.compute(1024, 16, 8, 0, 0, 4096));
-    try std.testing.expectError(error.InvalidSubscriberCount, Layout.compute(1024, 16, 8, max_fanout_subscribers + 1, 0, 4096));
-    try std.testing.expectError(error.HistoryDepthNotPowerOfTwo, Layout.compute(1024, 16, 8, 1, 3, 4096));
-    try std.testing.expectError(error.InvalidHistoryDepth, Layout.compute(1024, 16, 8, 1, 16, 4096));
-    const with_history = try Layout.compute(1024, 16, 8, 1, 8, 4096);
+    try std.testing.expectError(error.InvalidSubscriberCount, Layout.compute(1024, 16, 8, 0, 0, 0, 8, 4096));
+    try std.testing.expectError(error.InvalidSubscriberCount, Layout.compute(1024, 16, 8, max_fanout_subscribers + 1, 0, 0, 8, 4096));
+    try std.testing.expectError(error.HistoryDepthNotPowerOfTwo, Layout.compute(1024, 16, 8, 1, 3, 0, 8, 4096));
+    try std.testing.expectError(error.InvalidHistoryDepth, Layout.compute(1024, 16, 8, 1, 16, 0, 8, 4096));
+    const with_history = try Layout.compute(1024, 16, 8, 1, 8, 0, 8, 4096);
     try std.testing.expect(with_history.history_offset >= with_history.generation_offset);
     try std.testing.expect(with_history.total_size >= with_history.history_offset + 8 * @sizeOf(MessageHandle));
 }

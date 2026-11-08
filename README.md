@@ -3,7 +3,7 @@
 `commz` is Project-Z's **single-host communication layer**. The mainline targets
 iceoryx2-like local IPC and a minimal local RPC surface:
 
-- shared-memory topics with loan/publish/take/release, n:m fan-out subscriber slots and late-joiner history;
+- shared-memory topics with loan/publish/take/release, n:m fan-out subscriber slots, late-joiner history, user headers and payload alignment;
 - Unix-domain control plane with `SCM_RIGHTS` fd passing;
 - minimal request/reply RPC over IPC topics;
 - local discovery registry, UDS broker, auto-connect by name, and `commz-cli`/`commz-broker` tools;

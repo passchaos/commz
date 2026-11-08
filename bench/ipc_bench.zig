@@ -435,6 +435,8 @@ fn sendTopicOffer(connection: *commz.ipc.control.Connection, topic: *commz.shm.T
         header.ring_capacity,
         header.max_subscribers,
         header.history_depth,
+        header.user_header_bytes,
+        header.payload_alignment,
         std.heap.page_size_min,
     );
     var message = try commz.ipc.control.ControlMessage.initOffer(
@@ -447,6 +449,7 @@ fn sendTopicOffer(connection: *commz.ipc.control.Connection, topic: *commz.shm.T
         header.generation,
     );
     message.setFanout(header.max_subscribers, header.history_depth);
+    message.setPayloadLayout(header.user_header_bytes, header.payload_alignment);
     try connection.sendOffer(message, topic.segmentFd());
 }
 

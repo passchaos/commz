@@ -26,6 +26,8 @@ fn offerFor(topic: *Topic) !control.ControlMessage {
         header.ring_capacity,
         header.max_subscribers,
         header.history_depth,
+        header.user_header_bytes,
+        header.payload_alignment,
         std.heap.page_size_min,
     );
     var message = try control.ControlMessage.initOffer(
@@ -38,6 +40,7 @@ fn offerFor(topic: *Topic) !control.ControlMessage {
         header.generation,
     );
     message.setFanout(header.max_subscribers, header.history_depth);
+    message.setPayloadLayout(header.user_header_bytes, header.payload_alignment);
     return message;
 }
 
@@ -346,7 +349,7 @@ test "integration: descriptor without record and record without descriptor are r
         const offer = try control.ControlMessage.initOffer(
             "hm",
             1,
-            try commz.abi.Layout.compute(1024, 8, 4, 1, 0, std.heap.page_size_min),
+            try commz.abi.Layout.compute(1024, 8, 4, 1, 0, 0, 8, std.heap.page_size_min),
             1024,
             8,
             4,
@@ -457,7 +460,7 @@ test "integration: DMA-BUF descriptor crosses SCM_RIGHTS into a child" {
 
     pair[1].close();
     defer pair[0].close();
-    const layout = try commz.abi.Layout.compute(page, 1, 2, 1, 0, page);
+    const layout = try commz.abi.Layout.compute(page, 1, 2, 1, 0, 0, 8, page);
     const message = try control.ControlMessage.initOffer("dmabuf", 1, layout, page, 1, 2, 1);
     try pair[0].sendOffer(message, dma.fd);
     try std.testing.expectEqual(@as(c_int, 0), waitFor(pid));

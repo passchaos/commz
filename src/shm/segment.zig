@@ -36,6 +36,10 @@ pub const Config = struct {
     track_stats: bool = true,
     /// Maximum payload stored inline in a ring slot (0 disables inline).
     inline_max_bytes: u16 = 0,
+    /// Application user-header bytes between the block header and payload.
+    user_header_bytes: u16 = 0,
+    /// Payload start alignment inside a block.
+    payload_alignment: u16 = 8,
     /// Fan-out subscriber slots. One keeps the legacy single-ring layout; more
     /// than one allocates a subscriber table and one ring per subscriber.
     max_subscribers: u32 = 1,
@@ -80,6 +84,8 @@ pub const Segment = struct {
             config.ring_capacity,
             config.max_subscribers,
             config.history_depth,
+            config.user_header_bytes,
+            config.payload_alignment,
             page_size,
         ) catch |err| switch (err) {
             error.LayoutOverflow => return error.SegmentTooLarge,
@@ -410,6 +416,8 @@ pub const Segment = struct {
         header.free_list_offset = layout.free_list_offset;
         header.generation_offset = layout.generation_offset;
         header.inline_max_bytes = config.inline_max_bytes;
+        header.user_header_bytes = config.user_header_bytes;
+        header.payload_alignment = config.payload_alignment;
         header.max_subscribers = config.max_subscribers;
         header.subscriber_offset = layout.subscriber_offset;
         header.subscriber_count.store(0, .release);
