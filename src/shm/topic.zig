@@ -1039,6 +1039,90 @@ pub const Publisher = struct {
         topic.header.history_count.store(count, .release);
     }
 
+    /// Deliver a batch of loans to every active subscriber compact ring with
+    /// one head store per subscriber. Falls back to the per-loan path when a
+    /// slot is not stable or the ring is not compact.
+    fn publishFanoutBatch(self: *Publisher, loans: []Loan, timestamp_ns: u64) Error!usize {
+        if (loans.len == 0) return 0;
+        const topic = self.topic;
+        const header = topic.header;
+        if (header.subscriber_count.load(.acquire) != self.slot_snapshot_word) {
+            self.refreshSlotSnapshot();
+        }
+        if (self.slot_snapshot_count == 0) {
+            for (loans) |*pending| {
+                topic.arena.release(pending.handle) catch {};
+                pending.state = .dropped;
+            }
+            _ = header.dropped_count.fetchAdd(loans.len, .acq_rel);
+            return loans.len;
+        }
+
+        const active = self.slot_snapshot_count;
+        // The batch path assumes every snapshot slot is still active; a
+        // membership change falls back to the per-loan path.
+        for (self.slot_snapshot[0..active]) |slot_index| {
+            if (topic.segment.subscriberSlots()[slot_index].state.load(.acquire) != abi.subscriber_active) {
+                return error.InvalidState;
+            }
+        }
+
+        var max_count: usize = @min(loans.len, max_batch);
+        for (self.slot_snapshot[0..active], 0..) |slot_index, position| {
+            var ring = self.fanout_rings[position];
+            const capacity = ring.logicalCapacity();
+            const pos = ring.head.load(.monotonic);
+            if (!self.fanout_cache_valid[slot_index]) {
+                self.fanout_tail_cache[slot_index] = ring.tail.load(.acquire);
+                self.fanout_cache_valid[slot_index] = true;
+            }
+            if (pos -% self.fanout_tail_cache[slot_index] >= capacity) {
+                self.fanout_tail_cache[slot_index] = ring.tail.load(.acquire);
+            }
+            const used = pos -% self.fanout_tail_cache[slot_index];
+            if (used >= capacity) {
+                max_count = 0;
+                break;
+            }
+            max_count = @min(max_count, @as(usize, @intCast(capacity - used)));
+        }
+        if (max_count == 0) return 0;
+
+        // Reserve N-1 references per sample before any sample becomes visible;
+        // the loan reference is the Nth reference.
+        var reserved: usize = 0;
+        while (reserved < max_count) : (reserved += 1) {
+            topic.arena.retainMany(loans[reserved].handle, @intCast(active - 1)) catch {
+                var undo: usize = 0;
+                while (undo < reserved) : (undo += 1) {
+                    var ref: usize = 0;
+                    while (ref < active - 1) : (ref += 1) {
+                        topic.arena.release(loans[undo].handle) catch {};
+                    }
+                }
+                return error.InvalidState;
+            };
+        }
+
+        for (self.slot_snapshot[0..active], 0..) |_, position| {
+            var ring = self.fanout_rings[position];
+            const pos = ring.head.load(.monotonic);
+            var index: usize = 0;
+            while (index < max_count) : (index += 1) {
+                ring.writeCompactHandle(pos + index, loans[index].handle);
+            }
+            ring.head.store(pos + max_count, .release);
+        }
+
+        var index: usize = 0;
+        while (index < max_count) : (index += 1) {
+            loans[index].state = .published;
+            if (header.history_depth != 0) self.recordHistory(loans[index].handle);
+        }
+        topic.notePublished(loans[0].handle, timestamp_ns);
+        return max_count;
+    }
+
     /// Deliver one entry to every active subscriber ring. Each queue owns one
     /// block reference; the loan reference is released at the end. A slow
     /// subscriber is handled by its own overflow policy and never blocks the
@@ -1066,13 +1150,8 @@ pub const Publisher = struct {
         var prepaid: usize = 0;
         var loan_ref_owned = is_block;
         if (is_block and active_count > 1) {
-            while (prepaid < active_count - 1) : (prepaid += 1) {
-                topic.arena.retain(entry.handle) catch {
-                    var index: usize = 0;
-                    while (index < prepaid) : (index += 1) topic.arena.release(entry.handle) catch {};
-                    return error.InvalidState;
-                };
-            }
+            prepaid = active_count - 1;
+            topic.arena.retainMany(entry.handle, @intCast(prepaid)) catch return error.InvalidState;
         }
 
         var delivered: usize = 0;
@@ -1271,9 +1350,16 @@ pub const Publisher = struct {
     fn publishBatchInner(self: *Publisher, loans: []Loan, comptime trusted: bool) Error!usize {
         if (loans.len == 0) return 0;
 
-        // Fan-out pushes each sample into every subscriber ring. There is no
-        // single ring to batch against, so fall back to per-loan publish.
+        // Fan-out pushes each sample into every subscriber ring. Compact
+        // per-subscriber rings can push a whole batch with one head store per
+        // subscriber; other configurations fall back to per-loan publish.
         if (self.topic.fanout) {
+            if (self.topic.compact_ring and loans.len > 1) {
+                const timestamp_ns: u64 = if (self.topic.needsTimestamp()) platform.monotonicNanos() else 0;
+                if (self.publishFanoutBatch(loans, timestamp_ns)) |pushed| {
+                    return pushed;
+                } else |_| {}
+            }
             var published: usize = 0;
             for (loans) |*pending| {
                 const result = self.publish(pending) catch |err| {
@@ -4086,4 +4172,47 @@ test "topic: compact fan-out rings deliver to every subscriber" {
         }
     }
     try std.testing.expectEqual(@as(u64, 16), topic.stats().free_blocks);
+}
+
+test "topic: compact fan-out batch delivers every sample" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-fanout-batch",
+        .block_size = 128,
+        .block_count = 32,
+        .ring_capacity = 16,
+        .spsc = true,
+        .track_stats = true,
+        .max_subscribers = 3,
+        .subscriber_overflow = .drop_newest,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer topic.deinit();
+    try std.testing.expect(topic.compact_ring);
+
+    var first = try topic.subscribe();
+    defer first.deinit();
+    var second = try topic.subscribe();
+    defer second.deinit();
+    var third = try topic.subscribe();
+    defer third.deinit();
+
+    var publisher = topic.publisher();
+    var loans: [20]Loan = undefined;
+    const count = try publisher.loanBatchSized(&loans, 20);
+    try std.testing.expectEqual(@as(usize, 20), count);
+    for (loans[0..count], 0..) |*loan, index| {
+        loan.payload[0] = @intCast(index);
+    }
+    try std.testing.expectEqual(@as(usize, 20), try publisher.publishBatch(loans[0..count]));
+
+    for ([_]*Subscriber{ &first, &second, &third }) |sub| {
+        var batch: [20]Received = undefined;
+        const taken = try sub.takeBatch(&batch);
+        try std.testing.expectEqual(@as(usize, 20), taken);
+        for (batch[0..taken], 0..) |received, index| {
+            try std.testing.expectEqual(@as(u8, @intCast(index)), received.payload[0]);
+        }
+        Received.releaseBatch(batch[0..taken]);
+    }
+    try std.testing.expectEqual(@as(u64, 32), topic.stats().free_blocks);
 }

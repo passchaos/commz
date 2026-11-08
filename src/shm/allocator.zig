@@ -694,6 +694,16 @@ pub const Arena = struct {
         return self.markPublishedBlock(block, handle);
     }
 
+    /// Add `count` references to a published block with one atomic RMW. Used by
+    /// fan-out delivery to reserve references for several subscribers at once.
+    pub fn retainMany(self: *Arena, handle: abi.MessageHandle, count: u32) Error!void {
+        if (count == 0) return;
+        if (self.single_ref) return error.InvalidState;
+        const block = try self.validate(handle);
+        if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.published)) return error.InvalidState;
+        _ = block.refcount.fetchAdd(count, .acq_rel);
+    }
+
     /// Add one reference to a published block (transient-local latch).
     pub fn retain(self: *Arena, handle: abi.MessageHandle) Error!void {
         if (self.single_ref) return error.InvalidState;
@@ -1035,4 +1045,26 @@ test "arena: non-power-of-two block indexing is exact" {
     try std.testing.expect(allocated_index < 8);
     try std.testing.expectEqual(allocated_index, arena.blockIndexFromPtr(allocation.block));
     try arena.release(allocation.handle);
+}
+
+test "arena: retainMany reserves multiple references with one RMW" {
+    var segment = try Segment.create(.{
+        .name = "arena-retain-many",
+        .block_size = 256,
+        .block_count = 4,
+        .ring_capacity = 4,
+        .track_stats = true,
+    });
+    defer segment.deinit();
+    var arena = Arena.init(&segment);
+    arena.single_ref = false;
+
+    const allocation = try arena.alloc();
+    try arena.markPublished(allocation.handle);
+    try arena.retainMany(allocation.handle, 3);
+    var index: usize = 0;
+    while (index < 4) : (index += 1) {
+        try arena.release(allocation.handle);
+    }
+    try std.testing.expectEqual(@as(u64, 4), segment.header.free_count.load(.acquire));
 }

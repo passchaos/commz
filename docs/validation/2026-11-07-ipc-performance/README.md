@@ -67,6 +67,14 @@ them on every publish (interleaved A/B ~2-3% lower p50 at 2/4 subscribers).
 well. The exact-block A/B is neutral-to-better across 1 MiB throughput, 4 KiB
 throughput, MPMC 2x2 and 4 KiB RPC, while halving large-payload memory.
 
+Fan-out batch publish pushes a whole batch into each compact subscriber ring
+with one head store per subscriber, and reserves the N-1 non-loan references
+per sample with one `retainMany` RMW. Fan-out delivered throughput at 64 B:
+2 subscribers 3.47 -> 5.88 M msgs/s (+69%), 4 subscribers 3.07 -> 4.24 M
+msgs/s (+38%) for batch 64 vs batch 1 (interleaved medians, 2 M messages).
+The per-sample fan-out latency path is unchanged (p50 557/714 ns at 2/4
+subscribers after 1 M iterations).
+
 ## 2026-11-08 update: free-list lock placement and batch 64
 
 `perf annotate` on the 64 B throughput shape showed the consumer's free-list

@@ -656,6 +656,136 @@ fn rpcServerRun(ctx: *RpcServerContext) void {
     ctx.elapsed_ns.store(platform.monotonicNanos() - start, .release);
 }
 
+const FanoutThroughputContext = struct {
+    topic: *commz.shm.Topic,
+    iterations: usize,
+    subscribers: usize,
+    batch: usize,
+    spin_ns: u64,
+    timeout_ns: u64,
+    ready: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
+    acks: std.atomic.Value(u64) = std.atomic.Value(u64).init(0),
+    stop: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
+    errors: std.atomic.Value(u64) = std.atomic.Value(u64).init(0),
+};
+
+fn fanoutThroughputSubscriber(ctx: *FanoutThroughputContext, id: usize) void {
+    pinToCpu(cpu_base + 2 + @as(u32, @intCast(id)) * 2);
+    var subscriber = ctx.topic.subscribe() catch {
+        _ = ctx.errors.fetchAdd(1, .acq_rel);
+        return;
+    };
+    defer subscriber.deinit();
+    _ = ctx.ready.fetchAdd(1, .acq_rel);
+    while (ctx.ready.load(.acquire) < ctx.subscribers + 1) std.atomic.spinLoopHint();
+
+    var batch: [128]commz.shm.Received = undefined;
+    var received: usize = 0;
+    const limit = @min(ctx.batch, batch.len);
+    while (received < ctx.iterations) {
+        const taken = subscriber.takeBatch(batch[0..limit]) catch {
+            _ = ctx.errors.fetchAdd(1, .acq_rel);
+            return;
+        };
+        if (taken == 0) {
+            if (ctx.stop.load(.acquire)) break;
+            std.atomic.spinLoopHint();
+            continue;
+        }
+        commz.shm.Received.releaseBatch(batch[0..taken]);
+        received += taken;
+        _ = ctx.acks.fetchAdd(taken, .acq_rel);
+    }
+}
+
+fn runFanoutThroughput(
+    allocator: std.mem.Allocator,
+    payload_size: usize,
+    iterations: usize,
+    subscribers: usize,
+    batch_size: usize,
+    blocks: u64,
+    ring_capacity: u64,
+) !void {
+    if (subscribers == 0 or subscribers > commz.abi.max_fanout_subscribers) {
+        return error.InvalidSubscriberCount;
+    }
+    const block_size = benchBlockSize(payload_size);
+    const topic = try commz.shm.Topic.create(allocator, .{
+        .name = "bench/fanout-throughput",
+        .block_size = block_size,
+        .block_count = blocks,
+        .ring_capacity = ring_capacity,
+        .spsc = true,
+        .track_stats = false,
+        .max_subscribers = @intCast(subscribers),
+        .subscriber_overflow = .drop_newest,
+        .qos = .{ .history = .keep_all, .overflow = .block, .liveliness = .manual_by_node },
+    });
+    defer topic.deinit();
+
+    var ctx = FanoutThroughputContext{
+        .topic = topic,
+        .iterations = iterations,
+        .subscribers = subscribers,
+        .batch = @max(batch_size, 1),
+        .spin_ns = 5_000_000,
+        .timeout_ns = 5_000_000_000,
+    };
+    var threads: [commz.abi.max_fanout_subscribers]std.Thread = undefined;
+    for (0..subscribers) |index| {
+        threads[index] = try std.Thread.spawn(.{}, fanoutThroughputSubscriber, .{ &ctx, index });
+    }
+    _ = ctx.ready.fetchAdd(1, .acq_rel);
+    while (ctx.ready.load(.acquire) < subscribers + 1) std.atomic.spinLoopHint();
+
+    pinToCpu(cpu_base);
+    var publisher = topic.publisher();
+    var loans: [128]commz.shm.Loan = undefined;
+    const batch_limit = @min(ctx.batch, loans.len);
+    var produced: usize = 0;
+    const start = platform.monotonicNanos();
+    while (produced < iterations) {
+        const want = @min(batch_limit, iterations - produced);
+        const count = publisher.loanBatchSized(loans[0..want], payload_size) catch
+            @panic("fanout throughput loanBatchSized failed");
+        if (count == 0) {
+            std.atomic.spinLoopHint();
+            continue;
+        }
+        const pushed = publisher.publishBatch(loans[0..count]) catch
+            @panic("fanout throughput publishBatch failed");
+        produced += pushed;
+        if (pushed < count) {
+            for (loans[pushed..count]) |*pending| publisher.cancel(pending);
+        }
+    }
+
+    const target = iterations * subscribers;
+    const deadline = platform.monotonicNanos() + 5_000_000_000;
+    while (ctx.acks.load(.acquire) < target) {
+        if (platform.monotonicNanos() > deadline) break;
+        std.atomic.spinLoopHint();
+    }
+    const elapsed = platform.monotonicNanos() - start;
+    ctx.stop.store(true, .release);
+    for (0..subscribers) |thread_index| threads[thread_index].join();
+    if (ctx.errors.load(.acquire) != 0) return error.FanoutSubscriberFailed;
+
+    const seconds = @as(f64, @floatFromInt(elapsed)) / 1_000_000_000.0;
+    std.debug.print(
+        "fanout-throughput subscribers={d} payload={d:>7}B batch={d:>3} iterations={d:>9} elapsed={d:.3}ms msgs/s={d:.3}M\n",
+        .{
+            subscribers,
+            payload_size,
+            batch_size,
+            iterations,
+            seconds * 1000.0,
+            @as(f64, @floatFromInt(iterations)) / seconds / 1_000_000.0,
+        },
+    );
+}
+
 const FanoutContext = struct {
     topic: *commz.shm.Topic,
     iterations: usize,
@@ -1251,6 +1381,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     var trusted_local = false;
     var total_timing = false;
     var fanout_subscribers: usize = 0;
+    var fanout_throughput_mode = false;
     var rpc_blocks: u64 = 1;
 
     var arg_it = try std.process.Args.Iterator.initAllocator(init.args, allocator);
@@ -1317,6 +1448,8 @@ pub fn main(init: std.process.Init.Minimal) !void {
         } else if (std.mem.eql(u8, arg, "--fanout")) {
             const value = arg_it.next() orelse return error.MissingValue;
             fanout_subscribers = try std.fmt.parseInt(usize, value, 10);
+        } else if (std.mem.eql(u8, arg, "--fanout-throughput")) {
+            fanout_throughput_mode = true;
         } else if (std.mem.eql(u8, arg, "--rpc-blocks")) {
             const value = arg_it.next() orelse return error.MissingValue;
             rpc_blocks = try std.fmt.parseInt(u64, value, 10);
@@ -1325,6 +1458,20 @@ pub fn main(init: std.process.Init.Minimal) !void {
 
     if (inline_limit > commz.abi.inline_payload_capacity) {
         return error.InlineLimitTooLarge;
+    }
+
+    if (fanout_throughput_mode) {
+        const payload = payload_size orelse 64;
+        const count = iterations orelse 2_000_000;
+        const subs = if (fanout_subscribers == 0) 2 else fanout_subscribers;
+        const batch = if (batch_override == 0) 64 else batch_override;
+        // Fan-out throughput needs room for a batch in every subscriber ring;
+        // use larger defaults unless the caller overrode them.
+        const blocks = if (latency_blocks == 1) 1024 else latency_blocks;
+        const ring = if (latency_ring == 8) 1024 else latency_ring;
+        std.debug.print("commz local IPC fan-out throughput benchmark (1 publisher, {d} subscribers)\n", .{subs});
+        try runFanoutThroughput(allocator, payload, count, subs, batch, blocks, ring);
+        return;
     }
 
     if (fanout_subscribers > 0) {

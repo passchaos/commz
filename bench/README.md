@@ -60,6 +60,12 @@ Options:
   waits until every subscriber has taken and released each sample, so the
   reported latency is a full publish-to-all round trip. Use a longer `--spins`
   (for example `--spins 5000000`) so subscribers stay in the spin path.
+- `--fanout-throughput`: run one publisher and `n` fan-out subscribers in
+  delivered-throughput mode. `--fanout <n>` sets the subscriber count
+  (default 2); `--batch <n>` sets the batch size (default 64, clamped to 128).
+  The publisher uses `loanBatchSized` + `publishBatch`; compact per-subscriber
+  rings push a whole batch with one head store per subscriber. Defaults are
+  1024 blocks and a 1024-slot ring unless `--blocks`/`--ring` override them.
 - `--throughput`: run the one-producer/one-consumer throughput benchmark.
 - `--process-throughput`: run the cross-process throughput benchmark (child
   producer, parent consumer).
