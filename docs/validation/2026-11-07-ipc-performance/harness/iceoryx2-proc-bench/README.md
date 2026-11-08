@@ -21,10 +21,16 @@ target/release/iceoryx2-proc-bench --payload 64 --iterations 1000000 --cpu 2
 # safe overflow off, publisher retries on a full queue)
 target/release/iceoryx2-proc-bench --mode throughput --payload 64 \
   --iterations 2000000 --cpu 2
+
+# service/port lifecycle cost (create/open/drop; noisy on a shared host)
+target/release/create_bench 100
 ```
 
 The parent pins to `--cpu` and the child to `--cpu + 2`. Each run uses a unique
 service prefix to avoid stale services. The ping-pong mode uses a 1-sample
 subscriber buffer with safe overflow, matching iceoryx2's own
-`benchmark-publish-subscribe` settings; the throughput mode uses a 1024-sample
-buffer without safe overflow so every sent sample is delivered.
+`benchmark-publish-subscribe` settings, and reports one-way latency from a
+total-loop timer (not per-iteration clock reads); the throughput mode uses a
+1024-sample buffer without safe overflow so every sent sample is delivered.
+`create_bench` keeps the created services alive while measuring, then times
+port churn and `open()` separately.

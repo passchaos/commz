@@ -341,6 +341,10 @@ harness. iceoryx2 also provides dynamic ports, multiple endpoints, history/QoS
 and service management that the fixed SPSC benchmark does not exercise. The
 claim is a faster data plane and high batched throughput, not feature parity;
 see `docs/validation/2026-11-07-ipc-performance/iceoryx2-fair-comparison.md`.
+The remaining functional and performance gaps (fan-out, automatic discovery,
+event/blackboard patterns, RPC streaming, monitoring/CLI, typed payloads,
+bindings and platforms) are tracked in
+`docs/validation/2026-11-07-ipc-performance/iceoryx2-gap-analysis.md`.
 Minimal RPC measured ~163-165 ns one-way at 64 B with `callView` or
 `loanRequest` + zero-copy reply view, ~246 ns for the copying client and
 ~346 ns on the ring path. iceoryx2's `benchmark-request-response` measured
