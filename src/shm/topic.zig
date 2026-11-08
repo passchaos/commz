@@ -589,6 +589,14 @@ pub const Topic = struct {
         try self.segment.reclaim(force);
     }
 
+    /// Reclaim this topic when its owner process died. Returns true when the
+    /// segment was reset. Safe to call from a monitoring loop or CLI.
+    pub fn reclaimIfStale(self: *Topic) bool {
+        if (!self.segment.isStale()) return false;
+        self.segment.reclaim(false) catch return false;
+        return true;
+    }
+
     fn fanoutQueued(self: *const Topic) u64 {
         const slots = self.segment.subscriberSlots();
         var total: u64 = 0;
@@ -3890,4 +3898,19 @@ test "topic: fan-out reaps a dead subscriber" {
     try std.testing.expectEqual(abi.subscriber_free, slot.state.load(.acquire));
     try std.testing.expectEqual(@as(u64, 8), topic.stats().free_blocks);
     dead.deinit();
+}
+
+test "topic: reclaimIfStale resets a dead owner's topic" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-stale-owner",
+        .block_size = 256,
+        .block_count = 8,
+        .ring_capacity = 4,
+    });
+    defer topic.deinit();
+
+    try std.testing.expect(!topic.reclaimIfStale());
+    topic.header.owner_pid = 999_999_999;
+    try std.testing.expect(topic.reclaimIfStale());
+    try std.testing.expectEqual(@as(u64, 8), topic.header.free_count.load(.acquire));
 }

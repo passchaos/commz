@@ -24,6 +24,8 @@ pub const Kind = enum(u16) {
     lookup = 7,
     lookup_reply = 8,
     shutdown = 9,
+    list = 10,
+    list_reply = 11,
 };
 
 pub const Status = struct {
@@ -59,6 +61,13 @@ pub const ControlMessage = extern struct {
 
     pub fn initRegister(name: []const u8, segment_id: u32, layout: abi.Layout, block_size: u64, block_count: u64, ring_capacity: u64, generation: u64) !ControlMessage {
         return initSegmentRecord(.register, name, segment_id, layout, block_size, block_count, ring_capacity, generation);
+    }
+
+    pub fn initList() ControlMessage {
+        var message = ControlMessage{};
+        message.kind = @intFromEnum(Kind.list);
+        message.fd_count = 0;
+        return message;
     }
 
     pub fn initLookup(name: []const u8) !ControlMessage {

@@ -210,4 +210,30 @@ pub fn build(b: *std.Build) void {
     const run_demo = b.addRunArtifact(demo);
     const demo_step = b.step("demo", "Run the local IPC demo");
     demo_step.dependOn(&run_demo.step);
+
+    const cli = b.addExecutable(.{
+        .name = "commz-cli",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/commz-cli.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "commz", .module = commz },
+            },
+        }),
+    });
+    b.installArtifact(cli);
+
+    const broker_tool = b.addExecutable(.{
+        .name = "commz-broker",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/commz-broker.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "commz", .module = commz },
+            },
+        }),
+    });
+    b.installArtifact(broker_tool);
 }

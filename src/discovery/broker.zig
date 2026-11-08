@@ -127,6 +127,10 @@ pub const Broker = struct {
         switch (kind) {
             .register => return self.handleRegister(connection, message, received.fd),
             .lookup => return self.handleLookup(connection, message),
+            .list => {
+                if (received.fd) |fd| _ = std.c.close(fd);
+                return self.handleList(connection);
+            },
             .unregister => return self.handleUnregister(connection, message),
             .heartbeat => return self.handleHeartbeat(connection, message),
             .shutdown => {
@@ -193,6 +197,28 @@ pub const Broker = struct {
             return true;
         }
         self.replyStatus(connection, .accept_segment, control.Status.ok) catch {};
+        return true;
+    }
+
+    fn handleList(self: *Broker, connection: *control.Connection) !bool {
+        for (self.entries.items) |entry| {
+            var reply = control.ControlMessage{};
+            reply.kind = @intFromEnum(control.Kind.list_reply);
+            reply.status = control.Status.ok;
+            reply.segment_id = entry.segment_id;
+            reply.total_size = entry.total_size;
+            reply.block_size = entry.block_size;
+            reply.block_count = entry.block_count;
+            reply.ring_capacity = entry.ring_capacity;
+            reply.generation = entry.generation;
+            reply.setFanout(entry.max_subscribers, entry.history_depth);
+            @memcpy(reply.name[0..entry.name.len], entry.name);
+            try connection.send(reply, null);
+        }
+        var end = control.ControlMessage{};
+        end.kind = @intFromEnum(control.Kind.list_reply);
+        end.status = control.Status.not_found;
+        try connection.send(end, null);
         return true;
     }
 
@@ -355,6 +381,51 @@ pub const Client = struct {
         errdefer topic.deinit();
         const subscriber = try topic.subscribe();
         return .{ .topic = topic, .subscriber = subscriber };
+    }
+
+    pub const EntryInfo = struct {
+        name: []u8,
+        segment_id: u32,
+        total_size: u64,
+        block_size: u64,
+        block_count: u64,
+        ring_capacity: u64,
+        generation: u64,
+        max_subscribers: u32,
+        history_depth: u32,
+    };
+
+    /// List registered topics without transferring descriptors. The caller
+    /// owns the returned array and each name.
+    pub fn list(self: *const Client, allocator: std.mem.Allocator) ![]EntryInfo {
+        var out: std.ArrayList(EntryInfo) = .empty;
+        errdefer {
+            for (out.items) |entry| allocator.free(entry.name);
+            out.deinit(allocator);
+        }
+        var connection = control.connect(self.path) catch return error.InvalidPath;
+        defer connection.close();
+        try connection.send(control.ControlMessage.initList(), null);
+        while (true) {
+            const result = connection.receive() catch return error.InvalidReply;
+            if (result.fd) |fd| _ = std.c.close(fd);
+            if (result.message.status == control.Status.not_found) break;
+            if (result.message.status != control.Status.ok) return error.InvalidReply;
+            const name = try allocator.dupe(u8, result.message.nameSlice());
+            errdefer allocator.free(name);
+            try out.append(allocator, .{
+                .name = name,
+                .segment_id = result.message.segment_id,
+                .total_size = result.message.total_size,
+                .block_size = result.message.block_size,
+                .block_count = result.message.block_count,
+                .ring_capacity = result.message.ring_capacity,
+                .generation = result.message.generation,
+                .max_subscribers = result.message.max_subscribers,
+                .history_depth = result.message.history_depth,
+            });
+        }
+        return out.toOwnedSlice(allocator);
     }
 
     pub fn unregister(self: *const Client, name: []const u8) Error!bool {
@@ -557,6 +628,68 @@ test "broker: openSubscriber auto-connects fan-out topics with history" {
     live.release();
 
     try std.testing.expect(try client.unregister("broker/fanout"));
+    try client.shutdown();
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
+    try std.testing.expectEqual(@as(c_int, 0), status);
+}
+
+test "broker: list returns registered topic metadata" {
+    var path_buffer: [108]u8 = undefined;
+    const path = try std.fmt.bufPrint(path_buffer[0..], "/tmp/commz-broker-list-{d}.sock", .{std.c.getpid()});
+
+    const broker = try Broker.init(std.heap.c_allocator, path);
+    defer broker.deinit();
+    const client = Client.init(path);
+
+    var first = try Topic.create(std.testing.allocator, .{
+        .name = "list/first",
+        .block_size = 512,
+        .block_count = 8,
+        .ring_capacity = 4,
+    });
+    defer first.deinit();
+    var second = try Topic.create(std.testing.allocator, .{
+        .name = "list/second",
+        .block_size = 1024,
+        .block_count = 16,
+        .ring_capacity = 8,
+        .spsc = true,
+        .max_subscribers = 3,
+        .history_depth = 2,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer second.deinit();
+
+    const pid = std.c.fork();
+    if (pid < 0) return error.ForkFailed;
+    if (pid == 0) {
+        broker.run() catch std.c._exit(1);
+        std.c._exit(0);
+    }
+
+    try client.registerTopic(first);
+    try client.registerTopic(second);
+    const entries = try client.list(std.testing.allocator);
+    defer {
+        for (entries) |entry| std.testing.allocator.free(entry.name);
+        std.testing.allocator.free(entries);
+    }
+    try std.testing.expectEqual(@as(usize, 2), entries.len);
+    var found_second = false;
+    for (entries) |entry| {
+        if (std.mem.eql(u8, entry.name, "list/second")) {
+            found_second = true;
+            try std.testing.expectEqual(@as(u64, 1024), entry.block_size);
+            try std.testing.expectEqual(@as(u64, 16), entry.block_count);
+            try std.testing.expectEqual(@as(u32, 3), entry.max_subscribers);
+            try std.testing.expectEqual(@as(u32, 2), entry.history_depth);
+        }
+    }
+    try std.testing.expect(found_second);
+
+    _ = try client.unregister("list/first");
+    _ = try client.unregister("list/second");
     try client.shutdown();
     var status: c_int = 0;
     _ = std.c.waitpid(pid, &status, 0);

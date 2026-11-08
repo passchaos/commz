@@ -29,7 +29,7 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "ipc/wakeup", .status = .implemented, .notes = "eventfd adapter with signal/drain/poll; local event loops, cross-process fd passing deferred" },
     .{ .name = "core/participant", .status = .partial, .notes = "local topic ownership only; no cross-process participant discovery yet" },
     .{ .name = "core/qos", .status = .partial, .notes = "policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, automatic publish liveliness + manual heartbeat/lease expiry; no background liveliness timers" },
-    .{ .name = "discovery/local", .status = .partial, .notes = "local registry + UDS broker with fd transfer/heartbeat/TTL purge + durable metadata snapshots; network discovery deferred" },
+    .{ .name = "discovery/local", .status = .partial, .notes = "local registry + UDS broker with fd transfer/heartbeat/TTL purge + durable metadata snapshots + list/openSubscriber auto-connect; commz-cli/commz-broker tools; network discovery deferred" },
     .{ .name = "rpc", .status = .partial, .notes = "local request/reply + deadline + spin-wait + zero-copy request loan and reply view + direct reply loan (loanFinal) + raw/capnp/flatbuffers payload validation; streaming/cancel/capability and protobuf/parquet/arrow/gRPC deferred" },
     .{ .name = "device", .status = .partial, .notes = "DMA-BUF + CUDA alloc/copy/IPC/cross-process + synthetic topology + NVML GPU probe; NCCL/NVSHMEM/GPUDirect deferred" },
     .{ .name = "transport", .status = .deferred, .notes = "TCP/TLS/HTTP2/3/WebTransport over netz+vort+vail; source retained, not built" },

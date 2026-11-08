@@ -80,6 +80,17 @@ pub const Participant = struct {
         return topic;
     }
 
+    /// Reclaim every owned topic whose creator process died. Returns the
+    /// number of segments reset. Intended for a monitoring loop; a live owner
+    /// is never touched.
+    pub fn reapDeadTopics(self: *Participant) usize {
+        var reaped: usize = 0;
+        for (self.topics.items) |topic| {
+            if (topic.reclaimIfStale()) reaped += 1;
+        }
+        return reaped;
+    }
+
     pub fn topicCount(self: *const Participant) usize {
         return self.topics.items.len;
     }
