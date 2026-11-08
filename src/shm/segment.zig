@@ -57,6 +57,7 @@ pub const Error = error{
     InvalidName,
     InvalidConfiguration,
     TruncateFailed,
+    CreateFailed,
     InvalidHeader,
     VersionMismatch,
     SegmentTooLarge,
@@ -75,7 +76,7 @@ pub const Segment = struct {
     const page_size = std.heap.page_size_min;
 
     pub fn create(config: Config) Error!Segment {
-        if (builtin.os.tag != .linux) return error.UnsupportedPlatform;
+        if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.UnsupportedPlatform;
         if (config.name.len == 0 or config.name.len > abi.max_name_len) return error.InvalidName;
 
         const layout = abi.Layout.compute(
@@ -92,21 +93,24 @@ pub const Segment = struct {
             else => return error.InvalidConfiguration,
         };
 
-        const fd = try posix.memfd_create(config.name, posix.MFD.CLOEXEC | posix.MFD.ALLOW_SEALING);
+        const fd = try createSharedFd(config.name, layout.total_size);
         errdefer _ = std.c.close(fd);
-
-        if (std.c.ftruncate(fd, @intCast(layout.total_size)) != 0) return error.TruncateFailed;
 
         const memory = try posix.mmap(
             null,
             @intCast(layout.total_size),
             .{ .READ = true, .WRITE = true },
-            .{ .TYPE = .SHARED, .POPULATE = config.prefault },
+            if (builtin.os.tag == .linux)
+                .{ .TYPE = .SHARED, .POPULATE = config.prefault }
+            else
+                .{ .TYPE = .SHARED },
             fd,
             0,
         );
         errdefer posix.munmap(memory);
-        posix.madvise(memory.ptr, memory.len, std.posix.MADV.HUGEPAGE) catch {};
+        if (builtin.os.tag == .linux) {
+            posix.madvise(memory.ptr, memory.len, std.posix.MADV.HUGEPAGE) catch {};
+        }
         const locked = config.lock_memory and
             std.c.mlock(@ptrCast(memory.ptr), memory.len) == 0;
 
@@ -125,7 +129,7 @@ pub const Segment = struct {
     /// Attach to a segment received over a control plane. The caller owns `fd`
     /// after this call on success; on failure the fd is left untouched.
     pub fn attach(fd: posix.fd_t) Error!Segment {
-        if (builtin.os.tag != .linux) return error.UnsupportedPlatform;
+        if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.UnsupportedPlatform;
 
         const header_memory = try posix.mmap(
             null,
@@ -152,7 +156,9 @@ pub const Segment = struct {
             0,
         );
         errdefer posix.munmap(memory);
-        posix.madvise(memory.ptr, memory.len, std.posix.MADV.HUGEPAGE) catch {};
+        if (builtin.os.tag == .linux) {
+            posix.madvise(memory.ptr, memory.len, std.posix.MADV.HUGEPAGE) catch {};
+        }
 
         const header: *abi.SegmentHeader = @ptrCast(@alignCast(memory.ptr));
         if (!header.isValid()) return error.InvalidHeader;
@@ -387,6 +393,40 @@ pub const Segment = struct {
 
     pub fn segmentId(self: *const Segment) u32 {
         return self.header.segment_id;
+    }
+
+    fn createSharedFd(segment_name: []const u8, size: u64) Error!posix.fd_t {
+        if (builtin.os.tag == .linux) {
+            const fd = try posix.memfd_create(segment_name, posix.MFD.CLOEXEC | posix.MFD.ALLOW_SEALING);
+            if (std.c.ftruncate(fd, @intCast(size)) != 0) {
+                _ = std.c.close(fd);
+                return error.TruncateFailed;
+            }
+            return fd;
+        }
+        if (builtin.os.tag == .macos) {
+            var shm_name_buf: [96]u8 = undefined;
+            const shm_name = std.fmt.bufPrintZ(&shm_name_buf, "/commz-{d}-{x}", .{
+                platform.pid(),
+                platform.randomU32(),
+            }) catch return error.InvalidName;
+            const open_flags: std.c.O = .{ .ACCMODE = .RDWR, .CREAT = true, .EXCL = true };
+            const fd = std.c.shm_open(
+                shm_name.ptr,
+                @intCast(@as(u32, @bitCast(open_flags))),
+                @as(c_uint, 0o600),
+            );
+            if (fd < 0) return error.CreateFailed;
+            // Unlink immediately: the descriptor stays valid and can be passed
+            // with SCM_RIGHTS; the object disappears when the last fd closes.
+            _ = std.c.shm_unlink(shm_name.ptr);
+            if (std.c.ftruncate(fd, @intCast(size)) != 0) {
+                _ = std.c.close(fd);
+                return error.TruncateFailed;
+            }
+            return fd;
+        }
+        return error.UnsupportedPlatform;
     }
 
     fn initialize(self: *Segment, config: Config, layout: abi.Layout) Error!void {

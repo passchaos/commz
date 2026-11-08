@@ -9,6 +9,12 @@ iceoryx2-like local IPC and a minimal local RPC surface:
 - local discovery registry, UDS broker, auto-connect by name, and `commz-cli`/`commz-broker` tools;
 - single-host device memory (DMA-BUF, CUDA IPC, topology, NVML).
 
+Platforms: Linux is the primary target. macOS is supported through
+`shm_open`/`mmap` shared memory, pipe-backed wakeups and the Unix-domain
+control plane (cross-compiled with `zig build -Dtarget=x86_64-macos`; not
+runtime-tested on this Linux host). Windows needs a handle-based shared-memory
+and named-pipe control-plane backend and is not enabled yet.
+
 Cross-machine transport, gRPC, ROS2, Zenoh, MCAP and multi-node device adapters
 are **deferred**. Their source remains in the tree, but they are not exported,
 not built by default and not part of the mainline test graph.

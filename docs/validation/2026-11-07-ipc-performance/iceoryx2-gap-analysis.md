@@ -39,7 +39,7 @@ what it already leads on, and which gaps are worth closing first.
 | Crash recovery | monitoring tokens, `try_cleanup_dead_nodes`, stale resource cleanup, connection corruption handling | owner pid/pidfd, generation guards, manual `reclaim(force)` | Recovery is manual; a crashed owner can leave a topic unusable until a peer reclaims it. | P1 |
 | Access control | service permissions (chmod/chown), config | UDS/memfd permissions only | No per-service ACL for multi-user hosts. | P2 |
 | Language bindings | Rust core + C, C++, Python bindings; cross-language examples | Zig only | No C ABI or bindings; limits adoption outside Project-Z. | P2 |
-| Platforms | Linux x86_64/aarch64/32-bit, macOS, Windows, FreeBSD, QNX; PoC Android/bare-metal/VxWorks | Linux only (memfd, eventfd, pidfd, `SCM_RIGHTS`, futex) | Not portable; acceptable for the current Project-Z Linux target. | P2 |
+| Platforms | Linux x86_64/aarch64/32-bit, macOS, Windows, FreeBSD, QNX; PoC Android/bare-metal/VxWorks | Linux (memfd, eventfd, pidfd, `SCM_RIGHTS`, futex); macOS via `shm_open` + pipe + Unix control plane (compile-checked); Windows pending handle-based mapping/named pipe | Windows and non-Unix targets remain a real gap. | P2 |
 | Tooling / ecosystem | examples for every pattern, book, CLI, CI, fuzzing, cross-language tests | unit/integration tests, benchmark, validation docs | Smaller ecosystem and less external validation. | P2 |
 
 ### Fan-out is a semantic difference, not just a missing feature

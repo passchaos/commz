@@ -244,7 +244,8 @@ pub const Connection = struct {
             .flags = 0,
         };
 
-        const received = std.c.recvmsg(self.fd, &header, std.posix.system.MSG.CMSG_CLOEXEC);
+        const cmsg_cloexec: u32 = if (builtin.os.tag == .linux) std.posix.system.MSG.CMSG_CLOEXEC else 0;
+        const received = std.c.recvmsg(self.fd, &header, cmsg_cloexec);
         if (received < 0) return error.ReceiveFailed;
         if (received != @sizeOf(ControlMessage)) return error.ShortRead;
 
@@ -334,7 +335,8 @@ pub const Server = struct {
         if (fd < 0) return error.SocketFailed;
         errdefer _ = std.c.close(fd);
 
-        var address: std.posix.system.sockaddr.un = .{ .path = [_]u8{0} ** 108 };
+        var address: std.posix.system.sockaddr.un = .{ .path = undefined };
+        @memset(&address.path, 0);
         @memcpy(address.path[0..path.len], path);
 
         const bind_rc = std.c.bind(fd, @ptrCast(&address), @sizeOf(std.posix.system.sockaddr.un));
@@ -375,7 +377,13 @@ pub const Server = struct {
     }
 
     pub fn accept(self: *Server) !Connection {
-        const fd = std.c.accept4(self.fd, null, null, posix.SOCK.CLOEXEC);
+        const fd = if (builtin.os.tag == .linux)
+            std.c.accept4(self.fd, null, null, posix.SOCK.CLOEXEC)
+        else blk: {
+            const client = std.c.accept(self.fd, null, null);
+            if (client >= 0) _ = std.c.fcntl(client, @as(c_int, std.c.F.SETFD), @as(c_int, std.c.FD_CLOEXEC));
+            break :blk client;
+        };
         if (fd < 0) return error.AcceptFailed;
         return .{ .fd = fd };
     }
@@ -389,7 +397,8 @@ pub fn connect(path: []const u8) !Connection {
     if (fd < 0) return error.SocketFailed;
     errdefer _ = std.c.close(fd);
 
-    var address: std.posix.system.sockaddr.un = .{ .path = [_]u8{0} ** 108 };
+    var address: std.posix.system.sockaddr.un = .{ .path = undefined };
+    @memset(&address.path, 0);
     @memcpy(address.path[0..path.len], path);
     if (std.c.connect(fd, @ptrCast(&address), @sizeOf(std.posix.system.sockaddr.un)) != 0) {
         return error.ConnectFailed;

@@ -26,28 +26,43 @@ pub const epochNanos = monotonicNanos;
 /// that need exact remaining time use `monotonicNanos`.
 pub fn coarseMonotonicNanos() u64 {
     var ts: std.c.timespec = undefined;
-    if (std.c.clock_gettime(.MONOTONIC_COARSE, &ts) != 0) return monotonicNanos();
+    const clock_id = if (builtin.os.tag == .linux) std.c.CLOCK.MONOTONIC_COARSE else std.c.CLOCK.MONOTONIC;
+    if (std.c.clock_gettime(clock_id, &ts) != 0) return monotonicNanos();
     const sec: u64 = @intCast(ts.sec);
     const nsec: u64 = @intCast(ts.nsec);
     return sec * 1_000_000_000 + nsec;
 }
 
+fn fillRandom(bytes: []u8) bool {
+    if (builtin.os.tag == .linux) {
+        return std.c.getrandom(bytes.ptr, bytes.len, 0) == bytes.len;
+    }
+    return false;
+}
+
+var random_counter: u64 = 0;
+
+fn fallbackRandom() u64 {
+    random_counter +%= 1;
+    return epochNanos() ^ (@as(u64, pid()) << 32) ^ (random_counter *% 0x9E3779B97F4A7C15);
+}
+
 pub fn randomU32() u32 {
     var bytes: [4]u8 = undefined;
-    if (std.c.getrandom(&bytes, bytes.len, 0) == bytes.len) {
+    if (fillRandom(&bytes)) {
         return std.mem.bytesToValue(u32, &bytes);
     }
     // Fallback is only used on systems where getrandom is unavailable; mixing
-    // the pid keeps separate processes from sharing the same segment id.
-    return @truncate(epochNanos() ^ (@as(u64, pid()) << 32));
+    // the pid and a counter keeps separate processes/calls from sharing ids.
+    return @truncate(fallbackRandom());
 }
 
 pub fn randomU64() u64 {
     var bytes: [8]u8 = undefined;
-    if (std.c.getrandom(&bytes, bytes.len, 0) == bytes.len) {
+    if (fillRandom(&bytes)) {
         return std.mem.bytesToValue(u64, &bytes);
     }
-    return epochNanos() ^ (@as(u64, pid()) << 32);
+    return fallbackRandom();
 }
 
 pub fn sleepNanos(ns: u64) void {

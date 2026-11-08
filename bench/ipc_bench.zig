@@ -48,6 +48,7 @@ const Context = struct {
 };
 
 fn pinToCpu(cpu: u32) void {
+    if (@import("builtin").os.tag != .linux) return;
     var set: std.os.linux.cpu_set_t = [_]usize{0} ** (std.os.linux.CPU_SETSIZE / @sizeOf(usize));
     const bits = @bitSizeOf(usize);
     const word = cpu / bits;
@@ -1205,15 +1206,8 @@ fn runProcessThroughput(
     );
 }
 
-fn argValue(args: []const [*:0]const u8, index: *usize) ?[]const u8 {
-    if (index.* + 1 >= args.len) return null;
-    index.* += 1;
-    return std.mem.span(args[index.*]);
-}
-
 pub fn main(init: std.process.Init.Minimal) !void {
     const allocator = std.heap.page_allocator;
-    const args = init.args.vector;
 
     var payload_size: ?usize = null;
     var iterations: ?usize = null;
@@ -1239,26 +1233,27 @@ pub fn main(init: std.process.Init.Minimal) !void {
     var fanout_subscribers: usize = 0;
     var rpc_blocks: u64 = 1;
 
-    var index: usize = 1;
-    while (index < args.len) : (index += 1) {
-        const arg = std.mem.span(args[index]);
+    var arg_it = try std.process.Args.Iterator.initAllocator(init.args, allocator);
+    defer arg_it.deinit();
+    _ = arg_it.next();
+    while (arg_it.next()) |arg| {
         if (std.mem.eql(u8, arg, "--payload")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             payload_size = try std.fmt.parseInt(usize, value, 10);
         } else if (std.mem.eql(u8, arg, "--iterations")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             iterations = try std.fmt.parseInt(usize, value, 10);
         } else if (std.mem.eql(u8, arg, "--warmup")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             warmup = try std.fmt.parseInt(usize, value, 10);
         } else if (std.mem.eql(u8, arg, "--spins")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             spin_ns = try std.fmt.parseInt(u64, value, 10);
         } else if (std.mem.eql(u8, arg, "--inline")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             inline_limit = try std.fmt.parseInt(u16, value, 10);
         } else if (std.mem.eql(u8, arg, "--batch")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             batch_override = try std.fmt.parseInt(usize, value, 10);
         } else if (std.mem.eql(u8, arg, "--throughput")) {
             throughput_mode = true;
@@ -1275,21 +1270,21 @@ pub fn main(init: std.process.Init.Minimal) !void {
         } else if (std.mem.eql(u8, arg, "--rpc-seq")) {
             rpc_seq_mode = true;
         } else if (std.mem.eql(u8, arg, "--cpu-base")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             cpu_base = try std.fmt.parseInt(u32, value, 10);
         } else if (std.mem.eql(u8, arg, "--mpmc")) {
             mpmc_mode = true;
         } else if (std.mem.eql(u8, arg, "--producers")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             producers = try std.fmt.parseInt(usize, value, 10);
         } else if (std.mem.eql(u8, arg, "--consumers")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             consumers = try std.fmt.parseInt(usize, value, 10);
         } else if (std.mem.eql(u8, arg, "--blocks")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             latency_blocks = try std.fmt.parseInt(u64, value, 10);
         } else if (std.mem.eql(u8, arg, "--ring")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             latency_ring = try std.fmt.parseInt(u64, value, 10);
         } else if (std.mem.eql(u8, arg, "--stats")) {
             latency_stats = true;
@@ -1298,10 +1293,10 @@ pub fn main(init: std.process.Init.Minimal) !void {
         } else if (std.mem.eql(u8, arg, "--total-timing")) {
             total_timing = true;
         } else if (std.mem.eql(u8, arg, "--fanout")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             fanout_subscribers = try std.fmt.parseInt(usize, value, 10);
         } else if (std.mem.eql(u8, arg, "--rpc-blocks")) {
-            const value = argValue(args, &index) orelse return error.MissingValue;
+            const value = arg_it.next() orelse return error.MissingValue;
             rpc_blocks = try std.fmt.parseInt(u64, value, 10);
         }
     }
