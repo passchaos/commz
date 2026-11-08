@@ -706,6 +706,7 @@ fn runFanoutThroughput(
     batch_size: usize,
     blocks: u64,
     ring_capacity: u64,
+    untrusted: bool,
 ) !void {
     if (subscribers == 0 or subscribers > commz.abi.max_fanout_subscribers) {
         return error.InvalidSubscriberCount;
@@ -753,8 +754,12 @@ fn runFanoutThroughput(
             std.atomic.spinLoopHint();
             continue;
         }
-        const pushed = publisher.publishBatchTrusted(loans[0..count]) catch
-            @panic("fanout throughput publishBatchTrusted failed");
+        const pushed = if (untrusted)
+            publisher.publishBatch(loans[0..count]) catch
+                @panic("fanout throughput publishBatch failed")
+        else
+            publisher.publishBatchTrusted(loans[0..count]) catch
+                @panic("fanout throughput publishBatchTrusted failed");
         produced += pushed;
         if (pushed < count) {
             for (loans[pushed..count]) |*pending| publisher.cancel(pending);
@@ -774,11 +779,12 @@ fn runFanoutThroughput(
 
     const seconds = @as(f64, @floatFromInt(elapsed)) / 1_000_000_000.0;
     std.debug.print(
-        "fanout-throughput subscribers={d} payload={d:>7}B batch={d:>3} iterations={d:>9} elapsed={d:.3}ms msgs/s={d:.3}M\n",
+        "fanout-throughput subscribers={d} payload={d:>7}B batch={d:>3} path={s} iterations={d:>9} elapsed={d:.3}ms msgs/s={d:.3}M\n",
         .{
             subscribers,
             payload_size,
             batch_size,
+            if (untrusted) "validated" else "trusted",
             iterations,
             seconds * 1000.0,
             @as(f64, @floatFromInt(iterations)) / seconds / 1_000_000.0,
@@ -1382,6 +1388,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     var total_timing = false;
     var fanout_subscribers: usize = 0;
     var fanout_throughput_mode = false;
+    var fanout_untrusted = false;
     var rpc_blocks: u64 = 1;
 
     var arg_it = try std.process.Args.Iterator.initAllocator(init.args, allocator);
@@ -1450,6 +1457,8 @@ pub fn main(init: std.process.Init.Minimal) !void {
             fanout_subscribers = try std.fmt.parseInt(usize, value, 10);
         } else if (std.mem.eql(u8, arg, "--fanout-throughput")) {
             fanout_throughput_mode = true;
+        } else if (std.mem.eql(u8, arg, "--fanout-untrusted")) {
+            fanout_untrusted = true;
         } else if (std.mem.eql(u8, arg, "--rpc-blocks")) {
             const value = arg_it.next() orelse return error.MissingValue;
             rpc_blocks = try std.fmt.parseInt(u64, value, 10);
@@ -1470,7 +1479,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
         const blocks = if (latency_blocks == 1) 1024 else latency_blocks;
         const ring = if (latency_ring == 8) 1024 else latency_ring;
         std.debug.print("commz local IPC fan-out throughput benchmark (1 publisher, {d} subscribers)\n", .{subs});
-        try runFanoutThroughput(allocator, payload, count, subs, batch, blocks, ring);
+        try runFanoutThroughput(allocator, payload, count, subs, batch, blocks, ring, fanout_untrusted);
         return;
     }
 

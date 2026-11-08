@@ -1067,10 +1067,37 @@ pub const Publisher = struct {
         topic.header.history_count.store(count, .release);
     }
 
+    /// Validate the prefix of a fan-out batch before any block is mutated.
+    /// Loans that carry a block pointer skip the handle check, mirroring the
+    /// per-loan publish path; loans without one are validated against the
+    /// segment and get the resolved block cached.
+    fn validateFanoutBatch(self: *Publisher, loans: []Loan, count: usize) Error!void {
+        const topic = self.topic;
+        const capacity = topic.arena.payloadCapacity();
+        var index: usize = 0;
+        while (index < count) : (index += 1) {
+            const pending = &loans[index];
+            if (pending.state != .loaned) return error.InvalidState;
+            if (pending.handle.length > capacity) return error.PayloadTooLarge;
+            const block = if (pending.block) |block| block else topic.arena.validate(pending.handle) catch return error.InvalidState;
+            if (topic.arena.check_state and
+                block.state.load(.acquire) != @intFromEnum(abi.BlockState.loaned))
+            {
+                return error.InvalidState;
+            }
+            pending.block = block;
+        }
+    }
+
     /// Deliver a batch of loans to every active subscriber compact ring with
     /// one head store per subscriber. Falls back to the per-loan path when a
     /// slot is not stable or the ring is not compact.
-    fn publishFanoutBatch(self: *Publisher, loans: []Loan, timestamp_ns: u64) Error!usize {
+    fn publishFanoutBatch(
+        self: *Publisher,
+        loans: []Loan,
+        timestamp_ns: u64,
+        comptime trusted: bool,
+    ) Error!usize {
         if (loans.len == 0) return 0;
         const topic = self.topic;
         const header = topic.header;
@@ -1078,6 +1105,7 @@ pub const Publisher = struct {
             self.refreshSlotSnapshot();
         }
         if (self.slot_snapshot_count == 0) {
+            if (comptime !trusted) try self.validateFanoutBatch(loans, loans.len);
             for (loans) |*pending| {
                 topic.arena.release(pending.handle) catch {};
                 pending.state = .dropped;
@@ -1116,9 +1144,15 @@ pub const Publisher = struct {
         }
         if (max_count == 0) return 0;
 
-        // Trusted batch path: the loans came from this publisher's batch
-        // allocator and were not mutated. Mark each block published, then
-        // reserve the N-1 non-loan references with one atomic add per sample.
+        // The non-trusted entry point accepts arbitrary loans, so validate
+        // the prefix before the first block state mutation. A failure falls
+        // back to the per-loan path, which reproduces the exact per-sample
+        // outcome (including a partially published prefix).
+        if (comptime !trusted) try self.validateFanoutBatch(loans, max_count);
+
+        // Mark each block published, then reserve the N-1 non-loan references
+        // with one atomic add per sample. No handle is visible to a subscriber
+        // until the ring head stores below.
         var reserved: usize = 0;
         while (reserved < max_count) : (reserved += 1) {
             const block = loans[reserved].block orelse return error.InvalidState;
@@ -1355,18 +1389,19 @@ pub const Publisher = struct {
 
     /// Publish a batch of loans. This fast path is limited to `keep_all` +
     /// `block` + non-transient-local topics; other configurations fall back to
-    /// per-loan publishing.
+    /// per-loan publishing. Compact fan-out topics also batch when they are
+    /// not transient-local.
     pub fn publishBatch(self: *Publisher, loans: []Loan) Error!usize {
         return self.publishBatchInner(loans, false);
     }
 
     /// Trusted fast path for loans that came from this publisher's
     /// `loanBatch`/`loanBatchSized` and were not mutated. It skips the per-loan
-    /// state/length validation on the flat, statistics-disabled fast path;
-    /// other configurations fall back to `publishBatch`.
+    /// state/length validation on the flat fast path and on the compact
+    /// fan-out batch path; other configurations fall back to `publishBatch`.
     pub fn publishBatchTrusted(self: *Publisher, loans: []Loan) Error!usize {
         if (self.topic.fanout) {
-            if (self.topic.compact_ring and self.topic.header.flags & abi.Flags.no_stats != 0) {
+            if (self.topic.compact_ring) {
                 return self.publishBatchInner(loans, true);
             }
             return self.publishBatchInner(loans, false);
@@ -1386,18 +1421,22 @@ pub const Publisher = struct {
         // Fan-out pushes each sample into every subscriber ring. Compact
         // per-subscriber rings can push a whole batch with one head store per
         // subscriber; other configurations fall back to per-loan publish.
+        // Transient-local topics keep the per-loan path because every sample
+        // needs its own latched reference.
         if (self.topic.fanout) {
-            if (comptime trusted) {
-                if (self.topic.compact_ring and loans.len > 1) {
-                    const timestamp_ns: u64 = if (self.topic.needsTimestamp()) platform.monotonicNanos() else 0;
-                    if (self.publishFanoutBatch(loans, timestamp_ns)) |pushed| {
-                        return pushed;
-                    } else |err| switch (err) {
-                        // Membership changed between the snapshot and the
-                        // batch; fall back to the per-loan path.
-                        error.InvalidState => {},
-                        else => return err,
-                    }
+            if (self.topic.compact_ring and
+                self.topic.qos.durability != .transient_local and
+                loans.len > 1)
+            {
+                const timestamp_ns: u64 = if (self.topic.needsTimestamp()) platform.monotonicNanos() else 0;
+                if (self.publishFanoutBatch(loans, timestamp_ns, trusted)) |pushed| {
+                    return pushed;
+                } else |err| switch (err) {
+                    // Membership changed or a non-trusted loan failed
+                    // validation; fall back to the per-loan path for exact
+                    // per-sample semantics.
+                    error.InvalidState, error.PayloadTooLarge => {},
+                    else => return err,
                 }
             }
             var published: usize = 0;
@@ -4254,4 +4293,57 @@ test "topic: compact fan-out batch delivers every sample" {
         }
         Received.releaseBatch(batch[0..taken]);
     }
+}
+
+test "topic: compact fan-out publishBatch validates non-trusted loans" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-fanout-batch-untrusted",
+        .block_size = 128,
+        .block_count = 32,
+        .ring_capacity = 16,
+        .spsc = true,
+        .track_stats = true,
+        .max_subscribers = 2,
+        .subscriber_overflow = .drop_newest,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer topic.deinit();
+    try std.testing.expect(topic.compact_ring);
+
+    var first = try topic.subscribe();
+    defer first.deinit();
+    var second = try topic.subscribe();
+    defer second.deinit();
+
+    var publisher = topic.publisher();
+    var loans: [8]Loan = undefined;
+    const count = try publisher.loanBatchSized(&loans, 8);
+    try std.testing.expectEqual(@as(usize, 8), count);
+
+    // An oversized first loan fails validation before any block is mutated,
+    // and the per-loan fallback reports the same error.
+    loans[0].handle.length = topic.arena.payloadCapacity() + 1;
+    try std.testing.expectError(error.PayloadTooLarge, publisher.publishBatch(loans[0..count]));
+    // Restore the length so cancel can validate the handle again.
+    loans[0].handle.length = 0;
+    for (loans[0..count]) |*loan| publisher.cancel(loan);
+
+    // A valid batch publishes every sample to every subscriber and counts
+    // each block once in the statistics.
+    const fresh = try publisher.loanBatchSized(&loans, 8);
+    try std.testing.expectEqual(@as(usize, 8), fresh);
+    for (loans[0..fresh], 0..) |*loan, index| loan.payload[0] = @intCast(index);
+    try std.testing.expectEqual(@as(usize, 8), try publisher.publishBatch(loans[0..fresh]));
+    try std.testing.expectEqual(@as(u64, 8), topic.stats().published_total);
+
+    for ([_]*Subscriber{ &first, &second }) |sub| {
+        var batch: [8]Received = undefined;
+        const taken = try sub.takeBatch(&batch);
+        try std.testing.expectEqual(@as(usize, 8), taken);
+        for (batch[0..taken], 0..) |received, index| {
+            try std.testing.expectEqual(@as(u8, @intCast(index)), received.payload[0]);
+        }
+        Received.releaseBatch(batch[0..taken]);
+    }
+    try std.testing.expectEqual(@as(u64, 32), topic.stats().free_blocks);
 }

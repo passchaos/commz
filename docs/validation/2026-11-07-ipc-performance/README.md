@@ -80,6 +80,17 @@ another ~3% at 2 subscribers and was neutral at 4. The per-sample fan-out
 latency path is unchanged (p50 557/714 ns at 2/4 subscribers after 1 M
 iterations).
 
+The non-trusted `publishBatch` entry point now uses the same compact fan-out
+batch path after validating the batch prefix (loan state, length, block
+pointer/state); any validation failure falls back to per-loan publish so the
+per-sample outcome and errors are unchanged. `publishBatchTrusted` no longer
+requires `no_stats` on compact fan-out topics. Interleaved A/B, 2 M messages,
+batch 64, median of three (CPUs 4/6): 2 subscribers trusted 20.0 M vs validated
+19.7 M msgs/s; 4 subscribers trusted 14.7 M vs validated 14.5 M msgs/s. The
+validated path is within run-to-run noise of the trusted path, and ordinary
+`publishBatch` moves from the old per-loan fallback (5.6/4.0 M msgs/s) to
+~19.7/14.5 M. `--fanout-untrusted` selects the validated path in the bench.
+
 ## 2026-11-08 update: free-list lock placement and batch 64
 
 `perf annotate` on the 64 B throughput shape showed the consumer's free-list
