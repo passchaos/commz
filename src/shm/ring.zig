@@ -28,7 +28,12 @@ pub const Entry = struct {
 
 pub const Ring = struct {
     segment: *Segment,
-    header: *abi.SegmentHeader,
+    /// Producer-owned head. The legacy layout points this at
+    /// `SegmentHeader.ring_head`; a fan-out subscriber ring points it at its
+    /// `SubscriberSlot.ring_head`.
+    head: *std.atomic.Value(u64),
+    /// Consumer-owned tail, analogous to `head`.
+    tail: *std.atomic.Value(u64),
     slots: [*]abi.RingSlot,
     ring_capacity: u64,
     mask: u64,
@@ -36,20 +41,54 @@ pub const Ring = struct {
     /// Compact cached ring: each 64-byte slot holds two handles and the
     /// logical head/tail positions count handles, not slots.
     compact: bool,
+    /// Segment generation snapshot used to invalidate cached peer indices.
+    generation: u64,
 
     pub fn init(segment: *Segment) Error!Ring {
         const header = segment.header;
-        if (!std.math.isPowerOfTwo(header.ring_capacity)) return error.InvalidLayout;
-        if (header.ring_offset < abi.segment_header_bytes) return error.InvalidLayout;
+        return initAt(
+            segment,
+            &header.ring_head,
+            &header.ring_tail,
+            segment.ringSlots(),
+            header.ring_capacity,
+            header.flags & abi.Flags.spsc != 0,
+            header.flags & abi.Flags.compact_ring != 0,
+        );
+    }
+
+    /// Bind a ring to an explicit head/tail pair and slot array. Fan-out
+    /// topics use one ring per subscriber slot.
+    pub fn initAt(
+        segment: *Segment,
+        head: *std.atomic.Value(u64),
+        tail: *std.atomic.Value(u64),
+        slots: [*]abi.RingSlot,
+        ring_capacity: u64,
+        spsc: bool,
+        compact: bool,
+    ) Error!Ring {
+        if (!std.math.isPowerOfTwo(ring_capacity)) return error.InvalidLayout;
         return .{
             .segment = segment,
-            .header = header,
-            .slots = segment.ringSlots(),
-            .ring_capacity = header.ring_capacity,
-            .mask = header.ring_capacity - 1,
-            .spsc = header.flags & abi.Flags.spsc != 0,
-            .compact = header.flags & abi.Flags.compact_ring != 0,
+            .head = head,
+            .tail = tail,
+            .slots = slots,
+            .ring_capacity = ring_capacity,
+            .mask = ring_capacity - 1,
+            .spsc = spsc,
+            .compact = compact,
+            .generation = segment.header.generation,
         };
+    }
+
+    /// Reset a ring's slot sequence words for first use or subscriber reuse.
+    pub fn resetSlots(slots: [*]abi.RingSlot, ring_capacity: u64) void {
+        var i: u64 = 0;
+        while (i < ring_capacity) : (i += 1) {
+            slots[i] = abi.RingSlot.initEmpty();
+            slots[i].seq.store(i, .monotonic);
+        }
     }
 
     pub fn capacity(self: *const Ring) u64 {
@@ -80,8 +119,8 @@ pub const Ring = struct {
     }
 
     pub fn len(self: *const Ring) u64 {
-        const head = self.header.ring_head.load(.acquire);
-        const tail = self.header.ring_tail.load(.acquire);
+        const head = self.head.load(.acquire);
+        const tail = self.tail.load(.acquire);
         return head -% tail;
     }
 
@@ -143,75 +182,73 @@ pub const Ring = struct {
     /// Enqueue one entry. Returns `error.Full` without modifying the entry when
     /// the ring is full.
     pub fn tryPush(self: *Ring, entry: *const Entry) Error!void {
-        const header = self.header;
         const mask = self.mask;
 
         // SPSC fast path: the producer is the only writer of `ring_head`, so
         // the CAS can be replaced by a release store.
         if (self.spsc) {
-            const pos = header.ring_head.load(.monotonic);
+            const pos = self.head.load(.monotonic);
             const slot = &self.slots[pos & mask];
             if (slot.seq.load(.acquire) != pos) return error.Full;
             writeSlot(slot, entry);
             slot.seq.store(pos + 1, .release);
-            header.ring_head.store(pos + 1, .release);
+            self.head.store(pos + 1, .release);
             return;
         }
 
-        var pos = header.ring_head.load(.monotonic);
+        var pos = self.head.load(.monotonic);
 
         while (true) {
             const slot = &self.slots[pos & mask];
             const seq = slot.seq.load(.acquire);
 
             if (seq == pos) {
-                if (header.ring_head.cmpxchgWeak(pos, pos + 1, .release, .monotonic) == null) {
+                if (self.head.cmpxchgWeak(pos, pos + 1, .release, .monotonic) == null) {
                     writeSlot(slot, entry);
                     slot.seq.store(pos + 1, .release);
                     return;
                 }
-                pos = header.ring_head.load(.monotonic);
+                pos = self.head.load(.monotonic);
             } else if (seq < pos) {
                 return error.Full;
             } else {
-                pos = header.ring_head.load(.monotonic);
+                pos = self.head.load(.monotonic);
             }
         }
     }
 
     /// Dequeue one entry. Returns null when empty.
     pub fn tryPop(self: *Ring) ?Entry {
-        const header = self.header;
         const mask = self.mask;
 
         // SPSC fast path: the consumer is the only writer of `ring_tail`.
         if (self.spsc) {
-            const pos = header.ring_tail.load(.monotonic);
+            const pos = self.tail.load(.monotonic);
             const slot = &self.slots[pos & mask];
             if (slot.seq.load(.acquire) != pos + 1) return null;
             const entry = readSlot(slot);
             slot.seq.store(pos + self.ring_capacity, .release);
-            header.ring_tail.store(pos + 1, .release);
+            self.tail.store(pos + 1, .release);
             return entry;
         }
 
-        var pos = header.ring_tail.load(.monotonic);
+        var pos = self.tail.load(.monotonic);
 
         while (true) {
             const slot = &self.slots[pos & mask];
             const seq = slot.seq.load(.acquire);
 
             if (seq == pos + 1) {
-                if (header.ring_tail.cmpxchgWeak(pos, pos + 1, .acquire, .monotonic) == null) {
+                if (self.tail.cmpxchgWeak(pos, pos + 1, .acquire, .monotonic) == null) {
                     const entry = readSlot(slot);
                     slot.seq.store(pos + self.ring_capacity, .release);
                     return entry;
                 }
-                pos = header.ring_tail.load(.monotonic);
+                pos = self.tail.load(.monotonic);
             } else if (seq <= pos) {
                 return null;
             } else {
-                pos = header.ring_tail.load(.monotonic);
+                pos = self.tail.load(.monotonic);
             }
         }
     }
@@ -220,11 +257,10 @@ pub const Ring = struct {
     /// once for the whole batch.
     pub fn tryPushBatch(self: *Ring, entries: []const Entry) usize {
         if (entries.len == 0) return 0;
-        const header = self.header;
         const mask = self.mask;
 
         if (self.spsc) {
-            var pos = header.ring_head.load(.monotonic);
+            var pos = self.head.load(.monotonic);
             var pushed: usize = 0;
             while (pushed < entries.len) {
                 const slot = &self.slots[pos & mask];
@@ -234,12 +270,12 @@ pub const Ring = struct {
                 pos += 1;
                 pushed += 1;
             }
-            if (pushed > 0) header.ring_head.store(pos, .release);
+            if (pushed > 0) self.head.store(pos, .release);
             return pushed;
         }
 
         // MPMC: reserve `n` slots with one head CAS, then publish each slot.
-        var pos = header.ring_head.load(.monotonic);
+        var pos = self.head.load(.monotonic);
         while (true) {
             var n: usize = 0;
             while (n < entries.len) {
@@ -251,7 +287,7 @@ pub const Ring = struct {
             if (n == 0) return 0;
 
             const new_pos = pos + @as(u64, @intCast(n));
-            if (header.ring_head.cmpxchgWeak(pos, new_pos, .acq_rel, .monotonic) == null) {
+            if (self.head.cmpxchgWeak(pos, new_pos, .acq_rel, .monotonic) == null) {
                 var index: usize = 0;
                 while (index < n) : (index += 1) {
                     const sequence = pos + @as(u64, @intCast(index));
@@ -261,7 +297,7 @@ pub const Ring = struct {
                 }
                 return n;
             }
-            pos = header.ring_head.load(.monotonic);
+            pos = self.head.load(.monotonic);
         }
     }
 
@@ -269,11 +305,10 @@ pub const Ring = struct {
     /// for the whole batch.
     pub fn tryPopBatch(self: *Ring, out: []Entry) usize {
         if (out.len == 0) return 0;
-        const header = self.header;
         const mask = self.mask;
 
         if (self.spsc) {
-            var pos = header.ring_tail.load(.monotonic);
+            var pos = self.tail.load(.monotonic);
             var popped: usize = 0;
             while (popped < out.len) {
                 const slot = &self.slots[pos & mask];
@@ -283,13 +318,13 @@ pub const Ring = struct {
                 pos += 1;
                 popped += 1;
             }
-            if (popped > 0) header.ring_tail.store(pos, .release);
+            if (popped > 0) self.tail.store(pos, .release);
             return popped;
         }
 
         // MPMC: reserve `n` ready slots with one tail CAS, then read each slot.
         // This replaces one CAS per entry with one CAS per batch.
-        var pos = header.ring_tail.load(.monotonic);
+        var pos = self.tail.load(.monotonic);
         while (true) {
             var n: usize = 0;
             while (n < out.len) {
@@ -301,7 +336,7 @@ pub const Ring = struct {
             if (n == 0) return 0;
 
             const new_pos = pos + @as(u64, @intCast(n));
-            if (header.ring_tail.cmpxchgWeak(pos, new_pos, .acquire, .monotonic) == null) {
+            if (self.tail.cmpxchgWeak(pos, new_pos, .acquire, .monotonic) == null) {
                 var index: usize = 0;
                 while (index < n) : (index += 1) {
                     const sequence = pos + @as(u64, @intCast(index));
@@ -311,7 +346,7 @@ pub const Ring = struct {
                 }
                 return n;
             }
-            pos = header.ring_tail.load(.monotonic);
+            pos = self.tail.load(.monotonic);
         }
     }
 
@@ -328,11 +363,10 @@ pub const Ring = struct {
         write_timestamp: bool,
     ) usize {
         if (handles.len == 0) return 0;
-        const header = self.header;
         const mask = self.mask;
 
         if (self.spsc) {
-            var pos = header.ring_head.load(.monotonic);
+            var pos = self.head.load(.monotonic);
             var pushed: usize = 0;
             while (pushed < handles.len) {
                 const slot = &self.slots[pos & mask];
@@ -348,13 +382,13 @@ pub const Ring = struct {
                 pos += 1;
                 pushed += 1;
             }
-            if (pushed > 0) header.ring_head.store(pos, .release);
+            if (pushed > 0) self.head.store(pos, .release);
             return pushed;
         }
 
         // MPMC: reserve a run of ready slots with one head CAS, then write
         // only the fields the block pop path reads.
-        var pos = header.ring_head.load(.monotonic);
+        var pos = self.head.load(.monotonic);
         while (true) {
             var n: usize = 0;
             while (n < handles.len) {
@@ -366,7 +400,7 @@ pub const Ring = struct {
             if (n == 0) return 0;
 
             const new_pos = pos + @as(u64, @intCast(n));
-            if (header.ring_head.cmpxchgWeak(pos, new_pos, .acq_rel, .monotonic) == null) {
+            if (self.head.cmpxchgWeak(pos, new_pos, .acq_rel, .monotonic) == null) {
                 var index: usize = 0;
                 while (index < n) : (index += 1) {
                     const sequence = pos + @as(u64, @intCast(index));
@@ -382,7 +416,7 @@ pub const Ring = struct {
                 }
                 return n;
             }
-            pos = header.ring_head.load(.monotonic);
+            pos = self.head.load(.monotonic);
         }
     }
 
@@ -397,11 +431,10 @@ pub const Ring = struct {
     ) usize {
         const limit = @min(handles.len, timestamps.len);
         if (limit == 0) return 0;
-        const header = self.header;
         const mask = self.mask;
 
         if (self.spsc) {
-            var pos = header.ring_tail.load(.monotonic);
+            var pos = self.tail.load(.monotonic);
             var popped: usize = 0;
             while (popped < limit) {
                 const slot = &self.slots[pos & mask];
@@ -412,13 +445,13 @@ pub const Ring = struct {
                 pos += 1;
                 popped += 1;
             }
-            if (popped > 0) header.ring_tail.store(pos, .release);
+            if (popped > 0) self.tail.store(pos, .release);
             return popped;
         }
 
         // MPMC: reserve a run of ready slots with one tail CAS, then read
         // only the handle/timestamp the block path needs.
-        var pos = header.ring_tail.load(.monotonic);
+        var pos = self.tail.load(.monotonic);
         while (true) {
             var n: usize = 0;
             while (n < limit) {
@@ -430,7 +463,7 @@ pub const Ring = struct {
             if (n == 0) return 0;
 
             const new_pos = pos + @as(u64, @intCast(n));
-            if (header.ring_tail.cmpxchgWeak(pos, new_pos, .acquire, .monotonic) == null) {
+            if (self.tail.cmpxchgWeak(pos, new_pos, .acquire, .monotonic) == null) {
                 var index: usize = 0;
                 while (index < n) : (index += 1) {
                     const sequence = pos + @as(u64, @intCast(index));
@@ -441,7 +474,7 @@ pub const Ring = struct {
                 }
                 return n;
             }
-            pos = header.ring_tail.load(.monotonic);
+            pos = self.tail.load(.monotonic);
         }
     }
 
@@ -457,16 +490,12 @@ pub const Ring = struct {
     }
 
     pub fn reset(self: *Ring) void {
-        const header = self.header;
+        const header = self.segment.header;
         header.generation +%= 1;
         if (header.generation == 0) header.generation = 1;
-        header.ring_head.store(0, .release);
-        header.ring_tail.store(0, .release);
-        var i: u64 = 0;
-        while (i < self.ring_capacity) : (i += 1) {
-            self.slots[i] = abi.RingSlot.initEmpty();
-            self.slots[i].seq.store(i, .monotonic);
-        }
+        self.head.store(0, .release);
+        self.tail.store(0, .release);
+        resetSlots(self.slots, self.ring_capacity);
     }
 };
 

@@ -766,9 +766,11 @@ fn sendTopicOffer(connection: *control.Connection, topic: *Topic) !void {
         header.block_size,
         header.block_count,
         header.ring_capacity,
+        header.max_subscribers,
+        header.history_depth,
         std.heap.page_size_min,
     );
-    const message = try control.ControlMessage.initOffer(
+    var message = try control.ControlMessage.initOffer(
         topic.name(),
         topic.segmentId(),
         layout,
@@ -777,6 +779,7 @@ fn sendTopicOffer(connection: *control.Connection, topic: *Topic) !void {
         header.ring_capacity,
         header.generation,
     );
+    message.setFanout(header.max_subscribers, header.history_depth);
     try connection.sendOffer(message, topic.segmentFd());
 }
 

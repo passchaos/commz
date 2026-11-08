@@ -33,6 +33,8 @@ const Entry = struct {
     block_count: u64,
     ring_capacity: u64,
     generation: u64,
+    max_subscribers: u32,
+    history_depth: u32,
     last_seen_ns: u64,
 };
 
@@ -165,6 +167,8 @@ pub const Broker = struct {
             .block_count = message.block_count,
             .ring_capacity = message.ring_capacity,
             .generation = message.generation,
+            .max_subscribers = message.max_subscribers,
+            .history_depth = message.history_depth,
             .last_seen_ns = platform.epochNanos(),
         });
         self.replyStatus(connection, .accept_segment, control.Status.ok) catch {};
@@ -205,6 +209,8 @@ pub const Broker = struct {
             entry.block_size,
             entry.block_count,
             entry.ring_capacity,
+            entry.max_subscribers,
+            entry.history_depth,
             std.heap.page_size_min,
         ) catch {
             self.replyStatus(connection, .reject, control.Status.invalid_request) catch {};
@@ -220,6 +226,7 @@ pub const Broker = struct {
         reply.block_count = entry.block_count;
         reply.ring_capacity = entry.ring_capacity;
         reply.generation = entry.generation;
+        reply.setFanout(entry.max_subscribers, entry.history_depth);
         reply.name = message.name;
         connection.send(reply, entry.fd) catch {};
         return true;
@@ -275,9 +282,11 @@ pub const Client = struct {
             header.block_size,
             header.block_count,
             header.ring_capacity,
+            header.max_subscribers,
+            header.history_depth,
             std.heap.page_size_min,
         ) catch return error.InvalidReply;
-        const message = control.ControlMessage.initRegister(
+        var message = control.ControlMessage.initRegister(
             topic.name(),
             topic.segmentId(),
             layout,
@@ -286,6 +295,7 @@ pub const Client = struct {
             header.ring_capacity,
             header.generation,
         ) catch return error.InvalidName;
+        message.setFanout(header.max_subscribers, header.history_depth);
         message.validate() catch return error.InvalidReply;
 
         var connection = control.connect(self.path) catch return error.InvalidPath;

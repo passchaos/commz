@@ -8,7 +8,7 @@ const registry = @import("registry.zig");
 const qos_mod = @import("../core/qos.zig");
 
 pub const magic: u32 = 0x4352_4547; // "CREG"
-pub const version: u16 = 1;
+pub const version: u16 = 2;
 pub const max_entries: usize = 1024;
 pub const max_file_bytes: usize = 1 << 20;
 
@@ -44,6 +44,8 @@ pub fn save(allocator: std.mem.Allocator, path: [:0]const u8, entries: []const r
         try appendU64(&out, allocator, entry.block_count);
         try appendU64(&out, allocator, entry.ring_capacity);
         try appendU64(&out, allocator, entry.generation);
+        try appendU32(&out, allocator, entry.max_subscribers);
+        try appendU32(&out, allocator, entry.history_depth);
         try out.append(allocator, @intFromEnum(entry.qos.reliability));
         try out.append(allocator, @intFromEnum(entry.qos.history));
         try out.append(allocator, @intFromEnum(entry.qos.durability));
@@ -112,6 +114,8 @@ pub fn load(allocator: std.mem.Allocator, path: [:0]const u8) Error![]registry.E
         const block_count = try reader.readU64();
         const ring_capacity = try reader.readU64();
         const generation = try reader.readU64();
+        const max_subscribers = try reader.readU32();
+        const history_depth = try reader.readU32();
         const reliability: qos_mod.Reliability = std.enums.fromInt(qos_mod.Reliability, try reader.readByte()) orelse return error.InvalidMagic;
         const history: qos_mod.History = std.enums.fromInt(qos_mod.History, try reader.readByte()) orelse return error.InvalidMagic;
         const durability: qos_mod.Durability = std.enums.fromInt(qos_mod.Durability, try reader.readByte()) orelse return error.InvalidMagic;
@@ -132,6 +136,8 @@ pub fn load(allocator: std.mem.Allocator, path: [:0]const u8) Error![]registry.E
             .block_count = block_count,
             .ring_capacity = ring_capacity,
             .generation = generation,
+            .max_subscribers = max_subscribers,
+            .history_depth = history_depth,
             .qos = .{
                 .reliability = reliability,
                 .history = history,

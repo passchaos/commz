@@ -52,6 +52,10 @@ Options:
   `ReleaseFast`; use it only when no peer can forge handles.
 - `--total-timing`: measure the whole loop and divide, instead of timing each
   round trip with two clock reads.
+- `--fanout <n>`: run one publisher and `n` fan-out subscribers; the publisher
+  waits until every subscriber has taken and released each sample, so the
+  reported latency is a full publish-to-all round trip. Use a longer `--spins`
+  (for example `--spins 5000000`) so subscribers stay in the spin path.
 - `--throughput`: run the one-producer/one-consumer throughput benchmark.
 - `--process-throughput`: run the cross-process throughput benchmark (child
   producer, parent consumer).

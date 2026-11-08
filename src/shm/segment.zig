@@ -36,6 +36,12 @@ pub const Config = struct {
     track_stats: bool = true,
     /// Maximum payload stored inline in a ring slot (0 disables inline).
     inline_max_bytes: u16 = 0,
+    /// Fan-out subscriber slots. One keeps the legacy single-ring layout; more
+    /// than one allocates a subscriber table and one ring per subscriber.
+    max_subscribers: u32 = 1,
+    /// Late-joiner history depth (0 disables history). Must be a power of two
+    /// and no larger than `ring_capacity`.
+    history_depth: u32 = 0,
     /// Prefault the mapping at creation (`MAP_POPULATE`).
     prefault: bool = false,
     /// Best-effort `mlock` of the segment mapping.
@@ -72,6 +78,8 @@ pub const Segment = struct {
             config.block_size,
             config.block_count,
             config.ring_capacity,
+            config.max_subscribers,
+            config.history_depth,
             page_size,
         ) catch |err| switch (err) {
             error.LayoutOverflow => return error.SegmentTooLarge,
@@ -200,7 +208,7 @@ pub const Segment = struct {
         header.generation +%= 1;
         if (header.generation == 0) header.generation = 1;
         header.owner_pid = platform.pid();
-        const keep_flags = header.flags & (abi.Flags.spsc | abi.Flags.no_stats | abi.Flags.direct | abi.Flags.flat_free | abi.Flags.cached_ring | abi.Flags.compact_ring);
+        const keep_flags = header.flags & (abi.Flags.spsc | abi.Flags.no_stats | abi.Flags.direct | abi.Flags.flat_free | abi.Flags.cached_ring | abi.Flags.compact_ring | abi.Flags.fanout);
         header.flags = abi.Flags.owner_alive | keep_flags;
 
         header.ring_head.store(0, .release);
@@ -215,6 +223,9 @@ pub const Segment = struct {
         header.latched_length.store(0, .release);
         header.last_publish_ns.store(0, .release);
         header.liveliness_ns.store(platform.epochNanos(), .release);
+        header.subscriber_count.store(0, .release);
+        header.history_head.store(0, .release);
+        header.history_count.store(0, .release);
 
         // Rebuild the free list and invalidate every outstanding handle.
         var index: u64 = 0;
@@ -279,11 +290,33 @@ pub const Segment = struct {
             header.free_head.store(first_offset, .release);
         }
 
-        const slots = self.ringSlots();
-        var i: u64 = 0;
-        while (i < header.ring_capacity) : (i += 1) {
-            slots[i] = abi.RingSlot.initEmpty();
-            slots[i].seq.store(i, .release);
+        if (header.max_subscribers > 1) {
+            const subscriber_slots = self.subscriberSlots();
+            var subscriber_index: u32 = 0;
+            while (subscriber_index < header.max_subscribers) : (subscriber_index += 1) {
+                const slot = &subscriber_slots[subscriber_index];
+                const generation = slot.generation.load(.monotonic) +% 1;
+                slot.* = abi.SubscriberSlot.initEmpty();
+                slot.generation.store(generation, .release);
+                const ring_slots = self.ringSlotsAt(subscriber_index);
+                var i: u64 = 0;
+                while (i < header.ring_capacity) : (i += 1) {
+                    ring_slots[i] = abi.RingSlot.initEmpty();
+                    ring_slots[i].seq.store(i, .release);
+                }
+            }
+        } else {
+            const slots = self.ringSlots();
+            var i: u64 = 0;
+            while (i < header.ring_capacity) : (i += 1) {
+                slots[i] = abi.RingSlot.initEmpty();
+                slots[i].seq.store(i, .release);
+            }
+        }
+
+        if (header.history_depth != 0) {
+            const history_raw: [*]u8 = @ptrCast(self.historyEntries());
+            @memset(history_raw[0 .. header.history_depth * @sizeOf(abi.MessageHandle)], 0);
         }
     }
 
@@ -293,6 +326,23 @@ pub const Segment = struct {
 
     pub fn ringSlots(self: *const Segment) [*]abi.RingSlot {
         return @ptrCast(@alignCast(self.memory.ptr + self.header.ring_offset));
+    }
+
+    /// Ring slots for one fan-out subscriber. The rings are contiguous, each
+    /// `ring_capacity` slots long.
+    pub fn ringSlotsAt(self: *const Segment, index: u32) [*]abi.RingSlot {
+        const stride = self.header.ring_capacity * @sizeOf(abi.RingSlot);
+        return @ptrCast(@alignCast(self.memory.ptr + self.header.ring_offset + index * stride));
+    }
+
+    /// Fan-out subscriber table. Only valid when `max_subscribers > 1`.
+    pub fn subscriberSlots(self: *const Segment) [*]abi.SubscriberSlot {
+        return @ptrCast(@alignCast(self.memory.ptr + self.header.subscriber_offset));
+    }
+
+    /// Late-joiner history ring. Only valid when `history_depth > 0`.
+    pub fn historyEntries(self: *const Segment) [*]abi.MessageHandle {
+        return @ptrCast(@alignCast(self.memory.ptr + self.header.history_offset));
     }
 
     /// Compact free-list slots. `entry` is
@@ -347,6 +397,7 @@ pub const Segment = struct {
             (if (config.flat_free) abi.Flags.flat_free else 0) |
             (if (config.cached_ring) abi.Flags.cached_ring else 0) |
             (if (config.compact_ring) abi.Flags.compact_ring else 0) |
+            (if (config.max_subscribers > 1) abi.Flags.fanout else 0) |
             (if (!config.track_stats) abi.Flags.no_stats else 0);
         header.owner_pid = if (config.owner_pid != 0) config.owner_pid else platform.pid();
         header.generation = randomId64();
@@ -359,6 +410,13 @@ pub const Segment = struct {
         header.free_list_offset = layout.free_list_offset;
         header.generation_offset = layout.generation_offset;
         header.inline_max_bytes = config.inline_max_bytes;
+        header.max_subscribers = config.max_subscribers;
+        header.subscriber_offset = layout.subscriber_offset;
+        header.subscriber_count.store(0, .release);
+        header.history_depth = config.history_depth;
+        header.history_offset = layout.history_offset;
+        header.history_head.store(0, .release);
+        header.history_count.store(0, .release);
 
         @memset(&header.name, 0);
         @memcpy(header.name[0..config.name.len], config.name);
@@ -415,11 +473,30 @@ pub const Segment = struct {
             header.free_head.store(first_offset, .release);
         }
 
-        const slots = self.ringSlots();
-        var i: u64 = 0;
-        while (i < config.ring_capacity) : (i += 1) {
-            slots[i] = abi.RingSlot.initEmpty();
-            slots[i].seq.store(i, .monotonic);
+        if (config.max_subscribers > 1) {
+            const subscriber_slots = self.subscriberSlots();
+            var subscriber_index: u32 = 0;
+            while (subscriber_index < config.max_subscribers) : (subscriber_index += 1) {
+                subscriber_slots[subscriber_index] = abi.SubscriberSlot.initEmpty();
+                const ring_slots = self.ringSlotsAt(subscriber_index);
+                var i: u64 = 0;
+                while (i < config.ring_capacity) : (i += 1) {
+                    ring_slots[i] = abi.RingSlot.initEmpty();
+                    ring_slots[i].seq.store(i, .monotonic);
+                }
+            }
+        } else {
+            const slots = self.ringSlots();
+            var i: u64 = 0;
+            while (i < config.ring_capacity) : (i += 1) {
+                slots[i] = abi.RingSlot.initEmpty();
+                slots[i].seq.store(i, .monotonic);
+            }
+        }
+
+        if (config.history_depth != 0) {
+            const history_raw: [*]u8 = @ptrCast(self.historyEntries());
+            @memset(history_raw[0 .. config.history_depth * @sizeOf(abi.MessageHandle)], 0);
         }
 
         if (!header.isValid()) return error.InvalidHeader;

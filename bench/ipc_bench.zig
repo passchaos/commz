@@ -433,9 +433,11 @@ fn sendTopicOffer(connection: *commz.ipc.control.Connection, topic: *commz.shm.T
         header.block_size,
         header.block_count,
         header.ring_capacity,
+        header.max_subscribers,
+        header.history_depth,
         std.heap.page_size_min,
     );
-    const message = try commz.ipc.control.ControlMessage.initOffer(
+    var message = try commz.ipc.control.ControlMessage.initOffer(
         topic.name(),
         topic.segmentId(),
         layout,
@@ -444,6 +446,7 @@ fn sendTopicOffer(connection: *commz.ipc.control.Connection, topic: *commz.shm.T
         header.ring_capacity,
         header.generation,
     );
+    message.setFanout(header.max_subscribers, header.history_depth);
     try connection.sendOffer(message, topic.segmentFd());
 }
 
@@ -638,6 +641,124 @@ fn rpcServerRun(ctx: *RpcServerContext) void {
         _ = ctx.server.serveOnce(5_000_000_000) catch @panic("rpc serve failed");
     }
     ctx.elapsed_ns.store(platform.monotonicNanos() - start, .release);
+}
+
+const FanoutContext = struct {
+    topic: *commz.shm.Topic,
+    iterations: usize,
+    subscribers: usize,
+    spin_ns: u64,
+    timeout_ns: u64,
+    ready: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
+    acks: std.atomic.Value(u64) = std.atomic.Value(u64).init(0),
+    stop: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
+    errors: std.atomic.Value(u64) = std.atomic.Value(u64).init(0),
+};
+
+fn fanoutSubscriber(ctx: *FanoutContext, id: usize) void {
+    pinToCpu(cpu_base + 2 + @as(u32, @intCast(id)) * 2);
+    var subscriber = ctx.topic.subscribe() catch {
+        _ = ctx.errors.fetchAdd(1, .acq_rel);
+        return;
+    };
+    defer subscriber.deinit();
+    _ = ctx.ready.fetchAdd(1, .acq_rel);
+    while (ctx.ready.load(.acquire) < ctx.subscribers + 1) std.atomic.spinLoopHint();
+
+    while (!ctx.stop.load(.acquire)) {
+        const maybe = subscriber.takeSpinBlocking(ctx.timeout_ns, ctx.spin_ns) catch {
+            _ = ctx.errors.fetchAdd(1, .acq_rel);
+            return;
+        };
+        if (maybe) |received| {
+            var sample = received;
+            sample.release();
+            _ = ctx.acks.fetchAdd(1, .acq_rel);
+        }
+    }
+}
+
+/// Publish-to-all latency: one publisher, N fan-out subscribers. The publisher
+/// waits until every subscriber has taken and released the sample before
+/// starting the next iteration, so the number is a full fan-out round trip.
+fn runFanout(
+    allocator: std.mem.Allocator,
+    payload_size: usize,
+    iterations: usize,
+    subscribers: usize,
+    spin_ns: u64,
+    blocks: u64,
+    ring_capacity: u64,
+) !void {
+    if (subscribers == 0 or subscribers > commz.abi.max_fanout_subscribers) {
+        return error.InvalidSubscriberCount;
+    }
+    const block_size = nextPowerOfTwo(commz.abi.block_header_bytes + payload_size);
+    const topic = try commz.shm.Topic.create(allocator, .{
+        .name = "bench/fanout",
+        .block_size = block_size,
+        .block_count = blocks,
+        .ring_capacity = ring_capacity,
+        .spsc = true,
+        .track_stats = false,
+        .max_subscribers = @intCast(subscribers),
+        .subscriber_overflow = .drop_oldest,
+        .qos = .{ .history = .keep_all, .overflow = .block, .liveliness = .manual_by_node },
+    });
+    defer topic.deinit();
+
+    var ctx = FanoutContext{
+        .topic = topic,
+        .iterations = iterations,
+        .subscribers = subscribers,
+        .spin_ns = spin_ns,
+        .timeout_ns = 100_000_000,
+    };
+    var threads: [commz.abi.max_fanout_subscribers]std.Thread = undefined;
+    for (0..subscribers) |index| {
+        threads[index] = try std.Thread.spawn(.{}, fanoutSubscriber, .{ &ctx, index });
+    }
+    _ = ctx.ready.fetchAdd(1, .acq_rel);
+    while (ctx.ready.load(.acquire) < subscribers + 1) std.atomic.spinLoopHint();
+
+    pinToCpu(cpu_base);
+    const latencies = try allocator.alloc(u64, iterations);
+    defer allocator.free(latencies);
+    var publisher = topic.publisher();
+    var index: usize = 0;
+    while (index < iterations) : (index += 1) {
+        const start = platform.monotonicNanos();
+        var loan = try publisher.loan();
+        try loan.setLength(@intCast(payload_size));
+        try std.testing.expectEqual(commz.shm.PublishResult.published, try publisher.publish(&loan));
+        const target = (index + 1) * subscribers;
+        const deadline = platform.monotonicNanos() + 5_000_000_000;
+        while (ctx.acks.load(.acquire) < target) {
+            if (platform.monotonicNanos() > deadline) return error.FanoutTimeout;
+            std.atomic.spinLoopHint();
+        }
+        latencies[index] = platform.monotonicNanos() - start;
+    }
+    ctx.stop.store(true, .release);
+    for (0..subscribers) |thread_index| threads[thread_index].join();
+    if (ctx.errors.load(.acquire) != 0) return error.FanoutSubscriberFailed;
+
+    std.mem.sort(u64, latencies, {}, std.sort.asc(u64));
+    var total_ns: u128 = 0;
+    for (latencies) |latency| total_ns += latency;
+    const average = total_ns / latencies.len;
+    std.debug.print(
+        "fanout subscribers={d} payload={d:>7}B iterations={d:>9} avg={d:>6}ns p50={d:>6}ns p99={d:>6}ns oneway_avg={d:>6}ns\n",
+        .{
+            subscribers,
+            payload_size,
+            iterations,
+            average,
+            percentile(latencies, 50),
+            percentile(latencies, 99),
+            average / 2,
+        },
+    );
 }
 
 fn runRpc(
@@ -1112,6 +1233,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     var latency_stats = false;
     var trusted_local = false;
     var total_timing = false;
+    var fanout_subscribers: usize = 0;
     var rpc_blocks: u64 = 1;
 
     var index: usize = 1;
@@ -1172,6 +1294,9 @@ pub fn main(init: std.process.Init.Minimal) !void {
             trusted_local = true;
         } else if (std.mem.eql(u8, arg, "--total-timing")) {
             total_timing = true;
+        } else if (std.mem.eql(u8, arg, "--fanout")) {
+            const value = argValue(args, &index) orelse return error.MissingValue;
+            fanout_subscribers = try std.fmt.parseInt(usize, value, 10);
         } else if (std.mem.eql(u8, arg, "--rpc-blocks")) {
             const value = argValue(args, &index) orelse return error.MissingValue;
             rpc_blocks = try std.fmt.parseInt(u64, value, 10);
@@ -1180,6 +1305,14 @@ pub fn main(init: std.process.Init.Minimal) !void {
 
     if (inline_limit > commz.abi.inline_payload_capacity) {
         return error.InlineLimitTooLarge;
+    }
+
+    if (fanout_subscribers > 0) {
+        const payload = payload_size orelse 64;
+        const count = iterations orelse 200_000;
+        std.debug.print("commz local IPC fan-out benchmark (1 publisher, {d} subscribers, CPUs {d}/{d})\n", .{ fanout_subscribers, cpu_base, cpu_base + 2 });
+        try runFanout(allocator, payload, count, fanout_subscribers, spin_ns, latency_blocks, latency_ring);
+        return;
     }
 
     if (rpc_mode) {

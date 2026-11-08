@@ -47,8 +47,11 @@ pub const ControlMessage = extern struct {
     block_count: u64 = 0,
     ring_capacity: u64 = 0,
     generation: u64 = 0,
+    /// Fan-out geometry. One/zero keeps the legacy single-ring layout.
+    max_subscribers: u32 = 1,
+    history_depth: u32 = 0,
     name: [abi.max_name_len]u8 = [_]u8{0} ** abi.max_name_len,
-    _reserved: [24]u8 = [_]u8{0} ** 24,
+    _reserved: [16]u8 = [_]u8{0} ** 16,
 
     pub fn initOffer(name: []const u8, segment_id: u32, layout: abi.Layout, block_size: u64, block_count: u64, ring_capacity: u64, generation: u64) !ControlMessage {
         return initSegmentRecord(.offer_segment, name, segment_id, layout, block_size, block_count, ring_capacity, generation);
@@ -65,6 +68,13 @@ pub const ControlMessage = extern struct {
         message.fd_count = 0;
         @memcpy(message.name[0..name.len], name);
         return message;
+    }
+
+    /// Attach fan-out geometry to a segment record. The receiver validates the
+    /// layout with the same `max_subscribers`/`history_depth` values.
+    pub fn setFanout(self: *ControlMessage, max_subscribers: u32, history_depth: u32) void {
+        self.max_subscribers = max_subscribers;
+        self.history_depth = history_depth;
     }
 
     pub fn initControl(kind: Kind) ControlMessage {
@@ -119,6 +129,8 @@ pub const ControlMessage = extern struct {
                 self.block_size,
                 self.block_count,
                 self.ring_capacity,
+                self.max_subscribers,
+                self.history_depth,
                 std.heap.page_size_min,
             ) catch return error.InvalidLayout;
             if (layout.total_size != self.total_size) return error.InvalidLayout;
@@ -417,7 +429,7 @@ test "control: descriptor passing over a socket pair" {
     const memfd = try posix.memfd_create("commz-control-test", posix.MFD.CLOEXEC);
     defer _ = std.c.close(memfd);
 
-    const layout = try abi.Layout.compute(1024, 8, 4, std.heap.page_size_min);
+    const layout = try abi.Layout.compute(1024, 8, 4, 1, 0, std.heap.page_size_min);
     const message = try ControlMessage.initOffer("seg", 7, layout, 1024, 8, 4, 11);
     try pair[0].sendOffer(message, memfd);
 

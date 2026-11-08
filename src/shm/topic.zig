@@ -43,6 +43,8 @@ pub const Error = error{
     InvalidDeadline,
     InvalidLifespan,
     InvalidLivelinessLease,
+    TooManySubscribers,
+    NotFanout,
 } || allocator_mod.Error || ring_mod.Error || segment_mod.Error || wakeup.Error;
 
 pub const CreateConfig = struct {
@@ -70,6 +72,19 @@ pub const CreateConfig = struct {
     /// until `markShared` is called; attach always restores full validation.
     /// Only safe when no peer can forge handles, i.e. same-process ping-pong.
     trusted_local: bool = false,
+    /// Fan-out subscriber slots. One keeps the legacy single-queue topic; more
+    /// than one gives every subscriber its own ring, so each subscriber
+    /// receives every published sample. Fan-out topics use the generic ring
+    /// and free-list paths (no direct/flat/cached/compact fast paths).
+    max_subscribers: u32 = 1,
+    /// Overflow policy applied per subscriber when its ring is full. `block`
+    /// is treated as `drop_newest` for fan-out because one slow subscriber
+    /// must not stall delivery to the others.
+    subscriber_overflow: qos_mod.OverflowPolicy = .drop_oldest,
+    /// Number of recent samples replayed to a late-joining subscriber. Zero
+    /// disables history. Must be a power of two and no larger than
+    /// `ring_capacity`.
+    history_depth: u32 = 0,
 };
 
 pub const PublishResult = union(enum) {
@@ -244,6 +259,12 @@ pub const Topic = struct {
     /// attached topics fall back to the shared-memory futex word until
     /// cross-process eventfd passing is implemented.
     wake_event: ?wakeup.EventFd = null,
+    /// Fan-out topic: every subscriber has its own ring and receives every
+    /// sample. `max_subscribers` is one for the legacy single-queue layout.
+    fanout: bool = false,
+    max_subscribers: u32 = 1,
+    subscriber_overflow: qos_mod.OverflowPolicy = .drop_oldest,
+    history_depth: u32 = 0,
 
     /// Direct handoff is only safe for a single block with a single producer
     /// and consumer, no history/overflow bookkeeping and no lifespan. Inline
@@ -263,17 +284,29 @@ pub const Topic = struct {
     pub fn create(allocator: std.mem.Allocator, config: CreateConfig) Error!*Topic {
         try config.qos.validate();
         if (config.inline_max_bytes > abi.inline_payload_capacity) return error.InvalidConfiguration;
+        if (config.max_subscribers == 0 or config.max_subscribers > abi.max_fanout_subscribers) {
+            return error.InvalidConfiguration;
+        }
+        if (config.history_depth != 0) {
+            if (!std.math.isPowerOfTwo(config.history_depth)) return error.InvalidConfiguration;
+            if (config.history_depth > abi.max_history_depth) return error.InvalidConfiguration;
+            if (config.history_depth > config.ring_capacity) return error.InvalidConfiguration;
+        }
 
-        const direct = directEligible(config);
+        const fanout = config.max_subscribers > 1;
+        // Fan-out needs one ring per subscriber and a shared block refcount,
+        // so the single-reference fast paths do not apply. The first fan-out
+        // implementation uses the generic ring/free-list path.
+        const direct = !fanout and directEligible(config);
         // Volatile SPSC topics use the compact free-list array: the producer
         // pops, the consumer pushes, and publish does not write the block
         // header. Direct topics keep their own single-block state machine.
-        const flat_free = !direct and config.qos.durability != .transient_local;
+        const flat_free = !fanout and !direct and config.qos.durability != .transient_local;
         // Cached indices skip the per-slot sequence word, but the inline
         // single-message path is dominated by the payload copy and the extra
         // cache bookkeeping regresses it. Restrict the mode to block-backed
         // topics; direct topics never touch the ring anyway.
-        const cached_ring = config.spsc and
+        const cached_ring = !fanout and config.spsc and
             config.inline_max_bytes == 0 and
             config.qos.history == .keep_all and
             config.qos.overflow != .drop_oldest;
@@ -290,6 +323,10 @@ pub const Topic = struct {
         topic.direct = direct;
         topic.cached_ring = cached_ring;
         topic.compact_ring = compact_ring;
+        topic.fanout = fanout;
+        topic.max_subscribers = config.max_subscribers;
+        topic.subscriber_overflow = config.subscriber_overflow;
+        topic.history_depth = config.history_depth;
         // Flat SPSC topics validate against the contiguous generation array
         // and release without touching block headers, so header prefetching
         // only costs instructions there. Flat MPMC keeps per-block header
@@ -310,13 +347,16 @@ pub const Topic = struct {
             .compact_ring = compact_ring,
             .track_stats = config.track_stats,
             .inline_max_bytes = config.inline_max_bytes,
+            .max_subscribers = config.max_subscribers,
+            .history_depth = config.history_depth,
             .prefault = config.prefault,
             .lock_memory = config.lock_memory,
         });
         errdefer topic.segment.deinit();
         topic.header = topic.segment.header;
         topic.arena = Arena.init(&topic.segment);
-        topic.arena.single_ref = direct or flat_free or config.qos.durability != .transient_local;
+        topic.arena.single_ref = !fanout and
+            (direct or flat_free or config.qos.durability != .transient_local);
         // Only the creator can opt into the local fast path; attached topics
         // leave `trusted_local` false and always validate generations.
         topic.arena.trusted_local = config.trusted_local;
@@ -346,6 +386,10 @@ pub const Topic = struct {
         topic.direct = topic.header.flags & abi.Flags.direct != 0;
         topic.cached_ring = topic.header.flags & abi.Flags.cached_ring != 0;
         topic.compact_ring = topic.header.flags & abi.Flags.compact_ring != 0;
+        topic.fanout = topic.header.flags & abi.Flags.fanout != 0;
+        topic.max_subscribers = topic.header.max_subscribers;
+        topic.subscriber_overflow = .drop_oldest;
+        topic.history_depth = topic.header.history_depth;
         // A compact ring stores no timestamps, so the attached QoS must not
         // require them.
         if (topic.compact_ring and qosNeedsTimestamp(qos)) return error.InvalidConfiguration;
@@ -354,7 +398,8 @@ pub const Topic = struct {
         topic.prefetch_block_headers = !flat_spsc and
             topic.header.block_size >= 4096 and topic.header.block_size <= 65536;
         topic.arena = Arena.init(&topic.segment);
-        topic.arena.single_ref = topic.direct or topic.arena.flat or qos.durability != .transient_local;
+        topic.arena.single_ref = !topic.fanout and
+            (topic.direct or topic.arena.flat or qos.durability != .transient_local);
         topic.ring = try Ring.init(&topic.segment);
         topic.qos = qos;
         topic.inline_max_bytes = topic.header.inline_max_bytes;
@@ -408,8 +453,130 @@ pub const Topic = struct {
         return .{ .topic = self };
     }
 
+    /// Legacy single-subscriber endpoint. Fan-out topics must use
+    /// `subscribe()` so each subscriber gets its own slot and ring.
     pub fn subscriber(self: *Topic) Subscriber {
-        return .{ .topic = self };
+        return .{ .topic = self, .ring = self.ring };
+    }
+
+    /// Bind a `Ring` to one fan-out subscriber slot.
+    fn ringForSlot(self: *Topic, slot_index: u32) Ring {
+        const slot = &self.segment.subscriberSlots()[slot_index];
+        return Ring.initAt(
+            &self.segment,
+            &slot.ring_head,
+            &slot.ring_tail,
+            self.segment.ringSlotsAt(slot_index),
+            self.header.ring_capacity,
+            self.header.flags & abi.Flags.spsc != 0,
+            false,
+        ) catch unreachable;
+    }
+
+    /// Claim a subscriber slot. On a fan-out topic every subscriber owns an
+    /// independent ring and receives every published sample. The caller must
+    /// call `Subscriber.deinit` when done so the slot can be reused.
+    pub fn subscribe(self: *Topic) Error!Subscriber {
+        if (!self.fanout) return self.subscriber();
+
+        const slots = self.segment.subscriberSlots();
+        var attempt: usize = 0;
+        while (attempt < 2) : (attempt += 1) {
+            var index: u32 = 0;
+            while (index < self.max_subscribers) : (index += 1) {
+                const slot = &slots[index];
+                if (slot.state.load(.acquire) != abi.subscriber_free) continue;
+                if (slot.state.cmpxchgWeak(abi.subscriber_free, abi.subscriber_claiming, .acq_rel, .acquire) != null) {
+                    continue;
+                }
+                const generation = slot.generation.load(.monotonic) +% 1;
+                slot.generation.store(generation, .release);
+                slot.pid = platform.pid();
+                slot.overflow = @intFromEnum(self.subscriber_overflow);
+                slot.last_seen_ns.store(platform.epochNanos(), .release);
+                slot.ring_head.store(0, .monotonic);
+                slot.ring_tail.store(0, .monotonic);
+                Ring.resetSlots(self.segment.ringSlotsAt(index), self.header.ring_capacity);
+
+                var endpoint = Subscriber{
+                    .topic = self,
+                    .ring = self.ringForSlot(index),
+                    .slot_index = index,
+                    .slot_generation = generation,
+                    .fanout = true,
+                };
+                self.replayHistory(&endpoint) catch {};
+                // Only now can the publisher start pushing live samples: the
+                // replay had a single producer (this subscriber). The count
+                // increment after the state store makes the publisher refresh
+                // its snapshot on the next publish.
+                slot.state.store(abi.subscriber_active, .release);
+                _ = self.header.subscriber_count.fetchAdd(1, .acq_rel);
+                return endpoint;
+            }
+            _ = self.reapDeadSubscribers();
+        }
+        return error.TooManySubscribers;
+    }
+
+    /// Replay the last `history_depth` samples into a claiming subscriber's
+    /// ring. Called before the slot becomes active, so the ring has one
+    /// producer.
+    fn replayHistory(self: *Topic, endpoint: *Subscriber) Error!void {
+        const depth = self.header.history_depth;
+        if (depth == 0) return;
+        const entries = self.segment.historyEntries();
+        const count = @min(self.header.history_count.load(.acquire), depth);
+        if (count == 0) return;
+        const head = self.header.history_head.load(.acquire);
+        const start = head -% count;
+        var i: u32 = 0;
+        while (i < count) : (i += 1) {
+            const handle = entries[(start +% i) & (depth - 1)];
+            if (handle.isZero()) continue;
+            self.arena.retain(handle) catch continue;
+            endpoint.ring.tryPush(&.{
+                .handle = handle,
+                .kind = .data,
+                .flags = 0,
+                .timestamp_ns = 0,
+            }) catch {
+                self.arena.release(handle) catch {};
+            };
+        }
+    }
+
+    /// Reclaim subscriber slots whose owner process died or whose same-process
+    /// subscriber stopped heartbeating. Queued samples are released.
+    pub fn reapDeadSubscribers(self: *Topic) usize {
+        if (!self.fanout) return 0;
+        const slots = self.segment.subscriberSlots();
+        const ttl_ns: u64 = 30 * std.time.ns_per_s;
+        const now = platform.epochNanos();
+        var reaped: usize = 0;
+        var index: u32 = 0;
+        while (index < self.max_subscribers) : (index += 1) {
+            const slot = &slots[index];
+            const state = slot.state.load(.acquire);
+            if (state != abi.subscriber_active and state != abi.subscriber_claiming) continue;
+            const pid = slot.pid;
+            const alive = pid == 0 or platform.processAlive(pid);
+            const last = slot.last_seen_ns.load(.acquire);
+            const stale = state == abi.subscriber_claiming or
+                (last != 0 and now > last and now - last > ttl_ns);
+            if (alive and !stale) continue;
+            var ring = self.ringForSlot(index);
+            while (ring.tryPop()) |entry| {
+                if (entry.kind != .inline_payload) self.arena.release(entry.handle) catch {};
+            }
+            if (slot.state.cmpxchgWeak(state, abi.subscriber_free, .acq_rel, .acquire) == null) {
+                slot.generation.store(slot.generation.load(.monotonic) +% 1, .release);
+                slot.pid = 0;
+                _ = self.header.subscriber_count.fetchSub(1, .acq_rel);
+                reaped += 1;
+            }
+        }
+        return reaped;
     }
 
     pub fn markStale(self: *Topic) void {
@@ -420,6 +587,20 @@ pub const Topic = struct {
     /// unless `force` is set.
     pub fn reclaim(self: *Topic, force: bool) segment_mod.Error!void {
         try self.segment.reclaim(force);
+    }
+
+    fn fanoutQueued(self: *const Topic) u64 {
+        const slots = self.segment.subscriberSlots();
+        var total: u64 = 0;
+        var index: u32 = 0;
+        while (index < self.max_subscribers) : (index += 1) {
+            const slot = &slots[index];
+            if (slot.state.load(.acquire) != abi.subscriber_active) continue;
+            const head = slot.ring_head.load(.acquire);
+            const tail = slot.ring_tail.load(.acquire);
+            total +%= head -% tail;
+        }
+        return total;
     }
 
     pub fn stats(self: *const Topic) Stats {
@@ -437,6 +618,8 @@ pub const Topic = struct {
             .dropped_total = header.dropped_count.load(.acquire),
             .queued = if (self.direct)
                 @intFromBool(self.arena.directQueued())
+            else if (self.fanout)
+                self.fanoutQueued()
             else
                 self.ring.len(),
             .ring_capacity = header.ring_capacity,
@@ -693,6 +876,11 @@ pub const Publisher = struct {
     tail_cache: u64 = 0,
     cache_generation: u64 = 0,
     cache_valid: bool = false,
+    /// Active fan-out subscriber slots, refreshed when the shared
+    /// `subscriber_count` word changes.
+    slot_snapshot: [abi.max_fanout_subscribers]u32 = undefined,
+    slot_snapshot_count: u32 = 0,
+    slot_snapshot_word: u32 = 0,
 
     fn refreshCache(self: *Publisher) void {
         const header = self.topic.header;
@@ -756,6 +944,114 @@ pub const Publisher = struct {
     fn pushEntry(self: *Publisher, entry: *const RingEntry) Error!void {
         if (self.topic.cached_ring) return self.pushEntryCached(entry);
         return self.topic.ring.tryPush(entry);
+    }
+
+    fn refreshSlotSnapshot(self: *Publisher) void {
+        const topic = self.topic;
+        const slots = topic.segment.subscriberSlots();
+        var count: u32 = 0;
+        var index: u32 = 0;
+        while (index < topic.max_subscribers) : (index += 1) {
+            if (slots[index].state.load(.acquire) == abi.subscriber_active) {
+                self.slot_snapshot[count] = index;
+                count += 1;
+            }
+        }
+        self.slot_snapshot_count = count;
+        self.slot_snapshot_word = topic.header.subscriber_count.load(.acquire);
+    }
+
+    fn recordHistory(self: *Publisher, handle: abi.MessageHandle) void {
+        const topic = self.topic;
+        const depth = topic.header.history_depth;
+        if (depth == 0) return;
+        topic.arena.retain(handle) catch return;
+        const entries = topic.segment.historyEntries();
+        const pos = topic.header.history_head.fetchAdd(1, .acq_rel);
+        const slot = &entries[pos & (depth - 1)];
+        const old = slot.*;
+        slot.* = handle;
+        if (pos >= depth and !old.isZero()) topic.arena.release(old) catch {};
+        const count = @min(pos + 1, depth);
+        topic.header.history_count.store(count, .release);
+    }
+
+    /// Deliver one entry to every active subscriber ring. Each queue owns one
+    /// block reference; the loan reference is released at the end. A slow
+    /// subscriber is handled by its own overflow policy and never blocks the
+    /// others.
+    fn publishFanout(self: *Publisher, sample: ?*Loan, entry: *const RingEntry) Error!PublishResult {
+        const topic = self.topic;
+        const header = topic.header;
+        if (header.subscriber_count.load(.acquire) != self.slot_snapshot_word) {
+            self.refreshSlotSnapshot();
+        }
+
+        var delivered: usize = 0;
+        var dropped: usize = 0;
+        for (self.slot_snapshot[0..self.slot_snapshot_count]) |slot_index| {
+            const slot = &topic.segment.subscriberSlots()[slot_index];
+            if (slot.state.load(.acquire) != abi.subscriber_active) continue;
+            var ring = topic.ringForSlot(slot_index);
+
+            if (entry.kind == .inline_payload) {
+                ring.tryPush(entry) catch {
+                    dropped += 1;
+                    continue;
+                };
+                delivered += 1;
+                continue;
+            }
+
+            topic.arena.retain(entry.handle) catch {
+                dropped += 1;
+                continue;
+            };
+            ring.tryPush(entry) catch {
+                topic.arena.release(entry.handle) catch {};
+                const policy: qos_mod.OverflowPolicy = @enumFromInt(slot.overflow);
+                if (policy == .drop_oldest) {
+                    if (ring.tryPop()) |old| {
+                        if (old.kind != .inline_payload) topic.arena.release(old.handle) catch {};
+                        topic.arena.retain(entry.handle) catch {
+                            dropped += 1;
+                            continue;
+                        };
+                        ring.tryPush(entry) catch {
+                            topic.arena.release(entry.handle) catch {};
+                            dropped += 1;
+                            continue;
+                        };
+                        delivered += 1;
+                        continue;
+                    }
+                }
+                dropped += 1;
+                continue;
+            };
+            delivered += 1;
+        }
+
+        if (entry.kind != .inline_payload) {
+            // Record history before dropping the loan reference: the history
+            // slot keeps its own reference.
+            if (self.slot_snapshot_count == 0 or delivered > 0) {
+                self.recordHistory(entry.handle);
+            }
+            topic.arena.release(entry.handle) catch {};
+        }
+        if (sample) |pending| {
+            pending.state = if (delivered > 0 or self.slot_snapshot_count == 0) .published else .dropped;
+        }
+        if (dropped > 0 or self.slot_snapshot_count == 0) {
+            _ = header.dropped_count.fetchAdd(@max(dropped, 1), .acq_rel);
+        }
+        if (delivered > 0) {
+            topic.notePublished(if (sample) |pending| pending.handle else null, entry.timestamp_ns);
+            return .published;
+        }
+        if (self.slot_snapshot_count == 0) return .published;
+        return .dropped_newest;
     }
 
     pub fn loan(self: *Publisher) Error!Loan {
@@ -865,6 +1161,21 @@ pub const Publisher = struct {
     fn publishBatchInner(self: *Publisher, loans: []Loan, comptime trusted: bool) Error!usize {
         if (loans.len == 0) return 0;
 
+        // Fan-out pushes each sample into every subscriber ring. There is no
+        // single ring to batch against, so fall back to per-loan publish.
+        if (self.topic.fanout) {
+            var published: usize = 0;
+            for (loans) |*pending| {
+                const result = self.publish(pending) catch |err| {
+                    if (published == 0) return err;
+                    break;
+                };
+                if (result != .published) break;
+                published += 1;
+            }
+            return published;
+        }
+
         // A direct topic has one block, so a batch can only publish one loan.
         if (self.topic.direct) {
             const result = try self.publish(&loans[0]);
@@ -957,6 +1268,7 @@ pub const Publisher = struct {
     }
 
     fn enqueue(self: *Publisher, sample: ?*Loan, entry: *const RingEntry) Error!PublishResult {
+        if (self.topic.fanout) return self.publishFanout(sample, entry);
         // `keep_last` is a bounded history, independent of ring capacity.
         var evicted = false;
         if (self.topic.qos.history == .keep_last) {
@@ -1073,6 +1385,19 @@ pub const Publisher = struct {
     pub fn publishSliceBatch(self: *Publisher, payloads: []const []const u8) Error!usize {
         if (payloads.len == 0) return 0;
 
+        if (self.topic.fanout) {
+            var published: usize = 0;
+            for (payloads) |payload| {
+                const result = self.publishSlice(payload) catch |err| {
+                    if (published == 0) return err;
+                    break;
+                };
+                if (result != .published) break;
+                published += 1;
+            }
+            return published;
+        }
+
         // The batched path keeps the queue semantics of the per-sample inline
         // path; configurations with eviction or drop policies fall back so
         // their accounting stays exact.
@@ -1117,6 +1442,14 @@ pub const Publisher = struct {
 
 pub const Subscriber = struct {
     topic: *Topic,
+    /// Ring bound to this subscriber. The legacy path shares the topic ring;
+    /// a fan-out subscriber owns its slot ring.
+    ring: Ring,
+    slot_index: u32 = 0,
+    slot_generation: u32 = 0,
+    fanout: bool = false,
+    /// Periodic heartbeat counter for the fan-out TTL reaper.
+    take_count: u32 = 0,
     /// Popped ring entries backing inline payloads. A batch can return up to
     /// `max_batch` inline samples, so each `Received.payload` points at a
     /// distinct entry and no second copy is needed. All inline payloads
@@ -1130,44 +1463,67 @@ pub const Subscriber = struct {
     cache_generation: u64 = 0,
     cache_valid: bool = false,
 
+    /// Release a fan-out slot and drain any queued samples. A legacy
+    /// single-subscriber endpoint has no slot and does nothing.
+    pub fn deinit(self: *Subscriber) void {
+        if (!self.fanout) return;
+        const slots = self.topic.segment.subscriberSlots();
+        const slot = &slots[self.slot_index];
+        while (self.ring.tryPop()) |entry| {
+            if (entry.kind != .inline_payload) self.topic.arena.release(entry.handle) catch {};
+        }
+        if (slot.generation.load(.acquire) != self.slot_generation) return;
+        if (slot.state.cmpxchgWeak(abi.subscriber_active, abi.subscriber_free, .acq_rel, .acquire) == null) {
+            slot.generation.store(self.slot_generation +% 1, .release);
+            slot.pid = 0;
+            _ = self.topic.header.subscriber_count.fetchSub(1, .acq_rel);
+        }
+    }
+
+    fn heartbeat(self: *Subscriber) void {
+        if (!self.fanout) return;
+        self.take_count +%= 1;
+        if (self.take_count & 0x3ff != 0) return;
+        const slot = &self.topic.segment.subscriberSlots()[self.slot_index];
+        slot.last_seen_ns.store(platform.epochNanos(), .release);
+    }
+
     fn refreshCache(self: *Subscriber) void {
         const header = self.topic.header;
-        self.head_cache = header.ring_head.load(.acquire);
-        self.cache_generation = header.generation;
+        self.head_cache = self.ring.head.load(.acquire);
+        self.cache_generation = if (self.fanout) self.slot_generation else header.generation;
         self.cache_valid = true;
     }
 
     fn ensureCache(self: *Subscriber) void {
-        const header = self.topic.header;
-        if (!self.cache_valid or self.cache_generation != header.generation) {
+        const generation = if (self.fanout) self.slot_generation else self.topic.header.generation;
+        if (!self.cache_valid or self.cache_generation != generation) {
             self.refreshCache();
         }
     }
 
     fn popEntryCached(self: *Subscriber) ?RingEntry {
-        const header = self.topic.header;
-        const ring = &self.topic.ring;
+        const ring = &self.ring;
         self.ensureCache();
-        const pos = header.ring_tail.load(.monotonic);
+        const pos = self.ring.tail.load(.monotonic);
         if (self.head_cache -% pos == 0) {
-            self.head_cache = header.ring_head.load(.acquire);
+            self.head_cache = self.ring.head.load(.acquire);
             if (self.head_cache -% pos == 0) return null;
         }
         const entry = ring.readEntryAt(pos);
-        header.ring_tail.store(pos + 1, .release);
+        self.ring.tail.store(pos + 1, .release);
         return entry;
     }
 
     fn popBlockBatchCached(self: *Subscriber, handles: []abi.MessageHandle, timestamps: []u64) usize {
         const limit = @min(handles.len, timestamps.len);
         if (limit == 0) return 0;
-        const header = self.topic.header;
-        const ring = &self.topic.ring;
+        const ring = &self.ring;
         self.ensureCache();
-        const pos = header.ring_tail.load(.monotonic);
+        const pos = self.ring.tail.load(.monotonic);
         var available = self.head_cache -% pos;
         if (available == 0) {
-            self.head_cache = header.ring_head.load(.acquire);
+            self.head_cache = self.ring.head.load(.acquire);
             available = self.head_cache -% pos;
         }
         const count: usize = @intCast(@min(@as(u64, @intCast(limit)), available));
@@ -1185,18 +1541,19 @@ pub const Subscriber = struct {
                 if (read_timestamp) timestamps[index] = slot.timestamp_ns;
             }
         }
-        if (count > 0) header.ring_tail.store(pos + count, .release);
+        if (count > 0) self.ring.tail.store(pos + count, .release);
         return count;
     }
 
     fn popEntry(self: *Subscriber) ?RingEntry {
         if (self.topic.cached_ring) return self.popEntryCached();
-        return self.topic.ring.tryPop();
+        return self.ring.tryPop();
     }
 
     /// Take the next valid sample. Samples older than the QoS lifespan are
     /// released and counted as dropped. Returns null when the queue is empty.
     pub fn take(self: *Subscriber) Error!?Received {
+        self.heartbeat();
         if (self.topic.direct) return self.takeDirect();
 
         while (true) {
@@ -1284,6 +1641,7 @@ pub const Subscriber = struct {
     /// subscriber-owned buffers and stay valid until the next `take`/
     /// `takeBatch` call.
     pub fn takeBatch(self: *Subscriber, out: []Received) Error!usize {
+        self.heartbeat();
         if (self.topic.direct) {
             if (out.len == 0) return 0;
             if (self.takeDirect()) |received| {
@@ -1302,7 +1660,7 @@ pub const Subscriber = struct {
             }
             // MPMC block-only rings without timestamps or header prefetch can
             // also read slots straight into `out`.
-            if (!self.topic.ring.spsc and
+            if (!self.ring.spsc and
                 !self.topic.prefetch_block_headers and
                 !self.topic.needsTimestamp())
             {
@@ -1317,7 +1675,7 @@ pub const Subscriber = struct {
             const popped = if (self.topic.cached_ring)
                 self.popBlockBatchCached(handles[0..limit], timestamps[0..limit])
             else
-                self.topic.ring.tryPopBlockBatch(
+                self.ring.tryPopBlockBatch(
                     handles[0..limit],
                     timestamps[0..limit],
                     want_timestamp,
@@ -1358,7 +1716,7 @@ pub const Subscriber = struct {
         const entries = self.inline_entries[0..limit];
         const check_state = self.topic.arena.check_state;
         const lifespan_ns = self.topic.qos.lifespan_ns;
-        const popped = self.topic.ring.tryPopBatch(entries);
+        const popped = self.ring.tryPopBatch(entries);
 
         var count: usize = 0;
         for (entries[0..popped], 0..) |*entry, index| {
@@ -1534,10 +1892,10 @@ pub const Subscriber = struct {
         if (limit == 0) return 0;
 
         self.ensureCache();
-        const pos = header.ring_tail.load(.monotonic);
+        const pos = self.ring.tail.load(.monotonic);
         var available = self.head_cache -% pos;
         if (available == 0) {
-            self.head_cache = header.ring_head.load(.acquire);
+            self.head_cache = self.ring.head.load(.acquire);
             available = self.head_cache -% pos;
         }
         const count: usize = @intCast(@min(@as(u64, @intCast(limit)), available));
@@ -1550,14 +1908,14 @@ pub const Subscriber = struct {
             const block = topic.arena.validate(handle) catch |err| {
                 // The whole popped range is consumed, matching the generic
                 // pop-then-convert path; the bad entry is not retried.
-                header.ring_tail.store(pos + count, .release);
+                self.ring.tail.store(pos + count, .release);
                 _ = header.dropped_count.fetchAdd(1, .acq_rel);
                 return err;
             };
             if (check_state and
                 block.state.load(.acquire) != @intFromEnum(abi.BlockState.published))
             {
-                header.ring_tail.store(pos + count, .release);
+                self.ring.tail.store(pos + count, .release);
                 _ = header.dropped_count.fetchAdd(1, .acq_rel);
                 return error.NotPublished;
             }
@@ -1571,7 +1929,7 @@ pub const Subscriber = struct {
                 .block = block,
             };
         }
-        header.ring_tail.store(pos + count, .release);
+        self.ring.tail.store(pos + count, .release);
         return count;
     }
 
@@ -1587,7 +1945,7 @@ pub const Subscriber = struct {
         const limit = @min(out.len, max_batch);
         if (limit == 0) return 0;
 
-        var pos = header.ring_tail.load(.monotonic);
+        var pos = self.ring.tail.load(.monotonic);
         while (true) {
             var n: usize = 0;
             while (n < limit) {
@@ -1599,7 +1957,7 @@ pub const Subscriber = struct {
             if (n == 0) return 0;
 
             const new_pos = pos + @as(u64, @intCast(n));
-            if (header.ring_tail.cmpxchgWeak(pos, new_pos, .acquire, .monotonic) == null) {
+            if (self.ring.tail.cmpxchgWeak(pos, new_pos, .acquire, .monotonic) == null) {
                 const check_state = topic.arena.check_state;
                 var written: usize = 0;
                 while (written < n) : (written += 1) {
@@ -1634,7 +1992,7 @@ pub const Subscriber = struct {
                 }
                 return n;
             }
-            pos = header.ring_tail.load(.monotonic);
+            pos = self.ring.tail.load(.monotonic);
         }
     }
 
@@ -3329,4 +3687,207 @@ test "topic: trusted_local skips generation checks until the segment is shared" 
     const checked_stale = checked_received.handle;
     checked_received.release();
     try std.testing.expectError(error.StaleHandle, checked.arena.validate(checked_stale));
+}
+
+test "topic: fan-out delivers every sample to every subscriber" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-fanout",
+        .block_size = 256,
+        .block_count = 16,
+        .ring_capacity = 8,
+        .spsc = true,
+        .track_stats = true,
+        .max_subscribers = 3,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer topic.deinit();
+    try std.testing.expect(topic.fanout);
+
+    var sub_a = try topic.subscribe();
+    defer sub_a.deinit();
+    var sub_b = try topic.subscribe();
+    defer sub_b.deinit();
+    var sub_c = try topic.subscribe();
+    defer sub_c.deinit();
+
+    var publisher = topic.publisher();
+    var value: u8 = 0;
+    while (value < 5) : (value += 1) {
+        var loan = try publisher.loan();
+        loan.payload[0] = value;
+        try loan.setLength(1);
+        try std.testing.expectEqual(PublishResult.published, try publisher.publish(&loan));
+    }
+
+    const subs = [_]*Subscriber{ &sub_a, &sub_b, &sub_c };
+    for (subs) |sub| {
+        var expected: u8 = 0;
+        while (expected < 5) : (expected += 1) {
+            var received = (try sub.take()) orelse return error.MissingSample;
+            try std.testing.expectEqual(expected, received.payload[0]);
+            received.release();
+        }
+    }
+    try std.testing.expectEqual(@as(u64, 16), topic.stats().free_blocks);
+}
+
+test "topic: fan-out slow subscriber drops oldest without affecting others" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-fanout-slow",
+        .block_size = 128,
+        .block_count = 8,
+        .ring_capacity = 2,
+        .spsc = true,
+        .track_stats = true,
+        .max_subscribers = 2,
+        .subscriber_overflow = .drop_oldest,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer topic.deinit();
+
+    var slow = try topic.subscribe();
+    defer slow.deinit();
+    var fast = try topic.subscribe();
+    defer fast.deinit();
+
+    var publisher = topic.publisher();
+    var value: u8 = 0;
+    while (value < 4) : (value += 1) {
+        var loan = try publisher.loan();
+        loan.payload[0] = value;
+        try loan.setLength(1);
+        try std.testing.expectEqual(PublishResult.published, try publisher.publish(&loan));
+    }
+
+    // Both rings hold only the last two samples.
+    var expected: u8 = 2;
+    while (expected < 4) : (expected += 1) {
+        var a = (try slow.take()) orelse return error.MissingSample;
+        try std.testing.expectEqual(expected, a.payload[0]);
+        a.release();
+        var b = (try fast.take()) orelse return error.MissingSample;
+        try std.testing.expectEqual(expected, b.payload[0]);
+        b.release();
+    }
+    try std.testing.expectEqual(@as(u64, 8), topic.stats().free_blocks);
+}
+
+test "topic: fan-out detach releases queued samples and frees the slot" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-fanout-detach",
+        .block_size = 128,
+        .block_count = 8,
+        .ring_capacity = 4,
+        .spsc = true,
+        .track_stats = true,
+        .max_subscribers = 2,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer topic.deinit();
+
+    var leaving = try topic.subscribe();
+    var staying = try topic.subscribe();
+    defer staying.deinit();
+
+    var publisher = topic.publisher();
+    var value: u8 = 0;
+    while (value < 3) : (value += 1) {
+        var loan = try publisher.loan();
+        loan.payload[0] = value;
+        try loan.setLength(1);
+        try std.testing.expectEqual(PublishResult.published, try publisher.publish(&loan));
+    }
+
+    leaving.deinit();
+    // The leaving subscriber's three queued references are released.
+    try std.testing.expectEqual(@as(u64, 5), topic.stats().free_blocks);
+
+    value = 0;
+    while (value < 3) : (value += 1) {
+        var received = (try staying.take()) orelse return error.MissingSample;
+        try std.testing.expectEqual(value, received.payload[0]);
+        received.release();
+    }
+    try std.testing.expectEqual(@as(u64, 8), topic.stats().free_blocks);
+
+    // The freed slot can be claimed again.
+    var replacement = try topic.subscribe();
+    replacement.deinit();
+}
+
+test "topic: fan-out late joiner replays history" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-fanout-history",
+        .block_size = 128,
+        .block_count = 16,
+        .ring_capacity = 8,
+        .spsc = true,
+        .track_stats = true,
+        .max_subscribers = 2,
+        .history_depth = 4,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer topic.deinit();
+
+    var early = try topic.subscribe();
+    defer early.deinit();
+
+    var publisher = topic.publisher();
+    var value: u8 = 0;
+    while (value < 6) : (value += 1) {
+        var loan = try publisher.loan();
+        loan.payload[0] = value;
+        try loan.setLength(1);
+        try std.testing.expectEqual(PublishResult.published, try publisher.publish(&loan));
+    }
+
+    var late = try topic.subscribe();
+    defer late.deinit();
+    value = 2;
+    while (value < 6) : (value += 1) {
+        var received = (try late.take()) orelse return error.MissingSample;
+        try std.testing.expectEqual(value, received.payload[0]);
+        received.release();
+    }
+    try std.testing.expectEqual(@as(?Received, null), try late.take());
+
+    value = 0;
+    while (value < 6) : (value += 1) {
+        var received = (try early.take()) orelse return error.MissingSample;
+        try std.testing.expectEqual(value, received.payload[0]);
+        received.release();
+    }
+    // The four history slots still own references until they are overwritten.
+    try std.testing.expectEqual(@as(u64, 12), topic.stats().free_blocks);
+}
+
+test "topic: fan-out reaps a dead subscriber" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-fanout-reap",
+        .block_size = 128,
+        .block_count = 8,
+        .ring_capacity = 4,
+        .spsc = true,
+        .track_stats = true,
+        .max_subscribers = 2,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer topic.deinit();
+
+    var dead = try topic.subscribe();
+    var publisher = topic.publisher();
+    var value: u8 = 0;
+    while (value < 2) : (value += 1) {
+        var loan = try publisher.loan();
+        loan.payload[0] = value;
+        try loan.setLength(1);
+        try std.testing.expectEqual(PublishResult.published, try publisher.publish(&loan));
+    }
+
+    const slot = &topic.segment.subscriberSlots()[dead.slot_index];
+    slot.pid = 999_999_999;
+    try std.testing.expectEqual(@as(usize, 1), topic.reapDeadSubscribers());
+    try std.testing.expectEqual(abi.subscriber_free, slot.state.load(.acquire));
+    try std.testing.expectEqual(@as(u64, 8), topic.stats().free_blocks);
+    dead.deinit();
 }

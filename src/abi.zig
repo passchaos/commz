@@ -9,7 +9,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 pub const abi_version: u32 = 1;
-pub const abi_version_minor: u32 = 10;
+pub const abi_version_minor: u32 = 11;
 
 /// "COMMZSHM" as a little-endian u64. Stored in native byte order, but the
 /// magic is byte-composed so it reads identically in a hex dump.
@@ -23,6 +23,10 @@ pub const max_name_len: usize = 64;
 pub const max_block_size: u64 = 1 << 30; // 1 GiB per block
 pub const max_block_count: u64 = 1 << 20;
 pub const max_ring_capacity: u64 = 1 << 20;
+/// Maximum number of subscriber slots in a fan-out topic. The publisher keeps
+/// a fixed snapshot array of this size, so the bound is part of the ABI.
+pub const max_fanout_subscribers: u32 = 16;
+pub const max_history_depth: u32 = 1024;
 
 /// Free-list head packs a 16-bit ABA tag and a 48-bit block offset.
 pub const free_list_offset_bits: u6 = 48;
@@ -82,6 +86,49 @@ pub const Flags = struct {
     /// timestamp/length words. Requires `cached_ring`, `spsc`, no inline
     /// payloads and no timestamp-consuming QoS.
     pub const compact_ring: u32 = 1 << 9;
+    /// The segment carries a subscriber-slot table and one ring per subscriber.
+    /// The publisher pushes each sample into every active subscriber ring, so
+    /// each subscriber receives every sample instead of competing for one
+    /// queue. `max_subscribers` is greater than one when this flag is set.
+    pub const fanout: u32 = 1 << 10;
+};
+
+pub const subscriber_free: u32 = 0;
+/// A subscriber is replaying history into its ring. The publisher ignores the
+/// slot until it becomes active, so the replay has a single producer.
+pub const subscriber_claiming: u32 = 1;
+pub const subscriber_active: u32 = 2;
+
+/// Per-subscriber state for fan-out topics. One cache line per subscriber so
+/// the publisher's snapshot walk and each subscriber's ring indices do not
+/// false-share.
+pub const SubscriberSlot = extern struct {
+    state: std.atomic.Value(u32),
+    /// Bumped on claim and detach; stale subscriber handles can be rejected.
+    generation: std.atomic.Value(u32),
+    /// Owner process. Zero means the slot was claimed by a local subscriber
+    /// whose thread identity is not tracked; only the TTL reaper can reclaim it.
+    pid: u32,
+    /// Per-subscriber overflow policy (`qos.OverflowPolicy` as u32).
+    overflow: u32,
+    ring_head: std.atomic.Value(u64),
+    ring_tail: std.atomic.Value(u64),
+    /// Updated periodically by the subscriber; the TTL reaper uses it for
+    /// same-process subscribers that disappeared without detaching.
+    last_seen_ns: std.atomic.Value(u64),
+    _pad: [24]u8 = [_]u8{0} ** 24,
+
+    pub fn initEmpty() SubscriberSlot {
+        return .{
+            .state = std.atomic.Value(u32).init(subscriber_free),
+            .generation = std.atomic.Value(u32).init(0),
+            .pid = 0,
+            .overflow = 0,
+            .ring_head = std.atomic.Value(u64).init(0),
+            .ring_tail = std.atomic.Value(u64).init(0),
+            .last_seen_ns = std.atomic.Value(u64).init(0),
+        };
+    }
 };
 
 /// A logical reference to a block. Never contains a pointer.
@@ -253,7 +300,24 @@ pub const SegmentHeader = extern struct {
     free_tail: std.atomic.Value(u64),
     /// Contiguous per-block `u32` generation array for flat topics.
     generation_offset: u64,
-    _pad_free: [40]u8 = [_]u8{0} ** 40,
+    /// Fan-out subscriber count. One means the legacy single-ring layout.
+    max_subscribers: u32,
+    _pad_sub0: u32 = 0,
+    /// Offset of the `SubscriberSlot[max_subscribers]` table. Zero for the
+    /// legacy single-subscriber layout.
+    subscriber_offset: u64,
+    /// Number of active (or claiming) subscriber slots. The publisher uses it
+    /// as a cheap snapshot-version check.
+    subscriber_count: std.atomic.Value(u32),
+    /// Late-joiner history depth (0 disables history). Must be a power of two
+    /// and no larger than the ring capacity.
+    history_depth: u32,
+    /// Offset of the `MessageHandle[history_depth]` history ring.
+    history_offset: u64,
+    /// Monotonic history write position; the slot is `head & (depth - 1)`.
+    history_head: std.atomic.Value(u32),
+    /// Number of valid history entries, capped at `history_depth`.
+    history_count: std.atomic.Value(u32),
 
     pub fn initEmpty() SegmentHeader {
         return .{
@@ -279,6 +343,13 @@ pub const SegmentHeader = extern struct {
             .free_list_offset = 0,
             .free_tail = std.atomic.Value(u64).init(0),
             .generation_offset = 0,
+            .max_subscribers = 1,
+            .subscriber_offset = 0,
+            .subscriber_count = std.atomic.Value(u32).init(0),
+            .history_depth = 0,
+            .history_offset = 0,
+            .history_head = std.atomic.Value(u32).init(0),
+            .history_count = std.atomic.Value(u32).init(0),
             .free_lock = std.atomic.Value(u32).init(0),
             .published_count = std.atomic.Value(u64).init(0),
             .dropped_count = std.atomic.Value(u64).init(0),
@@ -328,9 +399,39 @@ pub const SegmentHeader = extern struct {
         }
         if (!std.math.isPowerOfTwo(self.ring_capacity)) return false;
         if (self.ring_capacity < 2 or self.ring_capacity > max_ring_capacity) return false;
+        if (self.max_subscribers == 0 or self.max_subscribers > max_fanout_subscribers) return false;
+        const fanout = self.flags & Flags.fanout != 0;
+        if (fanout != (self.max_subscribers > 1)) return false;
+        if (fanout) {
+            // The first fan-out implementation uses the generic per-subscriber
+            // ring: no direct handoff, flat free list or cached/compact rings.
+            if (self.flags & (Flags.direct | Flags.flat_free | Flags.cached_ring | Flags.compact_ring) != 0) {
+                return false;
+            }
+            if (self.subscriber_offset < segment_header_bytes) return false;
+            if (self.subscriber_offset % cache_line_bytes != 0) return false;
+            const subscriber_bytes = std.math.mul(u64, self.max_subscribers, @sizeOf(SubscriberSlot)) catch
+                return false;
+            const subscriber_end = std.math.add(u64, self.subscriber_offset, subscriber_bytes) catch
+                return false;
+            if (self.ring_offset < subscriber_end) return false;
+        } else {
+            if (self.max_subscribers != 1) return false;
+            if (self.subscriber_offset != 0) return false;
+        }
+        if (self.history_depth != 0) {
+            if (!std.math.isPowerOfTwo(self.history_depth)) return false;
+            if (self.history_depth > max_history_depth) return false;
+            if (self.history_depth > self.ring_capacity) return false;
+            if (self.history_offset < self.generation_offset) return false;
+        } else if (self.history_offset != 0) {
+            return false;
+        }
         if (self.ring_offset < segment_header_bytes) return false;
         if (self.data_offset < self.ring_offset) return false;
-        const ring_bytes = std.math.mul(u64, self.ring_capacity, @sizeOf(RingSlot)) catch return false;
+        const ring_multiplier: u64 = if (fanout) self.max_subscribers else 1;
+        const ring_slots = std.math.mul(u64, self.ring_capacity, ring_multiplier) catch return false;
+        const ring_bytes = std.math.mul(u64, ring_slots, @sizeOf(RingSlot)) catch return false;
         const ring_end = std.math.add(u64, self.ring_offset, ring_bytes) catch return false;
         if (self.free_list_offset < ring_end) return false;
         const free_list_bytes = std.math.mul(u64, Layout.freeListCapacity(self.block_count), 16) catch
@@ -343,7 +444,14 @@ pub const SegmentHeader = extern struct {
         if (self.generation_offset % @sizeOf(u32) != 0) return false;
         const generation_bytes = std.math.mul(u64, self.block_count, @sizeOf(u32)) catch return false;
         const generation_end = std.math.add(u64, self.generation_offset, generation_bytes) catch return false;
-        if (self.total_size < generation_end) return false;
+        if (self.history_depth != 0) {
+            const history_bytes = std.math.mul(u64, self.history_depth, @sizeOf(MessageHandle)) catch
+                return false;
+            const history_end = std.math.add(u64, self.history_offset, history_bytes) catch return false;
+            if (self.total_size < history_end) return false;
+        } else if (self.total_size < generation_end) {
+            return false;
+        }
         return true;
     }
 };
@@ -351,6 +459,10 @@ pub const SegmentHeader = extern struct {
 /// Derived offsets for a segment configuration. All arithmetic is checked.
 pub const Layout = struct {
     ring_offset: u64,
+    /// Zero for the legacy single-subscriber layout.
+    subscriber_offset: u64,
+    /// Zero when late-joiner history is disabled.
+    history_offset: u64,
     free_list_offset: u64,
     /// Contiguous per-block `u32` generation array for flat topics. Keeping
     /// generations out of the 64-byte block headers turns release/validation
@@ -369,17 +481,46 @@ pub const Layout = struct {
         return capacity;
     }
 
-    pub fn compute(block_size: u64, block_count: u64, ring_capacity: u64, page_size: u64) !Layout {
+    pub fn compute(
+        block_size: u64,
+        block_count: u64,
+        ring_capacity: u64,
+        max_subscribers: u32,
+        history_depth: u32,
+        page_size: u64,
+    ) !Layout {
         if (block_size < block_header_bytes + min_payload_capacity) return error.BlockSizeTooSmall;
         if (block_size > max_block_size) return error.BlockSizeTooLarge;
         if (block_count == 0 or block_count > max_block_count) return error.InvalidBlockCount;
         if (!std.math.isPowerOfTwo(ring_capacity)) return error.RingCapacityNotPowerOfTwo;
         if (ring_capacity < 2 or ring_capacity > max_ring_capacity) return error.InvalidRingCapacity;
+        if (max_subscribers == 0 or max_subscribers > max_fanout_subscribers) return error.InvalidSubscriberCount;
+        if (history_depth != 0) {
+            if (!std.math.isPowerOfTwo(history_depth)) return error.HistoryDepthNotPowerOfTwo;
+            if (history_depth > max_history_depth) return error.InvalidHistoryDepth;
+            if (history_depth > ring_capacity) return error.InvalidHistoryDepth;
+        }
         if (page_size == 0 or !std.math.isPowerOfTwo(page_size)) return error.InvalidPageSize;
 
-        const ring_bytes = std.math.mul(u64, ring_capacity, @sizeOf(RingSlot)) catch
+        const fanout = max_subscribers > 1;
+        const subscriber_offset: u64 = if (fanout) segment_header_bytes else 0;
+        const subscriber_bytes: u64 = if (fanout)
+            std.math.mul(u64, max_subscribers, @sizeOf(SubscriberSlot)) catch return error.LayoutOverflow
+        else
+            0;
+        const ring_offset: u64 = if (fanout)
+            std.mem.alignForward(
+                u64,
+                std.math.add(u64, segment_header_bytes, subscriber_bytes) catch return error.LayoutOverflow,
+                cache_line_bytes,
+            )
+        else
+            segment_header_bytes;
+        const ring_slots = std.math.mul(u64, ring_capacity, if (fanout) max_subscribers else 1) catch
             return error.LayoutOverflow;
-        const ring_end = std.math.add(u64, segment_header_bytes, ring_bytes) catch
+        const ring_bytes = std.math.mul(u64, ring_slots, @sizeOf(RingSlot)) catch
+            return error.LayoutOverflow;
+        const ring_end = std.math.add(u64, ring_offset, ring_bytes) catch
             return error.LayoutOverflow;
         const free_list_offset = std.mem.alignForward(u64, ring_end, cache_line_bytes);
         const free_list_bytes = std.math.mul(u64, freeListCapacity(block_count), 16) catch
@@ -399,15 +540,27 @@ pub const Layout = struct {
         const generation_offset = std.mem.alignForward(u64, data_end, cache_line_bytes);
         const generation_bytes = std.math.mul(u64, block_count, @sizeOf(u32)) catch
             return error.LayoutOverflow;
-        const total_size = std.mem.alignForward(
-            u64,
-            std.math.add(u64, generation_offset, generation_bytes) catch return error.LayoutOverflow,
-            page_size,
-        );
+        const generation_end = std.math.add(u64, generation_offset, generation_bytes) catch
+            return error.LayoutOverflow;
+        const history_offset: u64 = if (history_depth != 0)
+            std.mem.alignForward(u64, generation_end, cache_line_bytes)
+        else
+            0;
+        const history_bytes: u64 = if (history_depth != 0)
+            std.math.mul(u64, history_depth, @sizeOf(MessageHandle)) catch return error.LayoutOverflow
+        else
+            0;
+        const content_end = if (history_depth != 0)
+            std.math.add(u64, history_offset, history_bytes) catch return error.LayoutOverflow
+        else
+            generation_end;
+        const total_size = std.mem.alignForward(u64, content_end, page_size);
         if (total_size > free_list_offset_mask) return error.LayoutOverflow;
 
         return .{
-            .ring_offset = segment_header_bytes,
+            .ring_offset = ring_offset,
+            .subscriber_offset = subscriber_offset,
+            .history_offset = history_offset,
             .free_list_offset = free_list_offset,
             .generation_offset = generation_offset,
             .data_offset = data_offset,
@@ -453,7 +606,7 @@ test "abi: handle rejects zero payload for real messages" {
 }
 
 test "abi: layout is page aligned and monotonic" {
-    const layout = try Layout.compute(4096, 256, 64, 4096);
+    const layout = try Layout.compute(4096, 256, 64, 1, 0, 4096);
     try std.testing.expect(layout.ring_offset >= segment_header_bytes);
     try std.testing.expect(layout.data_offset >= layout.ring_offset);
     try std.testing.expectEqual(@as(u64, 0), layout.total_size % 4096);
@@ -461,7 +614,7 @@ test "abi: layout is page aligned and monotonic" {
 }
 
 test "abi: cached ring flag requires spsc and block-only" {
-    const layout = try Layout.compute(4096, 16, 16, 4096);
+    const layout = try Layout.compute(4096, 16, 16, 1, 0, 4096);
     var header = SegmentHeader.initEmpty();
     header.magic = magic;
     header.abi_version = abi_version;
@@ -485,8 +638,22 @@ test "abi: cached ring flag requires spsc and block-only" {
 }
 
 test "abi: layout rejects hostile configuration" {
-    try std.testing.expectError(error.RingCapacityNotPowerOfTwo, Layout.compute(4096, 16, 3, 4096));
-    try std.testing.expectError(error.InvalidBlockCount, Layout.compute(4096, 0, 16, 4096));
-    try std.testing.expectError(error.BlockSizeTooSmall, Layout.compute(64, 16, 16, 4096));
-    try std.testing.expectError(error.InvalidPageSize, Layout.compute(4096, 16, 16, 1000));
+    try std.testing.expectError(error.RingCapacityNotPowerOfTwo, Layout.compute(4096, 16, 3, 1, 0, 4096));
+    try std.testing.expectError(error.InvalidBlockCount, Layout.compute(4096, 0, 16, 1, 0, 4096));
+    try std.testing.expectError(error.BlockSizeTooSmall, Layout.compute(64, 16, 16, 1, 0, 4096));
+    try std.testing.expectError(error.InvalidPageSize, Layout.compute(4096, 16, 16, 1, 0, 1000));
+}
+
+test "abi: fanout layout reserves subscriber slots and per-subscriber rings" {
+    const layout = try Layout.compute(1024, 16, 8, 3, 0, 4096);
+    try std.testing.expectEqual(@as(u64, segment_header_bytes), layout.subscriber_offset);
+    try std.testing.expect(layout.ring_offset >= layout.subscriber_offset + 3 * @sizeOf(SubscriberSlot));
+    try std.testing.expectEqual(@as(u64, 0), layout.total_size % 4096);
+    try std.testing.expectError(error.InvalidSubscriberCount, Layout.compute(1024, 16, 8, 0, 0, 4096));
+    try std.testing.expectError(error.InvalidSubscriberCount, Layout.compute(1024, 16, 8, max_fanout_subscribers + 1, 0, 4096));
+    try std.testing.expectError(error.HistoryDepthNotPowerOfTwo, Layout.compute(1024, 16, 8, 1, 3, 4096));
+    try std.testing.expectError(error.InvalidHistoryDepth, Layout.compute(1024, 16, 8, 1, 16, 4096));
+    const with_history = try Layout.compute(1024, 16, 8, 1, 8, 4096);
+    try std.testing.expect(with_history.history_offset >= with_history.generation_offset);
+    try std.testing.expect(with_history.total_size >= with_history.history_offset + 8 * @sizeOf(MessageHandle));
 }
