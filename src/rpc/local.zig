@@ -17,6 +17,7 @@ const std = @import("std");
 const platform = @import("../platform.zig");
 const abi = @import("../abi.zig");
 const control = @import("../ipc/control.zig");
+const posix = std.posix;
 const topic_mod = @import("../shm/topic.zig");
 const Topic = topic_mod.Topic;
 const Publisher = topic_mod.Publisher;
@@ -25,6 +26,7 @@ const service_mod = @import("service.zig");
 const wire = @import("wire.zig");
 const codec = @import("codec.zig");
 const broker_mod = @import("../discovery/broker.zig");
+const fs_registry = @import("../discovery/fs_registry.zig");
 
 pub const Error = error{
     InvalidState,
@@ -241,6 +243,17 @@ pub const ReplySink = struct {
     }
 };
 
+fn rpcTopicConfig(config: service_mod.Config) topic_mod.CreateConfig {
+    return .{
+        .block_size = config.block_size,
+        .block_count = config.block_count,
+        .ring_capacity = config.ring_capacity,
+        .qos = config.qos,
+        .spsc = config.spsc,
+        .track_stats = config.track_stats,
+    };
+}
+
 fn validateHandlers(descriptor: service_mod.Service, entries: []const HandlerEntry) !void {
     for (descriptor.methods) |method| {
         var found = false;
@@ -267,6 +280,9 @@ pub const Server = struct {
     /// Set when this server registered the service with a discovery broker.
     broker_path: ?[]const u8 = null,
     registered: bool = false,
+    /// Set when this server owns a filesystem-registry service.
+    registry_dir: ?[]const u8 = null,
+    owns_registry: bool = false,
 
     pub fn create(
         allocator: std.mem.Allocator,
@@ -357,9 +373,118 @@ pub const Server = struct {
                 _ = client.unregister(self.reply_topic.name()) catch false;
             }
         }
+        if (self.owns_registry) {
+            if (self.registry_dir) |dir| {
+                const registry = fs_registry.Registry.init(self.allocator, dir);
+                _ = registry.remove(self.request_topic.name());
+                _ = registry.remove(self.reply_topic.name());
+            }
+        }
         self.reply_topic.deinit();
         self.request_topic.deinit();
         self.allocator.destroy(self);
+    }
+
+    /// Create or open a service through the daemonless filesystem registry.
+    /// The creator owns the registry entries; a second server attaches and
+    /// work-shares requests (the service must have been created with
+    /// `spsc = false` for multiple servers).
+    pub fn createWithRegistry(
+        allocator: std.mem.Allocator,
+        descriptor: service_mod.Service,
+        entries: []const HandlerEntry,
+        context: ?*anyopaque,
+        config: service_mod.Config,
+        registry_dir: []const u8,
+    ) !*Server {
+        try descriptor.validate();
+        if (descriptor.name.len + "/request".len > abi.max_name_len) return error.InvalidService;
+        try config.qos.validate();
+        try validateHandlers(descriptor, entries);
+
+        var request_name_buf: [abi.max_name_len]u8 = undefined;
+        var reply_name_buf: [abi.max_name_len]u8 = undefined;
+        const request_name = try std.fmt.bufPrint(request_name_buf[0..], "{s}/request", .{descriptor.name});
+        const reply_name = try std.fmt.bufPrint(reply_name_buf[0..], "{s}/reply", .{descriptor.name});
+
+        const registry = fs_registry.Registry.init(allocator, registry_dir);
+        const request = try registry.createOrOpen(request_name, rpcTopicConfig(config));
+        errdefer request.topic.deinit();
+        const reply = try registry.createOrOpen(reply_name, rpcTopicConfig(config));
+        errdefer reply.topic.deinit();
+
+        if (request.created != reply.created) {
+            if (request.created) _ = registry.remove(request_name);
+            if (reply.created) _ = registry.remove(reply_name);
+            return error.IncompatibleService;
+        }
+        if (!request.created and request.topic.header.flags & abi.Flags.spsc != 0) {
+            request.topic.deinit();
+            reply.topic.deinit();
+            return error.IncompatibleService;
+        }
+
+        const server = try allocator.create(Server);
+        server.* = .{
+            .allocator = allocator,
+            .descriptor = descriptor,
+            .entries = entries,
+            .context = context,
+            .request_topic = request.topic,
+            .reply_topic = reply.topic,
+            .request_sub = request.topic.subscriber(),
+            .reply_pub = reply.topic.publisher(),
+            .spin_ns = config.spin_ns,
+            .registry_dir = registry_dir,
+            .owns_registry = request.created,
+        };
+        return server;
+    }
+
+    /// Open an existing filesystem-registry service. The caller must use
+    /// `spsc = false` when more than one server will serve the service.
+    pub fn openWithRegistry(
+        allocator: std.mem.Allocator,
+        descriptor: service_mod.Service,
+        entries: []const HandlerEntry,
+        context: ?*anyopaque,
+        config: service_mod.Config,
+        registry_dir: []const u8,
+    ) !*Server {
+        try descriptor.validate();
+        if (descriptor.name.len + "/request".len > abi.max_name_len) return error.InvalidService;
+        try config.qos.validate();
+        try validateHandlers(descriptor, entries);
+
+        var request_name_buf: [abi.max_name_len]u8 = undefined;
+        var reply_name_buf: [abi.max_name_len]u8 = undefined;
+        const request_name = try std.fmt.bufPrint(request_name_buf[0..], "{s}/request", .{descriptor.name});
+        const reply_name = try std.fmt.bufPrint(reply_name_buf[0..], "{s}/reply", .{descriptor.name});
+
+        const registry = fs_registry.Registry.init(allocator, registry_dir);
+        const request = (try registry.open(request_name)) orelse return error.ServiceNotFound;
+        errdefer request.deinit();
+        const reply = (try registry.open(reply_name)) orelse return error.ServiceNotFound;
+        errdefer reply.deinit();
+        if (request.header.flags & abi.Flags.spsc != 0) {
+            request.deinit();
+            reply.deinit();
+            return error.IncompatibleService;
+        }
+
+        const server = try allocator.create(Server);
+        server.* = .{
+            .allocator = allocator,
+            .descriptor = descriptor,
+            .entries = entries,
+            .context = context,
+            .request_topic = request,
+            .reply_topic = reply,
+            .request_sub = request.subscriber(),
+            .reply_pub = reply.publisher(),
+            .spin_ns = config.spin_ns,
+        };
+        return server;
     }
 
     /// Open an existing service through the discovery broker and attach both
@@ -665,6 +790,26 @@ pub const Client = struct {
         };
         reply_offer.fd = -1;
         return init(allocator, request_topic, reply_topic, true, options);
+    }
+
+    /// Open an existing filesystem-registry service.
+    pub fn openWithRegistry(
+        allocator: std.mem.Allocator,
+        service_name: []const u8,
+        registry_dir: []const u8,
+        options: CallOptions,
+    ) !*Client {
+        var request_name_buf: [abi.max_name_len]u8 = undefined;
+        var reply_name_buf: [abi.max_name_len]u8 = undefined;
+        const request_name = try std.fmt.bufPrint(request_name_buf[0..], "{s}/request", .{service_name});
+        const reply_name = try std.fmt.bufPrint(reply_name_buf[0..], "{s}/reply", .{service_name});
+
+        const registry = fs_registry.Registry.init(allocator, registry_dir);
+        const request = (try registry.open(request_name)) orelse return error.ServiceNotFound;
+        errdefer request.deinit();
+        const reply = (try registry.open(reply_name)) orelse return error.ServiceNotFound;
+        errdefer reply.deinit();
+        return init(allocator, request, reply, true, options);
     }
 
     fn init(
@@ -1486,6 +1631,116 @@ test "rpc: dynamic server open and multiple servers share a service" {
     }
     try std.testing.expectEqual(@as(usize, 0), entries.len);
     try list_client.shutdown();
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
+    try std.testing.expectEqual(@as(c_int, 0), status);
+}
+
+test "rpc: filesystem registry opens a service without a broker" {
+    var root_buf: [128]u8 = undefined;
+    const root = try std.fmt.bufPrint(&root_buf, "/tmp/commz-rpc-fs-{d}", .{std.c.getpid()});
+    var root_z_buf: [128]u8 = undefined;
+    const root_z = try std.fmt.bufPrintZ(&root_z_buf, "{s}", .{root});
+    defer _ = std.c.rmdir(root_z.ptr);
+
+    const config = service_mod.Config{
+        .block_size = 512,
+        .block_count = 32,
+        .ring_capacity = 16,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+        .spsc = false,
+        .track_stats = false,
+        .spin_ns = 50_000,
+    };
+
+    {
+        var first = try Server.createWithRegistry(std.testing.allocator, test_service, &test_handlers, null, config, root);
+        defer first.deinit();
+        var second = try Server.openWithRegistry(std.testing.allocator, test_service, &test_handlers, null, config, root);
+        defer second.deinit();
+
+        var client_a = try Client.openWithRegistry(std.testing.allocator, test_service.name, root, .{ .timeout_ns = 1_000_000 });
+        defer client_a.deinit();
+        var client_b = try Client.openWithRegistry(std.testing.allocator, test_service.name, root, .{ .timeout_ns = 1_000_000 });
+        defer client_b.deinit();
+
+        var out: [64]u8 = undefined;
+        const id_a = try client_a.sendRequest(1, "one");
+        try std.testing.expect(try first.serveOnce(1_000_000));
+        const result_a = try client_a.receiveReply(id_a, &out, 1_000_000);
+        try std.testing.expectEqualStrings("one", out[0..result_a.written]);
+
+        const id_b = try client_b.sendRequest(1, "two");
+        try std.testing.expect(try second.serveOnce(1_000_000));
+        const result_b = try client_b.receiveReply(id_b, &out, 1_000_000);
+        try std.testing.expectEqualStrings("two", out[0..result_b.written]);
+
+        const id_c = try client_a.sendRequest(1, "three");
+        try std.testing.expect(try second.serveOnce(1_000_000));
+        const result_c = try client_a.receiveReply(id_c, &out, 1_000_000);
+        try std.testing.expectEqualStrings("three", out[0..result_c.written]);
+    }
+
+    const registry = fs_registry.Registry.init(std.testing.allocator, root);
+    try std.testing.expect((try registry.open("test/request")) == null);
+}
+
+test "rpc: a forked client opens a filesystem-registry service" {
+    var root_buf: [128]u8 = undefined;
+    const root = try std.fmt.bufPrint(&root_buf, "/tmp/commz-rpc-fs-proc-{d}", .{std.c.getpid()});
+    var root_z_buf: [128]u8 = undefined;
+    const root_z = try std.fmt.bufPrintZ(&root_z_buf, "{s}", .{root});
+    defer _ = std.c.rmdir(root_z.ptr);
+
+    const config = service_mod.Config{
+        .block_size = 512,
+        .block_count = 32,
+        .ring_capacity = 16,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+        .spsc = true,
+        .track_stats = false,
+        .spin_ns = 50_000,
+    };
+    var server = try Server.createWithRegistry(std.testing.allocator, test_service, &test_handlers, null, config, root);
+    defer server.deinit();
+
+    var pipe_fds: [2]posix.fd_t = undefined;
+    if (std.c.pipe(&pipe_fds) != 0) return error.PipeFailed;
+    const pid = std.c.fork();
+    if (pid < 0) {
+        _ = std.c.close(pipe_fds[0]);
+        _ = std.c.close(pipe_fds[1]);
+        return error.ForkFailed;
+    }
+    if (pid == 0) {
+        _ = std.c.close(pipe_fds[0]);
+        var client = Client.openWithRegistry(std.testing.allocator, test_service.name, root, .{
+            .timeout_ns = 1_000_000,
+        }) catch std.c._exit(10);
+        const ready = [_]u8{'r'};
+        _ = std.c.write(pipe_fds[1], &ready, 1);
+        var out: [16]u8 = undefined;
+        const result = client.call(1, "ping", &out, 1_000_000) catch std.c._exit(11);
+        if (result.status != .ok or !std.mem.eql(u8, out[0..result.written], "ping")) std.c._exit(12);
+        const done = [_]u8{'d'};
+        _ = std.c.write(pipe_fds[1], &done, 1);
+        client.deinit();
+        _ = std.c.close(pipe_fds[1]);
+        std.c._exit(0);
+    }
+
+    _ = std.c.close(pipe_fds[1]);
+    var byte: [1]u8 = undefined;
+    if (std.c.read(pipe_fds[0], &byte, 1) != 1 or byte[0] != 'r') {
+        _ = std.c.close(pipe_fds[0]);
+        return error.ChildFailed;
+    }
+    try std.testing.expect(try server.serveOnce(1_000_000));
+    if (std.c.read(pipe_fds[0], &byte, 1) != 1 or byte[0] != 'd') {
+        _ = std.c.close(pipe_fds[0]);
+        return error.ChildFailed;
+    }
+    _ = std.c.close(pipe_fds[0]);
     var status: c_int = 0;
     _ = std.c.waitpid(pid, &status, 0);
     try std.testing.expectEqual(@as(c_int, 0), status);

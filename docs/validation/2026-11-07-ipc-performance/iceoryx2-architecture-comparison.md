@@ -389,6 +389,12 @@ whose owner pid is dead. This removes the broker process from the dynamic
 path. The cross-process test forks a child that opens the named topic without
 a broker, subscribes, and receives a published sample.
 
+RPC has the same daemonless option: `Server.createWithRegistry` /
+`Server.openWithRegistry` / `Client.openWithRegistry` use the filesystem
+registry and named request/reply segments. A service created with
+`spsc = false` can be opened by multiple servers; a forked client test opens
+the service by name, calls, and receives the reply without a broker.
+
 ## 13. What commz should learn, and what it should not copy
 
 Learn:
