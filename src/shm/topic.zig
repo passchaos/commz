@@ -1042,14 +1042,39 @@ pub const Publisher = struct {
             self.refreshSlotSnapshot();
         }
 
+        const is_block = entry.kind != .inline_payload;
+        // Count active subscribers and identify the last one. The last
+        // subscriber uses the loan reference; the others get pre-retained
+        // references before any sample becomes visible, so a fast subscriber
+        // cannot free the block while delivery is still in progress.
+        var active_count: usize = 0;
+        var last_active: usize = 0;
+        for (self.slot_snapshot[0..self.slot_snapshot_count], 0..) |slot_index, position| {
+            if (topic.segment.subscriberSlots()[slot_index].state.load(.acquire) == abi.subscriber_active) {
+                active_count += 1;
+                last_active = position;
+            }
+        }
+        var prepaid: usize = 0;
+        var loan_ref_owned = is_block;
+        if (is_block and active_count > 1) {
+            while (prepaid < active_count - 1) : (prepaid += 1) {
+                topic.arena.retain(entry.handle) catch {
+                    var index: usize = 0;
+                    while (index < prepaid) : (index += 1) topic.arena.release(entry.handle) catch {};
+                    return error.InvalidState;
+                };
+            }
+        }
+
         var delivered: usize = 0;
         var dropped: usize = 0;
-        for (self.slot_snapshot[0..self.slot_snapshot_count]) |slot_index| {
+        for (self.slot_snapshot[0..self.slot_snapshot_count], 0..) |slot_index, position| {
             const slot = &topic.segment.subscriberSlots()[slot_index];
             if (slot.state.load(.acquire) != abi.subscriber_active) continue;
             var ring = topic.ringForSlot(slot_index);
 
-            if (entry.kind == .inline_payload) {
+            if (!is_block) {
                 ring.tryPush(entry) catch {
                     dropped += 1;
                     continue;
@@ -1058,37 +1083,43 @@ pub const Publisher = struct {
                 continue;
             }
 
-            // Take the subscriber reference before making the sample visible:
-            // a fast subscriber must not be able to release the last reference
-            // while the publisher is still delivering to the remaining slots.
-            topic.arena.retain(entry.handle) catch {
-                dropped += 1;
-                continue;
-            };
+            const use_loan_ref = position == last_active;
+            if (!use_loan_ref) {
+                if (prepaid == 0) {
+                    dropped += 1;
+                    continue;
+                }
+                prepaid -= 1;
+            }
+
             if (topic.compact_ring) {
                 if (self.pushFanoutCompact(slot_index, entry.handle)) {
+                    if (use_loan_ref) loan_ref_owned = false;
                     delivered += 1;
                     continue;
                 }
-                topic.arena.release(entry.handle) catch {};
+                if (!use_loan_ref) topic.arena.release(entry.handle) catch {};
                 dropped += 1;
                 continue;
             }
             ring.tryPush(entry) catch {
-                topic.arena.release(entry.handle) catch {};
+                if (!use_loan_ref) topic.arena.release(entry.handle) catch {};
                 const policy: qos_mod.OverflowPolicy = @enumFromInt(slot.overflow);
                 if (policy == .drop_oldest) {
                     if (ring.tryPop()) |old| {
                         if (old.kind != .inline_payload) topic.arena.release(old.handle) catch {};
-                        topic.arena.retain(entry.handle) catch {
-                            dropped += 1;
-                            continue;
-                        };
+                        if (!use_loan_ref) {
+                            topic.arena.retain(entry.handle) catch {
+                                dropped += 1;
+                                continue;
+                            };
+                        }
                         ring.tryPush(entry) catch {
-                            topic.arena.release(entry.handle) catch {};
+                            if (!use_loan_ref) topic.arena.release(entry.handle) catch {};
                             dropped += 1;
                             continue;
                         };
+                        if (use_loan_ref) loan_ref_owned = false;
                         delivered += 1;
                         continue;
                     }
@@ -1096,16 +1127,20 @@ pub const Publisher = struct {
                 dropped += 1;
                 continue;
             };
+            if (use_loan_ref) loan_ref_owned = false;
             delivered += 1;
         }
 
-        if (entry.kind != .inline_payload) {
+        // Release unused pre-retained references (slots that went inactive)
+        // and the loan reference if no subscriber took it.
+        while (prepaid > 0) : (prepaid -= 1) topic.arena.release(entry.handle) catch {};
+        if (is_block) {
             // Record history before dropping the loan reference: the history
             // slot keeps its own reference.
             if (self.slot_snapshot_count == 0 or delivered > 0) {
                 self.recordHistory(entry.handle);
             }
-            topic.arena.release(entry.handle) catch {};
+            if (loan_ref_owned) topic.arena.release(entry.handle) catch {};
         }
         if (sample) |pending| {
             pending.state = if (delivered > 0 or self.slot_snapshot_count == 0) .published else .dropped;

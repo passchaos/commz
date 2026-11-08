@@ -49,9 +49,17 @@ Interleaved A/B with `--exact-blocks` is neutral (4 KiB 243 vs 243 ns, 1 MiB
 Fan-out topics can now use compact per-subscriber SPSC rings when
 `subscriber_overflow` is `drop_newest`/`block`; the publisher writes one
 handle per subscriber instead of a full ring entry. Measured publish-to-all
-p50 (64 B, 2/4 subscribers): 563/756 ns compact vs 568/777 ns generic in an
+p50 (64 B, 2/4 subscribers): 582/729 ns compact vs 568/777 ns generic in an
 interleaved A/B. The compact path is selected only when the publisher never
 has to evict from a subscriber ring.
+
+Fan-out delivery also pre-retains one reference per subscriber except the
+last before publishing to any of them, and transfers the loan reference to
+the last subscriber. This removes one atomic RMW per publish while keeping
+the invariant that a fast subscriber cannot free the block before all
+subscribers have a reference. Interleaved A/B p50: 543/692 ns with the
+prepaid scheme vs 582/729 ns for the retain-all-then-release version; a 1 M
+iteration stress run completed without errors.
 
 ## 2026-11-08 update: free-list lock placement and batch 64
 
