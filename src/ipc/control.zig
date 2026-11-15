@@ -9,9 +9,10 @@ const std = @import("std");
 const builtin = @import("builtin");
 const posix = std.posix;
 const abi = @import("../abi.zig");
+const qos_mod = @import("../core/qos.zig");
 
 pub const magic: u32 = 0x434D_5A43; // "CMZC"
-pub const version: u16 = 1;
+pub const version: u16 = 2;
 pub const max_path_len: usize = 107;
 
 pub const Kind = enum(u16) {
@@ -68,8 +69,54 @@ pub const ControlMessage = extern struct {
     payload_alignment: u16 = 8,
     /// Kind tag for `fd_offer` (`FdKind`).
     fd_kind: u32 = 0,
+    /// Creator QoS. Segment records carry it so attached publishers use the
+    /// same history/overflow/durability policy instead of local defaults.
+    qos_reliability: u8 = @intFromEnum(qos_mod.Reliability.reliable),
+    qos_history: u8 = @intFromEnum(qos_mod.History.keep_last),
+    qos_durability: u8 = @intFromEnum(qos_mod.Durability.@"volatile"),
+    qos_liveliness: u8 = @intFromEnum(qos_mod.Liveliness.automatic),
+    qos_overflow: u8 = @intFromEnum(qos_mod.OverflowPolicy.drop_oldest),
+    _pad_qos: [3]u8 = [_]u8{0} ** 3,
+    qos_depth: u32 = 16,
+    deadline_ns: u64 = 0,
+    lifespan_ns: u64 = 0,
+    lease_ns: u64 = 0,
     name: [abi.max_name_len]u8 = [_]u8{0} ** abi.max_name_len,
     _reserved: [8]u8 = [_]u8{0} ** 8,
+
+    /// Copy a QoS value into the control record.
+    pub fn setQos(self: *ControlMessage, qos: qos_mod.Qos) void {
+        self.qos_reliability = @intFromEnum(qos.reliability);
+        self.qos_history = @intFromEnum(qos.history);
+        self.qos_durability = @intFromEnum(qos.durability);
+        self.qos_liveliness = @intFromEnum(qos.liveliness);
+        self.qos_overflow = @intFromEnum(qos.overflow);
+        self.qos_depth = qos.depth;
+        self.deadline_ns = qos.deadline_ns orelse 0;
+        self.lifespan_ns = qos.lifespan_ns orelse 0;
+        self.lease_ns = qos.liveliness_lease_ns orelse 0;
+    }
+
+    pub fn qosValue(self: *const ControlMessage) !qos_mod.Qos {
+        const qos = qos_mod.Qos{
+            .reliability = std.enums.fromInt(qos_mod.Reliability, self.qos_reliability) orelse
+                return error.InvalidQos,
+            .history = std.enums.fromInt(qos_mod.History, self.qos_history) orelse
+                return error.InvalidQos,
+            .durability = std.enums.fromInt(qos_mod.Durability, self.qos_durability) orelse
+                return error.InvalidQos,
+            .liveliness = std.enums.fromInt(qos_mod.Liveliness, self.qos_liveliness) orelse
+                return error.InvalidQos,
+            .overflow = std.enums.fromInt(qos_mod.OverflowPolicy, self.qos_overflow) orelse
+                return error.InvalidQos,
+            .depth = self.qos_depth,
+            .deadline_ns = if (self.deadline_ns != 0) self.deadline_ns else null,
+            .lifespan_ns = if (self.lifespan_ns != 0) self.lifespan_ns else null,
+            .liveliness_lease_ns = if (self.lease_ns != 0) self.lease_ns else null,
+        };
+        try qos.validate();
+        return qos;
+    }
 
     pub fn initOffer(name: []const u8, segment_id: u32, layout: abi.Layout, block_size: u64, block_count: u64, ring_capacity: u64, generation: u64) !ControlMessage {
         return initSegmentRecord(.offer_segment, name, segment_id, layout, block_size, block_count, ring_capacity, generation);
@@ -178,6 +225,7 @@ pub const ControlMessage = extern struct {
                 std.heap.page_size_min,
             ) catch return error.InvalidLayout;
             if (layout.total_size != self.total_size) return error.InvalidLayout;
+            _ = self.qosValue() catch return error.InvalidQos;
         }
     }
 };
@@ -202,7 +250,64 @@ pub const Offer = struct {
 
 const cmsg_align = @alignOf(std.posix.system.cmsghdr);
 const cmsg_data_offset = std.mem.alignForward(usize, @sizeOf(std.posix.system.cmsghdr), cmsg_align);
-const cmsg_space = std.mem.alignForward(usize, cmsg_data_offset + @sizeOf(posix.fd_t), cmsg_align);
+/// Accept a bounded number of descriptors in the receive buffer so a hostile
+/// sender that attaches too many descriptors does not trigger `MSG_CTRUNC`
+/// (Darwin can leave the truncated descriptors installed in the fd table).
+/// The protocol accepts exactly one; the extra slots exist only so they can
+/// be closed deterministically.
+const max_control_fds = 8;
+const cmsg_space = std.mem.alignForward(
+    usize,
+    cmsg_data_offset + max_control_fds * @sizeOf(posix.fd_t),
+    cmsg_align,
+);
+
+/// macOS rejects `SOCK_CLOEXEC` in `socket`/`socketpair`; create the socket
+/// first and mark it close-on-exec with fcntl on every platform.
+fn setCloexec(fd: posix.fd_t) void {
+    _ = std.c.fcntl(fd, @as(c_int, std.c.F.SETFD), @as(c_int, std.c.FD_CLOEXEC));
+}
+
+/// A peer that closes while we are sending must not kill this process with
+/// SIGPIPE. Linux uses `MSG_NOSIGNAL` per send; Darwin/BSD use a socket option.
+fn configureSocket(fd: posix.fd_t) void {
+    if (builtin.os.tag != .linux) {
+        var one: c_int = 1;
+        _ = std.c.setsockopt(
+            fd,
+            std.c.SOL.SOCKET,
+            std.c.SO.NOSIGPIPE,
+            @ptrCast(&one),
+            @sizeOf(c_int),
+        );
+    }
+    // A stalled peer must not block the single-threaded broker forever. The
+    // control protocol is one request/reply per connection, so a short
+    // timeout is enough for legitimate clients.
+    var timeout = std.c.timeval{ .sec = 5, .usec = 0 };
+    _ = std.c.setsockopt(
+        fd,
+        std.c.SOL.SOCKET,
+        std.c.SO.RCVTIMEO,
+        @ptrCast(&timeout),
+        @sizeOf(std.c.timeval),
+    );
+    _ = std.c.setsockopt(
+        fd,
+        std.c.SOL.SOCKET,
+        std.c.SO.SNDTIMEO,
+        @ptrCast(&timeout),
+        @sizeOf(std.c.timeval),
+    );
+}
+
+fn unixStreamSocket() !posix.fd_t {
+    const fd = std.c.socket(posix.AF.UNIX, posix.SOCK.STREAM, 0);
+    if (fd < 0) return error.SocketFailed;
+    setCloexec(fd);
+    configureSocket(fd);
+    return fd;
+}
 
 pub const PeerCred = extern struct {
     pid: i32,
@@ -234,23 +339,12 @@ pub const Connection = struct {
         }
     }
 
-    /// Send one control record, optionally attaching one descriptor.
+    /// Send one control record, optionally attaching one descriptor. A stream
+    /// socket may accept a partial record, so keep sending until the whole
+    /// fixed-size record is written; the descriptor is attached only to the
+    /// first chunk.
     pub fn send(self: *Connection, message: ControlMessage, descriptor: ?posix.fd_t) !void {
-        var iovec = [_]posix.iovec_const{.{
-            .base = @ptrCast(&message),
-            .len = @sizeOf(ControlMessage),
-        }};
         var control: [cmsg_space]u8 align(cmsg_align) = undefined;
-        var header: std.posix.system.msghdr_const = .{
-            .name = null,
-            .namelen = 0,
-            .iov = &iovec,
-            .iovlen = iovec.len,
-            .control = null,
-            .controllen = 0,
-            .flags = 0,
-        };
-
         if (descriptor) |fd| {
             @memset(&control, 0);
             const cmsg: *std.posix.system.cmsghdr = @ptrCast(@alignCast(&control));
@@ -261,78 +355,112 @@ pub const Connection = struct {
             };
             const fd_bytes: *posix.fd_t = @ptrCast(@alignCast(control[cmsg_data_offset..].ptr));
             fd_bytes.* = fd;
-            header.control = &control;
-            header.controllen = cmsg_data_offset + @sizeOf(posix.fd_t);
         }
 
-        const written = std.c.sendmsg(self.fd, &header, 0);
-        if (written < 0) return error.SendFailed;
-        if (written != @sizeOf(ControlMessage)) return error.ShortWrite;
+        const send_flags: u32 = if (builtin.os.tag == .linux) std.posix.system.MSG.NOSIGNAL else 0;
+        const total = @sizeOf(ControlMessage);
+        const message_bytes: [*]const u8 = @ptrCast(&message);
+        var sent: usize = 0;
+        var first = true;
+        while (sent < total) {
+            var iovec = [_]posix.iovec_const{.{
+                .base = message_bytes + sent,
+                .len = total - sent,
+            }};
+            var header: std.posix.system.msghdr_const = .{
+                .name = null,
+                .namelen = 0,
+                .iov = &iovec,
+                .iovlen = iovec.len,
+                .control = null,
+                .controllen = 0,
+                .flags = 0,
+            };
+            if (first and descriptor != null) {
+                header.control = &control;
+                header.controllen = cmsg_data_offset + @sizeOf(posix.fd_t);
+            }
+            const written = std.c.sendmsg(self.fd, &header, send_flags);
+            if (written <= 0) return error.SendFailed;
+            sent += @intCast(written);
+            first = false;
+        }
     }
 
-    /// Receive one control record. Any received descriptor is returned even if
-    /// the record itself fails validation; callers must close it on error.
+    /// Receive one control record. A stream socket may split a record across
+    /// reads, so accumulate bytes until the fixed-size record is complete; the
+    /// descriptor is parsed from the first chunk. Any received descriptor is
+    /// returned even if the record itself fails validation; callers must close
+    /// it on error.
     pub fn receive(self: *Connection) !struct { message: ControlMessage, fd: ?posix.fd_t } {
         var buffer: [@sizeOf(ControlMessage)]u8 align(8) = undefined;
-        var iovec = [_]posix.iovec{.{
-            .base = buffer[0..].ptr,
-            .len = buffer.len,
-        }};
         var control: [cmsg_space]u8 align(cmsg_align) = undefined;
         @memset(&control, 0);
 
-        var header: std.posix.system.msghdr = .{
-            .name = null,
-            .namelen = 0,
-            .iov = &iovec,
-            .iovlen = iovec.len,
-            .control = &control,
-            .controllen = control.len,
-            .flags = 0,
-        };
-
         const cmsg_cloexec: u32 = if (builtin.os.tag == .linux) std.posix.system.MSG.CMSG_CLOEXEC else 0;
-        const received = std.c.recvmsg(self.fd, &header, cmsg_cloexec);
-        if (received < 0) return error.ReceiveFailed;
-        if (received != @sizeOf(ControlMessage)) return error.ShortRead;
-
-        var message: ControlMessage = std.mem.bytesToValue(ControlMessage, buffer[0..@sizeOf(ControlMessage)]);
+        const total = @sizeOf(ControlMessage);
+        var received_bytes: usize = 0;
         var received_fd: ?posix.fd_t = null;
-
-        var offset: usize = 0;
-        while (offset + @sizeOf(std.posix.system.cmsghdr) <= header.controllen) {
-            const cmsg: *const std.posix.system.cmsghdr = @ptrCast(@alignCast(control[offset..].ptr));
-            if (cmsg.len < @sizeOf(std.posix.system.cmsghdr) or offset + cmsg.len > header.controllen) {
+        var first = true;
+        while (received_bytes < total) {
+            var iovec = [_]posix.iovec{.{
+                .base = buffer[received_bytes..].ptr,
+                .len = total - received_bytes,
+            }};
+            var header: std.posix.system.msghdr = .{
+                .name = null,
+                .namelen = 0,
+                .iov = &iovec,
+                .iovlen = iovec.len,
+                .control = if (first) &control else null,
+                .controllen = if (first) control.len else 0,
+                .flags = 0,
+            };
+            const received = std.c.recvmsg(self.fd, &header, cmsg_cloexec);
+            if (received <= 0) {
                 if (received_fd) |fd| _ = std.c.close(fd);
-                return error.MalformedControlMessage;
+                return error.ReceiveFailed;
             }
-            if (cmsg.level == std.posix.system.SOL.SOCKET and cmsg.type == std.posix.system.SCM.RIGHTS) {
-                const payload_bytes = cmsg.len - cmsg_data_offset;
-                if (payload_bytes < @sizeOf(posix.fd_t) or payload_bytes % @sizeOf(posix.fd_t) != 0) {
-                    if (received_fd) |fd| _ = std.c.close(fd);
-                    return error.MalformedControlMessage;
-                }
-                const fd_count = payload_bytes / @sizeOf(posix.fd_t);
-                var index: usize = 0;
-                while (index < fd_count) : (index += 1) {
-                    const slot: *const posix.fd_t = @ptrCast(@alignCast(control[offset + cmsg_data_offset + index * @sizeOf(posix.fd_t) ..].ptr));
-                    if (received_fd == null and index == 0) {
-                        received_fd = slot.*;
-                    } else {
-                        // Extra descriptors are never accepted; close them so
-                        // a hostile sender cannot leak our fd table.
-                        _ = std.c.close(slot.*);
+            if (header.flags & std.posix.system.MSG.CTRUNC != 0) {
+                if (received_fd) |fd| _ = std.c.close(fd);
+                return error.ControlTruncated;
+            }
+            if (first) {
+                var offset: usize = 0;
+                while (offset + @sizeOf(std.posix.system.cmsghdr) <= header.controllen) {
+                    const cmsg: *const std.posix.system.cmsghdr = @ptrCast(@alignCast(control[offset..].ptr));
+                    if (cmsg.len < @sizeOf(std.posix.system.cmsghdr) or offset + cmsg.len > header.controllen) {
+                        if (received_fd) |fd| _ = std.c.close(fd);
+                        return error.MalformedControlMessage;
                     }
+                    if (cmsg.level == std.posix.system.SOL.SOCKET and cmsg.type == std.posix.system.SCM.RIGHTS) {
+                        const payload_bytes = cmsg.len - cmsg_data_offset;
+                        if (payload_bytes < @sizeOf(posix.fd_t) or payload_bytes % @sizeOf(posix.fd_t) != 0) {
+                            if (received_fd) |fd| _ = std.c.close(fd);
+                            return error.MalformedControlMessage;
+                        }
+                        const fd_count = payload_bytes / @sizeOf(posix.fd_t);
+                        var index: usize = 0;
+                        while (index < fd_count) : (index += 1) {
+                            const slot: *const posix.fd_t = @ptrCast(@alignCast(control[offset + cmsg_data_offset + index * @sizeOf(posix.fd_t) ..].ptr));
+                            if (received_fd == null and index == 0) {
+                                received_fd = slot.*;
+                            } else {
+                                // Extra descriptors are never accepted; close
+                                // them so a hostile sender cannot leak our fd
+                                // table.
+                                _ = std.c.close(slot.*);
+                            }
+                        }
+                    }
+                    offset += std.mem.alignForward(usize, cmsg.len, cmsg_align);
                 }
+                first = false;
             }
-            offset += std.mem.alignForward(usize, cmsg.len, cmsg_align);
+            received_bytes += @intCast(received);
         }
 
-        if (header.flags & std.posix.system.MSG.CTRUNC != 0) {
-            if (received_fd) |fd| _ = std.c.close(fd);
-            return error.ControlTruncated;
-        }
-
+        const message: ControlMessage = std.mem.bytesToValue(ControlMessage, buffer[0..total]);
         message.validate() catch |err| {
             if (received_fd) |fd| _ = std.c.close(fd);
             return err;
@@ -403,8 +531,7 @@ pub const Server = struct {
         @memcpy(server.path[0..path.len], path);
         server.path[path.len] = 0;
 
-        const fd = std.c.socket(posix.AF.UNIX, posix.SOCK.STREAM | posix.SOCK.CLOEXEC, 0);
-        if (fd < 0) return error.SocketFailed;
+        const fd = unixStreamSocket() catch return error.SocketFailed;
         errdefer _ = std.c.close(fd);
 
         var address: std.posix.system.sockaddr.un = .{ .path = undefined };
@@ -457,6 +584,7 @@ pub const Server = struct {
             break :blk client;
         };
         if (fd < 0) return error.AcceptFailed;
+        configureSocket(fd);
         return .{ .fd = fd };
     }
 };
@@ -465,8 +593,7 @@ pub fn connect(path: []const u8) !Connection {
     if (builtin.os.tag == .windows) return error.UnsupportedPlatform;
     if (path.len == 0 or path.len > max_path_len) return error.InvalidPath;
 
-    const fd = std.c.socket(posix.AF.UNIX, posix.SOCK.STREAM | posix.SOCK.CLOEXEC, 0);
-    if (fd < 0) return error.SocketFailed;
+    const fd = try unixStreamSocket();
     errdefer _ = std.c.close(fd);
 
     var address: std.posix.system.sockaddr.un = .{ .path = undefined };
@@ -480,9 +607,13 @@ pub fn connect(path: []const u8) !Connection {
 
 pub fn socketPair() ![2]Connection {
     var fds: [2]posix.fd_t = undefined;
-    if (std.c.socketpair(posix.AF.UNIX, posix.SOCK.STREAM | posix.SOCK.CLOEXEC, 0, &fds) != 0) {
+    if (std.c.socketpair(posix.AF.UNIX, posix.SOCK.STREAM, 0, &fds) != 0) {
         return error.SocketPairFailed;
     }
+    setCloexec(fds[0]);
+    setCloexec(fds[1]);
+    configureSocket(fds[0]);
+    configureSocket(fds[1]);
     return .{ .{ .fd = fds[0] }, .{ .fd = fds[1] } };
 }
 
@@ -526,12 +657,16 @@ test "control: descriptor passing over a socket pair" {
         pair[1].close();
     }
 
-    const memfd = try posix.memfd_create("commz-control-test", posix.MFD.CLOEXEC);
-    defer _ = std.c.close(memfd);
+    // Any descriptor exercises SCM_RIGHTS; a pipe keeps the test portable to
+    // platforms without memfd.
+    var pipe_fds: [2]posix.fd_t = undefined;
+    if (std.c.pipe(&pipe_fds) != 0) return error.PipeFailed;
+    defer _ = std.c.close(pipe_fds[0]);
+    defer _ = std.c.close(pipe_fds[1]);
 
     const layout = try abi.Layout.compute(1024, 8, 4, 1, 0, 0, 8, std.heap.page_size_min);
     const message = try ControlMessage.initOffer("seg", 7, layout, 1024, 8, 4, 11);
-    try pair[0].sendOffer(message, memfd);
+    try pair[0].sendOffer(message, pipe_fds[0]);
 
     var offer = try pair[1].receiveOffer();
     defer offer.close();
@@ -547,9 +682,14 @@ test "control: fd offer transfers an arbitrary descriptor" {
         pair[1].close();
     }
 
-    const fd = try posix.memfd_create("commz-fd-offer", posix.MFD.CLOEXEC);
+    var path_buf: [128]u8 = undefined;
+    const path = try std.fmt.bufPrintZ(&path_buf, "/tmp/commz-fd-offer-{d}", .{std.c.getpid()});
+    const flags: std.c.O = .{ .ACCMODE = .RDWR, .CREAT = true, .TRUNC = true, .CLOEXEC = true };
+    const fd = std.c.open(path.ptr, flags, @as(c_uint, 0o600));
+    if (fd < 0) return error.CreateFailed;
     defer _ = std.c.close(fd);
-    if (std.c.ftruncate(fd, 4096) != 0) return error.TruncateFailed;
+    defer _ = std.c.unlink(path.ptr);
+
     const payload = "hello";
     if (std.c.pwrite(fd, payload.ptr, payload.len, 0) != payload.len) return error.WriteFailed;
 
@@ -565,7 +705,32 @@ test "control: fd offer transfers an arbitrary descriptor" {
     try std.testing.expectEqualStrings(payload, &buffer);
 }
 
+test "control: receive reassembles a split record" {
+    var pair = try socketPair();
+    defer {
+        pair[0].close();
+        pair[1].close();
+    }
+
+    var message = ControlMessage.initControl(.heartbeat);
+    @memcpy(message.name[0..5], "split");
+    const bytes = std.mem.asBytes(&message);
+    const split = 7;
+    if (std.c.write(pair[0].fd, bytes[0..split].ptr, split) != @as(isize, @intCast(split))) {
+        return error.WriteFailed;
+    }
+    const rest = bytes.len - split;
+    if (std.c.write(pair[0].fd, bytes[split..].ptr, rest) != @as(isize, @intCast(rest))) {
+        return error.WriteFailed;
+    }
+
+    const result = try pair[1].receive();
+    try std.testing.expectEqualStrings("split", result.message.nameSlice());
+    try std.testing.expectEqual(@as(?posix.fd_t, null), result.fd);
+}
+
 test "control: peer credentials identify the socket peer" {
+    if (comptime builtin.os.tag != .linux) return error.SkipZigTest;
     var pair = try socketPair();
     defer {
         pair[0].close();

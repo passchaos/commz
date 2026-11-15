@@ -20,6 +20,7 @@ test {
     _ = @import("shm/allocator.zig");
     _ = @import("shm/ring.zig");
     _ = @import("shm/topic.zig");
+    _ = @import("shm/topic_test.zig");
     _ = @import("ipc/control.zig");
     _ = @import("ipc/wakeup.zig");
     _ = @import("ipc/event.zig");
@@ -32,6 +33,7 @@ test {
     _ = @import("rpc/codec.zig");
     _ = @import("rpc/service.zig");
     _ = @import("rpc/local.zig");
+    _ = @import("rpc/local_test.zig");
     _ = @import("device/root.zig");
     _ = @import("device/types.zig");
     _ = @import("device/dmabuf.zig");

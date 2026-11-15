@@ -5,6 +5,7 @@
 //! descriptor-leak resistance on hostile control records.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const posix = std.posix;
 const commz = @import("commz");
 
@@ -51,7 +52,10 @@ fn waitFor(pid: std.c.pid_t) c_int {
 }
 
 fn countOpenFds() usize {
-    const dir = std.c.opendir("/proc/self/fd") orelse return 0;
+    // Linux exposes the descriptor table through procfs; macOS through
+    // /dev/fd. Falling back to 0 would make the leak assertions vacuous.
+    const path = if (builtin.os.tag == .linux) "/proc/self/fd" else "/dev/fd";
+    const dir = std.c.opendir(path) orelse return 0;
     defer _ = std.c.closedir(dir);
     var count: usize = 0;
     while (std.c.readdir(dir)) |entry| {
@@ -60,6 +64,25 @@ fn countOpenFds() usize {
         count += 1;
     }
     return count;
+}
+
+/// Create a descriptor suitable for SCM_RIGHTS tests. Linux uses memfd;
+/// other Unixes use an unlinked temporary file.
+fn createTestFd(name: []const u8) !posix.fd_t {
+    if (builtin.os.tag == .linux) {
+        return posix.memfd_create(name, posix.MFD.CLOEXEC);
+    }
+    var path_buf: [160]u8 = undefined;
+    const path = try std.fmt.bufPrintZ(&path_buf, "/tmp/{s}-{d}-{x}", .{
+        name,
+        std.c.getpid(),
+        commz.platform.randomU32(),
+    });
+    const flags: std.c.O = .{ .ACCMODE = .RDWR, .CREAT = true, .TRUNC = true, .CLOEXEC = true };
+    const fd = std.c.open(path.ptr, flags, @as(c_uint, 0o600));
+    if (fd < 0) return error.CreateFailed;
+    _ = std.c.unlink(path.ptr);
+    return fd;
 }
 
 test "integration: SCM_RIGHTS transfers a live segment to a forked child" {
@@ -280,7 +303,7 @@ fn rawSendWithFds(sock: posix.fd_t, message: control.ControlMessage, fds: []cons
 
     const cmsg: *std.posix.system.cmsghdr = @ptrCast(@alignCast(&control_bytes));
     cmsg.* = .{
-        .len = data_offset + payload_bytes,
+        .len = @intCast(data_offset + payload_bytes),
         .level = std.posix.system.SOL.SOCKET,
         .type = std.posix.system.SCM.RIGHTS,
     };
@@ -300,7 +323,7 @@ fn rawSendWithFds(sock: posix.fd_t, message: control.ControlMessage, fds: []cons
         .iov = &iovec,
         .iovlen = iovec.len,
         .control = &control_bytes,
-        .controllen = data_offset + payload_bytes,
+        .controllen = @intCast(data_offset + payload_bytes),
         .flags = 0,
     };
     if (std.c.sendmsg(sock, &header, 0) < 0) return error.SendFailed;
@@ -314,9 +337,9 @@ test "integration: hostile descriptor counts do not leak fds" {
         defer pair[0].close();
         defer pair[1].close();
 
-        const fd_a = try posix.memfd_create("commz-leak-a", posix.MFD.CLOEXEC);
+        const fd_a = try createTestFd("commz-leak-a");
         defer _ = std.c.close(fd_a);
-        const fd_b = try posix.memfd_create("commz-leak-b", posix.MFD.CLOEXEC);
+        const fd_b = try createTestFd("commz-leak-b");
         defer _ = std.c.close(fd_b);
 
         var message = control.ControlMessage{};
@@ -324,7 +347,16 @@ test "integration: hostile descriptor counts do not leak fds" {
         message.fd_count = 2; // declares more descriptors than are allowed
         @memcpy(message.name[0..7], "leak-me");
         try rawSendWithFds(pair[0].fd, message, &.{ fd_a, fd_b });
-        try std.testing.expectError(error.TooManyDescriptors, pair[1].receive());
+        // Linux fits both descriptors in the single-fd control buffer and
+        // rejects the record during validation; Darwin truncates the control
+        // message first. Both paths must reject without leaking descriptors.
+        var rejected = false;
+        if (pair[1].receive()) |_| {
+            return error.ExpectedReject;
+        } else |err| {
+            rejected = err == error.TooManyDescriptors or err == error.ControlTruncated;
+        }
+        try std.testing.expect(rejected);
     }
     try std.testing.expectEqual(baseline, countOpenFds());
 }
@@ -336,7 +368,7 @@ test "integration: descriptor without record and record without descriptor are r
         defer pair[0].close();
         defer pair[1].close();
 
-        const fd = try posix.memfd_create("commz-missing-record", posix.MFD.CLOEXEC);
+        const fd = try createTestFd("commz-missing-record");
         defer _ = std.c.close(fd);
 
         var message = control.ControlMessage{};
@@ -425,7 +457,11 @@ test "integration: DMA-BUF descriptor crosses SCM_RIGHTS into a child" {
     const dmabuf = commz.device.dmabuf;
     const page = std.heap.page_size_min;
 
-    const memfd = posix.memfd_create("commz-dmabuf-it", posix.MFD.CLOEXEC | posix.MFD.ALLOW_SEALING) catch return error.SkipZigTest;
+    const memfd = if (builtin.os.tag == .linux)
+        posix.memfd_create("commz-dmabuf-it", posix.MFD.CLOEXEC | posix.MFD.ALLOW_SEALING) catch
+            return error.SkipZigTest
+    else
+        return error.SkipZigTest;
     defer _ = std.c.close(memfd);
     if (std.c.ftruncate(memfd, page) != 0) return error.SkipZigTest;
     dmabuf.sealForUdmaBuf(memfd) catch return error.SkipZigTest;

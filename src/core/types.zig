@@ -29,7 +29,8 @@ pub const Payload = struct {
 
 pub const Limits = struct {
     pub const max_name_len: usize = 64;
-    pub const max_topic_name_len: usize = 128;
+    /// Topic names must fit the shared-memory/control-record name field.
+    pub const max_topic_name_len: usize = 64;
     pub const max_endpoints_per_participant: usize = 4096;
     pub const max_segments_per_participant: usize = 256;
 };
@@ -49,5 +50,6 @@ test "types: names are bounded and character-restricted" {
     try std.testing.expect(validName("camera/front", Limits.max_topic_name_len));
     try std.testing.expect(!validName("", Limits.max_topic_name_len));
     try std.testing.expect(!validName("bad name", Limits.max_topic_name_len));
+    try std.testing.expect(!validName("x" ** 65, Limits.max_topic_name_len));
     try std.testing.expect(!validName("x" ** 129, Limits.max_topic_name_len));
 }

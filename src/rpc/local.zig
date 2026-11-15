@@ -23,6 +23,7 @@ const Topic = topic_mod.Topic;
 const Publisher = topic_mod.Publisher;
 const Subscriber = topic_mod.Subscriber;
 const service_mod = @import("service.zig");
+const qos_mod = @import("../core/qos.zig");
 const wire = @import("wire.zig");
 const codec = @import("codec.zig");
 const broker_mod = @import("../discovery/broker.zig");
@@ -243,7 +244,7 @@ pub const ReplySink = struct {
     }
 };
 
-fn rpcTopicConfig(config: service_mod.Config) topic_mod.CreateConfig {
+fn rpcTopicConfig(config: service_mod.Config, max_subscribers: u32) topic_mod.CreateConfig {
     return .{
         .block_size = config.block_size,
         .block_count = config.block_count,
@@ -251,7 +252,17 @@ fn rpcTopicConfig(config: service_mod.Config) topic_mod.CreateConfig {
         .qos = config.qos,
         .spsc = config.spsc,
         .track_stats = config.track_stats,
+        .max_subscribers = max_subscribers,
+        // A slow client must not block replies for the other clients.
+        .subscriber_overflow = .drop_newest,
     };
+}
+
+fn validateConfig(config: service_mod.Config) !void {
+    try config.qos.validate();
+    if (config.max_clients == 0 or config.max_clients > abi.max_fanout_subscribers) {
+        return error.InvalidService;
+    }
 }
 
 fn validateHandlers(descriptor: service_mod.Service, entries: []const HandlerEntry) !void {
@@ -293,7 +304,7 @@ pub const Server = struct {
     ) !*Server {
         try descriptor.validate();
         if (descriptor.name.len + "/request".len > abi.max_name_len) return error.InvalidService;
-        try config.qos.validate();
+        try validateConfig(config);
         try validateHandlers(descriptor, entries);
 
         const server = try allocator.create(Server);
@@ -316,26 +327,14 @@ pub const Server = struct {
             .spin_ns = config.spin_ns,
         };
 
-        server.request_topic = try Topic.create(allocator, .{
-            .name = request_name,
-            .block_size = config.block_size,
-            .block_count = config.block_count,
-            .ring_capacity = config.ring_capacity,
-            .qos = config.qos,
-            .spsc = config.spsc,
-            .track_stats = config.track_stats,
-        });
+        var request_config = rpcTopicConfig(config, 1);
+        request_config.name = request_name;
+        server.request_topic = try Topic.create(allocator, request_config);
         errdefer server.request_topic.deinit();
 
-        server.reply_topic = try Topic.create(allocator, .{
-            .name = reply_name,
-            .block_size = config.block_size,
-            .block_count = config.block_count,
-            .ring_capacity = config.ring_capacity,
-            .qos = config.qos,
-            .spsc = config.spsc,
-            .track_stats = config.track_stats,
-        });
+        var reply_config = rpcTopicConfig(config, config.max_clients);
+        reply_config.name = reply_name;
+        server.reply_topic = try Topic.create(allocator, reply_config);
         errdefer server.reply_topic.deinit();
 
         server.request_sub = server.request_topic.subscriber();
@@ -399,7 +398,7 @@ pub const Server = struct {
     ) !*Server {
         try descriptor.validate();
         if (descriptor.name.len + "/request".len > abi.max_name_len) return error.InvalidService;
-        try config.qos.validate();
+        try validateConfig(config);
         try validateHandlers(descriptor, entries);
 
         var request_name_buf: [abi.max_name_len]u8 = undefined;
@@ -408,9 +407,9 @@ pub const Server = struct {
         const reply_name = try std.fmt.bufPrint(reply_name_buf[0..], "{s}/reply", .{descriptor.name});
 
         const registry = fs_registry.Registry.init(allocator, registry_dir);
-        const request = try registry.createOrOpen(request_name, rpcTopicConfig(config));
+        const request = try registry.createOrOpen(request_name, rpcTopicConfig(config, 1));
         errdefer request.topic.deinit();
-        const reply = try registry.createOrOpen(reply_name, rpcTopicConfig(config));
+        const reply = try registry.createOrOpen(reply_name, rpcTopicConfig(config, config.max_clients));
         errdefer reply.topic.deinit();
 
         if (request.created != reply.created) {
@@ -419,8 +418,8 @@ pub const Server = struct {
             return error.IncompatibleService;
         }
         if (!request.created and request.topic.header.flags & abi.Flags.spsc != 0) {
-            request.topic.deinit();
-            reply.topic.deinit();
+            // The errdefers above own both topics; let them release exactly
+            // once instead of deinitializing here as well.
             return error.IncompatibleService;
         }
 
@@ -453,7 +452,7 @@ pub const Server = struct {
     ) !*Server {
         try descriptor.validate();
         if (descriptor.name.len + "/request".len > abi.max_name_len) return error.InvalidService;
-        try config.qos.validate();
+        try validateConfig(config);
         try validateHandlers(descriptor, entries);
 
         var request_name_buf: [abi.max_name_len]u8 = undefined;
@@ -467,8 +466,8 @@ pub const Server = struct {
         const reply = (try registry.open(reply_name)) orelse return error.ServiceNotFound;
         errdefer reply.deinit();
         if (request.header.flags & abi.Flags.spsc != 0) {
-            request.deinit();
-            reply.deinit();
+            // The errdefers above own both topics; let them release exactly
+            // once instead of deinitializing here as well.
             return error.IncompatibleService;
         }
 
@@ -501,7 +500,7 @@ pub const Server = struct {
     ) !*Server {
         try descriptor.validate();
         if (descriptor.name.len + "/request".len > abi.max_name_len) return error.InvalidService;
-        try config.qos.validate();
+        try validateConfig(config);
         try validateHandlers(descriptor, entries);
 
         var request_name_buf: [abi.max_name_len]u8 = undefined;
@@ -516,20 +515,23 @@ pub const Server = struct {
             return error.ServiceNotFound;
         };
 
-        const request_topic = Topic.attach(allocator, request_offer.fd, config.qos) catch |err| {
+        const request_topic = Topic.attach(allocator, request_offer.fd, attachQos(request_offer.message)) catch |err| {
             reply_offer.close();
             return err;
         };
         request_offer.fd = -1;
-        const reply_topic = Topic.attach(allocator, reply_offer.fd, config.qos) catch |err| {
+        const reply_topic = Topic.attach(allocator, reply_offer.fd, attachQos(reply_offer.message)) catch |err| {
             request_topic.deinit();
             return err;
         };
         reply_offer.fd = -1;
-
-        if (request_topic.header.flags & abi.Flags.spsc != 0) {
+        errdefer {
             reply_topic.deinit();
             request_topic.deinit();
+        }
+
+        if (request_topic.header.flags & abi.Flags.spsc != 0) {
+            // The errdefer above owns both topics.
             return error.IncompatibleService;
         }
 
@@ -753,7 +755,9 @@ pub const Client = struct {
             for (topics[0..created]) |topic| topic.deinit();
         }
         while (created < topics.len) : (created += 1) {
-            topics[created] = try Topic.attach(allocator, offers[created].fd, .{ .overflow = .block });
+            const offer_qos = offers[created].message.qosValue() catch
+                qos_mod.Qos{ .overflow = .block };
+            topics[created] = try Topic.attach(allocator, offers[created].fd, offer_qos);
             offers[created].fd = -1;
         }
         return init(allocator, topics[0], topics[1], true, options);
@@ -779,16 +783,20 @@ pub const Client = struct {
             return error.ServiceNotFound;
         };
 
-        const request_topic = Topic.attach(allocator, request_offer.fd, .{ .overflow = .block }) catch |err| {
+        const request_topic = Topic.attach(allocator, request_offer.fd, attachQos(request_offer.message)) catch |err| {
             reply_offer.close();
             return err;
         };
         request_offer.fd = -1;
-        const reply_topic = Topic.attach(allocator, reply_offer.fd, .{ .overflow = .block }) catch |err| {
+        const reply_topic = Topic.attach(allocator, reply_offer.fd, attachQos(reply_offer.message)) catch |err| {
             request_topic.deinit();
             return err;
         };
         reply_offer.fd = -1;
+        errdefer {
+            reply_topic.deinit();
+            request_topic.deinit();
+        }
         return init(allocator, request_topic, reply_topic, true, options);
     }
 
@@ -820,13 +828,23 @@ pub const Client = struct {
         options: CallOptions,
     ) !*Client {
         const client = try allocator.create(Client);
+        errdefer allocator.destroy(client);
+        // A fan-out reply topic gives every client its own ring, so replies
+        // are broadcast and filtered by request id instead of being stolen by
+        // whichever client happens to call receive first.
+        var reply_sub = if (reply_topic.fanout)
+            try reply_topic.subscribe()
+        else
+            reply_topic.subscriber();
+        errdefer if (reply_sub.fanout) reply_sub.deinit();
+
         client.* = .{
             .allocator = allocator,
             .request_topic = request_topic,
             .reply_topic = reply_topic,
             .owns_topics = owns_topics,
             .request_pub = request_topic.publisher(),
-            .reply_sub = reply_topic.subscriber(),
+            .reply_sub = reply_sub,
             // Multiple clients share one reply topic. Seed the high 32 bits
             // so request ids do not collide across clients.
             .next_request_id = @as(u64, platform.randomU32()) << 32,
@@ -836,6 +854,7 @@ pub const Client = struct {
     }
 
     pub fn deinit(self: *Client) void {
+        if (self.reply_sub.fanout) self.reply_sub.deinit();
         if (self.owns_topics) {
             self.reply_topic.deinit();
             self.request_topic.deinit();
@@ -1145,6 +1164,10 @@ fn remainingUntil(deadline_ns: u64) Error!?u64 {
     return deadline_ns - now;
 }
 
+fn attachQos(message: control.ControlMessage) qos_mod.Qos {
+    return message.qosValue() catch qos_mod.Qos{ .overflow = .block };
+}
+
 fn sendTopicOffer(connection: *control.Connection, topic: *Topic) !void {
     const header = topic.segment.header;
     const layout = try abi.Layout.compute(
@@ -1168,580 +1191,6 @@ fn sendTopicOffer(connection: *control.Connection, topic: *Topic) !void {
     );
     message.setFanout(header.max_subscribers, header.history_depth);
     message.setPayloadLayout(header.user_header_bytes, header.payload_alignment);
+    message.setQos(topic.qos);
     try connection.sendOffer(message, topic.segmentFd());
-}
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
-
-const test_methods = [_]service_mod.Method{
-    .{ .id = 1, .name = "echo" },
-    .{ .id = 2, .name = "slow" },
-    .{ .id = 3, .name = "boom" },
-    .{ .id = 4, .name = "stream" },
-};
-
-const test_service = service_mod.Service{
-    .name = "test",
-    .interface_id = 0xCAFE,
-    .methods = &test_methods,
-};
-
-fn echoHandler(ctx: ?*anyopaque, call: *CallContext, request: []const u8, replies: *ReplySink) !void {
-    _ = ctx;
-    _ = call;
-    try replies.sendFinal(request);
-}
-
-fn slowHandler(ctx: ?*anyopaque, call: *CallContext, request: []const u8, replies: *ReplySink) !void {
-    _ = ctx;
-    _ = call;
-    _ = request;
-    platform.sleepNanos(2_000_000);
-    try replies.sendFinal("slow");
-}
-
-fn errorHandler(ctx: ?*anyopaque, call: *CallContext, request: []const u8, replies: *ReplySink) !void {
-    _ = ctx;
-    _ = call;
-    _ = request;
-    _ = replies;
-    return error.Boom;
-}
-
-fn streamHandler(ctx: ?*anyopaque, call: *CallContext, request: []const u8, replies: *ReplySink) !void {
-    _ = ctx;
-    _ = call;
-    _ = request;
-    try replies.sendChunk("a");
-    try replies.sendChunk("b");
-    try replies.sendFinal("c");
-}
-
-const test_handlers = [_]HandlerEntry{
-    .{ .method = test_methods[0], .handler = echoHandler },
-    .{ .method = test_methods[1], .handler = slowHandler },
-    .{ .method = test_methods[2], .handler = errorHandler },
-    .{ .method = test_methods[3], .handler = streamHandler },
-};
-
-fn makePair() !struct { server: *Server, client: *Client } {
-    const server = try Server.create(
-        std.testing.allocator,
-        test_service,
-        &test_handlers,
-        null,
-        .{ .block_size = 512, .block_count = 32, .ring_capacity = 16 },
-    );
-    errdefer server.deinit();
-    const client = try Client.initFromServer(std.testing.allocator, server, .{ .timeout_ns = 1_000_000 });
-    return .{ .server = server, .client = client };
-}
-
-test "rpc: unary echo call round trip" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    const id = try pair.client.sendRequest(1, "ping");
-    try std.testing.expect(try pair.server.serveOnce(1_000_000));
-    var out: [64]u8 = undefined;
-    const result = try pair.client.receiveReply(id, &out, 1_000_000);
-    try std.testing.expectEqual(wire.Status.ok, result.status);
-    try std.testing.expectEqual(@as(usize, 4), result.written);
-    try std.testing.expectEqualStrings("ping", out[0..4]);
-}
-
-test "rpc: callView returns a zero-copy reply" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    const id = try pair.client.sendRequest(1, "ping");
-    try std.testing.expect(try pair.server.serveOnce(1_000_000));
-    var view = try pair.client.receiveReplyView(id, 1_000_000);
-    defer view.release();
-    try std.testing.expectEqual(wire.Status.ok, view.status);
-    try std.testing.expectEqualStrings("ping", view.payload);
-}
-
-fn loanFinalHandler(
-    ctx: ?*anyopaque,
-    call: *CallContext,
-    request: []const u8,
-    replies: *ReplySink,
-) !void {
-    _ = ctx;
-    _ = call;
-    _ = request;
-    const out = try replies.loanFinal(4);
-    @memcpy(out, "loan");
-}
-
-test "rpc: loanFinal writes the reply directly into the loan" {
-    const method = service_mod.Method{ .id = 1, .name = "loan" };
-    const methods = [_]service_mod.Method{method};
-    const service = service_mod.Service{
-        .name = "rpc-loan-final",
-        .interface_id = 2,
-        .methods = &methods,
-    };
-    const handlers = [_]HandlerEntry{.{ .method = method, .handler = loanFinalHandler }};
-    const server = try Server.create(std.testing.allocator, service, &handlers, null, .{
-        .block_size = 512,
-        .block_count = 4,
-        .ring_capacity = 4,
-    });
-    defer server.deinit();
-    const client = try Client.initFromServer(std.testing.allocator, server, .{ .timeout_ns = 1_000_000 });
-    defer client.deinit();
-
-    const id = try client.sendRequest(1, "x");
-    try std.testing.expect(try server.serveOnce(1_000_000));
-    var view = try client.receiveReplyView(id, 1_000_000);
-    defer view.release();
-    try std.testing.expectEqual(wire.Status.ok, view.status);
-    try std.testing.expectEqualStrings("loan", view.payload);
-}
-
-test "rpc: loanRequest writes the payload in shared memory" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    var request = try pair.client.loanRequest(1, 4);
-    @memcpy(request.payload()[0..4], "ping");
-    const id = try request.send();
-    try std.testing.expect(try pair.server.serveOnce(1_000_000));
-
-    var view = try pair.client.receiveReplyView(id, 1_000_000);
-    defer view.release();
-    try std.testing.expectEqual(wire.Status.ok, view.status);
-    try std.testing.expectEqualStrings("ping", view.payload);
-}
-
-test "rpc: method not found produces an error reply" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    var out: [64]u8 = undefined;
-    const missing = try pair.client.sendRequest(99, "x");
-    _ = try pair.server.serveOnce(1_000_000);
-    const missing_result = try pair.client.receiveReply(missing, &out, 1_000_000);
-    try std.testing.expectEqual(wire.Status.method_not_found, missing_result.status);
-}
-
-test "rpc: handler error is reported as handler_error" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    const id = try pair.client.sendRequest(3, "x");
-    _ = try pair.server.serveOnce(1_000_000);
-    var out: [64]u8 = undefined;
-    const result = try pair.client.receiveReply(id, &out, 1_000_000);
-    try std.testing.expectEqual(wire.Status.handler_error, result.status);
-}
-
-test "rpc: expired request is rejected by the server" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    pair.client.options.timeout_ns = 0;
-    const id = try pair.client.sendRequest(1, "x");
-    platform.sleepNanos(1_000);
-    _ = try pair.server.serveOnce(1_000_000);
-    var out: [64]u8 = undefined;
-    const result = try pair.client.receiveReply(id, &out, 1_000_000);
-    try std.testing.expectEqual(wire.Status.deadline_exceeded, result.status);
-}
-
-test "rpc: client receive timeout returns DeadlineExceeded" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    _ = try pair.client.sendRequest(1, "x");
-    var out: [64]u8 = undefined;
-    try std.testing.expectError(error.DeadlineExceeded, pair.client.receiveReply(1, &out, 1_000));
-}
-
-test "rpc: malformed Cap'n Proto payload is rejected" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    pair.client.options.codec = .capnp;
-    const id = try pair.client.sendRequest(1, "not capnp");
-    _ = try pair.server.serveOnce(1_000_000);
-    var out: [64]u8 = undefined;
-    const result = try pair.client.receiveReply(id, &out, 1_000_000);
-    try std.testing.expectEqual(wire.Status.codec_invalid, result.status);
-}
-
-test "rpc: oversized request is rejected before publish" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    var payload: [1024]u8 = [_]u8{0} ** 1024;
-    try std.testing.expectError(error.RequestTooLarge, pair.client.sendRequest(1, &payload));
-}
-
-test "rpc: direct single-block topics serve sequential calls" {
-    const server = try Server.create(
-        std.testing.allocator,
-        test_service,
-        &test_handlers,
-        null,
-        .{
-            .block_size = 512,
-            .block_count = 1,
-            .ring_capacity = 8,
-            .spsc = true,
-            .track_stats = false,
-            .qos = .{ .history = .keep_all, .overflow = .block },
-        },
-    );
-    defer server.deinit();
-    const client = try Client.initFromServer(std.testing.allocator, server, .{ .timeout_ns = 1_000_000 });
-    defer client.deinit();
-
-    try std.testing.expect(server.request_topic.direct);
-    try std.testing.expect(server.reply_topic.direct);
-
-    var i: usize = 0;
-    while (i < 1000) : (i += 1) {
-        var request = try client.loanRequest(1, 4);
-        @memcpy(request.payload()[0..4], "ping");
-        const id = try request.send();
-        try std.testing.expect(try server.serveOnce(1_000_000));
-        var view = try client.receiveReplyView(id, 1_000_000);
-        try std.testing.expectEqual(wire.Status.ok, view.status);
-        try std.testing.expectEqualStrings("ping", view.payload);
-        view.release();
-    }
-}
-
-test "rpc: direct topics release the request before the reply becomes visible" {
-    const server = try Server.create(
-        std.testing.allocator,
-        test_service,
-        &test_handlers,
-        null,
-        .{
-            .block_size = 512,
-            .block_count = 1,
-            .ring_capacity = 8,
-            .spsc = true,
-            .track_stats = false,
-            .qos = .{ .history = .keep_all, .overflow = .block },
-        },
-    );
-    defer server.deinit();
-    const client = try Client.initFromServer(std.testing.allocator, server, .{ .timeout_ns = 1_000_000 });
-    defer client.deinit();
-
-    const Context = struct {
-        client: *Client,
-        server: *Server,
-        iterations: usize,
-
-        fn run(ctx: *@This()) void {
-            var i: usize = 0;
-            while (i < ctx.iterations) : (i += 1) {
-                _ = ctx.server.serveOnce(1_000_000) catch return;
-            }
-        }
-    };
-
-    var ctx = Context{ .client = client, .server = server, .iterations = 5000 };
-    const thread = try std.Thread.spawn(.{}, Context.run, .{&ctx});
-    defer thread.join();
-
-    var i: usize = 0;
-    while (i < ctx.iterations) : (i += 1) {
-        var request = try client.loanRequest(1, 4);
-        @memcpy(request.payload()[0..4], "ping");
-        const id = try request.send();
-        var view = try client.receiveReplyView(id, 1_000_000);
-        try std.testing.expectEqual(wire.Status.ok, view.status);
-        try std.testing.expectEqualStrings("ping", view.payload);
-        view.release();
-    }
-}
-
-test "rpc: fire-and-forget dispatches without a reply" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    try pair.client.sendRequestFireAndForget(1, "fire");
-    try std.testing.expect(try pair.server.serveOnce(1_000_000));
-    try std.testing.expectEqual(@as(?topic_mod.Received, null), try pair.client.reply_sub.take());
-}
-
-test "rpc: streamed reply chunks are delivered in order" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    const id = try pair.client.sendRequest(4, "x");
-    try std.testing.expect(try pair.server.serveOnce(1_000_000));
-
-    var first = try pair.client.receiveReplyChunk(id, 1_000_000);
-    try std.testing.expect(!first.is_final);
-    try std.testing.expectEqualStrings("a", first.payload);
-    first.release();
-
-    var second = try pair.client.receiveReplyChunk(id, 1_000_000);
-    try std.testing.expect(!second.is_final);
-    try std.testing.expectEqualStrings("b", second.payload);
-    second.release();
-
-    var last = try pair.client.receiveReplyChunk(id, 1_000_000);
-    try std.testing.expect(last.is_final);
-    try std.testing.expectEqualStrings("c", last.payload);
-    last.release();
-}
-
-test "rpc: streamed chunks concatenate through receiveReply" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-
-    const id = try pair.client.sendRequest(4, "x");
-    try std.testing.expect(try pair.server.serveOnce(1_000_000));
-    var out: [8]u8 = undefined;
-    const result = try pair.client.receiveReply(id, &out, 1_000_000);
-    try std.testing.expectEqual(wire.Status.ok, result.status);
-    try std.testing.expectEqual(@as(usize, 3), result.written);
-    try std.testing.expectEqualStrings("abc", out[0..3]);
-}
-
-test "rpc: two clients share one server and filter replies by request id" {
-    var pair = try makePair();
-    defer {
-        pair.client.deinit();
-        pair.server.deinit();
-    }
-    const second = try Client.initFromServer(std.testing.allocator, pair.server, .{ .timeout_ns = 1_000_000 });
-    defer second.deinit();
-
-    const first_id = try pair.client.sendRequest(1, "one");
-    const second_id = try second.sendRequest(1, "two");
-    try std.testing.expect(try pair.server.serveOnce(1_000_000));
-    try std.testing.expect(try pair.server.serveOnce(1_000_000));
-
-    var out: [16]u8 = undefined;
-    const first = try pair.client.receiveReply(first_id, &out, 1_000_000);
-    try std.testing.expectEqualStrings("one", out[0..first.written]);
-    const other = try second.receiveReply(second_id, &out, 1_000_000);
-    try std.testing.expectEqualStrings("two", out[0..other.written]);
-}
-
-test "rpc: dynamic server open and multiple servers share a service" {
-    var path_buffer: [108]u8 = undefined;
-    const path = try std.fmt.bufPrint(path_buffer[0..], "/tmp/commz-rpc-dynamic-{d}.sock", .{std.c.getpid()});
-
-    const broker = try broker_mod.Broker.init(std.heap.c_allocator, path);
-    defer broker.deinit();
-    const pid = std.c.fork();
-    if (pid < 0) return error.ForkFailed;
-    if (pid == 0) {
-        broker.run() catch std.c._exit(1);
-        std.c._exit(0);
-    }
-
-    const config = service_mod.Config{
-        .block_size = 512,
-        .block_count = 32,
-        .ring_capacity = 16,
-        .qos = .{ .history = .keep_all, .overflow = .block },
-        .spsc = false,
-        .track_stats = false,
-        .spin_ns = 50_000,
-    };
-    {
-        var first = try Server.create(std.testing.allocator, test_service, &test_handlers, null, config);
-        defer first.deinit();
-        try first.register(path);
-
-        var second = try Server.open(std.testing.allocator, test_service, &test_handlers, null, config, path);
-        defer second.deinit();
-
-        var client_a = try Client.open(std.testing.allocator, test_service.name, path, .{ .timeout_ns = 1_000_000 });
-        defer client_a.deinit();
-        var client_b = try Client.open(std.testing.allocator, test_service.name, path, .{ .timeout_ns = 1_000_000 });
-        defer client_b.deinit();
-
-        var out: [64]u8 = undefined;
-
-        const id_a = try client_a.sendRequest(1, "one");
-        try std.testing.expect(try first.serveOnce(1_000_000));
-        const result_a = try client_a.receiveReply(id_a, &out, 1_000_000);
-        try std.testing.expectEqualStrings("one", out[0..result_a.written]);
-
-        const id_b = try client_b.sendRequest(1, "two");
-        try std.testing.expect(try second.serveOnce(1_000_000));
-        const result_b = try client_b.receiveReply(id_b, &out, 1_000_000);
-        try std.testing.expectEqualStrings("two", out[0..result_b.written]);
-
-        // Any server can serve any client.
-        const id_c = try client_a.sendRequest(1, "three");
-        try std.testing.expect(try second.serveOnce(1_000_000));
-        const result_c = try client_a.receiveReply(id_c, &out, 1_000_000);
-        try std.testing.expectEqualStrings("three", out[0..result_c.written]);
-
-        first.heartbeat();
-    }
-
-    const list_client = broker_mod.Client.init(path);
-    const entries = try list_client.list(std.testing.allocator);
-    defer {
-        for (entries) |entry| std.testing.allocator.free(entry.name);
-        std.testing.allocator.free(entries);
-    }
-    try std.testing.expectEqual(@as(usize, 0), entries.len);
-    try list_client.shutdown();
-    var status: c_int = 0;
-    _ = std.c.waitpid(pid, &status, 0);
-    try std.testing.expectEqual(@as(c_int, 0), status);
-}
-
-test "rpc: filesystem registry opens a service without a broker" {
-    var root_buf: [128]u8 = undefined;
-    const root = try std.fmt.bufPrint(&root_buf, "/tmp/commz-rpc-fs-{d}", .{std.c.getpid()});
-    var root_z_buf: [128]u8 = undefined;
-    const root_z = try std.fmt.bufPrintZ(&root_z_buf, "{s}", .{root});
-    defer _ = std.c.rmdir(root_z.ptr);
-
-    const config = service_mod.Config{
-        .block_size = 512,
-        .block_count = 32,
-        .ring_capacity = 16,
-        .qos = .{ .history = .keep_all, .overflow = .block },
-        .spsc = false,
-        .track_stats = false,
-        .spin_ns = 50_000,
-    };
-
-    {
-        var first = try Server.createWithRegistry(std.testing.allocator, test_service, &test_handlers, null, config, root);
-        defer first.deinit();
-        var second = try Server.openWithRegistry(std.testing.allocator, test_service, &test_handlers, null, config, root);
-        defer second.deinit();
-
-        var client_a = try Client.openWithRegistry(std.testing.allocator, test_service.name, root, .{ .timeout_ns = 1_000_000 });
-        defer client_a.deinit();
-        var client_b = try Client.openWithRegistry(std.testing.allocator, test_service.name, root, .{ .timeout_ns = 1_000_000 });
-        defer client_b.deinit();
-
-        var out: [64]u8 = undefined;
-        const id_a = try client_a.sendRequest(1, "one");
-        try std.testing.expect(try first.serveOnce(1_000_000));
-        const result_a = try client_a.receiveReply(id_a, &out, 1_000_000);
-        try std.testing.expectEqualStrings("one", out[0..result_a.written]);
-
-        const id_b = try client_b.sendRequest(1, "two");
-        try std.testing.expect(try second.serveOnce(1_000_000));
-        const result_b = try client_b.receiveReply(id_b, &out, 1_000_000);
-        try std.testing.expectEqualStrings("two", out[0..result_b.written]);
-
-        const id_c = try client_a.sendRequest(1, "three");
-        try std.testing.expect(try second.serveOnce(1_000_000));
-        const result_c = try client_a.receiveReply(id_c, &out, 1_000_000);
-        try std.testing.expectEqualStrings("three", out[0..result_c.written]);
-    }
-
-    const registry = fs_registry.Registry.init(std.testing.allocator, root);
-    try std.testing.expect((try registry.open("test/request")) == null);
-}
-
-test "rpc: a forked client opens a filesystem-registry service" {
-    var root_buf: [128]u8 = undefined;
-    const root = try std.fmt.bufPrint(&root_buf, "/tmp/commz-rpc-fs-proc-{d}", .{std.c.getpid()});
-    var root_z_buf: [128]u8 = undefined;
-    const root_z = try std.fmt.bufPrintZ(&root_z_buf, "{s}", .{root});
-    defer _ = std.c.rmdir(root_z.ptr);
-
-    const config = service_mod.Config{
-        .block_size = 512,
-        .block_count = 32,
-        .ring_capacity = 16,
-        .qos = .{ .history = .keep_all, .overflow = .block },
-        .spsc = true,
-        .track_stats = false,
-        .spin_ns = 50_000,
-    };
-    var server = try Server.createWithRegistry(std.testing.allocator, test_service, &test_handlers, null, config, root);
-    defer server.deinit();
-
-    var pipe_fds: [2]posix.fd_t = undefined;
-    if (std.c.pipe(&pipe_fds) != 0) return error.PipeFailed;
-    const pid = std.c.fork();
-    if (pid < 0) {
-        _ = std.c.close(pipe_fds[0]);
-        _ = std.c.close(pipe_fds[1]);
-        return error.ForkFailed;
-    }
-    if (pid == 0) {
-        _ = std.c.close(pipe_fds[0]);
-        var client = Client.openWithRegistry(std.testing.allocator, test_service.name, root, .{
-            .timeout_ns = 1_000_000,
-        }) catch std.c._exit(10);
-        const ready = [_]u8{'r'};
-        _ = std.c.write(pipe_fds[1], &ready, 1);
-        var out: [16]u8 = undefined;
-        const result = client.call(1, "ping", &out, 1_000_000) catch std.c._exit(11);
-        if (result.status != .ok or !std.mem.eql(u8, out[0..result.written], "ping")) std.c._exit(12);
-        const done = [_]u8{'d'};
-        _ = std.c.write(pipe_fds[1], &done, 1);
-        client.deinit();
-        _ = std.c.close(pipe_fds[1]);
-        std.c._exit(0);
-    }
-
-    _ = std.c.close(pipe_fds[1]);
-    var byte: [1]u8 = undefined;
-    if (std.c.read(pipe_fds[0], &byte, 1) != 1 or byte[0] != 'r') {
-        _ = std.c.close(pipe_fds[0]);
-        return error.ChildFailed;
-    }
-    try std.testing.expect(try server.serveOnce(1_000_000));
-    if (std.c.read(pipe_fds[0], &byte, 1) != 1 or byte[0] != 'd') {
-        _ = std.c.close(pipe_fds[0]);
-        return error.ChildFailed;
-    }
-    _ = std.c.close(pipe_fds[0]);
-    var status: c_int = 0;
-    _ = std.c.waitpid(pid, &status, 0);
-    try std.testing.expectEqual(@as(c_int, 0), status);
 }

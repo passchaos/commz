@@ -2,12 +2,12 @@
 //!
 //! An `Event` is a small shared-memory object. A notifier sets one or more
 //! event-ID bits and bumps a shared sequence word; a listener atomically takes
-//! the pending bits and can block on the shared futex word. Same-process
-//! listeners also get an eventfd so a `WaitSet` can use `poll`.
+//! the pending bits and can block on the shared wait word. Same-process
+//! listeners also get an eventfd/pipe so a `WaitSet` can use `poll`.
 //!
 //! One event object has one listener. For n:m signaling, create one event per
 //! listener (or use a fan-out topic). This keeps the event hot path to one
-//! atomic OR, one sequence bump and one futex wake.
+//! atomic OR, one sequence bump and one wait/wake syscall.
 
 const std = @import("std");
 const builtin = @import("builtin");
@@ -15,6 +15,7 @@ const posix = std.posix;
 const abi = @import("../abi.zig");
 const platform = @import("../platform.zig");
 const wakeup = @import("wakeup.zig");
+const waitword = @import("waitword.zig");
 
 pub const magic: u64 = 0x434D_5A45_5645_4E54; // "CMZEVENT"
 pub const version: u32 = 1;
@@ -59,6 +60,35 @@ pub const EventState = extern struct {
     }
 };
 
+/// Create a shared descriptor for the event state. Linux uses memfd; macOS
+/// uses a named `shm_open` object that is unlinked immediately so the fd is
+/// the only reference.
+fn createEventFd(name: []const u8) Error!posix.fd_t {
+    if (builtin.os.tag == .linux) {
+        return posix.memfd_create(name, posix.MFD.CLOEXEC | posix.MFD.ALLOW_SEALING) catch
+            return error.CreateFailed;
+    }
+    if (builtin.os.tag == .macos) {
+        var name_buf: [64]u8 = undefined;
+        const shm_name = std.fmt.bufPrintZ(&name_buf, "/commz-ev-{d}-{x}", .{
+            platform.pid(),
+            platform.randomU32(),
+        }) catch return error.InvalidName;
+        // macOS rejects O_CLOEXEC in shm_open; set it with fcntl afterwards.
+        const flags: std.c.O = .{ .ACCMODE = .RDWR, .CREAT = true, .EXCL = true };
+        const fd = std.c.shm_open(
+            shm_name.ptr,
+            @intCast(@as(u32, @bitCast(flags))),
+            @as(c_uint, 0o600),
+        );
+        if (fd < 0) return error.CreateFailed;
+        _ = std.c.shm_unlink(shm_name.ptr);
+        _ = std.c.fcntl(fd, @as(c_int, std.c.F.SETFD), @as(c_int, std.c.FD_CLOEXEC));
+        return fd;
+    }
+    return error.UnsupportedPlatform;
+}
+
 pub const Event = struct {
     allocator: std.mem.Allocator,
     fd: posix.fd_t,
@@ -68,13 +98,11 @@ pub const Event = struct {
     owns_fd: bool = true,
 
     pub fn create(allocator: std.mem.Allocator, name: []const u8) Error!*Event {
-        if (builtin.os.tag != .linux) return error.UnsupportedPlatform;
         if (name.len == 0 or name.len > abi.max_name_len) return error.InvalidName;
 
         const event = try allocator.create(Event);
         errdefer allocator.destroy(event);
-        const fd = posix.memfd_create(name, posix.MFD.CLOEXEC | posix.MFD.ALLOW_SEALING) catch
-            return error.CreateFailed;
+        const fd = try createEventFd(name);
         errdefer _ = std.c.close(fd);
         if (std.c.ftruncate(fd, state_bytes) != 0) return error.TruncateFailed;
         const memory = posix.mmap(
@@ -101,7 +129,7 @@ pub const Event = struct {
     }
 
     pub fn attach(allocator: std.mem.Allocator, fd: posix.fd_t) Error!*Event {
-        if (builtin.os.tag != .linux) return error.UnsupportedPlatform;
+        if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.UnsupportedPlatform;
         const event = try allocator.create(Event);
         errdefer allocator.destroy(event);
         const memory = posix.mmap(
@@ -151,7 +179,7 @@ pub const Event = struct {
     }
 
     /// Pollable fd for same-process wait-sets. Attached/shared events return
-    /// null because the eventfd is process-local.
+    /// null because the eventfd/pipe is process-local.
     pub fn wakeFd(self: *const Event) ?posix.fd_t {
         if (self.isShared()) return null;
         if (self.wake_event) |event| return event.fd;
@@ -170,7 +198,7 @@ pub const Notifier = struct {
         _ = self.event.state.seq.fetchAdd(1, .acq_rel);
         if (self.event.wake_event) |*wake| wake.signal() catch {};
         if (self.event.state.waiters.load(.acquire) > 0) {
-            futexWake(&self.event.state.seq.raw, 1);
+            waitword.wake32(&self.event.state.seq.raw, 1);
         }
     }
 
@@ -181,7 +209,7 @@ pub const Notifier = struct {
         _ = self.event.state.seq.fetchAdd(1, .acq_rel);
         if (self.event.wake_event) |*wake| wake.signal() catch {};
         if (self.event.state.waiters.load(.acquire) > 0) {
-            futexWake(&self.event.state.seq.raw, 1);
+            waitword.wake32(&self.event.state.seq.raw, 1);
         }
     }
 };
@@ -216,7 +244,7 @@ pub const Listener = struct {
                 if (elapsed >= timeout) return 0;
                 remaining = timeout - elapsed;
             }
-            futexWait(&state.seq.raw, observed, remaining);
+            waitword.wait32(&state.seq.raw, observed, remaining);
         }
     }
 };
@@ -224,9 +252,10 @@ pub const Listener = struct {
 pub const max_wait_listeners: usize = 16;
 
 /// Poll-based multiplexer over up to `max_wait_listeners` event objects. When
-/// every listener is same-process (has an eventfd), `wait` uses `poll`; a
-/// shared/cross-process listener falls back to a short futex poll on the first
-/// listener. A single shared wake word for the whole set is future work.
+/// every listener is same-process (has an eventfd/pipe), `wait` uses `poll`; a
+/// shared/cross-process listener falls back to a bounded wait on the first
+/// listener's sequence word and then rescans. A single shared wake word for the
+/// whole set is future work.
 pub const WaitSet = struct {
     listeners: [max_wait_listeners]Listener = undefined,
     pending: [max_wait_listeners]u64 = [_]u64{0} ** max_wait_listeners,
@@ -261,12 +290,27 @@ pub const WaitSet = struct {
                 remaining = timeout - elapsed;
             }
 
-            if (self.pollLocal(remaining)) |ready_mask| return ready_mask;
+            if (self.pollLocal(remaining)) |ready_mask| {
+                if (ready_mask != 0) return ready_mask;
+                // Poll timed out; the loop re-checks the deadline.
+                continue;
+            }
+
+            // Mixed/shared set: there is no single pollable fd for a remote
+            // notifier. Register as a waiter on the first listener and wait
+            // on its sequence word for a bounded slice, then rescan all
+            // listeners. This avoids the busy-spin of the old fallback.
+            const first = &self.listeners[0];
+            const observed = first.event.state.seq.load(.acquire);
+            const slice_ns = @min(remaining orelse 1_000_000, 1_000_000);
+            _ = first.event.state.waiters.fetchAdd(1, .acq_rel);
+            waitword.wait32(&first.event.state.seq.raw, observed, slice_ns);
+            _ = first.event.state.waiters.fetchSub(1, .acq_rel);
         }
     }
 
-    /// Poll same-process eventfds. Returns null when the set is not fully
-    /// local and the caller should fall back to the futex poll.
+    /// Poll same-process eventfd/pipe fds. Returns null when the set is not
+    /// fully local and the caller should use the shared wait-word fallback.
     fn pollLocal(self: *WaitSet, timeout_ns: ?u64) ?u64 {
         var fds: [max_wait_listeners]posix.pollfd = undefined;
         for (self.listeners[0..self.count], 0..) |listener, index| {
@@ -294,45 +338,8 @@ pub const WaitSet = struct {
     }
 };
 
-fn futexWait(word: *const u32, expected: u32, timeout_ns: ?u64) void {
-    if (builtin.os.tag != .linux) {
-        platform.sleepNanos(timeout_ns orelse 100_000);
-        return;
-    }
-    var timeout: std.os.linux.timespec = undefined;
-    var timeout_ptr: u64 = 0;
-    if (timeout_ns) |nanoseconds| {
-        timeout = .{
-            .sec = @intCast(nanoseconds / 1_000_000_000),
-            .nsec = @intCast(nanoseconds % 1_000_000_000),
-        };
-        timeout_ptr = @intFromPtr(&timeout);
-    }
-    _ = std.os.linux.syscall6(
-        std.os.linux.SYS.futex,
-        @intFromPtr(word),
-        @as(u64, @intFromEnum(std.os.linux.FUTEX_COMMAND.WAIT)),
-        expected,
-        timeout_ptr,
-        0,
-        0,
-    );
-}
-
-fn futexWake(word: *const u32, count: u32) void {
-    if (builtin.os.tag != .linux) return;
-    _ = std.os.linux.syscall6(
-        std.os.linux.SYS.futex,
-        @intFromPtr(word),
-        @as(u64, @intFromEnum(std.os.linux.FUTEX_COMMAND.WAKE)),
-        count,
-        0,
-        0,
-        0,
-    );
-}
-
 test "event: notify and wait return the pending event mask" {
+    if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const event = try Event.create(std.testing.allocator, "event-basic");
     defer event.deinit();
     var notifier = event.notifier();
@@ -346,6 +353,7 @@ test "event: notify and wait return the pending event mask" {
 }
 
 test "event: multiple IDs coalesce into one mask" {
+    if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const event = try Event.create(std.testing.allocator, "event-mask");
     defer event.deinit();
     var notifier = event.notifier();
@@ -357,6 +365,7 @@ test "event: multiple IDs coalesce into one mask" {
 }
 
 test "event: attach round trip" {
+    if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const event = try Event.create(std.testing.allocator, "event-attach");
     defer event.deinit();
     const fd = std.c.dup(event.fd);
@@ -372,6 +381,7 @@ test "event: attach round trip" {
 }
 
 test "event: wait-set multiplexes two same-process events" {
+    if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
     const first = try Event.create(std.testing.allocator, "event-set-a");
     defer first.deinit();
     const second = try Event.create(std.testing.allocator, "event-set-b");
@@ -387,4 +397,52 @@ test "event: wait-set multiplexes two same-process events" {
     const ready = try set.wait(1_000_000);
     try std.testing.expectEqual(@as(u64, 1 << 1), ready);
     try std.testing.expectEqual(@as(u64, 1 << 2), set.pending[1]);
+}
+
+test "event: cross-process notify wakes a listener" {
+    if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const event = try Event.create(std.testing.allocator, "event-proc");
+    defer event.deinit();
+    event.markShared();
+
+    var listener = event.listener();
+    const pid = std.c.fork();
+    if (pid < 0) return error.ForkFailed;
+    if (pid == 0) {
+        platform.sleepNanos(50 * std.time.ns_per_ms);
+        var notifier = event.notifier();
+        _ = notifier.notify(7) catch std.c._exit(1);
+        std.c._exit(0);
+    }
+
+    const mask = try listener.wait(1_000_000_000);
+    try std.testing.expectEqual(@as(u64, 1 << 7), mask);
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
+    try std.testing.expectEqual(@as(c_int, 0), status);
+}
+
+test "event: wait-set handles a shared listener" {
+    if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const event = try Event.create(std.testing.allocator, "event-set-shared");
+    defer event.deinit();
+    event.markShared();
+
+    var set = WaitSet{};
+    try set.add(event.listener());
+    const pid = std.c.fork();
+    if (pid < 0) return error.ForkFailed;
+    if (pid == 0) {
+        platform.sleepNanos(50 * std.time.ns_per_ms);
+        var notifier = event.notifier();
+        _ = notifier.notify(9) catch std.c._exit(1);
+        std.c._exit(0);
+    }
+
+    const ready = try set.wait(1_000_000_000);
+    try std.testing.expectEqual(@as(u64, 1), ready);
+    try std.testing.expectEqual(@as(u64, 1 << 9), set.pending[0]);
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
+    try std.testing.expectEqual(@as(c_int, 0), status);
 }

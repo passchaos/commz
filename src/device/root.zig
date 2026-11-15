@@ -7,6 +7,7 @@
 //! built by default.
 
 const std = @import("std");
+const builtin = @import("builtin");
 const types = @import("types.zig");
 
 pub const MemoryDomain = types.MemoryDomain;
@@ -33,13 +34,13 @@ pub fn status() Status {
 
 pub fn available(kind: MemoryKind) bool {
     return switch (kind) {
-        .dma_buf_fd => true,
+        .dma_buf_fd => builtin.os.tag == .linux,
         .cuda_ipc_handle => cuda_ipc.available(),
         else => false,
     };
 }
 
-test "device: DMA-BUF is available and CUDA depends on the host runtime" {
-    try std.testing.expect(available(.dma_buf_fd));
+test "device: DMA-BUF availability follows the platform" {
+    try std.testing.expectEqual(builtin.os.tag == .linux, available(.dma_buf_fd));
     try std.testing.expect(!available(.nvshmem_ptr));
 }

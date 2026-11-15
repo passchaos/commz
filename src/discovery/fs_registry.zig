@@ -101,15 +101,22 @@ pub const Registry = struct {
         if (try self.open(name)) |topic| return .{ .topic = topic, .created = false };
 
         var shm_buf: [max_shm_name]u8 = undefined;
-        const shm_name = try std.fmt.bufPrint(&shm_buf, "/commz-{x}-{d}-{x}", .{
-            hashName(name),
+        // macOS limits POSIX shm names to 31 bytes including the leading
+        // slash. Keep the generated name at 30 bytes so the same format works
+        // on Linux and macOS: "/cz-" + 8 hex + "-" + 8 hex + "-" + 8 hex.
+        const shm_name = try std.fmt.bufPrint(&shm_buf, "/cz-{x}-{x}-{x}", .{
+            @as(u32, @truncate(hashName(name))),
             platform.pid(),
             platform.randomU32(),
         });
         var topic_config = config;
         topic_config.name = name;
-        var topic = try Topic.createNamed(self.allocator, topic_config, shm_name);
-        errdefer topic.deinit();
+        const topic = try Topic.createNamed(self.allocator, topic_config, shm_name);
+        // The race-loser path may return another creator's topic, so a plain
+        // `errdefer` is not enough: the local topic must be released on both
+        // error and losing the race, but not on the success path.
+        var keep_topic = false;
+        defer if (!keep_topic) topic.deinit();
 
         const entry = entryFromTopic(name, shm_name, topic);
         var meta_buf: [256]u8 = undefined;
@@ -125,7 +132,6 @@ pub const Registry = struct {
 
         if (std.c.link(temp.ptr, meta.ptr) != 0) {
             // Another creator won the race; drop our segment and attach theirs.
-            topic.deinit();
             unlinkShm(shm_name);
             var attempt: usize = 0;
             while (attempt < 100) : (attempt += 1) {
@@ -134,6 +140,7 @@ pub const Registry = struct {
             }
             return error.CreateFailed;
         }
+        keep_topic = true;
         return .{ .topic = topic, .created = true };
     }
 
@@ -158,7 +165,43 @@ pub const Registry = struct {
             },
             else => return err,
         };
+        // The name is only a lookup key; verify that the attached segment is
+        // the one described by the metadata. This rejects stale metadata and
+        // a recycled/colliding shm name instead of silently using the wrong
+        // queue geometry or QoS.
+        if (topic.segmentId() != entry.segment_id or
+            topic.header.generation != entry.generation or
+            topic.header.total_size != entry.total_size)
+        {
+            topic.deinit();
+            self.removeEntry(&entry);
+            return null;
+        }
         return topic;
+    }
+
+    /// Return every valid metadata entry. The caller owns the returned slice;
+    /// names are fixed-size arrays inside `Entry`, so no per-name allocation
+    /// is needed.
+    pub fn list(self: Registry, allocator: std.mem.Allocator) ![]Entry {
+        var root_buf: [256]u8 = undefined;
+        const root = std.fmt.bufPrintZ(&root_buf, "{s}", .{self.root}) catch return error.NameTooLong;
+        const dir = std.c.opendir(root.ptr) orelse return &.{};
+        defer _ = std.c.closedir(dir);
+
+        var out: std.ArrayList(Entry) = .empty;
+        errdefer out.deinit(allocator);
+        while (std.c.readdir(dir)) |item| {
+            const name = std.mem.span(@as([*:0]const u8, @ptrCast(&item.name)));
+            if (!std.mem.endsWith(u8, name, ".meta")) continue;
+            var path_buf: [256]u8 = undefined;
+            const path = std.fmt.bufPrintZ(&path_buf, "{s}/{s}", .{ self.root, name }) catch continue;
+            var entry: Entry = undefined;
+            if (!readEntry(path.ptr, &entry)) continue;
+            if (entry.magic != magic or entry.version != version) continue;
+            try out.append(allocator, entry);
+        }
+        return out.toOwnedSlice(allocator);
     }
 
     /// Remove a topic's metadata and segment name. Returns true when an entry

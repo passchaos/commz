@@ -39,6 +39,7 @@ const Entry = struct {
     history_depth: u32,
     user_header_bytes: u16,
     payload_alignment: u16,
+    qos: qos_mod.Qos = .{},
     last_seen_ns: u64,
 };
 
@@ -164,6 +165,12 @@ pub const Broker = struct {
             return true;
         }
 
+        const qos = message.qosValue() catch {
+            _ = std.c.close(registered_fd);
+            self.replyStatus(connection, .reject, control.Status.invalid_request) catch {};
+            return true;
+        };
+        errdefer _ = std.c.close(registered_fd);
         const owned_name = try self.allocator.dupe(u8, message.nameSlice());
         errdefer self.allocator.free(owned_name);
         try self.entries.append(self.allocator, .{
@@ -179,6 +186,7 @@ pub const Broker = struct {
             .history_depth = message.history_depth,
             .user_header_bytes = message.user_header_bytes,
             .payload_alignment = message.payload_alignment,
+            .qos = qos,
             .last_seen_ns = platform.epochNanos(),
         });
         self.replyStatus(connection, .accept_segment, control.Status.ok) catch {};
@@ -216,6 +224,7 @@ pub const Broker = struct {
             reply.ring_capacity = entry.ring_capacity;
             reply.generation = entry.generation;
             reply.setFanout(entry.max_subscribers, entry.history_depth);
+            reply.setQos(entry.qos);
             @memcpy(reply.name[0..entry.name.len], entry.name);
             try connection.send(reply, null);
         }
@@ -262,6 +271,7 @@ pub const Broker = struct {
         reply.generation = entry.generation;
         reply.setFanout(entry.max_subscribers, entry.history_depth);
         reply.setPayloadLayout(entry.user_header_bytes, entry.payload_alignment);
+        reply.setQos(entry.qos);
         reply.name = message.name;
         connection.send(reply, entry.fd) catch {};
         return true;
@@ -334,6 +344,7 @@ pub const Client = struct {
         ) catch return error.InvalidName;
         message.setFanout(header.max_subscribers, header.history_depth);
         message.setPayloadLayout(header.user_header_bytes, header.payload_alignment);
+        message.setQos(topic.qos);
         message.validate() catch return error.InvalidReply;
 
         var connection = control.connect(self.path) catch return error.InvalidPath;
@@ -373,8 +384,25 @@ pub const Client = struct {
         defer {
             if (offer.fd >= 0) _ = std.c.close(offer.fd);
         }
-        const topic = try Topic.attach(allocator, offer.fd, qos);
+        // The creator owns publisher-side policy (history, overflow,
+        // durability, depth). The attaching caller may still override the
+        // subscriber-side timing fields.
+        var effective_qos = offer.message.qosValue() catch qos;
+        effective_qos.deadline_ns = qos.deadline_ns;
+        effective_qos.lifespan_ns = qos.lifespan_ns;
+        effective_qos.liveliness_lease_ns = qos.liveliness_lease_ns;
+        const topic = try Topic.attach(allocator, offer.fd, effective_qos);
         offer.fd = -1;
+        // The broker record is only a lookup hint. Verify that the transferred
+        // descriptor still describes the registered segment before handing the
+        // topic to the caller.
+        if (topic.segmentId() != offer.message.segment_id or
+            topic.header.generation != offer.message.generation or
+            topic.header.total_size != offer.message.total_size)
+        {
+            topic.deinit();
+            return error.InvalidReply;
+        }
         return topic;
     }
 
@@ -494,6 +522,7 @@ test "broker: register, lookup and unregister a topic" {
         .block_size = 512,
         .block_count = 16,
         .ring_capacity = 8,
+        .qos = .{ .history = .keep_all, .overflow = .block, .depth = 8 },
     });
     defer topic.deinit();
 
@@ -509,6 +538,12 @@ test "broker: register, lookup and unregister a topic" {
     try client.registerTopic(topic);
     var offer = (try client.lookup("broker/topic")).?;
     defer offer.close();
+    // The broker record must carry the creator's publisher policy so an
+    // attached publisher does not fall back to keep_last/drop_oldest.
+    const registered_qos = try offer.message.qosValue();
+    try std.testing.expectEqual(qos_mod.History.keep_all, registered_qos.history);
+    try std.testing.expectEqual(qos_mod.OverflowPolicy.block, registered_qos.overflow);
+    try std.testing.expectEqual(@as(u32, 8), registered_qos.depth);
     try std.testing.expectEqual(topic.segmentId(), offer.message.segment_id);
 
     var attached = try Topic.attach(std.testing.allocator, offer.fd, .{});

@@ -81,8 +81,18 @@ pub fn yieldNow() void {
 /// pid-reuse races compared with `kill(pid, 0)`. Older kernels fall back to
 /// signal 0 when `pidfd_open` is unavailable.
 pub fn processAlive(pid_value: u32) bool {
-    if (builtin.os.tag != .linux) return true;
     if (pid_value == 0) return false;
+    // `owner_pid` comes from shared memory and may be hostile. A value that
+    // does not fit `pid_t` cannot name a live process, and casting it would
+    // trap in safe modes.
+    if (pid_value > std.math.maxInt(std.c.pid_t)) return false;
+    // `kill(pid, 0)` is the portable liveness probe. Linux prefers pidfd_open
+    // below because it avoids pid-reuse races; macOS and the BSDs use the
+    // signal-zero fallback so stale-segment and dead-subscriber reclaim work
+    // outside Linux. Windows has no `kill`; keep the previous conservative
+    // behavior until a handle-based backend exists.
+    if (builtin.os.tag == .windows) return true;
+    if (builtin.os.tag != .linux) return processAliveFallback(pid_value);
 
     const rc = std.os.linux.pidfd_open(@intCast(pid_value), 0);
     switch (std.os.linux.errno(rc)) {
@@ -116,4 +126,5 @@ test "platform: timestamps advance and randomness is non-zero" {
     try std.testing.expect(randomU32() != 0 or randomU32() != 0);
     try std.testing.expect(randomU64() != 0 or randomU64() != 0);
     try std.testing.expect(processAlive(pid()));
+    try std.testing.expect(!processAlive(999_999_999));
 }

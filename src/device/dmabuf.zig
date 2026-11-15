@@ -180,7 +180,11 @@ fn checkIoctl(rc: usize) Error!void {
 test "dmabuf: udmabuf wraps a sealed memfd and maps it" {
     if (builtin.os.tag != .linux) return error.SkipZigTest;
 
-    const memfd = try posix.memfd_create("commz-dmabuf-test", posix.MFD.CLOEXEC | posix.MFD.ALLOW_SEALING);
+    const mfd_flags: u32 = if (builtin.os.tag == .linux)
+        posix.MFD.CLOEXEC | posix.MFD.ALLOW_SEALING
+    else
+        0;
+    const memfd = try posix.memfd_create("commz-dmabuf-test", mfd_flags);
     defer _ = std.c.close(memfd);
     if (std.c.ftruncate(memfd, std.heap.page_size_min) != 0) return error.TruncateFailed;
     sealForUdmaBuf(memfd) catch return error.SkipZigTest;
@@ -209,6 +213,7 @@ test "dmabuf: udmabuf wraps a sealed memfd and maps it" {
 }
 
 test "dmabuf: non-page-aligned requests are rejected" {
+    if (builtin.os.tag != .linux) return error.SkipZigTest;
     try std.testing.expectError(error.NotPageAligned, DmaBuf.createFromMemfd(0, 1, 4096));
     try std.testing.expectError(error.NotPageAligned, DmaBuf.createFromMemfd(0, 0, 1));
 }
@@ -221,8 +226,13 @@ test "dmabuf: descriptor received over SCM_RIGHTS is adopted" {
         pair[1].close();
     }
 
-    const fd = try posix.memfd_create("commz-dmabuf-offer", posix.MFD.CLOEXEC);
+    var path_buf: [128]u8 = undefined;
+    const path = try std.fmt.bufPrintZ(&path_buf, "/tmp/commz-dmabuf-offer-{d}", .{std.c.getpid()});
+    const flags: std.c.O = .{ .ACCMODE = .RDWR, .CREAT = true, .TRUNC = true, .CLOEXEC = true };
+    const fd = std.c.open(path.ptr, flags, @as(c_uint, 0o600));
+    if (fd < 0) return error.OpenFailed;
     defer _ = std.c.close(fd);
+    defer _ = std.c.unlink(path.ptr);
     if (std.c.ftruncate(fd, 4096) != 0) return error.InvalidArgument;
 
     try pair[0].sendFdOffer("dmabuf/test", control.FdKind.dma_buf, fd);

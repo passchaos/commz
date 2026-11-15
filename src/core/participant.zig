@@ -26,6 +26,14 @@ pub const Error = error{
     TooManyTopics,
 } || topic_mod.Error;
 
+const Registration = struct {
+    topic: *Topic,
+    /// Broker used for this registration. Null for filesystem-registry topics
+    /// (the participant's `registry_dir` is authoritative) or unregistered
+    /// attached topics.
+    broker_path: ?[]const u8 = null,
+};
+
 pub const Participant = struct {
     allocator: std.mem.Allocator,
     id: types.ParticipantId,
@@ -33,9 +41,10 @@ pub const Participant = struct {
     broker_path: ?[]const u8 = null,
     registry_dir: ?[]const u8 = null,
     topics: std.ArrayList(*Topic) = .empty,
-    /// Topics this participant registered with the broker. Only these are
-    /// unregistered on deinit; attached topics belong to their creator.
-    registered: std.ArrayList(*Topic) = .empty,
+    /// Topics this participant registered with a discovery backend. Only these
+    /// are unregistered on deinit/destroy; attached topics belong to their
+    /// creator.
+    registered: std.ArrayList(Registration) = .empty,
 
     pub fn init(allocator: std.mem.Allocator, options: Options) !Participant {
         if (!types.validName(options.name, types.Limits.max_name_len)) return error.InvalidName;
@@ -52,13 +61,14 @@ pub const Participant = struct {
     pub fn deinit(self: *Participant) void {
         if (self.registry_dir) |dir| {
             const registry = fs_registry.Registry.init(self.allocator, dir);
-            for (self.registered.items) |topic| {
-                _ = registry.remove(topic.name());
+            for (self.registered.items) |registration| {
+                _ = registry.remove(registration.topic.name());
             }
-        } else if (self.broker_path) |path| {
-            const client = broker_mod.Client.init(path);
-            for (self.registered.items) |topic| {
-                _ = client.unregister(topic.name()) catch false;
+        } else {
+            for (self.registered.items) |registration| {
+                const path = registration.broker_path orelse continue;
+                const client = broker_mod.Client.init(path);
+                _ = client.unregister(registration.topic.name()) catch false;
             }
         }
         for (self.topics.items) |topic| topic.deinit();
@@ -88,7 +98,8 @@ pub const Participant = struct {
     pub fn registerTopic(self: *Participant, topic: *Topic, broker_path: []const u8) !void {
         const client = broker_mod.Client.init(broker_path);
         try client.registerTopic(topic);
-        try self.registered.append(self.allocator, topic);
+        errdefer _ = client.unregister(topic.name()) catch false;
+        try self.registered.append(self.allocator, .{ .topic = topic, .broker_path = broker_path });
     }
 
     /// Look up, attach and adopt a topic by name. The caller can then call
@@ -114,8 +125,19 @@ pub const Participant = struct {
         if (self.registry_dir) |dir| {
             const registry = fs_registry.Registry.init(self.allocator, dir);
             const result = try registry.createOrOpen(name, config);
+            var adopted = false;
+            errdefer if (!adopted) {
+                if (result.created) _ = registry.remove(name);
+                result.topic.deinit();
+            };
             try self.topics.append(self.allocator, result.topic);
-            if (result.created) try self.registered.append(self.allocator, result.topic);
+            adopted = true;
+            if (result.created) {
+                self.registered.append(self.allocator, .{ .topic = result.topic }) catch |err| {
+                    _ = registry.remove(name);
+                    return err;
+                };
+            }
             return result.topic;
         }
         const broker_path = self.broker_path orelse {
@@ -125,6 +147,7 @@ pub const Participant = struct {
         };
         const client = broker_mod.Client.init(broker_path);
         if (try client.openTopic(self.allocator, name, config.qos)) |existing| {
+            errdefer existing.deinit();
             try self.topics.append(self.allocator, existing);
             return existing;
         }
@@ -140,6 +163,7 @@ pub const Participant = struct {
                 var attempt: usize = 0;
                 while (attempt < 100) : (attempt += 1) {
                     if (try client.openTopic(self.allocator, name, config.qos)) |existing| {
+                        errdefer existing.deinit();
                         try self.topics.append(self.allocator, existing);
                         return existing;
                     }
@@ -152,7 +176,8 @@ pub const Participant = struct {
                 return err;
             },
         };
-        try self.registered.append(self.allocator, created);
+        errdefer _ = client.unregister(created.name()) catch false;
+        try self.registered.append(self.allocator, .{ .topic = created, .broker_path = broker_path });
         return created;
     }
 
@@ -194,13 +219,25 @@ pub const Participant = struct {
         return null;
     }
 
-    /// Destroy one topic and release its segment. The topic pointer must not
-    /// have been used to create endpoints that outlive this call.
+    /// Destroy one topic, unregister its discovery entry, and release its
+    /// segment. The topic pointer must not have been used to create endpoints
+    /// that outlive this call.
     pub fn destroyTopic(self: *Participant, topic: *Topic) void {
+        var registration: ?Registration = null;
         for (self.registered.items, 0..) |candidate, index| {
-            if (candidate == topic) {
+            if (candidate.topic == topic) {
+                registration = candidate;
                 _ = self.registered.swapRemove(index);
                 break;
+            }
+        }
+        if (registration) |reg| {
+            if (self.registry_dir) |dir| {
+                const registry = fs_registry.Registry.init(self.allocator, dir);
+                _ = registry.remove(topic.name());
+            } else if (reg.broker_path) |path| {
+                const client = broker_mod.Client.init(path);
+                _ = client.unregister(topic.name()) catch false;
             }
         }
         for (self.topics.items, 0..) |candidate, index| {
@@ -331,4 +368,29 @@ test "participant: registry_dir shares a topic without a broker" {
 
     const registry = fs_registry.Registry.init(std.testing.allocator, root);
     try std.testing.expect((try registry.open("auto/fs")) == null);
+}
+
+test "participant: destroyTopic removes a filesystem-registry entry" {
+    var root_buf: [128]u8 = undefined;
+    const root = try std.fmt.bufPrint(&root_buf, "/tmp/commz-participant-destroy-{d}", .{std.c.getpid()});
+    var root_z_buf: [128]u8 = undefined;
+    const root_z = try std.fmt.bufPrintZ(&root_z_buf, "{s}", .{root});
+    defer _ = std.c.rmdir(root_z.ptr);
+
+    var participant = try Participant.init(std.testing.allocator, .{ .name = "destroy", .registry_dir = root });
+    defer participant.deinit();
+    const topic = try participant.createOrOpenTopic("destroy/topic", .{
+        .block_size = 128,
+        .block_count = 8,
+        .ring_capacity = 4,
+    });
+    try std.testing.expectEqual(@as(usize, 1), participant.topicCount());
+
+    const registry = fs_registry.Registry.init(std.testing.allocator, root);
+    const opened = (try registry.open("destroy/topic")) orelse return error.MissingTopic;
+    opened.deinit();
+
+    participant.destroyTopic(topic);
+    try std.testing.expectEqual(@as(usize, 0), participant.topicCount());
+    try std.testing.expect((try registry.open("destroy/topic")) == null);
 }

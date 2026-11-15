@@ -31,9 +31,19 @@ pub const EventFd = struct {
         }
         if (builtin.os.tag == .macos) {
             // macOS has no eventfd. A pipe is pollable and works with the same
-            // wait/drain API; the publisher writes one byte per signal.
+            // wait/drain API; the publisher writes one byte per signal. Keep
+            // both ends non-blocking and close-on-exec so a publisher cannot
+            // stall on a full pipe and the descriptors do not leak into exec.
             var fds: [2]posix.fd_t = undefined;
             if (std.c.pipe(&fds) != 0) return error.CreateFailed;
+            const nonblock: c_int = @intCast(@as(u32, @bitCast(std.c.O{ .NONBLOCK = true })));
+            for (fds) |fd| {
+                _ = std.c.fcntl(fd, @as(c_int, std.c.F.SETFD), @as(c_int, std.c.FD_CLOEXEC));
+                const status = std.c.fcntl(fd, @as(c_int, std.c.F.GETFL), @as(c_int, 0));
+                if (status >= 0) {
+                    _ = std.c.fcntl(fd, @as(c_int, std.c.F.SETFL), status | nonblock);
+                }
+            }
             return .{ .fd = fds[0], .write_fd = fds[1] };
         }
         return error.UnsupportedPlatform;
@@ -63,7 +73,11 @@ pub const EventFd = struct {
         }
         const byte = [_]u8{1};
         const written = std.c.write(self.write_fd, &byte, byte.len);
-        if (written != byte.len) return error.SignalFailed;
+        if (written == byte.len) return;
+        // A non-blocking pipe reports `EAGAIN` when its buffer is full. The
+        // reader already has a pending wakeup, so this is success.
+        if (written < 0 and std.posix.errno(written) == .AGAIN) return;
+        return error.SignalFailed;
     }
 
     /// Consume the pending counter. A non-readable eventfd is a no-op.

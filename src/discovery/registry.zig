@@ -86,8 +86,14 @@ pub const Registry = struct {
     }
 
     fn lock(self: *Registry) void {
+        var spin: usize = 0;
         while (self.lock_word.cmpxchgWeak(0, 1, .acquire, .monotonic) != null) {
-            std.atomic.spinLoopHint();
+            spin += 1;
+            if (spin & 0x3ff == 0) {
+                std.Thread.yield() catch {};
+            } else {
+                std.atomic.spinLoopHint();
+            }
         }
     }
 

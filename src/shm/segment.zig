@@ -43,6 +43,9 @@ pub const Config = struct {
     /// Fan-out subscriber slots. One keeps the legacy single-ring layout; more
     /// than one allocates a subscriber table and one ring per subscriber.
     max_subscribers: u32 = 1,
+    /// Per-subscriber overflow policy stored in the segment header so attached
+    /// fan-out subscribers inherit the creator's policy.
+    subscriber_overflow: u32 = 1,
     /// Late-joiner history depth (0 disables history). Must be a power of two
     /// and no larger than `ring_capacity`.
     history_depth: u32 = 0,
@@ -75,6 +78,17 @@ pub const Segment = struct {
     locked: bool = false,
 
     const page_size = std.heap.page_size_min;
+    /// macOS `shm_open` uses `PSHMNAMLEN` (31 bytes including the leading
+    /// slash); Linux accepts much longer names. Use one buffer size and reject
+    /// platform-invalid names before calling into libc.
+    const max_shm_name_bytes = 108;
+    fn maxShmName() usize {
+        return if (builtin.os.tag == .macos) 31 else max_shm_name_bytes;
+    }
+
+    fn setCloexec(fd: posix.fd_t) void {
+        _ = std.c.fcntl(fd, @as(c_int, std.c.F.SETFD), @as(c_int, std.c.FD_CLOEXEC));
+    }
 
     pub fn create(config: Config) Error!Segment {
         if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.UnsupportedPlatform;
@@ -158,12 +172,13 @@ pub const Segment = struct {
     /// Attach to a named POSIX shared-memory segment.
     pub fn attachNamed(shm_name: []const u8) Error!Segment {
         if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.UnsupportedPlatform;
-        if (shm_name.len == 0 or shm_name.len >= 108 or shm_name[0] != '/') return error.InvalidName;
-        var name_buf: [108]u8 = [_]u8{0} ** 108;
+        if (shm_name.len == 0 or shm_name.len >= maxShmName() or shm_name[0] != '/') return error.InvalidName;
+        var name_buf: [max_shm_name_bytes]u8 = [_]u8{0} ** max_shm_name_bytes;
         @memcpy(name_buf[0..shm_name.len], shm_name);
         const flags: c_int = @intCast(@as(u32, @bitCast(std.c.O{ .ACCMODE = .RDWR })));
         const fd = std.c.shm_open(@ptrCast(&name_buf), flags, @as(c_uint, 0));
         if (fd < 0) return error.DoesNotExist;
+        setCloexec(fd);
         return attach(fd) catch |err| {
             _ = std.c.close(fd);
             return err;
@@ -189,6 +204,7 @@ pub const Segment = struct {
         if (probe.magic != abi.magic) return error.InvalidHeader;
         if (probe.abi_version != abi.abi_version) return error.VersionMismatch;
         if (!probe.isValid()) return error.InvalidHeader;
+        if (!layoutMatches(probe)) return error.InvalidHeader;
 
         const total_size = probe.total_size;
         const memory = try posix.mmap(
@@ -206,6 +222,7 @@ pub const Segment = struct {
 
         const header: *abi.SegmentHeader = @ptrCast(@alignCast(memory.ptr));
         if (!header.isValid()) return error.InvalidHeader;
+        if (!layoutMatches(header)) return error.InvalidHeader;
 
         return .{
             .fd = fd,
@@ -264,13 +281,21 @@ pub const Segment = struct {
         header.generation +%= 1;
         if (header.generation == 0) header.generation = 1;
         header.owner_pid = platform.pid();
-        const keep_flags = header.flags & (abi.Flags.spsc | abi.Flags.no_stats | abi.Flags.direct | abi.Flags.flat_free | abi.Flags.cached_ring | abi.Flags.compact_ring | abi.Flags.fanout);
+        // Preserve the `shared` bit: reclaim is normally performed by an
+        // attacher after the owner died, so peers still exist and must keep
+        // using the futex wake path. Dropping the bit would send publishers
+        // back to the process-local eventfd and lose cross-process wakeups.
+        const keep_flags = header.flags & (abi.Flags.shared | abi.Flags.spsc | abi.Flags.no_stats | abi.Flags.direct | abi.Flags.flat_free | abi.Flags.cached_ring | abi.Flags.compact_ring | abi.Flags.fanout);
         header.flags = abi.Flags.owner_alive | keep_flags;
 
         header.ring_head.store(0, .release);
         header.ring_tail.store(0, .release);
         header.wake_seq.store(0, .release);
         header.waiters.store(0, .release);
+        // A crashed owner may have died while holding the transient-local
+        // latch lock. Without this reset, the next publisher would spin
+        // forever in `Topic.latch`.
+        header.latch_lock.store(0, .release);
         header.published_count.store(0, .release);
         header.dropped_count.store(0, .release);
         header.free_count.store(header.block_count, .release);
@@ -279,6 +304,7 @@ pub const Segment = struct {
         header.latched_length.store(0, .release);
         header.last_publish_ns.store(0, .release);
         header.liveliness_ns.store(platform.epochNanos(), .release);
+        _ = header.membership_epoch.fetchAdd(1, .acq_rel);
         header.subscriber_count.store(0, .release);
         header.history_head.store(0, .release);
         header.history_count.store(0, .release);
@@ -455,13 +481,40 @@ pub const Segment = struct {
         };
     }
 
+    /// Recompute the layout from the header fields and require every offset to
+    /// match exactly. `isValid` proves the offsets are monotonic and aligned;
+    /// this check also rejects inconsistent padding and a hostile oversized
+    /// `total_size` before the full mapping is created.
+    fn layoutMatches(header: *const abi.SegmentHeader) bool {
+        const layout = abi.Layout.compute(
+            header.block_size,
+            header.block_count,
+            header.ring_capacity,
+            header.max_subscribers,
+            header.history_depth,
+            header.user_header_bytes,
+            header.payload_alignment,
+            page_size,
+        ) catch return false;
+        return layout.ring_offset == header.ring_offset and
+            layout.subscriber_offset == header.subscriber_offset and
+            layout.history_offset == header.history_offset and
+            layout.free_list_offset == header.free_list_offset and
+            layout.generation_offset == header.generation_offset and
+            layout.data_offset == header.data_offset and
+            layout.total_size == header.total_size;
+    }
+
     fn createNamedFd(shm_name: []const u8, size: u64) Error!posix.fd_t {
-        if (shm_name.len == 0 or shm_name.len >= 108 or shm_name[0] != '/') return error.InvalidName;
-        var name_buf: [108]u8 = [_]u8{0} ** 108;
+        if (shm_name.len == 0 or shm_name.len >= maxShmName() or shm_name[0] != '/') return error.InvalidName;
+        var name_buf: [max_shm_name_bytes]u8 = [_]u8{0} ** max_shm_name_bytes;
         @memcpy(name_buf[0..shm_name.len], shm_name);
+        // macOS rejects `O_CLOEXEC` in `shm_open` (EINVAL); set it with fcntl
+        // after the descriptor exists on every platform.
         const flags: c_int = @intCast(@as(u32, @bitCast(std.c.O{ .ACCMODE = .RDWR, .CREAT = true, .EXCL = true })));
         const fd = std.c.shm_open(@ptrCast(&name_buf), flags, @as(c_uint, 0o600));
         if (fd < 0) return error.CreateFailed;
+        setCloexec(fd);
         if (std.c.ftruncate(fd, @intCast(size)) != 0) {
             _ = std.c.close(fd);
             return error.TruncateFailed;
@@ -491,6 +544,7 @@ pub const Segment = struct {
                 @as(c_uint, 0o600),
             );
             if (fd < 0) return error.CreateFailed;
+            setCloexec(fd);
             // Unlink immediately: the descriptor stays valid and can be passed
             // with SCM_RIGHTS; the object disappears when the last fd closes.
             _ = std.c.shm_unlink(shm_name.ptr);
@@ -533,6 +587,8 @@ pub const Segment = struct {
         header.user_header_bytes = config.user_header_bytes;
         header.payload_alignment = config.payload_alignment;
         header.max_subscribers = config.max_subscribers;
+        header.subscriber_overflow = config.subscriber_overflow;
+        header.membership_epoch.store(0, .release);
         header.subscriber_offset = layout.subscriber_offset;
         header.subscriber_count.store(0, .release);
         header.history_depth = config.history_depth;
@@ -622,6 +678,7 @@ pub const Segment = struct {
         }
 
         if (!header.isValid()) return error.InvalidHeader;
+        if (!layoutMatches(header)) return error.InvalidHeader;
     }
 
     fn randomId() u32 {
@@ -659,6 +716,17 @@ test "segment: hostile header is rejected" {
     try std.testing.expectError(error.InvalidHeader, Segment.attachBorrowed(created.fd));
 }
 
+test "segment: inconsistent layout offsets are rejected" {
+    var created = try Segment.create(.{ .name = "commz-layout-mismatch", .block_size = 1024, .block_count = 16, .ring_capacity = 8 });
+    defer created.deinit();
+
+    const saved = created.header.data_offset;
+    created.header.data_offset += 64;
+    defer created.header.data_offset = saved;
+
+    try std.testing.expectError(error.InvalidHeader, Segment.attachBorrowed(created.fd));
+}
+
 test "segment: reclaim invalidates stale handles and resets queue" {
     var created = try Segment.create(.{ .name = "commz-reclaim", .block_size = 1024, .block_count = 16, .ring_capacity = 8 });
     defer created.deinit();
@@ -670,4 +738,17 @@ test "segment: reclaim invalidates stale handles and resets queue" {
     try std.testing.expectEqual(@as(u64, 0), created.header.ring_head.load(.acquire));
     try std.testing.expectEqual(@as(u64, 0), created.header.ring_tail.load(.acquire));
     try std.testing.expectEqual(created.header.block_count, created.header.free_count.load(.acquire));
+}
+
+test "segment: reclaim keeps the shared flag and clears a crashed latch lock" {
+    var created = try Segment.create(.{ .name = "commz-reclaim-shared", .block_size = 1024, .block_count = 8, .ring_capacity = 4 });
+    defer created.deinit();
+
+    created.header.flags |= abi.Flags.shared;
+    created.header.latch_lock.store(1, .release);
+    created.header.owner_pid = 999_999_999;
+    try created.reclaim(false);
+
+    try std.testing.expect(created.header.flags & abi.Flags.shared != 0);
+    try std.testing.expectEqual(@as(u32, 0), created.header.latch_lock.load(.acquire));
 }

@@ -463,6 +463,7 @@ pub const Arena = struct {
         const header = self.header;
         const mask = self.free_list_mask;
         var pos = header.free_head.load(.monotonic);
+        var spin: usize = 0;
         while (true) {
             var n: usize = 0;
             while (n < out.len) {
@@ -486,6 +487,12 @@ pub const Arena = struct {
                     _ = header.free_count.fetchSub(n, .acq_rel);
                 }
                 return n;
+            }
+            spin += 1;
+            if (spin & 0x3ff == 0) {
+                std.Thread.yield() catch {};
+            } else {
+                std.atomic.spinLoopHint();
             }
             pos = header.free_head.load(.monotonic);
         }
@@ -572,6 +579,7 @@ pub const Arena = struct {
         const header = self.header;
         const mask = self.free_list_mask;
         var pushed: usize = 0;
+        var spin: usize = 0;
         while (pushed < entries.len) {
             const pos = header.free_tail.load(.monotonic);
             var n: usize = 0;
@@ -582,9 +590,15 @@ pub const Arena = struct {
                 n += 1;
             }
             if (n == 0) {
-                std.atomic.spinLoopHint();
+                spin += 1;
+                if (spin & 0x3ff == 0) {
+                    std.Thread.yield() catch {};
+                } else {
+                    std.atomic.spinLoopHint();
+                }
                 continue;
             }
+            spin = 0;
             const new_pos = pos + @as(u64, @intCast(n));
             if (header.free_tail.cmpxchgWeak(pos, new_pos, .acq_rel, .monotonic) == null) {
                 var index: usize = 0;

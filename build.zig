@@ -1,12 +1,12 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
-const required_zig_version = "0.16.0";
-
 pub fn build(b: *std.Build) void {
     comptime {
-        if (!std.mem.eql(u8, builtin.zig_version_string, required_zig_version)) {
-            @compileError("commz requires Zig " ++ required_zig_version ++ "; found " ++ builtin.zig_version_string);
+        // Track the 0.16 release line rather than pinning a single patch
+        // release; the project targets Zig 0.16.x.
+        if (builtin.zig_version.major != 0 or builtin.zig_version.minor != 16) {
+            @compileError("commz requires Zig 0.16.x; found " ++ builtin.zig_version_string);
         }
     }
 
@@ -87,8 +87,11 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    b.installArtifact(cuda_helper);
-    run_unit_tests.step.dependOn(b.getInstallStep());
+    const install_cuda_helper = b.addInstallArtifact(cuda_helper, .{});
+    b.getInstallStep().dependOn(&install_cuda_helper.step);
+    // Unit tests only need the CUDA helper binary, not the library, demo,
+    // benchmark or CLI; depend on the narrow install step.
+    run_unit_tests.step.dependOn(&install_cuda_helper.step);
     run_unit_tests.setEnvironmentVariable("COMMZ_CUDA_IPC_HELPER", b.pathJoin(&.{ b.install_prefix, "bin", "commz-cuda-ipc-child" }));
 
     const cpzc = cpz_dep.artifact("cpzc");
@@ -150,6 +153,22 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_rpc_flatbuffers_tests.step);
     test_step.dependOn(&run_unit_tests.step);
     test_step.dependOn(&run_integration_tests.step);
+
+    const fuzz_tests = b.addTest(.{
+        .name = "commz-fuzz-tests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("test/fuzz.zig"),
+            .target = target,
+            .optimize = optimize,
+            .link_libc = true,
+            .imports = &.{
+                .{ .name = "commz", .module = commz },
+            },
+        }),
+    });
+    const run_fuzz_tests = b.addRunArtifact(fuzz_tests);
+    const fuzz_step = b.step("fuzz", "Run the bounded wire/ABI fuzz targets");
+    fuzz_step.dependOn(&run_fuzz_tests.step);
 
     // The benchmark is always built optimized so `zig build bench` produces
     // meaningful latency numbers without extra flags. When the CLI already
@@ -236,4 +255,13 @@ pub fn build(b: *std.Build) void {
         }),
     });
     b.installArtifact(broker_tool);
+
+    const fmt_paths: []const []const u8 = &.{ "build.zig", "src", "test", "bench", "examples", "tools" };
+    const fmt_step = b.step("fmt", "Format the source tree");
+    const fmt = b.addFmt(.{ .paths = fmt_paths });
+    fmt_step.dependOn(&fmt.step);
+
+    const fmt_check_step = b.step("fmt-check", "Check formatting without modifying files");
+    const fmt_check = b.addFmt(.{ .paths = fmt_paths, .check = true });
+    fmt_check_step.dependOn(&fmt_check.step);
 }

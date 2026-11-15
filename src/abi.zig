@@ -4,12 +4,16 @@
 //! widths, alignment and padding explicit; never place a host pointer in shared
 //! memory. Handles are `(segment_id, generation, offset, length)` tuples that
 //! must be validated against the segment header before use.
+//!
+//! Byte order is the host's native order. commz is single-host only, so every
+//! participant shares the same endianness; a cross-endian transport would need
+//! an explicit little-endian wire format.
 
 const std = @import("std");
 const builtin = @import("builtin");
 
 pub const abi_version: u32 = 1;
-pub const abi_version_minor: u32 = 12;
+pub const abi_version_minor: u32 = 13;
 
 /// "COMMZSHM" as a little-endian u64. Stored in native byte order, but the
 /// magic is byte-composed so it reads identically in a hex dump.
@@ -98,6 +102,10 @@ pub const subscriber_free: u32 = 0;
 /// slot until it becomes active, so the replay has a single producer.
 pub const subscriber_claiming: u32 = 1;
 pub const subscriber_active: u32 = 2;
+/// The subscriber is detaching. The publisher stops delivering; the detacher
+/// waits for in-flight publishers before draining the ring and freeing the
+/// slot.
+pub const subscriber_detaching: u32 = 3;
 
 /// Per-subscriber state for fan-out topics. One cache line per subscriber so
 /// the publisher's snapshot walk and each subscriber's ring indices do not
@@ -116,7 +124,11 @@ pub const SubscriberSlot = extern struct {
     /// Updated periodically by the subscriber; the TTL reaper uses it for
     /// same-process subscribers that disappeared without detaching.
     last_seen_ns: std.atomic.Value(u64),
-    _pad: [24]u8 = [_]u8{0} ** 24,
+    /// Number of publishers currently holding a reference to this slot. A
+    /// detacher flips the state to `subscriber_detaching` and waits for this
+    /// to reach zero before draining, which closes the drain/push race.
+    inflight: std.atomic.Value(u32),
+    _pad: [20]u8 = [_]u8{0} ** 20,
 
     pub fn initEmpty() SubscriberSlot {
         return .{
@@ -127,6 +139,7 @@ pub const SubscriberSlot = extern struct {
             .ring_head = std.atomic.Value(u64).init(0),
             .ring_tail = std.atomic.Value(u64).init(0),
             .last_seen_ns = std.atomic.Value(u64).init(0),
+            .inflight = std.atomic.Value(u32).init(0),
         };
     }
 };
@@ -248,8 +261,11 @@ pub const SegmentHeader = extern struct {
     free_head: std.atomic.Value(u64),
     free_count: std.atomic.Value(u64),
     /// Former ring head/tail slots. Ring head and tail now live on separate
-    /// cache lines to avoid producer/consumer false sharing.
-    _pad_ring: [16]u8 = [_]u8{0} ** 16,
+    /// cache lines to avoid producer/consumer false sharing. The first word
+    /// carries the creator's per-subscriber overflow policy so attached
+    /// fan-out subscribers use the same policy as the creator.
+    subscriber_overflow: u32 = 1,
+    _pad_ring: [12]u8 = [_]u8{0} ** 12,
     /// Maximum payload stored inline in a ring slot. Zero disables inline
     /// messages.
     inline_max_bytes: u16 = 0,
@@ -306,7 +322,10 @@ pub const SegmentHeader = extern struct {
     generation_offset: u64,
     /// Fan-out subscriber count. One means the legacy single-ring layout.
     max_subscribers: u32,
-    _pad_sub0: u32 = 0,
+    /// Monotonic membership version. Every subscriber claim, detach or reap
+    /// increments it so publishers refresh their slot snapshot even when the
+    /// active count stays the same (detach + attach in one interval).
+    membership_epoch: std.atomic.Value(u32),
     /// Offset of the `SubscriberSlot[max_subscribers]` table. Zero for the
     /// legacy single-subscriber layout.
     subscriber_offset: u64,
@@ -348,6 +367,7 @@ pub const SegmentHeader = extern struct {
             .free_tail = std.atomic.Value(u64).init(0),
             .generation_offset = 0,
             .max_subscribers = 1,
+            .membership_epoch = std.atomic.Value(u32).init(0),
             .subscriber_offset = 0,
             .subscriber_count = std.atomic.Value(u32).init(0),
             .history_depth = 0,
@@ -377,6 +397,10 @@ pub const SegmentHeader = extern struct {
         if (self.abi_version_minor != abi_version_minor) return false;
         if (self.header_size != segment_header_bytes) return false;
         if (self.block_size > max_block_size) return false;
+        // Block headers are accessed through `@alignCast`; an unaligned stride
+        // would trap in safe modes and produce misaligned atomics in fast
+        // modes. Reject hostile headers before mapping any block.
+        if (self.block_size % @alignOf(BlockHeader) != 0) return false;
         if (self.inline_max_bytes > inline_payload_capacity) return false;
         if (self.payload_alignment == 0 or !std.math.isPowerOfTwo(self.payload_alignment)) return false;
         const payload_offset = std.mem.alignForward(
@@ -410,6 +434,7 @@ pub const SegmentHeader = extern struct {
         if (!std.math.isPowerOfTwo(self.ring_capacity)) return false;
         if (self.ring_capacity < 2 or self.ring_capacity > max_ring_capacity) return false;
         if (self.max_subscribers == 0 or self.max_subscribers > max_fanout_subscribers) return false;
+        if (self.subscriber_overflow > 2) return false;
         const fanout = self.flags & Flags.fanout != 0;
         if (fanout != (self.max_subscribers > 1)) return false;
         if (fanout) {
@@ -435,16 +460,20 @@ pub const SegmentHeader = extern struct {
             if (self.history_depth > max_history_depth) return false;
             if (self.history_depth > self.ring_capacity) return false;
             if (self.history_offset < self.generation_offset) return false;
+            if (self.history_offset % @alignOf(MessageHandle) != 0) return false;
         } else if (self.history_offset != 0) {
             return false;
         }
         if (self.ring_offset < segment_header_bytes) return false;
+        if (self.ring_offset % @alignOf(RingSlot) != 0) return false;
         if (self.data_offset < self.ring_offset) return false;
+        if (self.data_offset % @alignOf(BlockHeader) != 0) return false;
         const ring_multiplier: u64 = if (fanout) self.max_subscribers else 1;
         const ring_slots = std.math.mul(u64, self.ring_capacity, ring_multiplier) catch return false;
         const ring_bytes = std.math.mul(u64, ring_slots, @sizeOf(RingSlot)) catch return false;
         const ring_end = std.math.add(u64, self.ring_offset, ring_bytes) catch return false;
         if (self.free_list_offset < ring_end) return false;
+        if (self.free_list_offset % @alignOf(FreeSlot) != 0) return false;
         const free_list_bytes = std.math.mul(u64, Layout.freeListCapacity(self.block_count), 16) catch
             return false;
         const free_list_end = std.math.add(u64, self.free_list_offset, free_list_bytes) catch return false;
@@ -515,6 +544,10 @@ pub const Layout = struct {
         );
         if (block_size < payload_offset + min_payload_capacity) return error.BlockSizeTooSmall;
         if (block_size > max_block_size) return error.BlockSizeTooLarge;
+        // Fixed-stride blocks place a `BlockHeader` at every multiple of
+        // `block_size`; an unaligned stride would make every second header
+        // misaligned and trap on `@alignCast`.
+        if (block_size % @alignOf(BlockHeader) != 0) return error.BlockSizeNotAligned;
         if (block_count == 0 or block_count > max_block_count) return error.InvalidBlockCount;
         if (!std.math.isPowerOfTwo(ring_capacity)) return error.RingCapacityNotPowerOfTwo;
         if (ring_capacity < 2 or ring_capacity > max_ring_capacity) return error.InvalidRingCapacity;
@@ -602,6 +635,8 @@ comptime {
     std.debug.assert(@alignOf(RingSlot) == 8);
     std.debug.assert(@sizeOf(FreeSlot) == 16);
     std.debug.assert(@alignOf(FreeSlot) == 8);
+    std.debug.assert(@sizeOf(SubscriberSlot) == 64);
+    std.debug.assert(@alignOf(SubscriberSlot) == 8);
     std.debug.assert(@offsetOf(SegmentHeader, "inline_max_bytes") == 184);
     std.debug.assert(@sizeOf(BlockHeader) == block_header_bytes);
     std.debug.assert(@alignOf(BlockHeader) == 8);
@@ -610,6 +645,7 @@ comptime {
     std.debug.assert(@offsetOf(SegmentHeader, "ring_offset") == 72);
     std.debug.assert(@offsetOf(SegmentHeader, "name") == 88);
     std.debug.assert(@offsetOf(SegmentHeader, "free_head") == 152);
+    std.debug.assert(@offsetOf(SegmentHeader, "subscriber_overflow") == 168);
     std.debug.assert(@offsetOf(SegmentHeader, "dropped_count") == 200);
     std.debug.assert(@offsetOf(SegmentHeader, "latched_offset") == 208);
     std.debug.assert(@offsetOf(SegmentHeader, "liveliness_ns") == 232);
@@ -636,6 +672,13 @@ test "abi: layout is page aligned and monotonic" {
     try std.testing.expect(layout.data_offset >= layout.ring_offset);
     try std.testing.expectEqual(@as(u64, 0), layout.total_size % 4096);
     try std.testing.expect(layout.total_size > layout.data_offset);
+}
+
+test "abi: unaligned block stride is rejected" {
+    try std.testing.expectError(
+        error.BlockSizeNotAligned,
+        Layout.compute(4097, 16, 16, 1, 0, 0, 8, 4096),
+    );
 }
 
 test "abi: cached ring flag requires spsc and block-only" {
