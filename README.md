@@ -10,10 +10,11 @@ iceoryx2-like local IPC and a minimal local RPC surface:
 - single-host device memory (DMA-BUF, CUDA IPC, topology, NVML).
 
 Platforms: Linux is the primary target. macOS is supported through
-`shm_open`/`mmap` shared memory, pipe-backed wakeups and the Unix-domain
-control plane (cross-compiled with `zig build -Dtarget=x86_64-macos`; not
-runtime-tested on this Linux host). Windows needs a handle-based shared-memory
-and named-pipe control-plane backend and is not enabled yet.
+`shm_open`/`mmap` shared memory, pipe-backed same-process wakeups, Darwin
+`__ulock_wait`/`__ulock_wake` cross-process wakeups and the Unix-domain control
+plane. The mainline unit tests and integration tests run natively on macOS;
+Windows needs a handle-based shared-memory and named-pipe control-plane backend
+and is not enabled yet.
 
 Cross-machine transport, gRPC, ROS2, Zenoh, MCAP and multi-node device adapters
 are **deferred**. Their source remains in the tree, but they are not exported,
@@ -50,16 +51,19 @@ Deferred:
 | Module | Status | Notes |
 | --- | --- | --- |
 | `shm/abi` | implemented | Versioned fixed-layout segment/block/ring/handle ABI with bounds validation |
-| `shm/segment` | implemented | `memfd_create` + `mmap(MAP_SHARED)`, attach-by-fd, pidfd owner liveness, stale reclaim |
+| `shm/segment` | implemented | `memfd_create` + `mmap(MAP_SHARED)` on Linux, `shm_open` on macOS, attach-by-fd, pidfd/`kill(pid,0)` owner liveness, stale reclaim preserving shared state, exact layout revalidation |
 | `shm/allocator` | implemented | Bounded allocator with a compact flat free list for volatile topics (8-byte SPSC entries, 16-byte MPMC sequence ring, no block-header write on publish), a contiguous flat SPSC generation array (MPMC keeps per-block headers to avoid false sharing), direct single-block handoff without a claim store, batch alloc/release, refcount + generation use-after-free guard, optional statistics counters |
 | `shm/ring` | implemented | Bounded Vyukov MPMC ring with 64-byte slots, inline payloads up to 32 B, reservation-based batch push/pop, a CAS-free SPSC fast path, and a compact cached SPSC mode that packs two handles per slot |
-| `shm/topic` | partial | loan/publish/take/release, direct single-block handoff (`spsc` + one block), compact cached SPSC ring (two handles per slot when no timestamp is consumed), inline small-message path, batch publish/take/release, overflow policies, keep-last depth, best-effort degradation, timeout/deadline take with cross-process futex wakeup, local eventfd wakeup, waiter-counted wake syscalls, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting; cross-process eventfd passing and zio adapter deferred |
-| `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, descriptor-leak resistance |
-| `ipc/wakeup` | implemented | eventfd adapter with signal/drain/poll for same-process event loops; cross-process fd passing deferred |
-| `core/participant` | partial | Local topic ownership only |
+| `shm/topic` | partial | loan/publish/take/release, direct single-block handoff (`spsc` + one block), compact cached SPSC ring (two handles per slot when no timestamp is consumed), inline small-message path, batch publish/take/release, overflow policies, keep-last depth, best-effort degradation, timeout/deadline take with Linux futex and macOS ulock cross-process wakeup, local eventfd/pipe wakeup, waiter-counted wake syscalls, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting, fan-out membership epochs, in-flight detach guards and persisted per-subscriber overflow; cross-process eventfd passing and zio adapter deferred |
+| `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, split-record reassembly, socket timeouts, QoS propagation and descriptor-leak resistance |
+| `ipc/wakeup` | implemented | eventfd/pipe adapter with signal/drain/poll for same-process event loops; cross-process fd passing deferred |
+| `ipc/event` | partial | Event IDs, notifier/listener and wait-set with Linux futex and macOS Darwin ulock cross-process wakeups; same-process wait-sets poll eventfd/pipe, shared wait-sets use bounded wait slices; cross-process eventfd passing deferred |
+| `core/participant` | partial | Local topic ownership, broker/filesystem-registry `createOrOpenTopic`, heartbeat and deinit/destroy unregister; no cross-process participant registry |
+| `core/endpoint` | scaffolded | Endpoint descriptor and reader/writer classification only; not wired into the participant lifecycle |
+| `core/service` | partial | Canonical service/method/config descriptors shared by `commz.rpc`; local transport lives in `rpc/local.zig` |
 | `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, automatic publish liveliness + manual heartbeat/lease expiry; no background liveliness timers |
-| `discovery/local` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, durable metadata snapshots; broker descriptor persistence absent |
-| `rpc` | partial | Local request/reply, deadline, spin-wait, zero-copy request loan and reply view, direct reply loan (`loanFinal`), raw/Cap'n Proto/FlatBuffers payload validation; streaming/cancel/capability and protobuf/Parquet/Arrow/gRPC deferred |
+| `discovery/local` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, durable metadata snapshots, daemonless filesystem registry listing; broker descriptor persistence absent |
+| `rpc` | partial | Local request/reply, deadline, spin-wait, zero-copy request loan and reply view, direct reply loan (`loanFinal`), fan-out reply topic for multiple clients, raw/Cap'n Proto/FlatBuffers payload validation; streaming/cancel/capability and protobuf/Parquet/Arrow/gRPC deferred |
 | `device` | partial | DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, NVML GPU probe; NCCL/NVSHMEM/GPUDirect deferred |
 
 ### Deferred modules
@@ -187,6 +191,10 @@ var attached = try commz.shm.Topic.attach(allocator, offer.fd, .{});
 (`<service>/request`, `<service>/reply`):
 
 - `Server` owns the two segments and dispatches method ids to handlers.
+- `service.Config.max_clients` controls reply fan-out. The default `1` keeps the
+  single-subscriber fast path; values above one create a fan-out reply topic so
+  every client receives every reply and filters by request id instead of
+  stealing another client's reply.
 - `Client` publishes a `wire.RequestHeader` + payload loan and receives a
   `wire.ReplyHeader` + payload sample. `call` is the unary helper;
   `sendRequest` / `receiveReply` allow split-phase use.
@@ -272,9 +280,19 @@ interconnects; commz only plans to adopt vendor APIs.
 ## Validation
 
 ```sh
-zig fmt .
+zig build fmt-check
 zig build test
+zig build fuzz
 ```
+
+Architecture and layer rules are in `docs/architecture.md`; the dated evidence
+index is `docs/validation/README.md`.
+
+`zig build fuzz` runs bounded randomized parser tests for control records,
+segment layout, RPC headers and message handles.
+
+`zig build fmt` formats the tree; `zig build fmt-check` verifies formatting
+without modifying files.
 
 The default gate covers:
 
@@ -283,13 +301,18 @@ The default gate covers:
   degradation, forged ring entries, timeout take, lifespan, transient-local
   latch, liveliness/deadline reporting.
 - SPSC ring fast path and single-block allocator fast path.
-- Eventfd signal/drain/poll, local publish wakeup and `takeBlocking` wakeup.
+- Fan-out membership epochs, detach in-flight guards, live-idle subscriber
+  retention, persisted per-subscriber overflow and late-joiner history.
+- Eventfd signal/drain/poll, event notifier/listener and wait-set, local
+  publish wakeup, Linux futex wakeup and macOS Darwin ulock cross-process
+  wakeup.
 - Zero-allocation assertion for the publish/take/release hot path.
-- UDS control records, `SCM_RIGHTS` transfer, fd-leak resistance, live/stale
-  socket paths.
+- UDS control records, split-record reassembly, `SCM_RIGHTS` transfer,
+  fd-leak resistance, live/stale socket paths.
 - Forked-child attach, cross-process publish/take, four-producer MPMC stress,
   crashed-owner reclaim.
-- Minimal RPC unary/deadline/codec paths and malformed/oversized requests.
+- Minimal RPC unary/deadline/codec paths, malformed/oversized requests and
+  multiple clients sharing a fan-out reply topic.
 - Generated `cpz` and `fbz` typed unary round trips.
 - Broker heartbeat refresh and TTL purge of expired registrations; registry
   metadata snapshots.
@@ -347,9 +370,8 @@ harness. iceoryx2 also provides dynamic ports, multiple endpoints, history/QoS
 and service management that the fixed SPSC benchmark does not exercise. The
 claim is a faster data plane and high batched throughput, not feature parity;
 see `docs/validation/2026-11-07-ipc-performance/iceoryx2-fair-comparison.md`.
-The remaining functional and performance gaps (fan-out, automatic discovery,
-event/blackboard patterns, RPC streaming, monitoring/CLI, typed payloads,
-bindings and platforms) are tracked in
+The remaining functional and performance gaps (event/blackboard patterns,
+typed payloads, C ABI/bindings, Windows and MPMC scaling) are tracked in
 `docs/validation/2026-11-07-ipc-performance/iceoryx2-gap-analysis.md`.
 Minimal RPC measured ~163-165 ns one-way at 64 B with `callView` or
 `loanRequest` + zero-copy reply view, ~246 ns for the copying client and
@@ -395,6 +417,18 @@ This is a microbenchmark, not a general claim of superiority. The low-latency
 numbers use a short spin window; an idle consumer can call `takeBlocking` (or
 set `spin_ns = 0`) to sleep on eventfd/futex with near-zero CPU, trading the
 ~100 ns hot path for microsecond wakeups.
+
+A 2026-11-15 macOS 26.6.2 (aarch64) smoke run measured 101 ns one-way for 64 B
+through the direct handoff, 158.5 M msgs/s at 64 B and 191.5 M msgs/s at 4 KiB
+through the throughput path, and 284 ns one-way for a two-subscriber fan-out.
+In the same-host comparison against iceoryx2 `bca7c77` (unpinned; iceoryx2's
+macOS affinity path was patched out), commz measured about 3.0x lower
+same-process latency and 2.1-2.5x lower cross-process latency; the raw commands
+and samples are in `docs/validation/2026-11-15-macos-iceoryx2/README.md`.
+The macOS per-iteration clock is too coarse for p50/p99, so those runs use
+`--total-timing`; see `bench/README.md` for commands and caveats. The Linux
+numbers below remain the reference comparison and predate the fan-out and
+macOS wakeup work.
 
 ## Dependencies
 

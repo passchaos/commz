@@ -1,6 +1,7 @@
 # commz vs iceoryx2: remaining gaps
 
-Date: 2026-11-08. Reference checkout: `/home/passchaos/Work/iceoryx2` at
+Date: 2026-11-08; updated 2026-11-15 after fan-out, discovery, RPC and macOS
+runtime work. Reference checkout: `/home/passchaos/Work/iceoryx2` at
 `69973dd2d`. commz state: `src/status.zig` and the tests in this tree.
 
 This document is a gap analysis, not a claim that either library is better
@@ -26,59 +27,53 @@ what it already leads on, and which gaps are worth closing first.
 
 | Area | iceoryx2 | commz | Impact | Priority |
 | --- | --- | --- | --- | --- |
-| Topology | n publishers to m subscribers; every subscriber gets every sample; per-subscriber buffer/history | one ring per topic; `Topic.subscriber()` returns another cursor over the same ring, so multiple subscribers compete instead of receiving a copy | A second subscriber silently steals samples. This is the biggest semantic gap. | P0 |
-| Service model / connect | `service_builder(...).create/open_or_create/open`; ports connect automatically by service name | topic segment + UDS control plane; the peer must receive the segment fd with `SCM_RIGHTS` and call `Topic.attach` | No automatic discovery/connect; every peer needs an out-of-band fd exchange. | P0 |
-| Dynamic ports / late joiners | ports can be created/dropped at runtime; history can be delivered to late joiners; max publisher/subscriber counts | fixed topic geometry at create; attach is manual; only one transient-local latch sample | Late joiners cannot request history; no port registry or liveness per port. | P0/P1 |
+| Topology | n publishers to m subscribers; every subscriber gets every sample; per-subscriber buffer/history | fan-out topics with per-subscriber rings (`Topic.subscribe()`), per-subscriber overflow, late-joiner history and dead-subscriber reaping; the legacy `Topic.subscriber()` remains a single work-sharing cursor | Fan-out semantics are implemented; the remaining gap is the broadcast-ring/per-cursor performance design and per-port registry. | P1 |
+| Service model / connect | `service_builder(...).create/open_or_create/open`; ports connect automatically by service name | topic segment + UDS control plane; broker and daemonless filesystem registry provide auto-connect by name; manual `SCM_RIGHTS` attach remains available | Automatic connect exists for both discovery modes; no global service/port model yet. | P1 |
+| Dynamic ports / late joiners | ports can be created/dropped at runtime; history can be delivered to late joiners; max publisher/subscriber counts | fixed topic geometry at create; fan-out subscriber slots and bounded history support late joiners; no per-port registry | Geometry is still fixed; late-joiner history is bounded and fan-out only. | P1 |
 | Messaging patterns | publish-subscribe, event, request-response (streaming responses), blackboard; pipeline planned | publish-subscribe + minimal request/reply | No event, blackboard or pipeline semantics; no first-class signal pattern. | P1 |
-| Request-response | multiple clients/servers, active requests, streaming responses, fire-and-forget, user headers, payload alignment, safe overflow, backpressure strategy | one request/reply path, deadline, zero-copy request loan and reply view, raw/capnp/flatbuffers validation | No streaming/cancel/fire-and-forget/multiple server semantics. Deferred by design, but a real product gap. | P1 |
-| Event pattern | `Notifier`/`Listener`, `EventId`, `WaitSet`, event multiplexing | `ipc/wakeup.EventFd` (same-process) + shared futex word (cross-process); no event IDs, no wait-set abstraction | No event-loop integration for cross-process peers; no signal fan-in. | P1 |
-| Monitoring / introspection | node/port monitoring, dead-node cleanup, health-monitoring example, `iox2-service`/`iox2-node`/`iox2-config`/`iox2-link` CLIs | `Topic.stats()`, discovery registry, owner pid/pidfd and manual `reclaim(force)` | No live topology view, no automatic dead-node cleanup, no CLI. | P1 |
+| Request-response | multiple clients/servers, active requests, streaming responses, fire-and-forget, user headers, payload alignment, safe overflow, backpressure strategy | request/reply with deadline, zero-copy request loan and reply view, streaming chunks, fire-and-forget, user headers/alignment, multiple servers and fan-out reply topics for multiple clients | Cancel, capability and pipelining remain deferred; active-request accounting is minimal. | P1 |
+| Event pattern | `Notifier`/`Listener`, `EventId`, `WaitSet`, event multiplexing | `ipc/wakeup.EventFd` (same-process) + Linux futex/macOS ulock shared word; `ipc/event` provides event IDs and a wait-set on Linux | Event IDs/wait-set are Linux-only; cross-process eventfd passing is deferred. | P1 |
+| Monitoring / introspection | node/port monitoring, dead-node cleanup, health-monitoring example, `iox2-service`/`iox2-node`/`iox2-config`/`iox2-link` CLIs | `Topic.stats()`, discovery registry/broker, `commz-cli` (broker and filesystem registry), owner pid/pidfd, `reapDeadTopics`/`reapDeadSubscribers` | No live topology view or background monitor loop; cleanup is explicit. | P1 |
 | Configuration / attributes | TOML config, global defaults, per-service settings, service attributes, domains, simulation clock | programmatic `CreateConfig`/`Qos` only | No config file, attributes or domain isolation. | P2 |
-| Typed payloads | arbitrary `ZeroCopySend` types, slices, user headers, alignment, FlatBuffers schema path | raw bytes; fixed block header; inline <= 32 B; RPC validates capnp/flatbuffers bytes | Users must encode/serialize themselves; no alignment or user-header API. | P1 |
-| QoS | history size, subscriber buffer size, safe overflow, max loaned/borrowed samples, max publishers/subscribers/nodes, backpressure | reliability, history keep_all/keep_last + depth, durability, deadline, lifespan, liveliness, overflow policies | commz has more policy names but less negotiation/enforcement (no per-subscriber buffer/history, no background timers). | P1 |
-| Crash recovery | monitoring tokens, `try_cleanup_dead_nodes`, stale resource cleanup, connection corruption handling | owner pid/pidfd, generation guards, manual `reclaim(force)` | Recovery is manual; a crashed owner can leave a topic unusable until a peer reclaims it. | P1 |
+| Typed payloads | arbitrary `ZeroCopySend` types, slices, user headers, alignment, FlatBuffers schema path | raw bytes; fixed block header; inline <= 32 B; application user headers and payload alignment; RPC validates capnp/flatbuffers bytes | Users must encode/serialize themselves; no generated typed topic API. | P1 |
+| QoS | history size, subscriber buffer size, safe overflow, max loaned/borrowed samples, max publishers/subscribers/nodes, backpressure | reliability, history keep_all/keep_last + depth, durability, deadline, lifespan, liveliness, overflow policies; fan-out overflow policy is persisted in the segment | No per-subscriber buffer/history negotiation and no background timers. | P1 |
+| Crash recovery | monitoring tokens, `try_cleanup_dead_nodes`, stale resource cleanup, connection corruption handling | owner pid/pidfd or `kill(pid,0)`, generation guards, `reclaim`/`reclaimIfStale`, dead-subscriber reaping, crashed latch-lock recovery | Recovery is still explicit; no automatic background monitor. | P1 |
 | Access control | service permissions (chmod/chown), config | UDS/memfd permissions only | No per-service ACL for multi-user hosts. | P2 |
 | Language bindings | Rust core + C, C++, Python bindings; cross-language examples | Zig only | No C ABI or bindings; limits adoption outside Project-Z. | P2 |
-| Platforms | Linux x86_64/aarch64/32-bit, macOS, Windows, FreeBSD, QNX; PoC Android/bare-metal/VxWorks | Linux (memfd, eventfd, pidfd, `SCM_RIGHTS`, futex); macOS via `shm_open` + pipe + Unix control plane (compile-checked); Windows pending handle-based mapping/named pipe | Windows and non-Unix targets remain a real gap. | P2 |
-| Tooling / ecosystem | examples for every pattern, book, CLI, CI, fuzzing, cross-language tests | unit/integration tests, benchmark, validation docs | Smaller ecosystem and less external validation. | P2 |
+| Platforms | Linux x86_64/aarch64/32-bit, macOS, Windows, FreeBSD, QNX; PoC Android/bare-metal/VxWorks | Linux (memfd, eventfd, pidfd, `SCM_RIGHTS`, futex); macOS via `shm_open`, pipe eventfd and Darwin ulock, runtime-tested; Windows pending handle-based mapping/named pipe | Windows and non-Unix targets remain a real gap. | P2 |
+| Tooling / ecosystem | examples for every pattern, book, CLI, CI, fuzzing, cross-language tests | unit/integration tests, `zig build fmt-check`, benchmark, validation docs, `commz-cli` for broker and filesystem registry | No fuzz target or C ABI; smaller ecosystem. | P2 |
 
-### Fan-out is a semantic difference, not just a missing feature
+### Fan-out status
 
-commz's `Topic` owns one queue. Two `Subscriber` values created from the same
-topic both pop from that queue, so a sample is delivered to exactly one of
-them. That is work-sharing, which is correct for request/reply but wrong for
-publish/subscribe. iceoryx2 gives each subscriber its own queue/cursor, so
-every subscriber sees every sample.
+Fan-out is implemented with per-subscriber queues: `Topic.subscribe()` claims a
+subscriber slot and gives each subscriber its own ring, so every subscriber
+receives every published sample. The implementation includes per-subscriber
+overflow, bounded late-joiner history, dead-subscriber reaping, membership
+epochs and in-flight detach guards. Compact SPSC fan-out rings can publish a
+whole batch with one head store per subscriber.
 
-Two designs can close this:
-
-1. **Broadcast ring with per-subscriber cursors.** The publisher writes each
-   sample once; every subscriber keeps its own tail in a shared subscriber
-   slot. A slow subscriber either skips to the oldest available sample or
-   blocks the reclaim watermark. This preserves commz's one-write publish and
-   zero-copy fan-out, and is the best fit for the current ring. It needs a
-   subscriber registry, a slow-subscriber policy and a min-tail watermark
-   before a block can be reused.
-2. **Per-subscriber queues.** The publisher pushes a handle into each
-   subscriber queue. This is simpler to reason about and gives independent
-   buffering/overflow, but costs one shared-memory write per subscriber and
-   more memory.
-
-The broadcast ring is the more interesting option for a performance-focused
-library; the per-subscriber queue is the lower-risk option.
+The remaining performance question is whether to replace per-subscriber queues
+with a broadcast ring plus per-subscriber cursors. The broadcast design writes
+each sample once and lets a slow subscriber skip or hold the reclaim watermark;
+it needs a min-tail watermark and a more complex slow-subscriber policy. The
+current per-subscriber queue is simpler and already correct; benchmark it
+before changing the data structure. The legacy `Topic.subscriber()` remains a
+single work-sharing cursor for request/reply-style topics and must not be used
+for publish/subscribe fan-out.
 
 ## Performance gaps
 
 | Dimension | Status | Evidence / next step |
 | --- | --- | --- |
 | 1:1 SPSC latency | commz leads | ring 240-246 ns vs iceoryx2 ipc 295-309 ns, local 270-280 ns; direct 68-90 ns. See `iceoryx2-fair-comparison.md`. |
+| macOS 1:1 latency | commz leads in the 2026-11-15 smoke comparison | same process 64 B: commz 101-106 ns vs iceoryx2 local 291-501 ns (median 320); cross process: 122-161 ns vs 275-349 ns (median 297). See `docs/validation/2026-11-15-macos-iceoryx2/README.md`. |
 | 1:1 throughput | commz leads | single-sample cross-process 13.8 M/s vs 2.54-2.70 M/s; batch 64 up to 137 M/s in-process. |
 | CPU per message | commz leads | ring 483 ns vs iceoryx2 632 ns task-clock per delivered message; blocked subscriber ~0 CPU. |
-| Fan-out cost | commz has no fan-out | iceoryx2 at 64 B, median of 3 runs: 291 ns with 0 extra subscribers, 352 ns with 2, 464 ns with 4 (non-receiving, safe overflow). Each additional subscriber adds roughly 30-45 ns to the publisher's round trip. A commz fan-out implementation must add per-subscriber work; the ~240 ns base leaves headroom. |
-| Memory efficiency | commz trades memory for speed | the benchmark rounds `block_size` to a power of two: 4 KiB payload -> 8 KiB block, 1 MiB -> 2 MiB block (~2x waste). Exact 64-byte-aligned blocks halve the segment but cost 2-5% latency because `Arena.blockIndex` divides for non-power-of-two sizes. Replace the division with a reciprocal-multiply index to get both. |
+| Fan-out cost | implemented, needs current-host measurement | per-subscriber queues; compact SPSC fan-out batches one head store per subscriber. The 2026-11-08 iceoryx2 reference measured 291 ns with 0 extra subscribers, 352 ns with 2 and 464 ns with 4; re-run `--fanout`/`--fanout-throughput` on the current host before comparing. |
+| Memory efficiency | exact blocks available | reciprocal-multiply block indexing makes non-power-of-two, 64-byte-aligned block sizes practical; the benchmark uses exact block sizes. |
 | MPMC scaling | potential gap | commz 2x2 74.4 M/s vs SPSC 137 M/s; the shared free-list and ring CAS are the contention points. Per-producer free-list caches/sharding could recover part of it. iceoryx2's multi-port scaling is not directly comparable (its benchmark's extra ports do not publish). |
 | Service/port lifecycle | commz leads on raw cost | commz `Topic.create` ~33 us, `dup+attach+deinit` ~12 us on this host. iceoryx2 service/port create/open measured milliseconds here, but the host's filesystem/load makes the absolute numbers noisy; the gap is structural (filesystem registry + monitoring vs memfd). |
-| Wakeup / event loop | functional gap | commz uses eventfd in-process and futex cross-process; it has no cross-process eventfd passing and no WaitSet/Reactor. Blocked-wakeup latency was not measured against iceoryx2; both end in a kernel wait, but commz cannot plug a cross-process subscriber into `epoll` yet. |
+| Wakeup / event loop | improved | eventfd/pipe in-process, Linux futex and macOS Darwin ulock cross-process; cross-process eventfd passing and a cross-process WaitSet/Reactor remain deferred. Re-measure blocked-wakeup latency on both platforms. |
 | Many-topic scaling | not measured | commz uses one memfd + one mapping + one eventfd per topic; iceoryx2 uses a filesystem service registry and per-service data segments. Compare fd count, RSS and create time at 100/1000 topics. |
 
 ## Where commz already leads
@@ -98,32 +93,36 @@ library; the per-subscriber queue is the lower-risk option.
 
 **P0 — make the topology correct**
 
-1. Subscriber registry + fan-out (broadcast ring with per-subscriber cursors,
-   or per-subscriber queues) and a slow-subscriber policy.
-2. Automatic connect: `open(name)` through the discovery broker returns the
-   segment fd and a port slot; remove the manual offer/attach requirement for
-   the common case.
-3. Dynamic ports and late-joiner history: per-port registration, liveness and
-   a bounded history replay.
+1. ~~Subscriber registry + fan-out~~ **done:** per-subscriber queues with
+   per-subscriber overflow, membership epochs, in-flight detach guards and
+   late-joiner history. A broadcast-ring/per-cursor variant remains an
+   optional performance experiment.
+2. ~~Automatic connect~~ **done:** broker and daemonless filesystem registry
+   both support `open(name)` and return the segment fd; manual attach remains
+   available.
+3. Dynamic ports: fan-out history and liveness are implemented, but topic
+   geometry is still fixed at create and there is no per-port registry.
 
 **P1 — match the common iceoryx2 feature surface**
 
 4. Event pattern (`Notifier`/`Listener` + event IDs) and a `WaitSet`-style
-   multiplexer; pass the eventfd over `SCM_RIGHTS` for cross-process epoll.
-5. Request-response: multiple clients/servers, streaming responses,
-   fire-and-forget, user headers and payload alignment.
-6. Monitoring/CLI: `commz topic list/stats`, live port topology, automatic
-   dead-owner cleanup.
-7. Typed payloads/user headers/alignment, and per-subscriber buffer/history/
-   safe-overflow QoS.
-8. Memory: reciprocal-multiply block indexing so exact block sizes are free;
-   then consider MPMC per-producer free-list caches.
+   multiplexer; Linux is implemented, macOS uses Darwin ulock for the shared
+   wake word. Cross-process eventfd passing remains deferred.
+5. ~~Request-response~~ **mostly done:** multiple servers, streaming,
+   fire-and-forget, user headers/alignment and multi-client fan-out replies
+   are implemented; cancel, capability and pipelining remain deferred.
+6. Monitoring/CLI: `commz-cli` supports broker and filesystem-registry listing,
+   stats and reap; live topology and a background monitor loop remain.
+7. Typed payloads: user headers/alignment are implemented; a generated typed
+   topic API is still missing. Per-subscriber overflow is persisted.
+8. ~~Memory: reciprocal-multiply block indexing~~ **done**; MPMC per-producer
+   free-list caches remain a possible optimization.
 
 **P2 — ecosystem and portability**
 
 9. Config file + service attributes/domains.
 10. Stable C ABI and bindings.
-11. macOS/Windows ports if the project scope expands beyond Linux.
+11. Windows port; macOS is implemented and runtime-tested for the mainline.
 12. Larger example/CI/fuzzing matrix.
 
 ## Caveats

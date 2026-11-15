@@ -402,3 +402,46 @@ p99/p999 results. `--cpu-base` can move the pair away from busy cores.
 - This is a single-producer/single-consumer, zero-copy microbenchmark. It does
   not cover multi-producer contention or large history depths. Do not
   generalize the result beyond this shape.
+
+## macOS validation (2026-11-15)
+
+Host: macOS 26.6.2 (aarch64), shared developer machine. The benchmark binary
+was built by `zig build`; the CPU pinning message is printed but macOS does not
+guarantee the requested affinity. Commands:
+
+```sh
+./zig-out/bin/commz-ipc-bench --payload 64 --iterations 1000000 --warmup 10000 --total-timing
+./zig-out/bin/commz-ipc-bench --payload 4096 --iterations 200000 --warmup 5000 --total-timing
+./zig-out/bin/commz-ipc-bench --payload 1048576 --iterations 20000 --warmup 1000 --total-timing
+./zig-out/bin/commz-ipc-bench --throughput --payload 64 --iterations 2000000
+./zig-out/bin/commz-ipc-bench --throughput --payload 4096 --iterations 1000000
+./zig-out/bin/commz-ipc-bench --fanout 2 --payload 64 --iterations 200000 --warmup 10000 --spins 5000000
+./zig-out/bin/commz-ipc-bench --fanout-throughput --fanout 2 --payload 64 --iterations 1000000
+```
+
+Observed (single run, indicative only):
+
+| Shape | Result |
+| --- | --- |
+| Direct handoff, 64 B, `--total-timing` | 203 ns RTT, 101 ns one-way |
+| Direct handoff, 4 KiB, `--total-timing` | 200 ns RTT, 100 ns one-way |
+| Direct handoff, 1 MiB, `--total-timing` | 218 ns RTT, 109 ns one-way |
+| Throughput, 64 B | 158.5 M msgs/s |
+| Throughput, 4 KiB | 191.5 M msgs/s |
+| Fan-out latency, 2 subscribers, 64 B | 569 ns publish-to-all RTT, 284 ns one-way |
+| Fan-out delivered throughput, 2 subscribers, 64 B, batch 64 | 28.5 M msgs/s |
+| MPMC throughput, 2 producers / 2 consumers, 64 B | 50.8 M msgs/s |
+| MPMC throughput, 4 producers / 4 consumers, 64 B | 62.9 M msgs/s |
+
+Per-iteration `p50`/`p99` are reported as 0 on macOS because the available clock
+resolution is coarser than one round trip; use `--total-timing` averages for
+latency and treat this table as a smoke-test baseline, not a cross-platform
+claim. Re-run on the target host and governor before quoting numbers.
+
+Same-host iceoryx2 `bca7c77` measured 291-501 ns one-way (median 320) for
+same-process 64 B `local`, and 275-349 ns (median 297) across a real process
+boundary; commz measured 101-106 ns and 122-161 ns respectively in the same
+session. The iceoryx2 macOS benchmark needed its affinity/priority calls
+removed because its own affinity path panics on 18-core macOS. See
+`docs/validation/2026-11-15-macos-iceoryx2/README.md` for commands, raw samples
+and caveats.
