@@ -359,6 +359,9 @@ pub const LocalReader = struct {
         participant.mutex.lock();
         defer participant.mutex.unlock();
         if (!self.isEnabled()) return;
+        // Reliable writers keep an RTPS receive window; reuse it so a sample
+        // that also arrived over UDP is not delivered twice.
+        if (!participant.noteLocalSampleLocked(writer_guid, sn)) return;
         self.maybePurgeExpiredLocked(null);
         const offset = self.arena.items.len;
         try self.arena.appendSlice(participant.gpa, payload);

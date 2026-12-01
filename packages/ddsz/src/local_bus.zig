@@ -39,12 +39,22 @@ pub const Bus = struct {
     registry_dir: []u8,
     entries: std.StringHashMapUnmanaged(*Entry) = .empty,
     mutex: std.atomic.Mutex = .unlocked,
+    /// Payload budget used when the writer does not advertise a type size.
+    default_max_payload: u32,
+    /// Upper bound for one topic's data area (block_size * block_count).
+    block_budget: u64,
     /// Samples published into local IPC topics.
     published: u64 = 0,
     /// Samples delivered to local readers through IPC.
     received: u64 = 0,
 
-    pub fn create(allocator: std.mem.Allocator, domain_id: u32, registry_dir: ?[]const u8) !*Bus {
+    pub fn create(
+        allocator: std.mem.Allocator,
+        domain_id: u32,
+        registry_dir: ?[]const u8,
+        default_max_payload: u32,
+        block_budget: u64,
+    ) !*Bus {
         const dir = if (registry_dir) |value|
             try allocator.dupe(u8, value)
         else
@@ -59,6 +69,8 @@ pub const Bus = struct {
             .domain_id = domain_id,
             .registry = discovery.fs_registry.Registry.init(allocator, dir),
             .registry_dir = dir,
+            .default_max_payload = default_max_payload,
+            .block_budget = block_budget,
         };
         return bus;
     }
@@ -88,7 +100,7 @@ pub const Bus = struct {
     }
 
     pub fn registerReader(self: *Bus, reader: *LocalReader) void {
-        const entry = self.ensureEntry(reader.topic_name, reader.type_name, mapReaderQos(reader.qos), 0) catch return;
+        const entry = self.ensureEntry(reader.topic_name, reader.type_name, mapReaderQos(reader.qos), reader.type_max_size) catch return;
         var subscriber = entry.topic.subscribe() catch {
             entry.degraded = true;
             return;
@@ -132,13 +144,24 @@ pub const Bus = struct {
         const ipc_name = try std.fmt.allocPrint(self.allocator, "ddsz_{d}_{x}", .{ self.domain_id, hash });
         defer self.allocator.free(ipc_name);
 
-        const block_size: u64 = @max(@as(u64, 4096), @as(u64, max_payload) + header_len + 256);
-        const depth: u64 = @max(@as(u64, qos.depth), 8);
+        // Prefer the writer's advertised type size. Dynamic/raw writers leave
+        // it at zero, so fall back to the participant's payload budget.
+        const payload_hint: u64 = if (max_payload != 0) max_payload else self.default_max_payload;
+        const block_size: u64 = @max(@as(u64, 4096), payload_hint + header_len + 256);
+        // The IPC ring is a transport buffer, not the DDS history; a deep QoS
+        // depth must not turn into a huge mapping.
+        const depth: u64 = @min(@max(@as(u64, qos.depth), 8), 1024);
+        // Keep one topic's data area bounded: a deep reliable history must not
+        // turn into a multi-gigabyte mapping when blocks are large.
+        const max_blocks: u64 = @max(@as(u64, 8), self.block_budget / block_size);
+        const block_count: u64 = @min(@max(depth * 2, 8), max_blocks);
+        // The ring requires a power-of-two capacity; the block pool does not.
+        const ring_capacity: u64 = @max(@as(u64, 2), std.math.floorPowerOfTwo(u64, block_count));
         const opened = self.registry.createOrOpen(ipc_name, .{
             .name = ipc_name,
             .block_size = block_size,
-            .block_count = depth * 2,
-            .ring_capacity = depth * 2,
+            .block_count = block_count,
+            .ring_capacity = ring_capacity,
             .qos = qos,
             .max_subscribers = 8,
             .subscriber_overflow = .drop_oldest,
@@ -174,28 +197,28 @@ pub const Bus = struct {
         return entry;
     }
 
-    /// Publish one sample to local readers. Returns false when no local topic
-    /// exists, the payload does not fit, or the IPC queue is full; the caller
-    /// then keeps the UDP/TCP path.
-    pub fn publish(
+    fn entryFor(self: *Bus, writer: *LocalWriter) ?*Entry {
+        self.lock();
+        const entry = self.entries.get(writer.topic_name);
+        if (entry) |value| {
+            if (value.degraded or !std.mem.eql(u8, value.type_name, writer.type_name)) {
+                self.mutex.unlock();
+                return null;
+            }
+        }
+        self.mutex.unlock();
+        return entry;
+    }
+
+    fn publishEntry(
         self: *Bus,
+        target: *Entry,
         writer: *LocalWriter,
         payload: []const u8,
         sn: types.SequenceNumber,
         timestamp: types.Timestamp,
         inline_qos: []const u8,
     ) bool {
-        self.lock();
-        const entry = self.entries.get(writer.topic_name);
-        if (entry) |value| {
-            if (value.degraded or !std.mem.eql(u8, value.type_name, writer.type_name)) {
-                self.mutex.unlock();
-                return false;
-            }
-        }
-        self.mutex.unlock();
-        const target = entry orelse return false;
-
         var publisher = target.topic.publisher();
         var loan = publisher.loan() catch return false;
         const total = header_len + inline_qos.len + payload.len;
@@ -218,10 +241,53 @@ pub const Bus = struct {
         return true;
     }
 
+    /// Publish one sample to local readers. Returns false when no local topic
+    /// exists, the payload does not fit, or the IPC queue is full; the caller
+    /// then keeps the UDP/TCP path.
+    pub fn publish(
+        self: *Bus,
+        writer: *LocalWriter,
+        payload: []const u8,
+        sn: types.SequenceNumber,
+        timestamp: types.Timestamp,
+        inline_qos: []const u8,
+    ) bool {
+        const target = self.entryFor(writer) orelse return false;
+        return self.publishEntry(target, writer, payload, sn, timestamp, inline_qos);
+    }
+
+    /// Publish a contiguous sequence number range. Returns the number of
+    /// samples accepted; the caller only skips the UDP path for local readers
+    /// when every sample made it into shared memory. A preflight against the
+    /// free-block counter keeps partial batches rare, and any gap is repaired
+    /// by the regular reliable ACKNACK path.
+    pub fn publishBatch(
+        self: *Bus,
+        writer: *LocalWriter,
+        payloads: []const []const u8,
+        first_sn: types.SequenceNumber,
+        timestamp: types.Timestamp,
+        inline_qos: []const u8,
+    ) usize {
+        if (payloads.len == 0) return 0;
+        const target = self.entryFor(writer) orelse return 0;
+        if (target.topic.header.free_count.load(.acquire) < payloads.len) return 0;
+        var published: usize = 0;
+        for (payloads, 0..) |payload, index| {
+            const sn = types.SequenceNumber.fromI64(first_sn.toI64() + @as(i64, @intCast(index)));
+            if (!self.publishEntry(target, writer, payload, sn, timestamp, inline_qos)) break;
+            published += 1;
+        }
+        return published;
+    }
+
     /// Drain local IPC topics into their readers. Called from `Participant.step`.
     pub fn poll(self: *Bus) void {
+        const Ack = struct { reader: *LocalReader, writer_guid: types.Guid };
+        var acks: [32]Ack = undefined;
+        var ack_count: usize = 0;
+
         self.lock();
-        defer self.mutex.unlock();
         var iterator = self.entries.valueIterator();
         while (iterator.next()) |entry_ptr| {
             const entry = entry_ptr.*;
@@ -240,8 +306,29 @@ pub const Bus = struct {
                     const related = parseRelatedIdentity(inline_qos);
                     slot.reader.enqueueLocal(payload, header.sn, header.writer_guid, header.timestamp, related) catch continue;
                     self.received += 1;
+                    // Reliable writers still need an ACKNACK so their history
+                    // can be released and `waitForHistorySpace` can unblock.
+                    // One cumulative ACK per writer per poll is enough.
+                    if (slot.reader.qos.isReliable()) {
+                        var known = false;
+                        for (acks[0..ack_count]) |ack| {
+                            if (ack.reader == slot.reader and ack.writer_guid.eql(header.writer_guid)) {
+                                known = true;
+                                break;
+                            }
+                        }
+                        if (!known and ack_count < acks.len) {
+                            acks[ack_count] = .{ .reader = slot.reader, .writer_guid = header.writer_guid };
+                            ack_count += 1;
+                        }
+                    }
                 }
             }
+        }
+        self.mutex.unlock();
+
+        for (acks[0..ack_count]) |ack| {
+            ack.reader.participant.ackLocalDelivery(ack.reader, ack.writer_guid);
         }
     }
 };

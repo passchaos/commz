@@ -1225,66 +1225,82 @@ IPC topic (`packages/ipc` shared memory) and delivers it directly to local
 readers, skipping the RTPS/UDP data path. Both participants must enable it and
 share the registry directory. The benchmark harness enables it with
 `DDSZ_BENCH_LOCAL_IPC=1`; the registry directory is `/tmp/ddsz-bench-<pid>`.
+`DDSZ_BENCH_IPC_PAYLOAD` overrides the local block payload budget (default
+64 KiB) for writers without an XTypes type size.
 
 Host and build: NVIDIA Jetson Thor (aarch64), Linux 6.8.12-1021-rt-tegra,
-12 CPUs, `performance` governor, Zig 0.16.0, `ReleaseFast`, best-effort QoS,
-both participants in one process.
-
-Commands:
+12 CPUs, `performance` governor, Zig 0.16.0, `ReleaseFast`, both participants
+in one process. The commands below use the build step so the benchmark runs
+the freshly built artifact (a stale `zig-out/bin` copy is easy to pick up
+otherwise):
 
 ```sh
-BIN=zig-out/bin/ddsz-bench
-$BIN latency-sync 130 10000
-DDSZ_BENCH_LOCAL_IPC=1 $BIN latency-sync 130 10000
-$BIN latency 131 300
-DDSZ_BENCH_LOCAL_IPC=1 $BIN latency 131 300
-$BIN throughput-stepped 125 3 64 32
-DDSZ_BENCH_LOCAL_IPC=1 $BIN throughput-stepped 125 3 64 32
-$BIN throughput 120 3 64 32
-DDSZ_BENCH_LOCAL_IPC=1 $BIN throughput 120 3 64 32
+ZB=/nav_env/Temp/zig-aarch64-linux-0.16.0/zig
+$ZB build bench -Doptimize=ReleaseFast -- latency-sync 130 10000
+DDSZ_BENCH_LOCAL_IPC=1 $ZB build bench -Doptimize=ReleaseFast -- latency-sync 130 10000
+$ZB build bench -Doptimize=ReleaseFast -- latency 131 300
+DDSZ_BENCH_LOCAL_IPC=1 $ZB build bench -Doptimize=ReleaseFast -- latency 131 300
+$ZB build bench -Doptimize=ReleaseFast -- throughput-stepped 125 2 64 32
+DDSZ_BENCH_LOCAL_IPC=1 $ZB build bench -Doptimize=ReleaseFast -- throughput-stepped 125 2 64 32
+$ZB build bench -Doptimize=ReleaseFast -- throughput-stepped-batch 128 2 64 32
+DDSZ_BENCH_LOCAL_IPC=1 $ZB build bench -Doptimize=ReleaseFast -- throughput-stepped-batch 128 2 64 32
+DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_IPC_PAYLOAD=2097152 \
+  $ZB build bench -Doptimize=ReleaseFast -- throughput-stepped 125 2 1048576 4
 ```
 
-Ping-pong latency, both participants driven by `step(0)` (10000 samples):
+Ping-pong latency, both participants driven by `step(0)` (10000 samples,
+best-effort):
 
 | Path | min | mean | p50 | p99 |
 | --- | --- | --- | --- | --- |
-| UDP | 6.67 us | 7.49 us | 7.07 us | 8.18 us |
-| Shared memory | 2.98 us | 3.12 us | **3.07 us** | **4.89 us** |
+| UDP | 6.57 us | 7.41 us | 7.01 us | 8.38 us |
+| Shared memory | 3.04 us | 3.18 us | **3.11 us** | **4.89 us** |
 
-Shared memory cuts p50 by 57% and p99 by 40%. The local bus counters confirmed
+Shared memory cuts p50 by 56% and p99 by 42%. The local bus counters confirmed
 all 10000 ping samples were delivered through IPC (`published=10000
 received=10000`).
 
 Ping-pong latency with the background reactor and application `take`
-(`latency` mode, 300 samples): UDP p50 6.93 us / p99 9.24 us; shared memory
-p50 **1055.89 us** / p99 **1064.51 us**. `Bus.poll` only runs inside
+(`latency` mode, 300 samples): UDP p50 7.01 us / p99 12.24 us; shared memory
+p50 **1056.25 us** / p99 **1358.61 us**. `Bus.poll` only runs inside
 `Participant.step`, and an IPC publish does not wake the reactor's `ppoll`;
 delivery waits for the application-poll lease (~1 ms). The fast path currently
-requires a step-driven consumer.
+requires a step-driven consumer; threaded consumers should not enable it until
+the eventfd wakeup is wired through discovery.
 
 Single-write throughput (`throughput-stepped`, both participants stepped by the
-caller, single `write` calls, 3 s):
+caller, single `write` calls, 2 s):
 
 | Payload | UDP | Shared memory | Speedup |
 | --- | --- | --- | --- |
-| 64 B | 336k samples/s, 20.5 MiB/s | **1.23M samples/s, 75.1 MiB/s** | 3.7x |
-| 1 KiB | 317k samples/s, 309 MiB/s | **1.18M samples/s, 1149 MiB/s** | 3.7x |
-| 3500 B | 279k samples/s, 933 MiB/s | **1.07M samples/s, 3583 MiB/s** | 3.8x |
-| 4096 B | 276k samples/s, 1078 MiB/s | 267k samples/s, 1045 MiB/s | fallback |
-| 64 KiB | 38.0k samples/s, 2377 MiB/s | 38.1k samples/s, 2382 MiB/s | fallback |
+| 64 B | 340k samples/s, 20.8 MiB/s | **1.22M samples/s, 74.4 MiB/s** | 3.6x |
+| 1 KiB | 326k samples/s, 318 MiB/s | **1.20M samples/s, 1168 MiB/s** | 3.7x |
+| 3500 B | 279k samples/s, 931 MiB/s | **1.06M samples/s, 3539 MiB/s** | 3.8x |
+| 4 KiB | 272k samples/s, 1063 MiB/s | **1.01M samples/s, 3961 MiB/s** | 3.7x |
+| 64 KiB | 38.7k samples/s, 2419 MiB/s | **210k samples/s, 13121 MiB/s** | 5.4x |
+| 1 MiB (budget 2 MiB) | 2.6k samples/s, 2615 MiB/s | **11.0k samples/s, 10978 MiB/s** | 4.2x |
 
-The 4096 B and 64 KiB rows published nothing to the local bus
-(`published=0`): a writer created without XTypes `type_info` advertises
-`type_max_size = 0`, so the local bus creates a 4 KiB block (3976 B usable
-payload after the 56-byte envelope). Larger samples fall back to UDP and pay a
-small publish-attempt overhead.
+Batch writes (`throughput-stepped-batch`, `writeBatch`, 2 s):
 
-Batch writes are not on the local fast path yet: `writeBatch` goes through
-`writeUserBatchAt`, which does not publish to the local bus. The 64 B
-batch-32 `throughput` mode measured 5.14M samples/s over UDP and 5.16M
-samples/s with `local_ipc` enabled, i.e. no change.
+| Payload | UDP | Shared memory | Speedup |
+| --- | --- | --- | --- |
+| 64 B | **4.08M samples/s, 249 MiB/s** | 2.70M samples/s, 165 MiB/s | 0.66x |
+| 1 KiB | 2.41M samples/s, 2353 MiB/s | **2.50M samples/s, 2440 MiB/s** | 1.04x |
+| 4 KiB | 981k samples/s, 3831 MiB/s | **1.85M samples/s, 7238 MiB/s** | 1.9x |
+| 64 KiB | 38.7k samples/s, 2416 MiB/s | **210k samples/s, 13153 MiB/s** | 5.4x |
 
-Reliable QoS is not usable on the local fast path yet: local readers receive
-no heartbeats and do not ACK, so the writer history fills and
-`throughput-stepped-reliable` fails with `error.Timeout`. Only best-effort
-same-host delivery is currently accelerated end to end.
+The batched UDP path amortizes one syscall over 32 samples and wins for 64 B
+batches; shared memory wins from 4 KiB upwards. The IPC ring is a transport
+buffer: its depth is capped at 2048 slots and the whole topic data area is
+capped by `local_ipc_block_budget` (default 64 MiB), so a deep DDS history does
+not create a huge mapping. Writers created without XTypes `type_info` use
+`local_ipc_max_payload` (default 64 KiB); larger payloads need the budget
+raised, and otherwise fall back to UDP.
+
+Reliable QoS works on the fast path: local readers send a cumulative ACKNACK
+after draining the IPC ring, which releases writer history and unblocks
+`waitForHistorySpace`. `throughput-stepped-reliable` at 64 B measured **319k
+samples/s over UDP versus 1.01M samples/s over shared memory (3.2x, zero
+loss)**; the run previously failed with `error.Timeout`. Samples that also
+arrive over UDP are deduplicated through the RTPS receive window. Protected
+writers keep every sample on the encrypted RTPS path.

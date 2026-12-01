@@ -16,10 +16,29 @@ Set `Config.local_ipc = true` on both peers (and optionally
 `local_ipc_registry_dir`) to publish user data into a per-topic shared-memory
 IPC topic. Matched readers whose locator is on this host receive the sample
 through `packages/ipc` and skip the UDP/TCP data path; remote peers keep normal
-RTPS. The fast path covers single writes (`writeUserSample` /
-`writeUserInline`, including related-sample-identity inline QoS); batch writes
-still use the RTPS path. Both ends must enable the option and share the IPC
-registry directory (default `/tmp/commz-ddsz-<uid>-<domain>`).
+RTPS. Both ends must enable the option and share the IPC registry directory
+(default `/tmp/commz-ddsz-<uid>-<domain>`).
+
+- The fast path covers single writes (`writeUserSample` / `writeUserInline`,
+  including related-sample-identity inline QoS) and `writeBatch`.
+- Reliable writers keep their history on the RTPS side. Local readers send a
+  cumulative ACKNACK after draining the IPC ring, so acknowledged history is
+  released and `waitForHistorySpace` unblocks without heartbeats on the data
+  path. Reliable samples that also arrive over UDP are deduplicated through the
+  same receive window.
+- Block size follows the writer's XTypes `type_max_size` when known;
+  otherwise `Config.local_ipc_max_payload` (default 64 KiB) is used.
+  `Config.local_ipc_block_budget` (default 64 MiB) caps one topic's data area,
+  and the IPC ring depth is capped independently of the DDS history depth.
+- Protected writers (DDS-Security) stay on the encrypted RTPS path; the local
+  bus is plaintext.
+- The local bus is polled from `Participant.step`. A publish does not wake a
+  reactor blocked in `ppoll`, so low-latency consumers should drive `step`
+  themselves; threaded consumers currently see delivery bounded by the reactor
+  poll interval (about 1 ms with the application-poll lease). Batch writes of
+  small samples are faster over the batched UDP path on loopback; the shared
+  memory path wins for single writes and for batches at 1 KiB and above (see
+  `bench/RESULTS.md`).
 
 ## Status
 

@@ -26,10 +26,13 @@ var bench_drain_count: bool = false;
 var bench_local_ipc: bool = false;
 var bench_local_ipc_dir_buf: [64]u8 = undefined;
 var bench_local_ipc_dir: ?[]const u8 = null;
+/// Local bus block budget for writers without an XTypes type size.
+var bench_local_ipc_max_payload: u32 = 64 * 1024;
 
 fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
     config.local_ipc = bench_local_ipc;
     config.local_ipc_registry_dir = bench_local_ipc_dir;
+    config.local_ipc_max_payload = bench_local_ipc_max_payload;
 }
 
 fn printMode() void {
@@ -44,6 +47,7 @@ fn usage() void {
         \\usage: ddsz-bench <throughput|latency|discovery|security> [arg...]
         \\  throughput [domain] [seconds] [payload_bytes] [batch]
         \\  throughput-stepped [domain] [seconds] [payload_bytes] [batch]
+        \\  throughput-stepped-batch [domain] [seconds] [payload_bytes] [batch]
         \\  throughput-stepped-reliable [domain] [seconds] [payload_bytes] [batch]
         \\  latency    [domain] [samples]
         \\  ping-wait  [domain] [samples]
@@ -312,9 +316,8 @@ fn throughput(
 }
 
 /// Single-threaded throughput: both participants are driven by `step(0)` from
-/// the caller, so the local bus is polled on every iteration. The writer uses
-/// single-sample `write` calls, which is the path the shared-memory fast path
-/// accelerates (batch writes still go through RTPS).
+/// the caller, so the local bus is polled on every iteration. `batch_writes`
+/// selects `writeBatch`; otherwise each sample uses a single `write` call.
 fn throughputStepped(
     gpa: std.mem.Allocator,
     domain: u32,
@@ -322,6 +325,7 @@ fn throughputStepped(
     payload_size: usize,
     batch_size: usize,
     reliable: bool,
+    batch_writes: bool,
 ) !void {
     printMode();
     const size = @max(payload_size, 12);
@@ -408,9 +412,13 @@ fn throughputStepped(
         for (payloads) |payload| {
             std.mem.writeInt(u32, @constCast(payload[4..8]), seq, .little);
             seq +%= 1;
-            try writer.write(payload);
-            written += 1;
         }
+        if (batch_writes) {
+            try writer.writeBatch(payloads);
+        } else {
+            for (payloads) |payload| try writer.write(payload);
+        }
+        written += batch;
         try p2.step(0);
         received += reader.drainCount(gpa);
     }
@@ -424,9 +432,13 @@ fn throughputStepped(
         for (payloads) |payload| {
             std.mem.writeInt(u32, @constCast(payload[4..8]), seq, .little);
             seq +%= 1;
-            try writer.write(payload);
-            written += 1;
         }
+        if (batch_writes) {
+            try writer.writeBatch(payloads);
+        } else {
+            for (payloads) |payload| try writer.write(payload);
+        }
+        written += batch;
         try p2.step(0);
         received += reader.drainCount(gpa);
         step_rounds += 1;
@@ -1730,6 +1742,9 @@ pub fn main(init: std.process.Init.Minimal) !void {
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_LOCAL_IPC")) |text| {
         bench_local_ipc = !std.mem.eql(u8, text, "0");
     }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_IPC_PAYLOAD")) |text| {
+        bench_local_ipc_max_payload = std.fmt.parseInt(u32, text, 10) catch bench_local_ipc_max_payload;
+    }
     if (bench_local_ipc) {
         bench_local_ipc_dir = std.fmt.bufPrint(&bench_local_ipc_dir_buf, "/tmp/ddsz-bench-{d}", .{
             std.os.linux.getpid(),
@@ -1746,13 +1761,19 @@ pub fn main(init: std.process.Init.Minimal) !void {
         const seconds = try parseU64(args.next(), 5);
         const payload_size: usize = @intCast(try parseU64(args.next(), 256));
         const batch_size: usize = @intCast(try parseU64(args.next(), 32));
-        try throughputStepped(gpa, domain, seconds, payload_size, batch_size, false);
+        try throughputStepped(gpa, domain, seconds, payload_size, batch_size, false, false);
     } else if (std.mem.eql(u8, mode, "throughput-stepped-reliable")) {
         const domain: u32 = @intCast(try parseU64(args.next(), 126));
         const seconds = try parseU64(args.next(), 5);
         const payload_size: usize = @intCast(try parseU64(args.next(), 256));
         const batch_size: usize = @intCast(try parseU64(args.next(), 32));
-        try throughputStepped(gpa, domain, seconds, payload_size, batch_size, true);
+        try throughputStepped(gpa, domain, seconds, payload_size, batch_size, true, false);
+    } else if (std.mem.eql(u8, mode, "throughput-stepped-batch")) {
+        const domain: u32 = @intCast(try parseU64(args.next(), 128));
+        const seconds = try parseU64(args.next(), 5);
+        const payload_size: usize = @intCast(try parseU64(args.next(), 256));
+        const batch_size: usize = @intCast(try parseU64(args.next(), 32));
+        try throughputStepped(gpa, domain, seconds, payload_size, batch_size, false, true);
     } else if (std.mem.eql(u8, mode, "throughput-reliable")) {
         const domain: u32 = @intCast(try parseU64(args.next(), 124));
         const seconds = try parseU64(args.next(), 5);

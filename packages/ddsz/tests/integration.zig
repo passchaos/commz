@@ -14990,3 +14990,131 @@ test "local IPC accelerates same-host user data" {
     try std.testing.expect(p1.local_bus.?.published > 0);
     try std.testing.expect(p2.local_bus.?.received > 0);
 }
+
+test "local IPC reliable history is released by ACKs" {
+    const allocator = std.testing.allocator;
+    const dir = try std.fmt.allocPrint(allocator, "/tmp/ddsz-local-ack-{d}", .{std.os.linux.getpid()});
+    defer allocator.free(dir);
+
+    var p1 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 149,
+        .name = "local-ipc-ack-writer",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+    });
+    defer p1.deinit();
+    var p2 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 149,
+        .name = "local-ipc-ack-reader",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+    });
+    defer p2.deinit();
+
+    try pumpUntilDiscovered(&p1, &p2, 3000);
+
+    const writer = try p1.createWriter("ddsz/local-ipc-ack", "TestSample", .{
+        .qos = .{
+            .reliability = .{ .kind = .reliable },
+            .history = .{ .kind = .keep_last, .depth = 64 },
+        },
+    });
+    const reader = try p2.createReader("ddsz/local-ipc-ack", "TestSample", .{
+        .qos = .{
+            .reliability = .{ .kind = .reliable },
+            .history = .{ .kind = .keep_last, .depth = 64 },
+        },
+    });
+    try pumpUntilMatched(writer, reader, &p1, &p2, 3000);
+
+    const payload = try makePayload(allocator, 0x600DF00D);
+    defer allocator.free(payload);
+
+    // More samples than the writer history depth: the writes only continue
+    // when the reader's local ACKs release acknowledged history.
+    const total: usize = 256;
+    const chunk: usize = 32;
+    var sent: usize = 0;
+    var received_count: usize = 0;
+    const deadline = types.monotonicNanos() + 10 * std.time.ns_per_s;
+    while (received_count < total and types.monotonicNanos() < deadline) {
+        var i: usize = 0;
+        while (i < chunk and sent < total) : (i += 1) {
+            try writer.write(payload);
+            sent += 1;
+        }
+        try p2.step(1);
+        try p1.step(1);
+        while (reader.take(allocator)) |sample| {
+            allocator.free(sample.payload);
+            received_count += 1;
+        }
+    }
+    try std.testing.expectEqual(total, received_count);
+    try std.testing.expect(p1.local_bus.?.published >= total);
+    try std.testing.expect(p2.local_bus.?.received >= total);
+}
+
+test "local IPC batch writes stay on shared memory" {
+    const allocator = std.testing.allocator;
+    const dir = try std.fmt.allocPrint(allocator, "/tmp/ddsz-local-batch-{d}", .{std.os.linux.getpid()});
+    defer allocator.free(dir);
+
+    var p1 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 150,
+        .name = "local-ipc-batch-writer",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+    });
+    defer p1.deinit();
+    var p2 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 150,
+        .name = "local-ipc-batch-reader",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+    });
+    defer p2.deinit();
+
+    try pumpUntilDiscovered(&p1, &p2, 3000);
+
+    const writer = try p1.createWriter("ddsz/local-ipc-batch", "TestSample", .{
+        .qos = .{
+            .reliability = .{ .kind = .best_effort },
+            .history = .{ .kind = .keep_last, .depth = 128 },
+        },
+    });
+    const reader = try p2.createReader("ddsz/local-ipc-batch", "TestSample", .{
+        .qos = .{
+            .reliability = .{ .kind = .best_effort },
+            .history = .{ .kind = .keep_last, .depth = 128 },
+        },
+    });
+    try pumpUntilMatched(writer, reader, &p1, &p2, 3000);
+
+    const payload = try makePayload(allocator, 0x0BADF00D);
+    defer allocator.free(payload);
+    var batch: [64][]const u8 = undefined;
+    for (&batch) |*entry| entry.* = payload;
+    try writer.writeBatch(&batch);
+
+    const deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    var received_count: usize = 0;
+    while (received_count < batch.len and types.monotonicNanos() < deadline) {
+        try p1.step(1);
+        try p2.step(1);
+        while (reader.take(allocator)) |sample| {
+            allocator.free(sample.payload);
+            received_count += 1;
+        }
+    }
+    try std.testing.expectEqual(batch.len, received_count);
+    try std.testing.expect(p1.local_bus.?.published >= batch.len);
+}

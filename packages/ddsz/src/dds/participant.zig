@@ -299,6 +299,13 @@ pub const Config = struct {
     /// Local IPC registry directory. Null uses
     /// `/tmp/commz-ddsz-<uid>-<domain>`.
     local_ipc_registry_dir: ?[]const u8 = null,
+    /// Payload budget for local IPC topics when the writer does not advertise
+    /// an XTypes type size. Bounds the per-sample shared-memory block.
+    local_ipc_max_payload: u32 = 64 * 1024,
+    /// Upper bound for one local IPC topic's data area. Deep histories are
+    /// clamped to this budget so a large block size cannot create a huge
+    /// mapping.
+    local_ipc_block_budget: u64 = 64 * 1024 * 1024,
     /// DDSI domain tag. Participants only discover each other when their tags
     /// are identical; the empty tag only matches other untagged participants.
     /// The slice must outlive the participant.
@@ -2288,7 +2295,13 @@ pub const Participant = struct {
         }
 
         if (config.local_ipc) {
-            self.local_bus = local_bus_mod.Bus.create(gpa, config.domain_id, config.local_ipc_registry_dir) catch null;
+            self.local_bus = local_bus_mod.Bus.create(
+                gpa,
+                config.domain_id,
+                config.local_ipc_registry_dir,
+                config.local_ipc_max_payload,
+                config.local_ipc_block_budget,
+            ) catch null;
         }
 
         // Announce immediately; the first step also refreshes this.
@@ -9173,10 +9186,12 @@ pub const Participant = struct {
         const matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
         self.mutex.unlock();
 
-        const local_published = if (self.local_bus) |bus|
-            bus.publish(writer, payload, sn, timestamp, effective_qos)
-        else
-            false;
+        // Protected writers keep every sample on the encrypted RTPS path;
+        // the shared-memory bus is plaintext.
+        const local_published = if (self.local_bus) |bus| blk: {
+            if (writer.security != null) break :blk false;
+            break :blk bus.publish(writer, payload, sn, timestamp, effective_qos);
+        } else false;
 
         for (matched) |reader| {
             const locator = reader.locator orelse continue;
@@ -9933,10 +9948,12 @@ pub const Participant = struct {
         const matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
         self.mutex.unlock();
 
-        const local_published = if (self.local_bus) |bus|
-            bus.publish(writer, payload, sn, timestamp, if (inline_qos) |qos_bytes| qos_bytes else &.{})
-        else
-            false;
+        // Protected writers keep every sample on the encrypted RTPS path;
+        // the shared-memory bus is plaintext.
+        const local_published = if (self.local_bus) |bus| blk: {
+            if (writer.security != null) break :blk false;
+            break :blk bus.publish(writer, payload, sn, timestamp, if (inline_qos) |qos_bytes| qos_bytes else &.{});
+        } else false;
 
         for (matched) |reader| {
             const locator = reader.locator orelse continue;
@@ -10043,9 +10060,25 @@ pub const Participant = struct {
         const matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
         self.mutex.unlock();
 
+        // Same-host readers can take the whole batch from shared memory. Only
+        // skip their UDP copy when every sample was accepted; a short batch
+        // falls back to RTPS and the reliable ACKNACK path repairs any gap.
+        const local_published = if (self.local_bus) |bus| blk: {
+            if (writer.security != null) break :blk false;
+            const published = bus.publishBatch(
+                writer,
+                payloads,
+                types.SequenceNumber.fromI64(first_sn),
+                timestamp,
+                inline_qos orelse &.{},
+            );
+            break :blk published == payloads.len;
+        } else false;
+
         for (matched) |reader| {
             const locator = reader.locator orelse continue;
             const dest = self.addressForLocator(locator) orelse continue;
+            if (local_published and self.isLocalLocator(locator)) continue;
             self.sendUserBatchTo(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, first_sn, inline_qos, payloads, timestamp, reader.protected) catch {};
             if (reader.reliable) {
                 self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now_ns);
@@ -11215,6 +11248,61 @@ pub const Participant = struct {
                 result.ack_final,
             ) catch {};
         }
+    }
+
+    /// Record a locally delivered sample in the writer's receive window.
+    /// Returns false when the sample was already delivered. The participant
+    /// mutex must be held. Best-effort writers have no window and always
+    /// accept; the RTPS receive path applies the same rule.
+    pub fn noteLocalSampleLocked(self: *Participant, writer_guid: types.Guid, sn: types.SequenceNumber) bool {
+        const endpoint = self.endpointForWriterLocked(writer_guid) orelse return true;
+        if (endpoint.kind != .writer or endpoint.reliability != .reliable) return true;
+        const rx = endpoint.ensureRx(self.gpa) catch return true;
+        return rx.note(sn.toI64());
+    }
+
+    /// Send a cumulative ACKNACK for samples delivered through the local bus.
+    /// Reliable writers keep history and heartbeat bookkeeping on the RTPS
+    /// side; this ACK releases that history without duplicating the data path.
+    pub fn ackLocalDelivery(self: *Participant, reader: *LocalReader, writer_guid: types.Guid) void {
+        var dest: ?transport.Address = null;
+        var ack_set: types.SequenceNumberSet = undefined;
+        var ack_count: i32 = 0;
+        var send = false;
+        var protected = false;
+        self.mutex.lock();
+        if (self.endpointForWriterLocked(writer_guid)) |endpoint| {
+            if (endpoint.kind == .writer and endpoint.reliability == .reliable) {
+                if (endpoint.rx) |rx| {
+                    ack_set = rx.missingSet();
+                    ack_count = rx.nextCount();
+                    send = true;
+                }
+            }
+        }
+        if (send) {
+            for (reader.matched.items) |matched| {
+                if (!matched.guid.eql(writer_guid)) continue;
+                if (matched.locator) |locator| dest = self.addressForLocator(locator);
+                protected = matched.protected;
+                break;
+            }
+        }
+        self.mutex.unlock();
+        const target = dest orelse return;
+        if (!send or protected) return;
+        const final = ack_set.num_bits == 0;
+        if (final and reader.qos.disable_positive_acks) return;
+        self.sendAckNack(
+            self.userSocketFor(target).*,
+            target,
+            writer_guid.prefix,
+            reader.guid.entity,
+            writer_guid.entity,
+            &ack_set,
+            ack_count,
+            final,
+        ) catch {};
     }
 
     /// Deliver data-available notifications and wake blocked waiters. Runs
