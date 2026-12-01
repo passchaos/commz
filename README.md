@@ -136,11 +136,12 @@ These modules are retained for later work but are not in `src/root.zig`, not in
 | Milestone | State |
 | --- | --- |
 | 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, cross-process futex wakeup, local eventfd wakeup, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
-| 2. Minimal local RPC | Partial: request/reply, deadline, raw/Cap'n Proto/FlatBuffers payload validation; streaming/cancel/capability deferred |
+| 2. Minimal local RPC | Partial: request/reply, deadline, raw/Cap'n Proto payload validation; FlatBuffers and streaming/cancel/capability deferred |
 | 3. Local discovery | Partial: registry + UDS broker + TTL purge + metadata snapshots; descriptor persistence absent |
 | 4. Device memory | Partial: DMA-BUF, CUDA IPC, topology model, NVML; NCCL/NVSHMEM/GPUDirect deferred |
 | 5. QoS | Partial: policy values + transient-local latch + deadline/liveliness reporting; no background timers |
-| 6. Deferred expansion | Not started: cross-machine transport, gRPC, ROS2, Zenoh, MCAP, multi-node device adapters |
+| 6. Package split and unified middleware | Implemented: `ipc`/`discovery`/`device` packages, DDS local IPC fast path, ROS 2 package, backend-selecting `Middleware` |
+| 7. Deferred expansion | Not started: cross-machine transport, gRPC, Zenoh, MCAP, multi-node device adapters |
 
 ## Local IPC design (implemented milestone)
 

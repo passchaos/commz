@@ -155,7 +155,8 @@ src/
 3. `commz.discovery`：本地 registry + UDS broker + TTL purge + 元数据快照。
 4. `commz.device`：DMA-BUF、CUDA IPC、拓扑模型、NVML。
 5. `commz.qos`：QoS 值、overflow/history/durability/deadline/lifespan/liveliness。
-6. deferred 评估：跨机 transport、gRPC、ROS2、Zenoh、MCAP、NCCL/NVSHMEM/GPUDirect。
+6. 包拆分与统一中间件：`packages/ipc`、`packages/discovery`、`packages/device`、`packages/ddsz`（含同机 IPC fast path）、`packages/ros2-client`，以及 `src/middleware.zig`。
+7. deferred 评估：跨机 transport、gRPC、Zenoh、MCAP、NCCL/NVSHMEM/GPUDirect。
 
 ## 验证策略
 
@@ -182,4 +183,5 @@ src/
 - 补齐最小 RPC 的 deadline 测试、payload 校验覆盖和错误路径。
 - 补齐 discovery broker 的 descriptor 持久化与 TTL 边界测试。
 - 设备侧继续完善 DMA-BUF/CUDA IPC；NCCL/NVSHMEM/GPUDirect 保持 deferred。
-- 跨机 transport、gRPC、ROS2、Zenoh、MCAP 仅在明确重新扩大范围后再恢复。
+- 跨机 transport、gRPC、Zenoh、MCAP 仅在明确重新扩大范围后再恢复。
+- 继续完善 `Middleware` 的 service/action 统一抽象、DDS/ROS2 的 local IPC 覆盖范围（batch/action 路径）以及各 package 的独立测试。
