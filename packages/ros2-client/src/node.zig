@@ -19,6 +19,8 @@ pub const NodeOptions = struct {
     start_parameter_services: bool = true,
     /// Allow setting parameters that were not declared first.
     allow_undeclared_parameters: bool = false,
+    /// Subscribe to `/clock` for simulation time.
+    enable_clock: bool = true,
 };
 
 const RosoutPublisher = pubsub.Publisher(msg.rcl_interfaces.msg.Log, msg.rcl_interfaces.msg.LogTypeName);
@@ -35,6 +37,9 @@ pub const Node = struct {
     /// `Node` value moves.
     parameter_state: *parameters.State,
     parameter_services: ?*parameters.Services = null,
+    clock: ?pubsub.Subscription(msg.rosgraph_msgs.msg.Clock, msg.rosgraph_msgs.msg.ClockTypeName) = null,
+    /// Latest `/clock` value. Only used when `use_sim_time` is true.
+    sim_time: time.Time = .{},
 
     pub fn init(
         context: *context_mod.Context,
@@ -91,10 +96,19 @@ pub const Node = struct {
                 &context.local_graph,
             );
         }
+        if (options.enable_clock) {
+            node.clock = try node.createSubscription(
+                msg.rosgraph_msgs.msg.Clock,
+                msg.rosgraph_msgs.msg.ClockTypeName,
+                "/clock",
+                qos.subscription_default,
+            );
+        }
         return node;
     }
 
     pub fn deinit(self: *Node) void {
+        if (self.clock) |*clock| clock.deinit();
         if (self.parameter_services) |services| {
             services.deinit();
             self.context.allocator.destroy(services);
@@ -334,6 +348,7 @@ pub const Node = struct {
         else
             ddsz.rtps.types.monotonicNanos() + @as(i64, timeout_ms) * std.time.ns_per_ms;
         while (true) {
+            _ = try self.pollClock();
             if (try self.pollParameterServices()) continue;
             const now = ddsz.rtps.types.monotonicNanos();
             if (now >= deadline) return;
@@ -343,17 +358,47 @@ pub const Node = struct {
         }
     }
 
-    /// Wall-clock ROS time.
+    /// Current ROS time: the latest `/clock` value when `use_sim_time` is
+    /// set, otherwise the wall clock.
     pub fn timeNow(self: *Node) time.Time {
+        if (self.parameter_state.use_sim_time) return self.sim_time;
+        return time.now();
+    }
+
+    /// Wall-clock time regardless of `use_sim_time`.
+    pub fn timeNowNotSimulated(self: *Node) time.Time {
         _ = self;
         return time.now();
+    }
+
+    /// Latest value received on `/clock`.
+    pub fn simTime(self: *Node) time.Time {
+        return self.sim_time;
+    }
+
+    /// Update the simulation clock without a `/clock` message (tests or a
+    /// custom clock source).
+    pub fn setSimTime(self: *Node, value: time.Time) void {
+        self.sim_time = value;
+    }
+
+    /// Drain queued `/clock` samples. Returns true when the clock advanced.
+    pub fn pollClock(self: *Node) !bool {
+        const clock = if (self.clock) |*value| value else return false;
+        var updated = false;
+        var sample: msg.rosgraph_msgs.msg.Clock = .{};
+        while (try clock.take(&sample)) {
+            self.sim_time = .{ .sec = sample.clock.sec, .nanosec = sample.clock.nanosec };
+            updated = true;
+        }
+        return updated;
     }
 
     /// Publish a log message on `/rosout`, honoring the node's log level.
     pub fn log(self: *Node, level: msg.LogLevel, message: []const u8) !void {
         if (@intFromEnum(level) < @intFromEnum(self.options.log_level)) return;
         const publisher = if (self.rosout) |*value| value else return;
-        const stamp = time.now();
+        const stamp = self.timeNow();
         try publisher.publish(.{
             .stamp = .{ .sec = stamp.sec, .nanosec = stamp.nanosec },
             .level = @intFromEnum(level),

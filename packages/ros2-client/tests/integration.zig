@@ -591,3 +591,61 @@ test "action client and server exchange goal, feedback, result and cancel" {
     defer ddsz.cdr.freeDecoded(@TypeOf(result2), &result2, gpa);
     try std.testing.expectEqual(ros2.action.GoalStatusEnum.canceled, result2.status);
 }
+
+test "/clock updates simulation time when use_sim_time is set" {
+    const gpa = std.testing.allocator;
+    var publisher_context = try ros2.Context.init(gpa, .{
+        .domain_id = 190,
+        .name = "clock_publisher",
+        .start_reactor = false,
+    });
+    defer publisher_context.deinit();
+    var listener_context = try ros2.Context.init(gpa, .{
+        .domain_id = 190,
+        .name = "clock_listener",
+        .start_reactor = false,
+    });
+    defer listener_context.deinit();
+    try waitForDiscovery(&publisher_context, &listener_context, 10000);
+
+    var publisher_node = try publisher_context.newNode(try ros2.NodeName.init("/", "clock_pub"), .{
+        .enable_rosout = false,
+        .start_parameter_services = false,
+        .enable_clock = false,
+    });
+    defer publisher_node.deinit();
+    var listener_node = try listener_context.newNode(try ros2.NodeName.init("/", "clock_sub"), .{
+        .enable_rosout = false,
+        .start_parameter_services = false,
+    });
+    defer listener_node.deinit();
+
+    try listener_node.setParameter("use_sim_time", .{ .boolean = true });
+    var publisher = try publisher_node.createPublisher(
+        ros2.msg.rosgraph_msgs.msg.Clock,
+        ros2.msg.rosgraph_msgs.msg.ClockTypeName,
+        "/clock",
+        ros2.qos.publisher_default,
+    );
+    defer publisher.deinit();
+
+    const deadline = ddsz.rtps.types.monotonicNanos() + 10 * std.time.ns_per_s;
+    while (ddsz.rtps.types.monotonicNanos() < deadline and publisher.matchedSubscriptions() == 0) {
+        try publisher_context.step(5);
+        try listener_context.step(5);
+    }
+    try std.testing.expect(publisher.matchedSubscriptions() > 0);
+
+    try publisher.publish(.{ .clock = .{ .sec = 1234, .nanosec = 5678 } });
+    while (ddsz.rtps.types.monotonicNanos() < deadline and listener_node.simTime().sec != 1234) {
+        try listener_context.step(5);
+        _ = try listener_node.pollClock();
+    }
+    const simulated = listener_node.simTime();
+    try std.testing.expectEqual(@as(i32, 1234), simulated.sec);
+    try std.testing.expectEqual(@as(u32, 5678), simulated.nanosec);
+    const now = listener_node.timeNow();
+    try std.testing.expectEqual(@as(i32, 1234), now.sec);
+    try std.testing.expectEqual(@as(u32, 5678), now.nanosec);
+    try std.testing.expect(listener_node.timeNowNotSimulated().sec > 1_600_000_000);
+}

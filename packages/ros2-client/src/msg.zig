@@ -38,6 +38,15 @@ pub const std_msgs = struct {
     };
 };
 
+pub const rosgraph_msgs = struct {
+    pub const msg = struct {
+        pub const Clock = struct {
+            clock: builtin_interfaces.msg.Time = .{},
+        };
+        pub const ClockTypeName = "rosgraph_msgs::msg::dds_::Clock_";
+    };
+};
+
 pub const rcl_interfaces = struct {
     pub const msg = struct {
         /// Log level values used by `rcl_interfaces/msg/Log`.

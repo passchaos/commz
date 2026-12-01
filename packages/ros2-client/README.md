@@ -29,6 +29,8 @@ Implemented:
   service types (`SendGoal`, `GetResult`), `action_msgs/CancelGoal`,
   feedback and transient-local goal status topics, and goal/cancel/result
   operations;
+- `/clock` simulation time: a `rosgraph_msgs/Clock` subscription, `simTime`,
+  `pollClock` and `Node.timeNow` honoring the `use_sim_time` parameter;
 - single-threaded context mode (`ContextOptions.start_reactor = false`) for
   event loops that drive `Context.step` themselves;
 - ROS 2 QoS profiles (default, sensor data, services, rosout, parameter
@@ -58,10 +60,13 @@ Verified against ROS 2 Humble:
   against `examples/fibonacci_action_server.zig`;
 - `examples/fibonacci_action_client.zig` against an `rclpy` Fibonacci action
   server, and an `rclpy` action client against the Zig action server, with
-  both `rmw_cyclonedds_cpp` and `rmw_fastrtps_cpp`.
+  both `rmw_cyclonedds_cpp` and `rmw_fastrtps_cpp`;
+- `ros2 topic pub /clock rosgraph_msgs/msg/Clock` against
+  `examples/sim_time_listener.zig`, which reports simulated time through
+  `Node.timeNow`.
 
-Next: `/clock` simulation and `ros_discovery_info` based remote node names /
-`ros2 param` node lookup.
+Next: `ros_discovery_info` based remote node names / `ros2 param` node
+lookup.
 
 ## Pub/sub example
 
