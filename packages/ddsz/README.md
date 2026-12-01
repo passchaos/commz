@@ -32,13 +32,17 @@ RTPS. Both ends must enable the option and share the IPC registry directory
   and the IPC ring depth is capped independently of the DDS history depth.
 - Protected writers (DDS-Security) stay on the encrypted RTPS path; the local
   bus is plaintext.
-- The local bus is polled from `Participant.step`. A publish does not wake a
-  reactor blocked in `ppoll`, so low-latency consumers should drive `step`
-  themselves; threaded consumers currently see delivery bounded by the reactor
-  poll interval (about 1 ms with the application-poll lease). Batch writes of
-  small samples are faster over the batched UDP path on loopback; the shared
-  memory path wins for single writes and for batches at 1 KiB and above (see
-  `bench/RESULTS.md`).
+- A participant with `local_ipc` creates a tiny wake topic. Readers register
+  it in the registry directory, writers bump the reader's shared futex word
+  after a publish, and a dedicated wake thread drains the IPC topics and
+  signals the participant eventfd. A reactor blocked in `ppoll` therefore
+  wakes immediately, and threaded consumers measured p50 14 us (was 1056 us
+  before the wake channel; UDP is 7 us). The wake thread starts with `start()`
+  and stops with `stop()`; applications that drive `step` themselves do not
+  need it.
+- Batch writes of small samples are faster over the batched UDP path on
+  loopback; the shared memory path wins for single writes and for batches at
+  1 KiB and above (see `bench/RESULTS.md`).
 
 ## Status
 

@@ -1261,12 +1261,21 @@ all 10000 ping samples were delivered through IPC (`published=10000
 received=10000`).
 
 Ping-pong latency with the background reactor and application `take`
-(`latency` mode, 300 samples): UDP p50 7.01 us / p99 12.24 us; shared memory
-p50 **1056.25 us** / p99 **1358.61 us**. `Bus.poll` only runs inside
-`Participant.step`, and an IPC publish does not wake the reactor's `ppoll`;
-delivery waits for the application-poll lease (~1 ms). The fast path currently
-requires a step-driven consumer; threaded consumers should not enable it until
-the eventfd wakeup is wired through discovery.
+(`latency` mode, 1000 samples, 150 ms warmup so writers discover the wake
+registrations): UDP p50 6.95 us / p99 8.87 us; shared memory p50 **14.23 us** /
+p99 **21.07 us** (one 283 us outlier). Before the wake channel the same mode
+measured 1056 us / 1359 us, because `Bus.poll` only runs inside
+`Participant.step` and an IPC publish did not wake the reactor's `ppoll`.
+Each participant with `local_ipc` now creates a tiny wake topic; readers
+register it in the registry directory, writers bump its shared futex word
+after a publish, and a dedicated wake thread drains the IPC topics and signals
+the participant eventfd. The wake thread starts with `start()` and stops with
+`stop()`; step-driven consumers do not need it.
+
+Threaded throughput with the wake thread (`throughput`, `writeBatch`, 3 s):
+64 B batch-32 measured 4.95M samples/s over UDP and 4.76M samples/s over
+shared memory (within run-to-run noise); 4 KiB batch-32 measured 1.26M
+samples/s in both configurations.
 
 Single-write throughput (`throughput-stepped`, both participants stepped by the
 caller, single `write` calls, 2 s):

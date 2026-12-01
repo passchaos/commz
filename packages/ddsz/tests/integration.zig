@@ -15118,3 +15118,63 @@ test "local IPC batch writes stay on shared memory" {
     try std.testing.expectEqual(batch.len, received_count);
     try std.testing.expect(p1.local_bus.?.published >= batch.len);
 }
+
+test "local IPC wakes an idle reactor" {
+    const allocator = std.testing.allocator;
+    const dir = try std.fmt.allocPrint(allocator, "/tmp/ddsz-local-wake-{d}", .{std.os.linux.getpid()});
+    defer allocator.free(dir);
+
+    var p1 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 151,
+        .name = "local-ipc-wake-writer",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 500,
+        .lease_duration_ms = 3000,
+    });
+    defer p1.deinit();
+    var p2 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 151,
+        .name = "local-ipc-wake-reader",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 500,
+        .lease_duration_ms = 3000,
+    });
+    defer p2.deinit();
+
+    try pumpUntilDiscovered(&p1, &p2, 3000);
+    const writer = try p1.createWriter("ddsz/local-ipc-wake", "TestSample", .{
+        .qos = .{ .reliability = .{ .kind = .best_effort } },
+    });
+    const reader = try p2.createReader("ddsz/local-ipc-wake", "TestSample", .{
+        .qos = .{ .reliability = .{ .kind = .best_effort } },
+    });
+    try pumpUntilMatched(writer, reader, &p1, &p2, 3000);
+
+    try p1.start();
+    defer p1.stop();
+    try p2.start();
+    defer p2.stop();
+
+    // Let the writer discover the reader's wake registration and the reactor
+    // settle into its idle wait; without the wake channel delivery would wait
+    // for the 50 ms poll timeout.
+    ddsz.transport.sleepMs(250);
+
+    const payload = try makePayload(allocator, 0xCAFEBABE);
+    defer allocator.free(payload);
+    const started = types.monotonicNanos();
+    try writer.write(payload);
+
+    var got: ?ddsz.dds.participant.ReceivedSample = null;
+    const deadline = started + 2 * std.time.ns_per_s;
+    while (got == null and types.monotonicNanos() < deadline) {
+        got = reader.take(allocator);
+        if (got == null) std.atomic.spinLoopHint();
+    }
+    try std.testing.expect(got != null);
+    defer allocator.free(got.?.payload);
+    const elapsed_ns = types.monotonicNanos() - started;
+    try std.testing.expect(elapsed_ns < 20 * std.time.ns_per_ms);
+}

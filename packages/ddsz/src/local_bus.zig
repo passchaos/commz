@@ -25,12 +25,25 @@ const ReaderSlot = struct {
     subscriber: ipc.shm.topic.Subscriber,
 };
 
+const WakeTarget = struct {
+    topic: *ipc.shm.topic.Topic,
+    name: []u8,
+};
+
 const Entry = struct {
     topic: *ipc.shm.topic.Topic,
     type_name: []const u8,
+    /// Registry name of the data topic; also the reader registration key.
+    ipc_name: []u8,
     reader_slots: std.ArrayListUnmanaged(ReaderSlot) = .empty,
+    /// Reader wake topics discovered from the registry directory.
+    wake_targets: std.ArrayListUnmanaged(WakeTarget) = .empty,
+    wake_scan_ns: i64 = 0,
     degraded: bool = false,
 };
+
+/// How often a writer rescans the reader registrations for wake topics.
+const wake_scan_interval_ns = 100 * std.time.ns_per_ms;
 
 pub const Bus = struct {
     allocator: std.mem.Allocator,
@@ -43,6 +56,9 @@ pub const Bus = struct {
     default_max_payload: u32,
     /// Upper bound for one topic's data area (block_size * block_count).
     block_budget: u64,
+    /// Per-participant wake topic shared with same-host writers.
+    wake_topic: ?*ipc.shm.topic.Topic = null,
+    wake_name: ?[]u8 = null,
     /// Samples published into local IPC topics.
     published: u64 = 0,
     /// Samples delivered to local readers through IPC.
@@ -72,6 +88,29 @@ pub const Bus = struct {
             .default_max_payload = default_max_payload,
             .block_budget = block_budget,
         };
+        errdefer allocator.destroy(bus);
+        // The wake topic carries no samples; writers bump its shared futex
+        // word so an idle reactor thread wakes and polls the data topics.
+        const wake_name = std.fmt.allocPrint(allocator, "ddsz_wake_{d}_{d}_{x}", .{
+            domain_id,
+            std.os.linux.getpid(),
+            ipc.platform.randomU32(),
+        }) catch null;
+        if (wake_name) |name| {
+            const opened = bus.registry.createOrOpen(name, .{
+                .name = name,
+                .block_size = 4096,
+                .block_count = 2,
+                .ring_capacity = 2,
+                .max_subscribers = 1,
+            }) catch null;
+            if (opened) |result| {
+                bus.wake_topic = result.topic;
+                bus.wake_name = name;
+            } else {
+                allocator.free(name);
+            }
+        }
         return bus;
     }
 
@@ -79,14 +118,23 @@ pub const Bus = struct {
         var iterator = self.entries.iterator();
         while (iterator.next()) |map_entry| {
             const entry = map_entry.value_ptr.*;
+            if (entry.reader_slots.items.len != 0) self.removeReaderRegistration(entry);
+            for (entry.wake_targets.items) |target| {
+                target.topic.deinit();
+                self.allocator.free(target.name);
+            }
+            entry.wake_targets.deinit(self.allocator);
             for (entry.reader_slots.items) |*slot| slot.subscriber.deinit();
             entry.reader_slots.deinit(self.allocator);
             entry.topic.deinit();
             self.allocator.free(entry.type_name);
+            self.allocator.free(entry.ipc_name);
             self.allocator.destroy(entry);
             self.allocator.free(map_entry.key_ptr.*);
         }
         self.entries.deinit(self.allocator);
+        if (self.wake_topic) |topic| topic.deinit();
+        if (self.wake_name) |name| self.allocator.free(name);
         self.allocator.free(self.registry_dir);
         self.allocator.destroy(self);
     }
@@ -107,10 +155,14 @@ pub const Bus = struct {
         };
         self.lock();
         defer self.mutex.unlock();
+        const first = entry.reader_slots.items.len == 0;
         entry.reader_slots.append(self.allocator, .{ .reader = reader, .subscriber = subscriber }) catch {
             subscriber.deinit();
             entry.degraded = true;
+            return;
         };
+        // Tell same-host writers which shared futex wakes this participant.
+        if (first) self.writeReaderRegistration(entry);
     }
 
     pub fn unregisterReader(self: *Bus, reader: *LocalReader) void {
@@ -121,8 +173,124 @@ pub const Bus = struct {
             if (slot.reader != reader) continue;
             slot.subscriber.deinit();
             _ = entry.reader_slots.swapRemove(index);
+            if (entry.reader_slots.items.len == 0) self.removeReaderRegistration(entry);
             return;
         }
+    }
+
+    fn makeDir(path: [*:0]const u8) void {
+        if (std.c.mkdir(path, 0o755) == 0) return;
+        if (std.c.opendir(path)) |dir| _ = std.c.closedir(dir);
+    }
+
+    fn writeReaderRegistration(self: *Bus, entry: *Entry) void {
+        const wake_name = self.wake_name orelse return;
+        var readers_buf: [512]u8 = undefined;
+        const readers = std.fmt.bufPrintZ(&readers_buf, "{s}/readers", .{self.registry_dir}) catch return;
+        makeDir(readers.ptr);
+        var dir_buf: [512]u8 = undefined;
+        const dir_path = std.fmt.bufPrintZ(&dir_buf, "{s}/readers/{s}", .{
+            self.registry_dir,
+            entry.ipc_name,
+        }) catch return;
+        makeDir(dir_path.ptr);
+        var path_buf: [640]u8 = undefined;
+        const path = std.fmt.bufPrintZ(&path_buf, "{s}/readers/{s}/{s}", .{
+            self.registry_dir,
+            entry.ipc_name,
+            wake_name,
+        }) catch return;
+        const flags: std.c.O = .{ .ACCMODE = .WRONLY, .CREAT = true };
+        const fd = std.c.open(path.ptr, flags, @as(c_uint, 0o600));
+        if (fd < 0) return;
+        _ = std.c.close(fd);
+    }
+
+    fn removeReaderRegistration(self: *Bus, entry: *Entry) void {
+        const wake_name = self.wake_name orelse return;
+        var path_buf: [640]u8 = undefined;
+        const path = std.fmt.bufPrintZ(&path_buf, "{s}/readers/{s}/{s}", .{
+            self.registry_dir,
+            entry.ipc_name,
+            wake_name,
+        }) catch return;
+        _ = std.c.unlink(path.ptr);
+    }
+
+    /// Rescan reader registrations and attach wake topics for this entry.
+    /// Called with the bus lock held.
+    fn refreshWakeTargetsLocked(self: *Bus, entry: *Entry) void {
+        var dir_buf: [512]u8 = undefined;
+        const dir_path = std.fmt.bufPrintZ(&dir_buf, "{s}/readers/{s}", .{
+            self.registry_dir,
+            entry.ipc_name,
+        }) catch return;
+        const dir = std.c.opendir(dir_path.ptr) orelse return;
+        defer _ = std.c.closedir(dir);
+        while (std.c.readdir(dir)) |item| {
+            const name = std.mem.span(@as([*:0]const u8, @ptrCast(&item.name)));
+            if (name.len == 0 or name[0] == '.') continue;
+            var known = false;
+            for (entry.wake_targets.items) |target| {
+                if (std.mem.eql(u8, target.name, name)) {
+                    known = true;
+                    break;
+                }
+            }
+            if (known) continue;
+            const maybe_topic = self.registry.open(name) catch null;
+            const topic = maybe_topic orelse continue;
+            const name_copy = self.allocator.dupe(u8, name) catch {
+                topic.deinit();
+                continue;
+            };
+            entry.wake_targets.append(self.allocator, .{ .topic = topic, .name = name_copy }) catch {
+                topic.deinit();
+                self.allocator.free(name_copy);
+            };
+        }
+    }
+
+    /// Periodic maintenance from `Participant.step`: discover new local
+    /// readers so their reactor can be woken on the next publish.
+    pub fn tick(self: *Bus) void {
+        const now = types.monotonicNanos();
+        self.lock();
+        defer self.mutex.unlock();
+        var iterator = self.entries.valueIterator();
+        while (iterator.next()) |entry_ptr| {
+            const entry = entry_ptr.*;
+            if (entry.wake_scan_ns != 0 and now - entry.wake_scan_ns < wake_scan_interval_ns) continue;
+            entry.wake_scan_ns = now;
+            self.refreshWakeTargetsLocked(entry);
+        }
+    }
+
+    fn notifyEntryReaders(self: *Bus, entry: *Entry) void {
+        // `tick` appends to `wake_targets` on the reactor thread; serialize
+        // with the publisher so the slice cannot be reallocated mid-iteration.
+        self.lock();
+        defer self.mutex.unlock();
+        for (entry.wake_targets.items) |target| target.topic.notifyWaiters();
+    }
+
+    pub fn wakeSequence(self: *Bus) u32 {
+        const topic = self.wake_topic orelse return 0;
+        return topic.wakeSequence();
+    }
+
+    pub fn waitWake(self: *Bus, observed: u32, timeout_ns: ?u64) void {
+        const topic = self.wake_topic orelse return;
+        topic.waitWake(observed, timeout_ns);
+    }
+
+    /// Wake a participant thread blocked in `waitWake` (used on shutdown).
+    pub fn notifyWakeWaiters(self: *Bus) void {
+        if (self.wake_topic) |topic| topic.notifyWaiters();
+    }
+
+    pub fn hasWakeTopic(self: *const Bus) bool {
+        return self.wake_topic != null;
     }
 
     fn ensureEntry(
@@ -173,27 +341,27 @@ pub const Bus = struct {
         errdefer self.allocator.free(key);
         const type_copy = try self.allocator.dupe(u8, type_name);
         errdefer self.allocator.free(type_copy);
+        const ipc_name_copy = try self.allocator.dupe(u8, ipc_name);
+        errdefer self.allocator.free(ipc_name_copy);
+        errdefer opened.topic.deinit();
         entry.* = .{
             .topic = opened.topic,
             .type_name = type_copy,
+            .ipc_name = ipc_name_copy,
         };
         self.lock();
         defer self.mutex.unlock();
         if (self.entries.get(topic_name)) |existing| {
-            // Another thread won the race; drop the duplicate.
+            // Another thread won the race; drop the duplicate. This is a
+            // normal return, so the error-only cleanups above do not run.
             entry.topic.deinit();
             self.allocator.free(entry.type_name);
+            self.allocator.free(entry.ipc_name);
             self.allocator.destroy(entry);
             self.allocator.free(key);
             return existing;
         }
-        self.entries.put(self.allocator, key, entry) catch |err| {
-            entry.topic.deinit();
-            self.allocator.free(entry.type_name);
-            self.allocator.destroy(entry);
-            self.allocator.free(key);
-            return err;
-        };
+        try self.entries.put(self.allocator, key, entry);
         return entry;
     }
 
@@ -253,7 +421,9 @@ pub const Bus = struct {
         inline_qos: []const u8,
     ) bool {
         const target = self.entryFor(writer) orelse return false;
-        return self.publishEntry(target, writer, payload, sn, timestamp, inline_qos);
+        const published = self.publishEntry(target, writer, payload, sn, timestamp, inline_qos);
+        if (published) self.notifyEntryReaders(target);
+        return published;
     }
 
     /// Publish a contiguous sequence number range. Returns the number of
@@ -278,14 +448,18 @@ pub const Bus = struct {
             if (!self.publishEntry(target, writer, payload, sn, timestamp, inline_qos)) break;
             published += 1;
         }
+        if (published != 0) self.notifyEntryReaders(target);
         return published;
     }
 
-    /// Drain local IPC topics into their readers. Called from `Participant.step`.
-    pub fn poll(self: *Bus) void {
+    /// Drain local IPC topics into their readers. Called from `Participant.step`
+    /// and from the wake thread; returns true when at least one sample was
+    /// delivered so the caller can wake the reactor for callbacks.
+    pub fn poll(self: *Bus) bool {
         const Ack = struct { reader: *LocalReader, writer_guid: types.Guid };
         var acks: [32]Ack = undefined;
         var ack_count: usize = 0;
+        var delivered = false;
 
         self.lock();
         var iterator = self.entries.valueIterator();
@@ -306,6 +480,7 @@ pub const Bus = struct {
                     const related = parseRelatedIdentity(inline_qos);
                     slot.reader.enqueueLocal(payload, header.sn, header.writer_guid, header.timestamp, related) catch continue;
                     self.received += 1;
+                    delivered = true;
                     // Reliable writers still need an ACKNACK so their history
                     // can be released and `waitForHistorySpace` can unblock.
                     // One cumulative ACK per writer per poll is enough.
@@ -330,6 +505,7 @@ pub const Bus = struct {
         for (acks[0..ack_count]) |ack| {
             ack.reader.participant.ackLocalDelivery(ack.reader, ack.writer_guid);
         }
+        return delivered;
     }
 };
 

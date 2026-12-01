@@ -506,6 +506,9 @@ fn latency(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
     });
     try waitForMatch(ping_writer, ping_reader, 5000);
     try waitForMatch(pong_writer, pong_reader, 5000);
+    // Give the writers' periodic tick a chance to discover the readers'
+    // shared-memory wake registrations before the measured loop starts.
+    if (bench_local_ipc) ddsz.transport.sleepMs(150);
 
     var payload: [12]u8 = undefined;
     payload[0] = 0;

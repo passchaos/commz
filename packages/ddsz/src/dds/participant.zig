@@ -1683,6 +1683,10 @@ pub const Participant = struct {
     writers: std.ArrayListUnmanaged(*LocalWriter),
     /// Same-host shared-memory fast path, when `Config.local_ipc` is set.
     local_bus: ?*local_bus_mod.Bus = null,
+    /// Dedicated thread that turns local-bus futex notifications into
+    /// participant wakeups while the reactor is blocked in `ppoll`.
+    local_wake_thread: ?std.Thread = null,
+    local_wake_stop: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     /// True when a local writer keeps history for late joiners. Lets the
     /// discovery path skip the history replay scan for volatile-only
     /// participants, which is the common case and otherwise costs one pass
@@ -2480,6 +2484,24 @@ pub const Participant = struct {
         self.bindDiscoveryServerTransport();
         self.running.store(true, .release);
         self.thread = std.Thread.spawn(.{}, runThread, .{self}) catch return error.ThreadSpawnFailed;
+        if (self.local_bus) |bus| {
+            if (bus.hasWakeTopic()) {
+                self.local_wake_stop.store(false, .release);
+                self.local_wake_thread = std.Thread.spawn(.{}, localWakeThread, .{ self, bus }) catch null;
+            }
+        }
+    }
+
+    /// Block on the local bus wake futex and drain shared-memory samples as
+    /// soon as they arrive. `Bus.poll` otherwise only runs from `step`, so an
+    /// idle reactor would deliver them only when its `ppoll` timeout expires.
+    /// Draining here also coalesces a burst into one reactor wakeup.
+    fn localWakeThread(self: *Participant, bus: *local_bus_mod.Bus) void {
+        while (!self.local_wake_stop.load(.acquire)) {
+            const observed = bus.wakeSequence();
+            if (bus.poll()) self.wake();
+            bus.waitWake(observed, 100 * std.time.ns_per_ms);
+        }
     }
 
     /// True when a background event thread owns the reactor. Application
@@ -2511,6 +2533,12 @@ pub const Participant = struct {
     }
 
     pub fn stop(self: *Participant) void {
+        self.local_wake_stop.store(true, .release);
+        if (self.local_bus) |bus| bus.notifyWakeWaiters();
+        if (self.local_wake_thread) |thread| {
+            thread.join();
+            self.local_wake_thread = null;
+        }
         self.running.store(false, .release);
         if (self.thread) |thread| {
             self.wake();
@@ -3274,7 +3302,10 @@ pub const Participant = struct {
     /// to block when no work is pending.
     pub fn step(self: *Participant, timeout_ms: i32) Error!void {
         self.bindDiscoveryServerTransport();
-        if (self.local_bus) |bus| bus.poll();
+        if (self.local_bus) |bus| {
+            _ = bus.poll();
+            bus.tick();
+        }
         if (self.tcp_connect_pending.load(.acquire)) self.connectPendingTcpPeers();
         defer if (self.pending_free_count.load(.acquire) != 0) self.reapPendingEntities();
         // Latency fast path: a non-blocking caller polls the user sockets

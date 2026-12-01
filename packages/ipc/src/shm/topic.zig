@@ -786,6 +786,29 @@ pub const Topic = struct {
         self.waitForWakeRegistered(observed, timeout_ns);
     }
 
+    /// Publish a wake notification without enqueueing a sample. The sequence
+    /// always advances so a waiter that sampled the old value before checking
+    /// its queues cannot miss the notification; the futex syscall is skipped
+    /// when nobody is waiting. Cross-process waiters use `waitWake`.
+    pub fn notifyWaiters(self: *Topic) void {
+        const waiters = self.header.waiters.load(.acquire);
+        _ = self.header.wake_seq.fetchAdd(1, .release);
+        if (waiters != 0) waitword.wake32(&self.header.wake_seq.raw, std.math.maxInt(u32));
+    }
+
+    /// True when a thread or process is blocked in `waitWake`/`waitEvent`.
+    pub fn hasWaiters(self: *const Topic) bool {
+        return self.header.waiters.load(.acquire) != 0;
+    }
+
+    /// Wait until the wake sequence changes from `observed`, using the shared
+    /// futex word on both local and attached topics. `notifyWaiters` pairs
+    /// with this call; capture `observed` before checking the data queues and
+    /// recheck after registering to avoid a lost wakeup.
+    pub fn waitWake(self: *Topic, observed: u32, timeout_ns: ?u64) void {
+        self.waitForWake(observed, timeout_ns);
+    }
+
     fn waitForWakeRegistered(self: *const Topic, observed: u32, timeout_ns: ?u64) void {
         waitword.wait32(&self.header.wake_seq.raw, observed, timeout_ns);
     }
