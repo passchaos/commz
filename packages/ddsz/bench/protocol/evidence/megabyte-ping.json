@@ -1,0 +1,160 @@
+[
+  {
+    "engine": "ddsz",
+    "payload": 1048000,
+    "reliable": true,
+    "p50_us": 834.4,
+    "p99_us": 3373.4,
+    "peak_rss_mb_rx": 8.8,
+    "peak_rss_mb_tx": 9.5
+  },
+  {
+    "engine": "ddsz",
+    "payload": 1048000,
+    "reliable": true,
+    "p50_us": 839.3,
+    "p99_us": 4159.4,
+    "peak_rss_mb_rx": 9.7,
+    "peak_rss_mb_tx": 10.5
+  },
+  {
+    "engine": "ddsz",
+    "payload": 1048000,
+    "reliable": true,
+    "p50_us": 836.8,
+    "p99_us": 4115.0,
+    "peak_rss_mb_rx": 8.6,
+    "peak_rss_mb_tx": 10.6
+  },
+  {
+    "engine": "fastdds",
+    "payload": 1048000,
+    "reliable": true,
+    "p50_us": 1680.8,
+    "p99_us": 6118.0,
+    "peak_rss_mb_rx": 1103.6,
+    "peak_rss_mb_tx": 1103.8
+  },
+  {
+    "engine": "fastdds",
+    "payload": 1048000,
+    "reliable": true,
+    "p50_us": 1690.6,
+    "p99_us": 6592.7,
+    "peak_rss_mb_rx": 1103.6,
+    "peak_rss_mb_tx": 1102.8
+  },
+  {
+    "engine": "fastdds",
+    "payload": 1048000,
+    "reliable": true,
+    "p50_us": 1495.2,
+    "p99_us": 6494.8,
+    "peak_rss_mb_rx": 1103.6,
+    "peak_rss_mb_tx": 1101.7
+  },
+  {
+    "engine": "cyclone",
+    "payload": 1048000,
+    "reliable": true,
+    "p50_us": 7988.0,
+    "p99_us": 12082.9,
+    "peak_rss_mb_rx": 16.4,
+    "peak_rss_mb_tx": 16.5
+  },
+  {
+    "engine": "cyclone",
+    "payload": 1048000,
+    "reliable": true,
+    "p50_us": 7992.4,
+    "p99_us": 12286.3,
+    "peak_rss_mb_rx": 16.4,
+    "peak_rss_mb_tx": 16.5
+  },
+  {
+    "engine": "cyclone",
+    "payload": 1048000,
+    "reliable": true,
+    "p50_us": 7991.2,
+    "p99_us": 12264.3,
+    "peak_rss_mb_rx": 16.4,
+    "peak_rss_mb_tx": 16.5
+  },
+  {
+    "engine": "ddsz",
+    "payload": 1048000,
+    "reliable": false,
+    "p50_us": 738.6,
+    "p99_us": 787.3,
+    "peak_rss_mb_rx": 7.4,
+    "peak_rss_mb_tx": 7.4
+  },
+  {
+    "engine": "ddsz",
+    "payload": 1048000,
+    "reliable": false,
+    "p50_us": 750.2,
+    "p99_us": 787.5,
+    "peak_rss_mb_rx": 7.6,
+    "peak_rss_mb_tx": 7.4
+  },
+  {
+    "engine": "ddsz",
+    "payload": 1048000,
+    "reliable": false,
+    "p50_us": 739.9,
+    "p99_us": 1092.8,
+    "peak_rss_mb_rx": 7.4,
+    "peak_rss_mb_tx": 7.4
+  },
+  {
+    "engine": "fastdds",
+    "payload": 1048000,
+    "reliable": false,
+    "p50_us": 1445.5,
+    "p99_us": 6443.4,
+    "peak_rss_mb_rx": 1102.1,
+    "peak_rss_mb_tx": 1102.0
+  },
+  {
+    "engine": "fastdds",
+    "payload": 1048000,
+    "reliable": false,
+    "p50_us": 1463.9,
+    "p99_us": 5907.4,
+    "peak_rss_mb_rx": 1102.1,
+    "peak_rss_mb_tx": 1100.1
+  },
+  {
+    "engine": "fastdds",
+    "payload": 1048000,
+    "reliable": false,
+    "p50_us": 1448.7,
+    "p99_us": 5866.4,
+    "peak_rss_mb_rx": 1102.1,
+    "peak_rss_mb_tx": 1099.1
+  },
+  {
+    "engine": "cyclone",
+    "payload": 1048000,
+    "reliable": false,
+    "p50_us": 1158.7,
+    "p99_us": 6761.1,
+    "peak_rss_mb_rx": 13.5,
+    "peak_rss_mb_tx": 13.4
+  },
+  {
+    "engine": "cyclone",
+    "reliable": false,
+    "error": "{\"ready\":true,\"engine\":\"cyclonedds-0.10.5\",\"role\":\"ping\"}\nERROR reply timeout\n"
+  },
+  {
+    "engine": "cyclone",
+    "payload": 1048000,
+    "reliable": false,
+    "p50_us": 1208.8,
+    "p99_us": 7371.1,
+    "peak_rss_mb_rx": 13.5,
+    "peak_rss_mb_tx": 13.4
+  }
+]

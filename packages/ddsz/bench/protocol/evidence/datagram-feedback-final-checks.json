@@ -1,0 +1,138 @@
+{
+  "checks": [
+    {
+      "check": "native-comparison",
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/compare_ddsz.py",
+        "--before",
+        "/nav_env/project-z/ddsz-datagram-feedback-before",
+        "--count",
+        "20000",
+        "--payload",
+        "256",
+        "--repeats",
+        "5",
+        "--domain",
+        "205",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/datagram-feedback-final-native-comparison.json"
+      ],
+      "exit_code": 0,
+      "elapsed_ns": 11552160943,
+      "output": "bench/protocol/evidence/datagram-feedback-final-native-comparison.json",
+      "log": "bench/protocol/evidence/datagram-feedback-final-native-comparison.stdout.log"
+    },
+    {
+      "check": "socket-comparison",
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/evidence/burst-socket-monitor.py",
+        "--before",
+        "/nav_env/project-z/ddsz-datagram-feedback-before",
+        "--repeats",
+        "10",
+        "--domain",
+        "60",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/datagram-feedback-final-socket-comparison.json"
+      ],
+      "exit_code": 0,
+      "elapsed_ns": 11208304684,
+      "output": "bench/protocol/evidence/datagram-feedback-final-socket-comparison.json",
+      "log": "bench/protocol/evidence/datagram-feedback-final-socket-comparison.stdout.log"
+    },
+    {
+      "check": "sdk-loss",
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/fragment_relay.py",
+        "--wait-ready",
+        "--count",
+        "64",
+        "--drops",
+        "3",
+        "--drop-initial-sample",
+        "--drop-whole-requests",
+        "2",
+        "--repeats",
+        "3",
+        "--domain",
+        "50",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/datagram-feedback-final-sdk-loss.json"
+      ],
+      "exit_code": 0,
+      "elapsed_ns": 6404465896,
+      "output": "bench/protocol/evidence/datagram-feedback-final-sdk-loss.json",
+      "log": "bench/protocol/evidence/datagram-feedback-final-sdk-loss.stdout.log"
+    },
+    {
+      "check": "sdk-no-loss",
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/fragment_relay.py",
+        "--wait-ready",
+        "--count",
+        "64",
+        "--drops",
+        "0",
+        "--repeats",
+        "2",
+        "--domain",
+        "70",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/datagram-feedback-final-sdk-no-loss.json"
+      ],
+      "exit_code": 0,
+      "elapsed_ns": 3877061936,
+      "output": "bench/protocol/evidence/datagram-feedback-final-sdk-no-loss.json",
+      "log": "bench/protocol/evidence/datagram-feedback-final-sdk-no-loss.stdout.log"
+    },
+    {
+      "check": "validation",
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/benchmark.py",
+        "--skip-build",
+        "--validate-only",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/datagram-feedback-final-validation.json"
+      ],
+      "exit_code": 0,
+      "elapsed_ns": 8956491241,
+      "output": "bench/protocol/evidence/datagram-feedback-final-validation.json",
+      "log": "bench/protocol/evidence/datagram-feedback-final-validation.stdout.log"
+    },
+    {
+      "check": "three-engine",
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/benchmark.py",
+        "--skip-build",
+        "--repeats",
+        "3",
+        "--count",
+        "20000",
+        "--latency-count",
+        "500",
+        "--payloads",
+        "256",
+        "--domain",
+        "205",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/datagram-feedback-final-three-engine.json"
+      ],
+      "exit_code": 1,
+      "elapsed_ns": 127557572353,
+      "output": "bench/protocol/evidence/datagram-feedback-final-three-engine.json",
+      "log": "bench/protocol/evidence/datagram-feedback-final-three-engine.stdout.log"
+    }
+  ]
+}

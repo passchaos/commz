@@ -1,0 +1,98 @@
+{
+  "checks": [
+    {
+      "check": "sdk-loss",
+      "app_poll_requested": true,
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/fragment_relay.py",
+        "--wait-ready",
+        "--count",
+        "64",
+        "--drops",
+        "3",
+        "--drop-initial-sample",
+        "--drop-whole-requests",
+        "2",
+        "--repeats",
+        "3",
+        "--domain",
+        "50",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/nonblocking-poll-sdk-loss.json"
+      ],
+      "exit_code": 0,
+      "elapsed_ns": 11120769052,
+      "output": "bench/protocol/evidence/nonblocking-poll-sdk-loss.json",
+      "log": "bench/protocol/evidence/nonblocking-poll-sdk-loss.stdout.log"
+    },
+    {
+      "check": "sdk-no-loss",
+      "app_poll_requested": true,
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/fragment_relay.py",
+        "--wait-ready",
+        "--count",
+        "64",
+        "--drops",
+        "0",
+        "--repeats",
+        "2",
+        "--domain",
+        "70",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/nonblocking-poll-sdk-no-loss.json"
+      ],
+      "exit_code": 0,
+      "elapsed_ns": 4917012360,
+      "output": "bench/protocol/evidence/nonblocking-poll-sdk-no-loss.json",
+      "log": "bench/protocol/evidence/nonblocking-poll-sdk-no-loss.stdout.log"
+    },
+    {
+      "check": "validation",
+      "app_poll_requested": true,
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/benchmark.py",
+        "--skip-build",
+        "--validate-only",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/nonblocking-poll-validation.json"
+      ],
+      "exit_code": 0,
+      "elapsed_ns": 13803768720,
+      "output": "bench/protocol/evidence/nonblocking-poll-validation.json",
+      "log": "bench/protocol/evidence/nonblocking-poll-validation.stdout.log"
+    },
+    {
+      "check": "three-engine",
+      "app_poll_requested": true,
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/benchmark.py",
+        "--skip-build",
+        "--repeats",
+        "3",
+        "--count",
+        "20000",
+        "--latency-count",
+        "500",
+        "--payloads",
+        "256",
+        "--domain",
+        "205",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/nonblocking-poll-three-engine.json"
+      ],
+      "exit_code": 1,
+      "elapsed_ns": 111423626949,
+      "output": "bench/protocol/evidence/nonblocking-poll-three-engine.json",
+      "log": "bench/protocol/evidence/nonblocking-poll-three-engine.stdout.log"
+    }
+  ]
+}

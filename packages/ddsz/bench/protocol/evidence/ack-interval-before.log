@@ -1,0 +1,18 @@
+1/2 ack_interval.test.ACK interval conversion supports millisecond and maximum configurations...thread 3849243 panic: integer overflow
+/nav_env/project-z/ddsz/src/dds/reader/ack_interval.zig:5:60: 0x117df53 in nanoseconds (test)
+    return @intCast(@min(@max(microseconds, 1), 1_000_000) * 1000);
+                                                           ^
+/nav_env/project-z/ddsz/src/dds/reader/ack_interval.zig:10:65: 0x117ebaf in test.ACK interval conversion supports millisecond and maximum configurations (test)
+    try std.testing.expectEqual(@as(i64, 2_000_000), nanoseconds(2000));
+                                                                ^
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:291:25: 0x1155aeb in mainTerminal (test)
+        if (test_fn.func()) |_| {
+                        ^
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:73:28: 0x1155783 in main (test)
+        return mainTerminal(init);
+                           ^
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/start.zig:699:88: 0x115365f in callMain (test)
+    if (fn_info.params[0].type.? == std.process.Init.Minimal) return wrapMain(root.main(.{
+                                                                                       ^
+error: the following test command terminated with signal ABRT:
+.zig-cache/o/3a0221c058874c7c73bdda513a5047bc/test --seed=0x4a2c694e

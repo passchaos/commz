@@ -1,0 +1,2 @@
+{"ready":true,"engine":"ddsz","role":"pong","drop_every_n":0,"app_thread_data_poll":true}
+{"engine":"ddsz","role":"pong","received":550,"wrong":0,"app_thread_data_poll":true,"app_polled_datagrams":553}

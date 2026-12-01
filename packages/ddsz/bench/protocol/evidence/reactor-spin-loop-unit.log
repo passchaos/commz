@@ -1,0 +1,4 @@
+1/3 reactor_loop.test.reactor scheduling services control instead of spinning on application-owned traffic...OK
+2/3 reactor_loop.test.reactor scheduling observes application takeover during an idle spin...OK
+3/3 reactor_loop.test.receive spin interval widens before multiplication and preserves separate caps...OK
+All 3 tests passed.

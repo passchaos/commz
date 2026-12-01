@@ -1,0 +1,2 @@
+ddsz participant 5a5a927387fb28222970da51 id=3 domain=184 local={ 192, 168, 212, 103 } tcp=60000
+received=493 wrong=0 last_seq=785 min_seq=293 matched_writers=0

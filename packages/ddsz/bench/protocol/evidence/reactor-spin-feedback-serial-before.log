@@ -1,0 +1,59 @@
+test-receive-feedback
++- run test 36 pass, 3 fail (39 total)
+error: 'dds.participant.test.fragment feedback NACK_FRAG emits prepared requests in transmission serial order' failed:
+       expected 3, found 1
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x19369cb in expectEqualInner__anon_45265 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x277724b in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/reader/feedback_serial_tests.zig:45:5: 0x27772db in verify__anon_11036664 (test)
+           try std.testing.expectEqual(first +% 1, reordered.nack.count);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:837:5: 0x2777913 in test.fragment feedback NACK_FRAG emits prepared requests in transmission serial order (test)
+           try @import("reader/feedback_serial_tests.zig").verify(Participant, Participant.sendNackFragWithKey, false, false);
+           ^
+error: 'dds.participant.test.fragment feedback NACK_FRAG late transmission preserves serial wrap' failed:
+       expected -2147483648, found 2147483646
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x19369cb in expectEqualInner__anon_45265 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x2775bcb in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/reader/feedback_serial_tests.zig:45:5: 0x2775c5b in verify__anon_11036656 (test)
+           try std.testing.expectEqual(first +% 1, reordered.nack.count);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:840:5: 0x2776293 in test.fragment feedback NACK_FRAG late transmission preserves serial wrap (test)
+           try @import("reader/feedback_serial_tests.zig").verify(Participant, Participant.sendNackFragWithKey, true, false);
+           ^
+error: 'dds.participant.test.fragment feedback NACK_FRAG transmission ordering retains protection' failed:
+       expected 3, found 1
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x19369cb in expectEqualInner__anon_45265 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x277440b in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/reader/feedback_serial_tests.zig:45:5: 0x277449b in verify__anon_11036632 (test)
+           try std.testing.expectEqual(first +% 1, reordered.nack.count);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:843:5: 0x2774ad3 in test.fragment feedback NACK_FRAG transmission ordering retains protection (test)
+           try @import("reader/feedback_serial_tests.zig").verify(Participant, Participant.sendNackFragWithKey, false, true);
+           ^
+failed command: ./.zig-cache/o/068663286caa7cb14b7855d1d054d2a0/test --cache-dir=./.zig-cache --seed=0xcca43a0d --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 36/39 tests passed (3 failed)
+test-receive-feedback transitive failure
++- run test 36 pass, 3 fail (39 total)
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 8ms MaxRSS:36M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 8ms MaxRSS:36M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/c6c7049f76f64e91eb442027eb9db6b6/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0xcca43a0d -Z9e1e296af805f375 test-receive-feedback --summary all

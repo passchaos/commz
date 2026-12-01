@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- Shared by tools/interop/run_participant_profile_interop.sh: both the
+     ddsz fixture and FastDDS create their participant from this profile. -->
+<dds>
+  <profiles>
+    <transport_descriptors>
+      <transport_descriptor>
+        <transport_id>udp4</transport_id>
+        <type>UDPv4</type>
+      </transport_descriptor>
+    </transport_descriptors>
+    <participant profile_name="ddsz_profile_interop" is_default_profile="true">
+      <domainId>0</domainId>
+      <rtps>
+        <name>profile-peer</name>
+        <userTransports>
+          <transport_id>udp4</transport_id>
+        </userTransports>
+        <useBuiltinTransports>false</useBuiltinTransports>
+      </rtps>
+    </participant>
+  </profiles>
+</dds>

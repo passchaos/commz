@@ -1,0 +1,2 @@
+{"ready":true,"engine":"rustdds","role":"pong","reliable":true}
+{"engine":"rustdds","role":"pong","received":2500,"wrong":0}

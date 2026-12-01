@@ -1,0 +1,161 @@
+// Fixture for the ddsz-idlc end-to-end test. Regenerate with:
+//   ./zig-out/bin/ddsz-idlc tests/testdata/idl_fixture.idl \
+//       -o tests/testdata/idl_generated.zig
+module idl_fixture {
+  const long MAX_ITEMS = 4;
+
+  enum Color { RED, GREEN, BLUE };
+
+  enum ExplicitColor {
+    @value(1) RED,
+    @value(5) GREEN,
+    @default_literal BLUE
+  };
+
+  @appendable
+  enum Level { LOW, HIGH };
+
+  @final
+  struct Inner {
+    long value;
+  };
+
+  @appendable
+  struct Keyed {
+    @key long id;
+    @key string<8> name;
+    Inner inner;
+    sequence<long, MAX_ITEMS> values;
+    map<string, long, 2> attrs;
+    @optional string note;
+    Color color;
+    Level level;
+  };
+
+  @mutable
+  struct MutableKeyed {
+    @key unsigned long id;
+    string<16> label;
+  };
+
+  union Choice switch (Color) {
+    case RED: long RED;
+    case GREEN: string GREEN;
+    case BLUE: long BLUE;
+  };
+
+  @bit_bound(16)
+  bitmask Permissions { read, write, exec };
+
+  bitset Bits {
+    bitfield<3> a;
+    bitfield<1> b;
+    bitfield<4>;
+    bitfield<10> c;
+    bitfield<12, short> d;
+  };
+
+  typedef sequence<Keyed, 2> KeyedSeq;
+  typedef long Count;
+
+  @appendable
+  struct Node {
+    long value;
+    sequence<Node, 4> children;
+  };
+
+  @appendable
+  struct MutualA {
+    long value;
+    sequence<MutualB, 2> partners;
+  };
+
+  @appendable
+  struct MutualB {
+    long value;
+    sequence<MutualA, 2> partners;
+  };
+
+  union IntChoice switch (long) {
+    case 1: long one;
+    case 2, 3: string many;
+    default: double other;
+  };
+
+  @mutable
+  struct IdSample {
+    @id(5) long first;
+    @id(2) string second;
+  };
+
+  struct KeyPart {
+    @key long id;
+    long ignored;
+  };
+
+  struct NestedKeyed {
+    @key KeyPart part;
+    @key long tag;
+  };
+
+  @appendable
+  union AppendableChoice switch (long) {
+    case 1: long one;
+    default: string other;
+  };
+
+  @mutable
+  union MutableChoice switch (long) {
+    case 1: long one;
+    default: string other;
+  };
+
+  @mutable
+  struct CriticalSample {
+    @must_understand long critical;
+    long other;
+  };
+
+  struct NonSerializedSample {
+    @non_serialized long cached;
+    long value;
+  };
+
+  // rosidl-style declarations: @verbatim is accepted and ignored, @default
+  // values initialize absent members, TRUE/FALSE are predefined constants,
+  // and IDL keywords are allowed as member names.
+  const boolean ENABLED = TRUE;
+
+  @verbatim (language="comment", text=
+    "Defaults fixture." "\n"
+    "Second line.")
+  struct DefaultsSample {
+    @default(value=TRUE) boolean enabled;
+    @default(value=-7) long offset;
+    @default(value=1.5) double ratio;
+    @default(value="hi") string name;
+    @default(value="w") wstring wide;
+    @default(value="(False, True)") boolean flags[2];
+    long sequence;
+    long map;
+    long component;
+  };
+
+  @appendable
+  struct EvolvedDefaults {
+    @default(value=3) long first;
+    @default(value=9) long second;
+    @default(value="late") string third;
+  };
+
+  // Composite defaults: typedef arrays and bounded/unbounded sequences.
+  typedef octet Octet3[3];
+  typedef sequence<boolean, 3> BoolSeq3;
+  struct CompositeDefaults {
+    @default(value="(0, 1, 255)") Octet3 bytes;
+    @default(value="(False, True, False)") BoolSeq3 flags;
+    @default(value="('', 'max value')") sequence<string> labels;
+    @default(value="(1.125, 0.0, -1.125)") float values[3];
+    @default(value="(RED, BLUE)") Color colors[2];
+  };
+};

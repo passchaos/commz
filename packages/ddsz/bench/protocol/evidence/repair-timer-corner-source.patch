@@ -1,0 +1,1209 @@
+diff --git a/bench/protocol/check_recovery.py b/bench/protocol/check_recovery.py
+index d69b7ab..fbcadc9 100644
+--- a/bench/protocol/check_recovery.py
++++ b/bench/protocol/check_recovery.py
+@@ -19,6 +19,8 @@ def main():
+     parser.add_argument('--build-dir', type=pathlib.Path, default=pathlib.Path('/tmp/ddsz-protocol-bench'))
+     parser.add_argument('--count', type=int, default=1000)
+     parser.add_argument('--fragmented-count', type=int, default=128)
++    parser.add_argument('--repeats', type=int, default=1)
++    parser.add_argument('--fragmented-only', action='store_true')
+     parser.add_argument('--drop-every', type=int, default=3)
+     parser.add_argument('--domain', type=int, default=212)
+     parser.add_argument('--cpus', default='12,13')
+@@ -29,6 +31,10 @@ def main():
+         raise RuntimeError('two available distinct CPUs required')
+     if args.drop_every < 2:
+         raise RuntimeError('drop-every must leave some outgoing packets deliverable')
++    if args.repeats < 1 or min(args.count, args.fragmented_count) < 1:
++        raise RuntimeError('positive sample counts and repeats required')
++    if not 0 <= args.domain <= 232:
++        raise RuntimeError('domain must fit the standard UDP port mapping')
+     roots = {'before': args.before.resolve(), 'after': args.after.resolve()}
+     programs = {label: root / 'zig-out/bin/ddsz-protocol-bench' for label, root in roots.items()}
+     programs.update({engine: args.build_dir / (engine + '-protocol') for engine in ('fastdds', 'cyclone')})
+@@ -39,6 +45,7 @@ def main():
+         'date': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
+         'uname': platform.uname()._asdict(), 'cpus': cpus,
+         'drop_every_n': args.drop_every,
++        'repeats': args.repeats, 'fragmented_only': args.fragmented_only,
+         'loss_hook': 'ddsz Config.drop_every_n; outgoing user DATA/control packets',
+         'transport': 'UDPv4 loopback; shared memory and data sharing disabled',
+         'purpose': 'full reliable recovery correctness; no performance claim',
+@@ -56,23 +63,33 @@ def main():
+ 
+     try:
+         index = 0
+-        for payload, count in ((256, args.count), (65536, args.fragmented_count)):
+-            for peer in ('fastdds', 'cyclone'):
+-                for variant in roots:
+-                    domain = args.domain + index
+-                    index += 1
+-                    try:
+-                        row = run_pair(programs, variant, peer, 'pub', domain, count,
+-                                       payload, True, False, cpus, logs,
+-                                       tag='loss', tx_extra=(str(args.drop_every),))
+-                        row['passed'] = True
+-                    except Exception as error:
+-                        row = {'tx': variant, 'rx': peer, 'payload': payload, 'count': count,
+-                               'passed': False, 'error': str(error),
+-                               'logs': f'{domain}-{variant}-{peer}-pub-{payload}-1-0-loss'}
+-                    rows.append(row)
+-                    save()
+-                    print(json.dumps(row), flush=True)
++        workloads = ((65536, args.fragmented_count),) if args.fragmented_only else (
++            (256, args.count), (65536, args.fragmented_count))
++        for repeat in range(args.repeats):
++            variants = list(roots)
++            peers = ['fastdds', 'cyclone']
++            if repeat % 2:
++                variants.reverse()
++                peers.reverse()
++            tag = 'loss' if args.repeats == 1 else f'loss-r{repeat}'
++            for payload, count in workloads:
++                for peer in peers:
++                    for variant in variants:
++                        domain = args.domain + index % (233 - args.domain)
++                        index += 1
++                        try:
++                            row = run_pair(programs, variant, peer, 'pub', domain, count,
++                                           payload, True, False, cpus, logs,
++                                           tag=tag, tx_extra=(str(args.drop_every),))
++                            row['passed'] = True
++                        except Exception as error:
++                            row = {'tx': variant, 'rx': peer, 'payload': payload, 'count': count,
++                                   'passed': False, 'error': str(error),
++                                   'logs': f'{domain}-{variant}-{peer}-pub-{payload}-1-0-{tag}'}
++                        row['repeat'] = repeat
++                        rows.append(row)
++                        save()
++                        print(json.dumps(row), flush=True)
+     finally:
+         save()
+     if any(not row['passed'] for row in rows if row['tx'] == 'after'):
+diff --git a/build.zig b/build.zig
+index 4df8917..5d1496e 100644
+--- a/build.zig
++++ b/build.zig
+@@ -34,6 +34,11 @@ pub fn build(b: *std.Build) void {
+     const fragment_repair_step = b.step("test-fragment-repair", "Verify fragment repair targets the discovered reader");
+     fragment_repair_step.dependOn(&run_fragment_repair_tests.step);
+ 
++    const fragment_recovery_tests = b.addTest(.{ .root_module = root_mod, .filters = &.{ "fragment recovery", "NACK_FRAG repair" } });
++    const run_fragment_recovery_tests = b.addRunArtifact(fragment_recovery_tests);
++    const fragment_recovery_step = b.step("test-fragment-recovery", "Verify bounded fragment retry scheduling and ACK cleanup");
++    fragment_recovery_step.dependOn(&run_fragment_recovery_tests.step);
++
+     // Integration test suite (separate root so unit tests stay fast).
+     const integration_mod = b.createModule(.{
+         .root_source_file = b.path("tests/integration.zig"),
+diff --git a/src/dds/endpoint_record.zig b/src/dds/endpoint_record.zig
+index 842bbf9..c6f820c 100644
+--- a/src/dds/endpoint_record.zig
++++ b/src/dds/endpoint_record.zig
+@@ -128,6 +128,8 @@ pub const MatchedReader = struct {
+     /// in-flight repair, not as a reason to resend the same batch again.
+     last_nack_base: i64 = 0,
+     last_nack_ns: i64 = 0,
++    /// RTT estimate from unambiguous fragment repair acknowledgments.
++    fragment_timing: @import("writer/fragment_recovery.zig").Timing = .{},
+ };
+ 
+ pub const MatchedWriter = struct {
+diff --git a/src/dds/participant.zig b/src/dds/participant.zig
+index 9a5b928..ac901ff 100644
+--- a/src/dds/participant.zig
++++ b/src/dds/participant.zig
+@@ -37,6 +37,8 @@ const endpoint_info_mod = @import("endpoint_info.zig");
+ const endpoint_record_mod = @import("endpoint_record.zig");
+ const writer_mod = @import("writer.zig");
+ const HeartbeatRange = @import("writer/heartbeat.zig").Range;
++const fragment_recovery_mod = @import("writer/fragment_recovery.zig");
++const fragment_repair_mod = @import("writer/fragment_repair.zig");
+ const discovery_server_mod = @import("discovery_server.zig");
+ 
+ pub const LocalWriter = writer_mod.LocalWriter;
+@@ -759,6 +761,30 @@ test "NACK_FRAG repair separates heartbeat when the datagram budget is tight" {
+     try @import("writer/fragment_repair_tests.zig").verify(Participant, Participant.handleNackFrag, 1120, false);
+ }
+ 
++test "NACK_FRAG repair retries an unacknowledged fragment without another request and stops after ACK" {
++    try @import("writer/fragment_repair_tests.zig").verifyRetry(Participant, Participant.handleNackFrag, Participant.handleUserAckNack);
++}
++
++test "NACK_FRAG repair timed protected payload retries retain complete ciphertext and source time" {
++    try @import("writer/fragment_repair_security_tests.zig").verify(Participant, Participant.handleNackFrag, Participant.handleUserAckNack);
++}
++
++test "fragment recovery concurrent payload protection keeps nonce allocation unique" {
++    try @import("writer/fragment_repair_security_tests.zig").verifyConcurrentPayloads(Participant, Participant.protectedPayload);
++}
++
++test "NACK_FRAG repair breaks the dropped packet phase for periodic fragment loss" {
++    try @import("writer/fragment_repair_periodic_tests.zig").verify(Participant, Participant.handleNackFrag, Participant.retryNackFrag);
++}
++
++test "NACK_FRAG repair complementary protected fragment loss retains one ciphertext" {
++    try @import("writer/fragment_repair_security_tests.zig").verifyComplementaryLoss(Participant, Participant.handleNackFrag, Participant.handleUserAckNack);
++}
++
++test "NACK_FRAG repair protected ACKNACK retransmission reuses one ciphertext" {
++    try @import("writer/fragment_repair_security_tests.zig").verifyAckRepair(Participant, Participant.handleNackFrag, Participant.sendUserRetransmitBatch, Participant.handleUserAckNack);
++}
++
+ test "heartbeat emission initial volatile-reader baseline precedes live sequence range" {
+     try @import("writer/initial_heartbeat_tests.zig").verify(Participant, Participant.addMatchedReaderLocked, Participant.sendUserHeartbeat, Participant.handleUserAckNack, 1, false);
+ }
+@@ -909,6 +935,9 @@ pub const Participant = struct {
+     /// reader has to send ACKNACKs just like the SEDP readers do.
+     spdp_readers: std.AutoHashMapUnmanaged(types.Guid, SedpReaderState),
+     fragments: std.AutoHashMapUnmanaged(FragKey, FragmentAssembly),
++    /// Auxiliary writer repair requests, allocated only after NACK_FRAG.
++    fragment_recovery: fragment_recovery_mod.Queue = .{},
++    fragment_retry_due_ns: std.atomic.Value(i64) = std.atomic.Value(i64).init(0),
+     /// Reusable data/bitmap buffers for fragment reassembly. Large samples
+     /// would otherwise allocate and free their full size for every sample on
+     /// the receive path.
+@@ -1513,6 +1542,7 @@ pub const Participant = struct {
+         var ep_it = self.remote_endpoints.valueIterator();
+         while (ep_it.next()) |endpoint| endpoint.deinit(self.gpa);
+         self.remote_endpoints.deinit(self.gpa);
++        self.fragment_recovery.deinit(self.gpa);
+         self.ignored_prefixes.deinit(self.gpa);
+         self.ignored_endpoints.deinit(self.gpa);
+         self.incompatible_prefixes.deinit(self.gpa);
+@@ -2392,7 +2422,10 @@ pub const Participant = struct {
+         // directly and skips the full poll set for a bounded number of idle
+         // steps. Timers, discovery, TCP and listener dispatch still run on
+         // every full pass and at least every 64 fast steps.
+-        if (timeout_ms == 0 and self.last_announce_ns != 0) {
++        const fragment_due = self.fragment_retry_due_ns.load(.acquire);
++        if (timeout_ms == 0 and self.last_announce_ns != 0 and
++            (fragment_due == 0 or fragment_due > types.monotonicNanos()))
++        {
+             if (self.drainUserData()) {
+                 self.fast_steps = 64;
+                 return;
+@@ -2420,7 +2453,7 @@ pub const Participant = struct {
+                 wait_ns = until_announce;
+             }
+         }
+-        const ack_due = self.nextPendingAckNs();
++        const ack_due = self.nextControlDueNs();
+         if (ack_due != 0) {
+             const until_ack = ack_due - now;
+             if (until_ack <= 0) {
+@@ -2500,6 +2533,7 @@ pub const Participant = struct {
+         self.releaseExpiredCoherent(after);
+         self.releaseExpiredOrdered(after);
+         self.sendDueAcks(after);
++        fragment_recovery_mod.pump(self, after, retryNackFrag);
+         self.sendPeriodicHeartbeats(after);
+         if (self.ds_server) |server| server.tick(&self.meta_uc, after);
+         self.flushSecurityTokens();
+@@ -4697,6 +4731,8 @@ pub const Participant = struct {
+                 .topic = self.gpa.dupe(u8, writer.topic_name) catch null,
+             };
+             dispose_count += 1;
++            self.fragment_recovery.cancelWriter(writer.guid);
++            self.publishFragmentDeadlineLocked();
+             _ = self.writers.orderedRemove(index);
+         }
+         self.mutex.unlock();
+@@ -4774,6 +4810,8 @@ pub const Participant = struct {
+                 writer.retired = true;
+                 writer.retired_at_ns = types.monotonicNanos();
+             } else {
++                self.fragment_recovery.cancelWriter(writer.guid);
++                self.publishFragmentDeadlineLocked();
+                 _ = self.writers.orderedRemove(i);
+             }
+             if (writer.topic_ref) |topic| {
+@@ -5294,6 +5332,12 @@ pub const Participant = struct {
+         }
+     }
+ 
++    fn removeMatchedReaderLocked(self: *Participant, writer: *LocalWriter, index: usize) void {
++        self.fragment_recovery.cancelReader(writer.guid, writer.matched.items[index].guid);
++        self.publishFragmentDeadlineLocked();
++        _ = writer.matched.orderedRemove(index);
++    }
++
+     fn addMatchedReaderLocked(self: *Participant, writer: *LocalWriter, endpoint: *const EndpointRecord) void {
+         for (writer.matched.items) |existing| {
+             if (existing.guid.eql(endpoint.guid)) return;
+@@ -5391,7 +5435,7 @@ pub const Participant = struct {
+             if (keep) {
+                 i += 1;
+             } else {
+-                _ = writer.matched.orderedRemove(i);
++                self.removeMatchedReaderLocked(writer, i);
+                 notifyWriterFilter(writer, guid, null);
+                 if (writer.retired and writer.matched.items.len == 0) {
+                     writer.retired_at_ns = types.monotonicNanos();
+@@ -7927,6 +7971,8 @@ pub const Participant = struct {
+         protect: bool,
+     ) Error!ProtectedPayload {
+         if (!protect) return .{ .bytes = payload };
++        writer.payload_protection_lock.lock();
++        defer writer.payload_protection_lock.unlock();
+         const state = if (writer.security) |*s| s else return .{ .bytes = payload };
+         const ctx = if (state.payload_ctx) |*c| c else return .{ .bytes = payload };
+         const encoded = sec_crypto.encodePayload(ctx, self.gpa, payload) catch
+@@ -9160,12 +9206,11 @@ pub const Participant = struct {
+         }
+     }
+ 
+-    /// Earliest deadline for a rate-limited positive ACKNACK, or 0 when none
+-    /// is pending.
+-    fn nextPendingAckNs(self: *Participant) i64 {
++    /// Earliest positive ACK or fragment retry deadline, or zero.
++    fn nextControlDueNs(self: *Participant) i64 {
+         self.mutex.lock();
+         defer self.mutex.unlock();
+-        var earliest: i64 = 0;
++        var earliest: i64 = self.fragment_recovery.next_ns;
+         var it = self.remote_endpoints.valueIterator();
+         while (it.next()) |endpoint| {
+             const due = endpoint.pending_ack_ns;
+@@ -10695,104 +10740,25 @@ pub const Participant = struct {
+         }
+     }
+ 
++    const FragmentRepairOps = struct {
++        pub const Writer = LocalWriter;
++        pub const find_sample = Participant.findHistorySample;
++        pub const destination = Participant.destForRemoteEndpoint;
++        pub const protect_payload = Participant.protectedPayload;
++        pub const send_fragment = Participant.sendUserDataFrag;
++        pub const publish = Participant.publishFragmentDeadlineLocked;
++    };
++
++    fn publishFragmentDeadlineLocked(self: *Participant) void {
++        self.fragment_retry_due_ns.store(self.fragment_recovery.next_ns, .release);
++    }
++
+     fn handleNackFrag(self: *Participant, view: wire.NackFragView, src: transport.Address, prefix: types.GuidPrefix) void {
+-        const reader_guid = types.Guid.init(prefix, view.reader_id);
+-        var writer: ?*LocalWriter = null;
+-        var reader_protected = false;
+-        self.mutex.lock();
+-        for (self.writers.items) |candidate| {
+-            if (candidate.guid.entity.eql(view.writer_id)) {
+-                writer = candidate;
+-                for (candidate.matched.items) |matched| {
+-                    if (matched.guid.eql(reader_guid)) {
+-                        reader_protected = matched.protected;
+-                        break;
+-                    }
+-                }
+-                break;
+-            }
+-        }
+-        if (writer == null) {
+-            self.mutex.unlock();
+-            return;
+-        }
+-        var payload: ?[]const u8 = null;
+-        var inline_qos: ?[]const u8 = null;
+-        var timestamp: types.Timestamp = .{};
+-        for (writer.?.historySlice()) |sample| {
+-            if (sample.sn.eql(view.sn)) {
+-                payload = sample.payload;
+-                inline_qos = sample.inline_qos;
+-                timestamp = sample.timestamp;
+-                break;
+-            }
+-        }
+-        self.mutex.unlock();
+-        const data = payload orelse return;
+-        // A peer's sending socket need not be its receive socket. Route all
+-        // repair fragments and their heartbeat to the advertised reader.
+-        const dest = self.destForRemoteEndpoint(reader_guid, src);
+-        const fragment_size = self.config.fragment_size;
+-        if (fragment_size == 0) return;
+-        if (self.config.debug_packets) std.debug.print("rx NACK_FRAG sn={d} base={d} bits={d} count={d} source={f} repair={f}\n", .{ view.sn.toI64(), view.fragment_set.base, view.fragment_set.num_bits, view.count, src, dest });
+-
+-        if (reader_protected and writer.?.security != null) {
+-            // Payload protection happens before fragmentation. Re-encrypt the
+-            // complete sample and resend every fragment so the receiver never
+-            // mixes ciphertext fragments produced with different IVs.
+-            const protected_payload = self.protectedPayload(writer.?, data, true) catch return;
+-            defer if (protected_payload.owned) |owned| self.gpa.free(owned);
+-            const bytes = protected_payload.bytes;
+-            const total: u32 = @intCast((bytes.len + fragment_size - 1) / fragment_size);
+-            var i: u32 = 0;
+-            while (i < total) : (i += 1) {
+-                const offset: usize = @as(usize, i) * fragment_size;
+-                const len = @min(@as(usize, fragment_size), bytes.len - offset);
+-                self.sendUserDataFrag(
+-                    writer.?,
+-                    dest,
+-                    prefix,
+-                    view.reader_id,
+-                    writer.?.guid.entity,
+-                    view.sn,
+-                    i + 1,
+-                    fragment_size,
+-                    @intCast(bytes.len),
+-                    inline_qos,
+-                    bytes[offset .. offset + len],
+-                    timestamp,
+-                    true,
+-                    total,
+-                ) catch {};
+-            }
+-            return;
+-        }
++        fragment_repair_mod.handle(self, view, src, prefix, true, FragmentRepairOps);
++    }
+ 
+-        const total: u32 = @intCast((data.len + fragment_size - 1) / fragment_size);
+-        var bit: u32 = 0;
+-        while (bit < view.fragment_set.num_bits) : (bit += 1) {
+-            const frag = view.fragment_set.base + bit;
+-            if (!view.fragment_set.contains(frag)) continue;
+-            if (frag == 0 or frag > total) continue;
+-            const offset: usize = @as(usize, frag - 1) * fragment_size;
+-            const len = @min(@as(usize, fragment_size), data.len - offset);
+-            self.sendUserDataFrag(
+-                writer.?,
+-                dest,
+-                prefix,
+-                view.reader_id,
+-                writer.?.guid.entity,
+-                view.sn,
+-                frag,
+-                fragment_size,
+-                @intCast(data.len),
+-                inline_qos,
+-                data[offset .. offset + len],
+-                timestamp,
+-                false,
+-                total,
+-            ) catch {};
+-        }
++    fn retryNackFrag(self: *Participant, view: wire.NackFragView, src: transport.Address, prefix: types.GuidPrefix) void {
++        fragment_repair_mod.handle(self, view, src, prefix, false, FragmentRepairOps);
+     }
+ 
+     fn handleUserGap(self: *Participant, view: wire.GapView, src: transport.Address, prefix: types.GuidPrefix) void {
+@@ -10993,6 +10959,12 @@ pub const Participant = struct {
+                         reader_protected = matched.protected;
+                         const acked_before = view.sn_set.base.toI64() - 1;
+                         if (acked_before > matched.acked_through) matched.acked_through = acked_before;
++                        if (self.fragment_recovery.items.items.len > 0) {
++                            if (self.fragment_recovery.acknowledge(candidate.guid, reader_guid, acked_before, types.monotonicNanos())) |elapsed| {
++                                matched.fragment_timing.observe(elapsed);
++                            }
++                            self.publishFragmentDeadlineLocked();
++                        }
+                         if (matched.initial_heartbeat_sn > 0 and acked_before >= matched.initial_heartbeat_sn) matched.initial_heartbeat_sn = 0;
+                         if (view.sn_set.num_bits > 0) {
+                             const now = types.monotonicNanos();
+@@ -11832,7 +11804,7 @@ pub const Participant = struct {
+             var i: usize = 0;
+             while (i < writer.matched.items.len) {
+                 if (writer.matched.items[i].guid.eql(guid)) {
+-                    _ = writer.matched.orderedRemove(i);
++                    self.removeMatchedReaderLocked(writer, i);
+                     notifyWriterFilter(writer, guid, null);
+                     if (writer.retired and writer.matched.items.len == 0) {
+                         writer.retired_at_ns = types.monotonicNanos();
+@@ -11885,7 +11857,7 @@ pub const Participant = struct {
+             while (i < writer.matched.items.len) {
+                 if (writer.matched.items[i].guid.prefix.eql(prefix)) {
+                     notifyWriterFilter(writer, writer.matched.items[i].guid, null);
+-                    _ = writer.matched.orderedRemove(i);
++                    self.removeMatchedReaderLocked(writer, i);
+                     if (writer.retired and writer.matched.items.len == 0) {
+                         writer.retired_at_ns = types.monotonicNanos();
+                     }
+diff --git a/src/dds/writer.zig b/src/dds/writer.zig
+index dfef026..5818af4 100644
+--- a/src/dds/writer.zig
++++ b/src/dds/writer.zig
+@@ -67,6 +67,8 @@ pub const LocalWriter = struct {
+     /// reader left), used by DurabilityService.cleanup_delay.
+     retired_at_ns: i64 = 0,
+     send_lock: SpinLock = .{},
++    /// Serialize payload IV generation across application writes and repairs.
++    payload_protection_lock: SpinLock = .{},
+     tx_buf: std.ArrayListUnmanaged(u8) = .empty,
+     pending_lock: SpinLock = .{},
+     /// Coalescing staging buffer: [u32 little-endian length][payload] records.
+diff --git a/src/dds/writer/fragment_repair_tests.zig b/src/dds/writer/fragment_repair_tests.zig
+index 27bb15b..c32e1fc 100644
+--- a/src/dds/writer/fragment_repair_tests.zig
++++ b/src/dds/writer/fragment_repair_tests.zig
+@@ -60,6 +60,14 @@ fn drain(socket: transport.Socket, received: *Received, payload: []const u8, bud
+ }
+ 
+ pub fn verify(comptime Participant: type, comptime handle: anytype, budget: usize, combined: bool) !void {
++    return verifyCommon(Participant, handle, null, budget, combined, false);
++}
++
++pub fn verifyRetry(comptime Participant: type, comptime handle: anytype, comptime ack: anytype) !void {
++    return verifyCommon(Participant, handle, ack, 32000, true, true);
++}
++
++fn verifyCommon(comptime Participant: type, comptime handle: anytype, comptime ack: anytype, budget: usize, combined: bool, comptime retry: bool) !void {
+     var advertised = try transport.Socket.open(.{ .ip = .{ 127, 0, 0, 1 }, .port = 0 }, .{});
+     defer advertised.close();
+     var control_source = try transport.Socket.open(.{ .ip = .{ 127, 0, 0, 1 }, .port = 0 }, .{});
+@@ -76,6 +84,7 @@ pub fn verify(comptime Participant: type, comptime handle: anytype, budget: usiz
+         .max_datagram_bytes = budget,
+     });
+     defer participant.deinit();
++    if (retry) try participant.step(0);
+     const writer = try participant.createWriter("ddsz/fragment-repair", "Raw", .{
+         .qos = .{ .reliability = .{ .kind = .reliable }, .durability = .{ .kind = .transient_local } },
+     });
+@@ -114,4 +123,27 @@ pub fn verify(comptime Participant: type, comptime handle: anytype, budget: usiz
+     try std.testing.expect(correct.data and correct.heartbeat and correct.range_heartbeat);
+     try std.testing.expect(!wrong.data and !wrong.heartbeat and !wrong.range_heartbeat);
+     try std.testing.expectEqual(combined, correct.combined);
++
++    if (retry) {
++        // The observer sends no second NACK_FRAG: the writer must recover
++        // a lost repair using its own deadline, then stop once ACKed.
++        var repeated: Received = .{};
++        const retry_deadline = types.monotonicNanos() + 40 * std.time.ns_per_ms;
++        while (!repeated.data and types.monotonicNanos() < retry_deadline) {
++            try participant.step(20);
++            try drain(advertised, &repeated, &payload, budget);
++        }
++        if (!repeated.data) std.debug.print("NACK_FRAG repair: no retry arrived without another reader request\n", .{});
++        try std.testing.expect(repeated.data and repeated.heartbeat and repeated.range_heartbeat);
++
++        const received = types.SequenceNumberSet.init(types.SequenceNumber.fromI64(2));
++        ack(&participant, .{ .reader_id = reader_guid.entity, .writer_id = writer.guid.entity, .sn_set = received, .count = 2 }, source_addr, peer_prefix);
++        var after_ack: Received = .{};
++        const ack_deadline = types.monotonicNanos() + 25 * std.time.ns_per_ms;
++        while (types.monotonicNanos() < ack_deadline) {
++            try participant.step(10);
++            try drain(advertised, &after_ack, &payload, budget);
++        }
++        try std.testing.expect(!after_ack.data);
++    }
+ }
+diff --git a/src/dds/writer/fragment_recovery.zig b/src/dds/writer/fragment_recovery.zig
+new file mode 100644
+index 0000000..7e29a1e
+--- /dev/null
++++ b/src/dds/writer/fragment_recovery.zig
+@@ -0,0 +1,299 @@
++//! Bounded writer-driven retries for fragments explicitly requested by a reader.
++const std = @import("std");
++const types = @import("../../rtps/types.zig");
++const transport = @import("../../transport/socket.zig");
++
++pub const max_requests = 128;
++pub const max_retries = 3;
++const minimum_delay = std.time.ns_per_ms;
++const maximum_delay = std.time.ns_per_s;
++const initial_delay = 5 * std.time.ns_per_ms;
++
++/// ACK timing includes the peer's ACK delay. Karn's rule excludes samples
++/// that could acknowledge more than one transmission of the same repair.
++pub const Timing = struct {
++    smoothed_ns: i64 = 0,
++    variation_ns: i64 = 0,
++
++    pub fn delay(self: Timing) i64 {
++        if (self.smoothed_ns == 0) return initial_delay;
++        return std.math.clamp(self.smoothed_ns + 4 * self.variation_ns, minimum_delay, maximum_delay);
++    }
++
++    pub fn observe(self: *Timing, elapsed_ns: i64) void {
++        const sample = std.math.clamp(elapsed_ns, 1, maximum_delay);
++        if (self.smoothed_ns == 0) {
++            self.smoothed_ns = sample;
++            self.variation_ns = @divTrunc(sample, 2);
++            return;
++        }
++        const error_ns = @as(i64, @intCast(@abs(self.smoothed_ns - sample)));
++        self.variation_ns = @divTrunc(3 * self.variation_ns + error_ns, 4);
++        self.smoothed_ns = @divTrunc(7 * self.smoothed_ns + sample, 8);
++    }
++};
++
++pub const Request = struct {
++    writer: types.Guid,
++    reader: types.Guid,
++    sn: types.SequenceNumber,
++    fragments: types.FragmentNumberSet,
++    source: transport.Address,
++    /// Payload-protected repairs must resend one complete ciphertext instead
++    /// of combining fragments encrypted with different IVs.
++    full_sample_fragments: u32 = 0,
++    first_sent_ns: i64 = 0,
++    deadline_ns: i64 = 0,
++    delay_ns: i64 = 0,
++    cursor: u32 = 0,
++    retries: u8 = 0,
++    ambiguous_ack: bool = false,
++};
++
++pub const Retry = struct {
++    request: Request,
++    fragment_count: usize,
++};
++
++pub const Queue = struct {
++    items: std.ArrayListUnmanaged(Request) = .empty,
++    next_ns: i64 = 0,
++
++    pub fn deinit(self: *Queue, gpa: std.mem.Allocator) void {
++        self.items.deinit(gpa);
++        self.* = .{};
++    }
++
++    pub fn remember(self: *Queue, gpa: std.mem.Allocator, request: Request, now: i64, delay_ns: i64) !bool {
++        var fresh = request;
++        fresh.first_sent_ns = now;
++        fresh.delay_ns = std.math.clamp(delay_ns, minimum_delay, maximum_delay);
++        fresh.deadline_ns = now +| fresh.delay_ns;
++        for (self.items.items) |*old| {
++            if (same(old.*, request.writer, request.reader, request.sn)) {
++                // A new reader bitmap supersedes the old missing fragments.
++                fresh.ambiguous_ack = true;
++                old.* = fresh;
++                self.refresh();
++                return true;
++            }
++        }
++        // The immediate NACK response still runs if the auxiliary queue is
++        // full. Reader requests remain the fallback recovery mechanism.
++        if (self.items.items.len == max_requests) return false;
++        try self.items.append(gpa, fresh);
++        self.refresh();
++        return true;
++    }
++
++    pub fn acknowledge(self: *Queue, writer: types.Guid, reader: types.Guid, through: i64, now: i64) ?i64 {
++        var sample: ?i64 = null;
++        var i: usize = 0;
++        while (i < self.items.items.len) {
++            const request = self.items.items[i];
++            if (!request.writer.eql(writer) or !request.reader.eql(reader) or request.sn.toI64() > through) {
++                i += 1;
++                continue;
++            }
++            const elapsed = now - request.first_sent_ns;
++            if (!request.ambiguous_ack and elapsed > 0) {
++                sample = if (sample) |previous| @min(previous, elapsed) else elapsed;
++            }
++            _ = self.items.swapRemove(i);
++        }
++        self.refresh();
++        return sample;
++    }
++
++    pub fn cancel(self: *Queue, writer: types.Guid, reader: types.Guid, sn: types.SequenceNumber) void {
++        for (self.items.items, 0..) |request, i| {
++            if (same(request, writer, reader, sn)) {
++                _ = self.items.swapRemove(i);
++                self.refresh();
++                return;
++            }
++        }
++    }
++
++    pub fn cancelReader(self: *Queue, writer: types.Guid, reader: types.Guid) void {
++        var i: usize = 0;
++        while (i < self.items.items.len) {
++            const request = self.items.items[i];
++            if (request.writer.eql(writer) and request.reader.eql(reader)) {
++                _ = self.items.swapRemove(i);
++            } else i += 1;
++        }
++        self.refresh();
++    }
++
++    pub fn cancelWriter(self: *Queue, writer: types.Guid) void {
++        var i: usize = 0;
++        while (i < self.items.items.len) {
++            if (self.items.items[i].writer.eql(writer)) {
++                _ = self.items.swapRemove(i);
++            } else i += 1;
++        }
++        self.refresh();
++    }
++
++    /// Split a large bitmap across bounded event-loop passes without losing
++    /// later requested fragments. Back off only after a complete bitmap pass.
++    pub fn takeDue(self: *Queue, now: i64, fragment_limit: usize) ?Retry {
++        if (fragment_limit == 0 or self.next_ns == 0 or self.next_ns > now) return null;
++        var selected: ?usize = null;
++        for (self.items.items, 0..) |request, i| {
++            if (request.deadline_ns > now) continue;
++            if (selected == null or request.deadline_ns < self.items.items[selected.?].deadline_ns) selected = i;
++        }
++        const index = selected orelse return null;
++        const pending = &self.items.items[index];
++        var retry = pending.*;
++        var count: usize = 0;
++        if (pending.full_sample_fragments > 0) {
++            count = pending.full_sample_fragments;
++            pending.cursor = pending.fragments.num_bits;
++        } else {
++            retry.fragments = .{ .base = pending.fragments.base };
++            while (pending.cursor < pending.fragments.num_bits and count < fragment_limit) {
++                const fragment = pending.fragments.base + pending.cursor;
++                pending.cursor += 1;
++                if (!pending.fragments.contains(fragment)) continue;
++                retry.fragments.add(fragment);
++                count += 1;
++            }
++        }
++        pending.ambiguous_ack = true;
++        if (pending.cursor >= pending.fragments.num_bits) {
++            pending.retries += 1;
++            pending.cursor = 0;
++            pending.delay_ns = @min(maximum_delay, pending.delay_ns * 2);
++            pending.deadline_ns = now +| pending.delay_ns;
++            if (pending.retries == max_retries) _ = self.items.swapRemove(index);
++        } else {
++            pending.deadline_ns = now;
++        }
++        self.refresh();
++        return .{ .request = retry, .fragment_count = count };
++    }
++
++    fn same(request: Request, writer: types.Guid, reader: types.Guid, sn: types.SequenceNumber) bool {
++        return request.writer.eql(writer) and request.reader.eql(reader) and request.sn.eql(sn);
++    }
++
++    fn refresh(self: *Queue) void {
++        self.next_ns = 0;
++        for (self.items.items) |request| {
++            if (self.next_ns == 0 or request.deadline_ns < self.next_ns) self.next_ns = request.deadline_ns;
++        }
++    }
++};
++
++/// No queued pointers or borrowed history survive the participant mutex.
++/// An oversized protected sample consumes one pass on its own.
++pub fn pump(participant: anytype, now: i64, comptime repair: anytype) void {
++    const due = participant.fragment_retry_due_ns.load(.acquire);
++    if (due == 0 or due > now or participant.config.fragment_size == 0) return;
++    var fragments_left: usize = @max(1, (256 * 1024) / @as(usize, participant.config.fragment_size));
++    var requests_left: usize = 16;
++    while (fragments_left > 0 and requests_left > 0) : (requests_left -= 1) {
++        participant.mutex.lock();
++        const next = participant.fragment_recovery.takeDue(now, fragments_left);
++        participant.fragment_retry_due_ns.store(participant.fragment_recovery.next_ns, .release);
++        participant.mutex.unlock();
++        const retry = next orelse break;
++        fragments_left -|= retry.fragment_count;
++        const request = retry.request;
++        repair(participant, .{
++            .reader_id = request.reader.entity,
++            .writer_id = request.writer.entity,
++            .sn = request.sn,
++            .fragment_set = request.fragments,
++            .count = 0,
++        }, request.source, request.reader.prefix);
++    }
++}
++
++fn testRequest(sn: i64) Request {
++    var fragments: types.FragmentNumberSet = .{ .base = 1 };
++    fragments.add(1);
++    return .{
++        .writer = types.Guid.init(.{ .bytes = [_]u8{1} ** 12 }, types.EntityId.fromU32(0x103)),
++        .reader = types.Guid.init(.{ .bytes = [_]u8{2} ** 12 }, types.EntityId.fromU32(0x204)),
++        .sn = types.SequenceNumber.fromI64(sn),
++        .fragments = fragments,
++        .source = transport.Address.v4(.{ 127, 0, 0, 1 }, 12345),
++    };
++}
++
++test "fragment recovery ACKs retire only their reader and writer and exclude ambiguous RTT" {
++    var queue: Queue = .{};
++    defer queue.deinit(std.testing.allocator);
++    const first = testRequest(1);
++    var other = testRequest(2);
++    other.reader.entity = types.EntityId.fromU32(0x304);
++    try std.testing.expect(try queue.remember(std.testing.allocator, first, 0, initial_delay));
++    try std.testing.expect(try queue.remember(std.testing.allocator, other, 0, initial_delay));
++    try std.testing.expectEqual(@as(?i64, 200_000), queue.acknowledge(first.writer, first.reader, 1, 200_000));
++    try std.testing.expectEqual(@as(usize, 1), queue.items.items.len);
++    try std.testing.expect(try queue.remember(std.testing.allocator, other, 300_000, initial_delay));
++    try std.testing.expect(queue.acknowledge(other.writer, other.reader, 2, 400_000) == null);
++    try std.testing.expectEqual(@as(i64, 0), queue.next_ns);
++}
++
++test "fragment recovery bitmap chunks retain holes and stop after bounded backoff" {
++    var queue: Queue = .{};
++    defer queue.deinit(std.testing.allocator);
++    var request = testRequest(1);
++    request.fragments = .{ .base = 1 };
++    for ([_]u32{ 1, 3, 5, 7 }) |fragment| request.fragments.add(fragment);
++    try std.testing.expect(try queue.remember(std.testing.allocator, request, 0, initial_delay));
++    try std.testing.expect(queue.takeDue(initial_delay - 1, 2) == null);
++    const head = queue.takeDue(initial_delay, 2).?;
++    try std.testing.expect(head.request.fragments.contains(1) and head.request.fragments.contains(3));
++    try std.testing.expect(!head.request.fragments.contains(5));
++    const tail = queue.takeDue(initial_delay, 2).?;
++    try std.testing.expect(tail.request.fragments.contains(5) and tail.request.fragments.contains(7));
++    try std.testing.expectEqual(3 * initial_delay, queue.next_ns);
++    _ = queue.takeDue(queue.next_ns, 4).?;
++    try std.testing.expectEqual(7 * initial_delay, queue.next_ns);
++    _ = queue.takeDue(queue.next_ns, 4).?;
++    try std.testing.expectEqual(@as(i64, 0), queue.next_ns);
++}
++
++test "fragment recovery protected requests stay whole and ACK after retries has no RTT sample" {
++    var queue: Queue = .{};
++    defer queue.deinit(std.testing.allocator);
++    var request = testRequest(1);
++    request.full_sample_fragments = 100;
++    try std.testing.expect(try queue.remember(std.testing.allocator, request, 0, initial_delay));
++    const retry = queue.takeDue(initial_delay, 2).?;
++    try std.testing.expectEqual(@as(usize, 100), retry.fragment_count);
++    try std.testing.expect(queue.acknowledge(request.writer, request.reader, 1, initial_delay + 1) == null);
++    try std.testing.expectEqual(@as(i64, 0), queue.next_ns);
++}
++
++test "fragment recovery queue capacity and endpoint cleanup are bounded" {
++    var queue: Queue = .{};
++    defer queue.deinit(std.testing.allocator);
++    for (0..max_requests) |i| try std.testing.expect(try queue.remember(std.testing.allocator, testRequest(@intCast(i + 1)), 0, initial_delay));
++    try std.testing.expect(!try queue.remember(std.testing.allocator, testRequest(max_requests + 1), 0, initial_delay));
++    const request = testRequest(1);
++    queue.cancelReader(request.writer, request.reader);
++    try std.testing.expectEqual(@as(i64, 0), queue.next_ns);
++    try std.testing.expect(try queue.remember(std.testing.allocator, request, 0, initial_delay));
++    queue.cancelWriter(request.writer);
++    try std.testing.expectEqual(@as(usize, 0), queue.items.items.len);
++}
++
++test "fragment recovery RTT filter follows ACK timing and clamps retransmit delay" {
++    var timing: Timing = .{};
++    try std.testing.expectEqual(initial_delay, timing.delay());
++    timing.observe(std.time.ns_per_ms);
++    try std.testing.expectEqual(@as(i64, 3 * std.time.ns_per_ms), timing.delay());
++    timing.observe(std.time.ns_per_ms);
++    try std.testing.expectEqual(@as(i64, 2_500_000), timing.delay());
++    for (0..50) |_| timing.observe(1);
++    try std.testing.expectEqual(@as(i64, minimum_delay), timing.delay());
++    for (0..50) |_| timing.observe(maximum_delay);
++    try std.testing.expect(timing.delay() <= maximum_delay);
++}
+diff --git a/src/dds/writer/fragment_repair.zig b/src/dds/writer/fragment_repair.zig
+new file mode 100644
+index 0000000..8f9fc92
+--- /dev/null
++++ b/src/dds/writer/fragment_repair.zig
+@@ -0,0 +1,123 @@
++//! Snapshot a requested history sample and emit plain or protected repairs.
++const std = @import("std");
++const types = @import("../../rtps/types.zig");
++const wire = @import("../../rtps/wire.zig");
++const transport = @import("../../transport/socket.zig");
++const security = @import("../security.zig");
++
++fn Snapshot(comptime Writer: type) type {
++    return struct {
++        writer: *Writer,
++        payload: []u8,
++        inline_qos: ?[]u8,
++        timestamp: types.Timestamp,
++        protected: bool,
++        fragments: types.FragmentNumberSet,
++    };
++}
++
++fn snapshot(participant: anytype, view: wire.NackFragView, src: transport.Address, prefix: types.GuidPrefix, remember: bool, comptime Ops: type) ?Snapshot(Ops.Writer) {
++    const reader_guid = types.Guid.init(prefix, view.reader_id);
++    const writer_guid = types.Guid.init(participant.guid_prefix, view.writer_id);
++    participant.mutex.lock();
++    var valid = false;
++    defer {
++        if (!valid) participant.fragment_recovery.cancel(writer_guid, reader_guid, view.sn);
++        Ops.publish(participant);
++        participant.mutex.unlock();
++    }
++    var writer: ?*Ops.Writer = null;
++    for (participant.writers.items) |candidate| {
++        if (candidate.guid.eql(writer_guid)) {
++            writer = candidate;
++            break;
++        }
++    }
++    const local = writer orelse return null;
++    var matched = false;
++    var protected = false;
++    var delay_ns: i64 = 0;
++    for (local.matched.items) |reader| {
++        if (!reader.guid.eql(reader_guid)) continue;
++        if (!reader.reliable or reader.acked_through >= view.sn.toI64()) return null;
++        protected = reader.protected and local.security != null;
++        delay_ns = reader.fragment_timing.delay();
++        matched = true;
++        break;
++    }
++    if (!matched or participant.config.fragment_size == 0 or view.fragment_set.base == 0) return null;
++    const sample = Ops.find_sample(local.historySlice(), view.sn.toI64()) orelse return null;
++    const now = types.monotonicNanos();
++    const lifespan_ns = local.qos.lifespan.toNanos();
++    if (!local.qos.lifespan.isInfinite() and lifespan_ns > 0 and now - sample.timestamp_ns > lifespan_ns) return null;
++    var size = sample.payload.len;
++    if (protected) {
++        if (local.security.?.payload_ctx) |ctx| size = security.payloadLen(size, ctx.kind);
++    }
++    const total: u32 = @intCast((size + participant.config.fragment_size - 1) / participant.config.fragment_size);
++    var fragments: types.FragmentNumberSet = .{ .base = view.fragment_set.base };
++    var bit: u32 = 0;
++    while (bit < @min(view.fragment_set.num_bits, types.MAX_BITMAP_WORDS * 32)) : (bit += 1) {
++        const fragment = @as(u64, view.fragment_set.base) + bit;
++        if (fragment > total) break;
++        if (view.fragment_set.contains(@intCast(fragment))) fragments.add(@intCast(fragment));
++    }
++    if (fragments.num_bits == 0) return null;
++    // Copy while history is locked: a concurrent write can prune acknowledged
++    // samples after this snapshot, without invalidating the repair payload.
++    const payload = participant.gpa.dupe(u8, sample.payload) catch return null;
++    const inline_qos = if (sample.inline_qos) |bytes| participant.gpa.dupe(u8, bytes) catch {
++        participant.gpa.free(payload);
++        return null;
++    } else null;
++    valid = true;
++    if (remember) {
++        const previous_due = participant.fragment_recovery.next_ns;
++        _ = participant.fragment_recovery.remember(participant.gpa, .{
++            .writer = writer_guid,
++            .reader = reader_guid,
++            .sn = view.sn,
++            .fragments = fragments,
++            .source = src,
++            .full_sample_fragments = if (protected) total else 0,
++        }, now, delay_ns) catch false;
++        if (participant.fragment_recovery.next_ns != 0 and
++            (previous_due == 0 or participant.fragment_recovery.next_ns < previous_due)) participant.wake();
++    }
++    return .{ .writer = local, .payload = payload, .inline_qos = inline_qos, .timestamp = sample.timestamp, .protected = protected, .fragments = fragments };
++}
++
++pub fn handle(participant: anytype, view: wire.NackFragView, src: transport.Address, prefix: types.GuidPrefix, remember: bool, comptime Ops: type) void {
++    const sample = snapshot(participant, view, src, prefix, remember, Ops) orelse return;
++    defer participant.gpa.free(sample.payload);
++    defer if (sample.inline_qos) |bytes| participant.gpa.free(bytes);
++    const dest = Ops.destination(participant, types.Guid.init(prefix, view.reader_id), src);
++    if (participant.config.debug_packets) std.debug.print(
++        "{s} NACK_FRAG sn={d} base={d} bits={d} count={d} source={f} repair={f}\n",
++        .{ if (remember) "rx" else "retry", view.sn.toI64(), sample.fragments.base, sample.fragments.num_bits, view.count, src, dest },
++    );
++    const protected_payload = Ops.protect_payload(participant, sample.writer, sample.payload, sample.protected) catch return;
++    defer if (protected_payload.owned) |bytes| participant.gpa.free(bytes);
++    const bytes = protected_payload.bytes;
++    const fragment_size = participant.config.fragment_size;
++    const total: u32 = @intCast((bytes.len + fragment_size - 1) / fragment_size);
++    if (sample.protected) {
++        // Retransmit one complete protected payload; selective ciphertext
++        // fragments from different encryption IVs cannot be combined.
++        var i: u32 = 0;
++        while (i < total) : (i += 1) {
++            const offset: usize = @as(usize, i) * fragment_size;
++            const len = @min(@as(usize, fragment_size), bytes.len - offset);
++            Ops.send_fragment(participant, sample.writer, dest, prefix, view.reader_id, sample.writer.guid.entity, view.sn, i + 1, fragment_size, @intCast(bytes.len), sample.inline_qos, bytes[offset .. offset + len], sample.timestamp, true, total) catch {};
++        }
++    } else {
++        var bit: u32 = 0;
++        while (bit < sample.fragments.num_bits) : (bit += 1) {
++            const fragment = sample.fragments.base + bit;
++            if (!sample.fragments.contains(fragment)) continue;
++            const offset: usize = @as(usize, fragment - 1) * fragment_size;
++            const len = @min(@as(usize, fragment_size), bytes.len - offset);
++            Ops.send_fragment(participant, sample.writer, dest, prefix, view.reader_id, sample.writer.guid.entity, view.sn, fragment, fragment_size, @intCast(bytes.len), sample.inline_qos, bytes[offset .. offset + len], sample.timestamp, false, total) catch {};
++        }
++    }
++}
+diff --git a/src/dds/writer/fragment_repair_security_tests.zig b/src/dds/writer/fragment_repair_security_tests.zig
+new file mode 100644
+index 0000000..baa3460
+--- /dev/null
++++ b/src/dds/writer/fragment_repair_security_tests.zig
+@@ -0,0 +1,199 @@
++//! Timed repairs retain complete payload protection and original source time.
++const std = @import("std");
++const types = @import("../../rtps/types.zig");
++const wire = @import("../../rtps/wire.zig");
++const transport = @import("../../transport/socket.zig");
++const endpoint = @import("../security_endpoint.zig");
++const crypto = @import("../security.zig");
++
++const timestamp: types.Timestamp = .{ .seconds = 123, .fraction = 456 };
++const Ciphertext = struct {
++    bytes: [4096]u8 = [_]u8{0} ** 4096,
++    size: usize = 0,
++    received: u32 = 0,
++};
++
++const CollectMode = enum { all, skip_first, only_first };
++
++fn collect(socket: transport.Socket, cipher: *Ciphertext, mode: CollectMode) !bool {
++    var buffer: [4096]u8 = undefined;
++    while (try socket.recvFrom(&buffer, null)) |n| {
++        var message = try wire.Message.parse(buffer[0..n]);
++        var source_time: ?types.Timestamp = null;
++        while (try message.next()) |sub| {
++            if (sub.kind == .info_ts) source_time = (try wire.InfoTimestampView.parse(sub)).timestamp;
++            if (sub.kind != .data_frag) continue;
++            const data = try wire.DataFragView.parse(sub);
++            try std.testing.expectEqual(@as(i64, 1), data.sn.toI64());
++            try std.testing.expectEqual(@as(u16, 1024), data.fragment_size);
++            try std.testing.expectEqual(@as(u16, 1), data.fragments_in_submessage);
++            try std.testing.expectEqual(timestamp, source_time.?);
++            cipher.size = data.sample_size;
++            try std.testing.expect(cipher.size <= cipher.bytes.len);
++            if (mode == .skip_first and data.fragment_start == 1) continue;
++            if (mode == .only_first and data.fragment_start != 1) continue;
++            const offset = @as(usize, data.fragment_start - 1) * data.fragment_size;
++            const len = @min(@as(usize, data.fragment_size), cipher.size - offset);
++            @memcpy(cipher.bytes[offset .. offset + len], data.payload[0..len]);
++            cipher.received |= @as(u32, 1) << @intCast(data.fragment_start - 1);
++        }
++    }
++    // A 2048-byte plaintext gains a crypto header/footer, requiring 3 fragments.
++    return cipher.received == 0b111;
++}
++
++fn decode(cipher: *const Ciphertext, key: *const endpoint.KeyMaterial, payload: []const u8) !void {
++    const plain = try endpoint.decodePayloadWithKeyMaterial(std.testing.allocator, key, cipher.bytes[0..cipher.size]);
++    defer std.testing.allocator.free(plain);
++    try std.testing.expectEqualSlices(u8, payload, plain);
++}
++
++pub fn verify(comptime Participant: type, comptime handle: anytype, comptime ack: anytype) !void {
++    return verifyCommon(Participant, handle, ack, false, false, null);
++}
++
++pub fn verifyComplementaryLoss(comptime Participant: type, comptime handle: anytype, comptime ack: anytype) !void {
++    return verifyCommon(Participant, handle, ack, true, false, null);
++}
++
++pub fn verifyAckRepair(comptime Participant: type, comptime handle: anytype, comptime resend: anytype, comptime ack: anytype) !void {
++    return verifyCommon(Participant, handle, ack, true, true, resend);
++}
++
++fn verifyCommon(comptime Participant: type, comptime handle: anytype, comptime ack: anytype, comptime complementary_loss: bool, comptime ack_repair: bool, comptime resend: anytype) !void {
++    var socket = try transport.Socket.open(.{ .ip = .{ 127, 0, 0, 1 }, .port = 0 }, .{});
++    defer socket.close();
++    var bound: std.os.linux.sockaddr.in = undefined;
++    var bound_len: std.os.linux.socklen_t = @sizeOf(@TypeOf(bound));
++    try std.testing.expectEqual(std.os.linux.E.SUCCESS, std.os.linux.errno(std.os.linux.getsockname(socket.fd, @ptrCast(&bound), &bound_len)));
++    const dest = transport.Address.v4(.{ 127, 0, 0, 1 }, std.mem.bigToNative(u16, bound.port));
++    var participant = try Participant.init(std.testing.allocator, .{
++        .domain_id = 224,
++        .participant_id = 0,
++        .interface_ip = .{ 127, 0, 0, 1 },
++        .fragment_size = 1024,
++        .max_datagram_bytes = if (ack_repair) 1120 else 32000,
++    });
++    defer participant.deinit();
++    try participant.step(0);
++    const writer = try participant.createWriter("ddsz/protected-repair", "Raw", .{
++        .qos = .{ .reliability = .{ .kind = .reliable }, .durability = .{ .kind = .transient_local } },
++    });
++    var prng = std.Random.DefaultPrng.init(0x753);
++    writer.security = endpoint.WriterState.init(prng.random(), 41, null, .aes256_gcm);
++    const payload = [_]u8{0x36} ** 2048;
++    try writer.writeWithParams(&payload, .{ .source_timestamp = timestamp });
++    const prefix: types.GuidPrefix = .{ .bytes = [_]u8{0x42} ** 12 };
++    const reader_guid = types.Guid.init(prefix, types.EntityId.fromU32(0x00000104));
++    const locator = types.Locator.udpV4(dest.ip, dest.port);
++    try participant.remote_endpoints.put(std.testing.allocator, reader_guid, .{
++        .guid = reader_guid,
++        .participant_guid = types.Guid.init(prefix, types.EntityId.participant),
++        .kind = .reader,
++        .topic_name = try std.testing.allocator.dupe(u8, "ddsz/protected-repair"),
++        .type_name = try std.testing.allocator.dupe(u8, "Raw"),
++        .reliability = .reliable,
++        .durability = .volatile_,
++        .history_depth = 1,
++        .unicast = locator,
++    });
++    try writer.matched.append(std.testing.allocator, .{ .guid = reader_guid, .locator = locator, .reliable = true, .protected = true });
++    var missing: types.FragmentNumberSet = .{ .base = 1 };
++    missing.add(2);
++    handle(&participant, .{ .reader_id = reader_guid.entity, .writer_id = writer.guid.entity, .sn = types.SequenceNumber.fromI64(1), .fragment_set = missing, .count = 1 }, dest, prefix);
++    var initial: Ciphertext = .{};
++    const initial_complete = try collect(socket, &initial, if (complementary_loss) .skip_first else .all);
++    if (complementary_loss) {
++        try std.testing.expect(!initial_complete);
++        try std.testing.expectEqual(@as(u32, 0b110), initial.received);
++    } else {
++        try std.testing.expect(initial_complete);
++        try decode(&initial, &writer.security.?.payload, &payload);
++    }
++    var retry: Ciphertext = if (complementary_loss) initial else .{};
++    if (ack_repair) try resend(&participant, writer, dest, prefix, reader_guid.entity, writer.historySlice(), true);
++    const deadline = types.monotonicNanos() + 40 * std.time.ns_per_ms;
++    while (!try collect(socket, &retry, if (complementary_loss) .only_first else .all) and types.monotonicNanos() < deadline) try participant.step(20);
++    try std.testing.expectEqual(@as(u32, 0b111), retry.received);
++    try decode(&retry, &writer.security.?.payload, &payload);
++    if (!complementary_loss) try std.testing.expect(!std.mem.eql(u8, initial.bytes[0..initial.size], retry.bytes[0..retry.size]));
++    const received = types.SequenceNumberSet.init(types.SequenceNumber.fromI64(2));
++    ack(&participant, .{ .reader_id = reader_guid.entity, .writer_id = writer.guid.entity, .sn_set = received, .count = 2 }, dest, prefix);
++    var after_ack: Ciphertext = .{};
++    const ack_deadline = types.monotonicNanos() + 25 * std.time.ns_per_ms;
++    while (types.monotonicNanos() < ack_deadline) {
++        try participant.step(10);
++        _ = try collect(socket, &after_ack, .all);
++    }
++    try std.testing.expectEqual(@as(u32, 0), after_ack.received);
++}
++
++pub fn verifyConcurrentPayloads(comptime Participant: type, comptime encode: anytype) !void {
++    if (@import("builtin").single_threaded) return error.SkipZigTest;
++    var participant = try Participant.init(std.testing.allocator, .{
++        .domain_id = 225,
++        .participant_id = 0,
++        .interface_ip = .{ 127, 0, 0, 1 },
++    });
++    defer participant.deinit();
++    const writer = try participant.createWriter("ddsz/concurrent-payload", "Raw", .{});
++    var prng = std.Random.DefaultPrng.init(0x754);
++    writer.security = endpoint.WriterState.init(prng.random(), 51, null, .aes256_gcm);
++    const initial_nonce = writer.security.?.payload_ctx.?.iv_suffix;
++    const thread_count = 4;
++    const per_thread = 64;
++    const total = thread_count * per_thread;
++    const Context = struct {
++        participant: *Participant,
++        writer: @TypeOf(writer),
++        nonces: *[total]u64,
++        start: *std.atomic.Value(bool),
++        failed: *std.atomic.Value(bool),
++        offset: usize,
++
++        fn run(context: *@This()) void {
++            while (!context.start.load(.acquire)) std.atomic.spinLoopHint();
++            const payload = [_]u8{0x73} ** 32;
++            for (context.offset..context.offset + per_thread) |i| {
++                const encoded = encode(context.participant, context.writer, &payload, true) catch {
++                    context.failed.store(true, .release);
++                    return;
++                };
++                defer if (encoded.owned) |bytes| context.participant.gpa.free(bytes);
++                const header = crypto.CryptoHeader.decode(encoded.bytes[0..crypto.crypto_header_size]) catch {
++                    context.failed.store(true, .release);
++                    return;
++                };
++                context.nonces[i] = std.mem.readInt(u64, header.iv[4..12], .big);
++            }
++        }
++    };
++    var nonces: [total]u64 = undefined;
++    var start = std.atomic.Value(bool).init(false);
++    var failed = std.atomic.Value(bool).init(false);
++    var contexts: [thread_count]Context = undefined;
++    var threads: [thread_count]std.Thread = undefined;
++    var started: usize = 0;
++    errdefer {
++        start.store(true, .release);
++        for (threads[0..started]) |thread| thread.join();
++    }
++    for (&contexts, 0..) |*context, i| {
++        context.* = .{ .participant = &participant, .writer = writer, .nonces = &nonces, .start = &start, .failed = &failed, .offset = i * per_thread };
++        threads[i] = try std.Thread.spawn(.{}, Context.run, .{context});
++        started += 1;
++    }
++    start.store(true, .release);
++    for (threads) |thread| thread.join();
++    started = 0;
++    try std.testing.expect(!failed.load(.acquire));
++    var seen = [_]bool{false} ** total;
++    for (nonces) |nonce| {
++        const delta = nonce -% initial_nonce;
++        try std.testing.expect(delta > 0 and delta <= total);
++        const index: usize = @intCast(delta - 1);
++        try std.testing.expect(!seen[index]);
++        seen[index] = true;
++    }
++    try std.testing.expectEqual(initial_nonce +% total, writer.security.?.payload_ctx.?.iv_suffix);
++}
+diff --git a/src/dds/writer/fragment_repair_periodic_tests.zig b/src/dds/writer/fragment_repair_periodic_tests.zig
+new file mode 100644
+index 0000000..ad1dc72
+--- /dev/null
++++ b/src/dds/writer/fragment_repair_periodic_tests.zig
+@@ -0,0 +1,75 @@
++//! Repeat repairs must recover under a periodic loss phase.
++const std = @import("std");
++const types = @import("../../rtps/types.zig");
++const wire = @import("../../rtps/wire.zig");
++const transport = @import("../../transport/socket.zig");
++const recovery = @import("fragment_recovery.zig");
++
++fn drain(socket: transport.Socket, payload: []const u8, received: *u32) !void {
++    var buffer: [4096]u8 = undefined;
++    while (try socket.recvFrom(&buffer, null)) |n| {
++        var message = try wire.Message.parse(buffer[0..n]);
++        while (try message.next()) |sub| {
++            if (sub.kind != .data_frag) continue;
++            const data = try wire.DataFragView.parse(sub);
++            try std.testing.expect(data.fragment_start == 1 or data.fragment_start == 3);
++            try std.testing.expectEqual(@as(i64, 1), data.sn.toI64());
++            const offset = @as(usize, data.fragment_start - 1) * 1024;
++            try std.testing.expectEqualSlices(u8, payload[offset .. offset + 1024], data.payload);
++            received.* |= @as(u32, 1) << @intCast(data.fragment_start - 1);
++        }
++    }
++}
++
++pub fn verify(comptime Participant: type, comptime handle: anytype, comptime retry: anytype) !void {
++    var socket = try transport.Socket.open(.{ .ip = .{ 127, 0, 0, 1 }, .port = 0 }, .{});
++    defer socket.close();
++    var bound: std.os.linux.sockaddr.in = undefined;
++    var len: std.os.linux.socklen_t = @sizeOf(@TypeOf(bound));
++    try std.testing.expectEqual(std.os.linux.E.SUCCESS, std.os.linux.errno(std.os.linux.getsockname(socket.fd, @ptrCast(&bound), &len)));
++    const dest = transport.Address.v4(.{ 127, 0, 0, 1 }, std.mem.bigToNative(u16, bound.port));
++    var participant = try Participant.init(std.testing.allocator, .{
++        .domain_id = 226,
++        .participant_id = 0,
++        .interface_ip = .{ 127, 0, 0, 1 },
++        .fragment_size = 1024,
++        .max_datagram_bytes = 32000,
++        .drop_every_n = 2,
++    });
++    defer participant.deinit();
++    const writer = try participant.createWriter("ddsz/periodic-repair", "Raw", .{
++        .qos = .{ .reliability = .{ .kind = .reliable }, .durability = .{ .kind = .transient_local } },
++    });
++    const payload = [_]u8{0x37} ** 3072;
++    try writer.write(&payload);
++    const prefix: types.GuidPrefix = .{ .bytes = [_]u8{0x43} ** 12 };
++    const reader_guid = types.Guid.init(prefix, types.EntityId.fromU32(0x104));
++    const locator = types.Locator.udpV4(dest.ip, dest.port);
++    try participant.remote_endpoints.put(std.testing.allocator, reader_guid, .{
++        .guid = reader_guid,
++        .participant_guid = types.Guid.init(prefix, types.EntityId.participant),
++        .kind = .reader,
++        .topic_name = try std.testing.allocator.dupe(u8, "ddsz/periodic-repair"),
++        .type_name = try std.testing.allocator.dupe(u8, "Raw"),
++        .reliability = .reliable,
++        .durability = .volatile_,
++        .history_depth = 1,
++        .unicast = locator,
++    });
++    try writer.matched.append(std.testing.allocator, .{ .guid = reader_guid, .locator = locator, .reliable = true });
++    var missing: types.FragmentNumberSet = .{ .base = 1 };
++    missing.add(1);
++    missing.add(3);
++    handle(&participant, .{ .reader_id = reader_guid.entity, .writer_id = writer.guid.entity, .sn = types.SequenceNumber.fromI64(1), .fragment_set = missing, .count = 1 }, dest, prefix);
++    var received: u32 = 0;
++    try drain(socket, &payload, &received);
++    try std.testing.expect(received == 0b001 or received == 0b100);
++    for (0..recovery.max_retries) |_| {
++        const due = participant.fragment_recovery.next_ns;
++        if (due == 0 or received == 0b101) break;
++        recovery.pump(&participant, due, retry);
++        try drain(socket, &payload, &received);
++    }
++    if (received != 0b101) std.debug.print("periodic repair: the same requested fragment remained in the dropped packet phase\n", .{});
++    try std.testing.expectEqual(@as(u32, 0b101), received);
++}

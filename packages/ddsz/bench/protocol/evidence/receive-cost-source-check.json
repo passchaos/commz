@@ -1,0 +1,14 @@
+{
+  "diagnostic_test": "receive path per-sample cost (diagnostic)",
+  "releasefast_output": [
+    "COST per_msg=32 payload=256 matched=true enqueue_ns_per_sample=238",
+    "COST per_msg=1 payload=256 matched=true enqueue_ns_per_sample=905",
+    "COST per_msg=32 payload=16 matched=true enqueue_ns_per_sample=145",
+    "COST per_msg=32 payload=16 matched=false enqueue_ns_per_sample=68"
+  ],
+  "debug_skips": 2,
+  "test_log_sha256": "199e904eaa2cca8c2c03efb042f6c70de813f9500db6359310542ab36a0df84e",
+  "source_sha256": {
+    "src/dds/participant.zig": "de806657565510a342146641f0d3dacfd6bd6d554432fbc8ce864d070b3794cc"
+  }
+}

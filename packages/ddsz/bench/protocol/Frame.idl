@@ -1,0 +1,7 @@
+module protocol {
+  @final struct Frame {
+    unsigned long long seq;
+    unsigned long long sent_ns;
+    sequence<octet> payload;
+  };
+};

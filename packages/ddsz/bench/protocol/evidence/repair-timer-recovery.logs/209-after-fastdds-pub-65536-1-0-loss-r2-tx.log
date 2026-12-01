@@ -1,0 +1,2 @@
+{"ready":true,"engine":"ddsz","role":"pub","drop_every_n":3}
+{"engine":"ddsz","role":"pub","written":128,"bytes":65536,"write_ns":4647167,"acked":true,"errors":0}

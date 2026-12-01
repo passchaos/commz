@@ -1,0 +1,9 @@
+ddsz participant 5a5a8e2d38c1c6039d294e63 id=59 domain=181 local={ 192, 168, 212, 103 }
+matched readers=0 seq=0
+matched readers=1 seq=69
+matched readers=1 seq=137
+matched readers=1 seq=204
+matched readers=1 seq=271
+matched readers=1 seq=339
+matched readers=1 seq=406
+done seq=504 matched=0

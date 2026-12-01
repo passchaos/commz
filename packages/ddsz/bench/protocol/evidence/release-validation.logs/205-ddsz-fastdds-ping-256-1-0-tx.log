@@ -1,0 +1,2 @@
+{"ready":true,"engine":"ddsz","role":"ping"}
+{"engine":"ddsz","role":"ping","count":50,"bytes":256,"reliable":true,"p50_ns":228743,"p99_ns":4203407,"wrong":0}

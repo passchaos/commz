@@ -1,0 +1,6340 @@
+{
+  "manifest": {
+    "purpose": "observe owned reader UDP drops; no injected loss",
+    "count": 20000,
+    "payload": 256,
+    "batched": true,
+    "reliable": true,
+    "cpus": [
+      12,
+      13
+    ],
+    "repeats": 10,
+    "poll_interval_ms": 10,
+    "date": "2026-11-26T04:59:40+0800",
+    "monitor_sha256": "52f993fcc07d2c94cd4eec0d1cff09f08aa6a3d05a18815b12423b46911182cc",
+    "variants": {
+      "before": {
+        "revision": "a1f40d12d4d869ebda4a71fd28ebe0883a4fc229",
+        "source_sha256": {
+          "src/cdr/collection_profile.zig": "0cc0f94541aaea686a347a2d52763e0ad57948cf561063955d9904ce1c1660eb",
+          "src/cdr/collections_tests.zig": "8c69e187a5c0a5288a45e7a9702a54fda7bfc2b0e3df715a13581fcfc5f24451",
+          "src/cdr/framing.zig": "9f1d90ea4b73cb3d255149f88c2536f89e7017868d83471b4ac341305956bc25",
+          "src/cdr.zig": "ff4d8552396f9b391c6445083e2bf7981eb32bfd22e7da9e7ad9957b20cdd0a2",
+          "src/dds/builtin.zig": "e66dac0bf506d27e1b8b5f09dbdfa7409edfdd4de057f58ffda5718abb11dfdd",
+          "src/dds/coherent.zig": "d5fc348c79f3672d31444c237e8fbbdf0972f52c387a6d2f2f438423da496796",
+          "src/dds/content_filter.zig": "123189a7921ac4312d3eb05a5ebae01744decfc05070f3691544a6f5846b68fe",
+          "src/dds/content_filtered_topic.zig": "6c17b675ae08462ed014db0f85db7599aa5edd0d9b2e3ffbc5b07ae452156121",
+          "src/dds/data_tags.zig": "40c086497471e9a11b935c4d3b5220a16decf0facc0b0966f8c54b13853252b8",
+          "src/dds/discovery_server.zig": "8e0a00045a61bd6f9976b7ba9340fe41ae9ebb4615b58db48802d173ac7e31dc",
+          "src/dds/dynamic_data.zig": "9f670178732196c443e8381b14f866edbf64bb3b6ab6923577747a52140dc9e5",
+          "src/dds/endpoint_info.zig": "66ca9d96d8ffe00407f4421d461f02818751292cc08f47a0a07595c3092b1df6",
+          "src/dds/endpoint_record.zig": "b05168535ce5c236d08acc53ad5feaf8fef64f64972b37c6cb6d4b350a9134e0",
+          "src/dds/filter.zig": "4ef25f74670287a319834e5007cc3fec5deeda9f6116790e6318c4fbe7c69958",
+          "src/dds/fragment.zig": "88d8c0f883ee30247fd2653d09c7dc7290a361e969ac58affc52238699c36394",
+          "src/dds/key.zig": "e354e0f3c7d7cf4187abd7ed5ac226a14106141b367af4afd098ee2c87dfa212",
+          "src/dds/multi_topic.zig": "66a30c8c27b30ef5d49ff465328cd8a7df887b7d6649ec3eede4395413cd3e6c",
+          "src/dds/ordered.zig": "d771a7d9beccec028609b133146d7cacf09d6ab5d66ff360af5e2eb2bace6b40",
+          "src/dds/participant.zig": "94f585304af2af41e4cbbc11dc034236bc22431d14cf2186bc9b9edb95de4eb7",
+          "src/dds/persistence.zig": "7af1d8d22e10436c74fb712b756402d71816bf3c8e61668f9143a6100496a024",
+          "src/dds/property.zig": "1fb505f600f8dc0bd798ee8cbceec5f460a8e63726d55f7510458025ae91bb61",
+          "src/dds/pubsub.zig": "d4755b08d99e7276456d35f68275271f9f98c85fa6c409ef1143a2e6cca85bae",
+          "src/dds/qos.zig": "48d7579acd43b76c2104761615864a3682fb533eab91852fc78a4a8a6d666a33",
+          "src/dds/qos_profiles.zig": "357992fb031abb0c893e9a1ab8ca5b136bd098f1c21ede0e03fd0c4451c4da1a",
+          "src/dds/reader/compaction.zig": "1c50974ebc9bacb93d693505578f76681cf5342a74c35b34350f64e5fe5b9495",
+          "src/dds/reader/feedback_wire_tests.zig": "367368517621e6f5bf7d606ccf33a3e69a3319f50e7439dbc6912d2c30c32557",
+          "src/dds/reader/fragment_feedback.zig": "8493fbfc1cb088795654f71532a4da5ae7d8120584c5f6232d92abdbb1bd17c5",
+          "src/dds/reader/fragment_feedback_retry.zig": "54159d486fa279ed105a4643458d4ccd63b791b6b5bf6aca7651534eccd303da",
+          "src/dds/reader/fragment_feedback_tests.zig": "42965816a550718099529084dca04e49aaf4a05d76a4315b18317c21b056c144",
+          "src/dds/reader/ranks.zig": "b6fa60550584ca3ff9d5c95856ebc3f5521aed5188d5eeea2a144d4db9694c0d",
+          "src/dds/reader/sample_feedback_retry.zig": "fbe5173eeb4d3ab5ea086e21d9d9e6e854795e1ae6d799086918ee7765a00abd",
+          "src/dds/reader/sample_feedback_tests.zig": "e20bee26d11fbfe0013d09a162ed39f3b953610ee6ca3c7532483b7740afa502",
+          "src/dds/reader.zig": "88c471c9c65372a12845ed42cf509e3eade7ceb216e9c376ef2db194a4684d13",
+          "src/dds/reliable.zig": "6c1627718e91b26f39e5ff0981c75dab17d1d94b259e0c72e3b175b9e91dd605",
+          "src/dds/rpc.zig": "a293cd481b3952b446ffef891703d3f5a750c8eb29b52d8c989e24fc7d3c532a",
+          "src/dds/sample.zig": "a1e8bab6627765973b7bf2b32befe84a05917da110d908aa75617a16b87a1b65",
+          "src/dds/security.zig": "f5ea9ed21e64405cc6290de7096b542c9bbbd1b0b701b23b4477e56835ddd1fd",
+          "src/dds/security_auth.zig": "acd5cc93619b7a08b811eb669ccbe5c1ff0df2ad872872df3a36b1c35025eb25",
+          "src/dds/security_cert.zig": "a5a1930812b0f907442f45a4ddb0e0e73d9dd12dbff85fec6fcc40753b7cedeb",
+          "src/dds/security_endpoint.zig": "762041e0a86279f218f2e753cb370b1014e64455362f541aa1aa6c4f2339a511",
+          "src/dds/security_exchange.zig": "d6d7896f76af6955a4194c2c4264b143551a2779b2470d9fe503f92cebdeae9f",
+          "src/dds/security_governance.zig": "d03069b1198fb260e9d83c4405a43a8c3fcfc848fb4d06bfebc09fa8ebbd9ae7",
+          "src/dds/security_handshake.zig": "8288090e517d17e57fd9ebcd563b2b30b7912c2d1e1674ae53464964fac1cf16",
+          "src/dds/security_kex.zig": "7b1175622ca4c1eaad5f0e880fbffd0156c8febd59c17e84facb3949e8c1a10a",
+          "src/dds/security_keyexchange.zig": "8d500dc42446de37e7951aba2f47c1963d565cf6e0eb7951a7e3b505c15fca65",
+          "src/dds/security_log.zig": "1a8f26694fce178b5abdf86be0fa952e63b7277b7c312157dc5373c97a9a2c57",
+          "src/dds/security_participant.zig": "bb795b816e05d75203730436288695e716e3c52bb736b2a71bb986188670f537",
+          "src/dds/security_permissions.zig": "e4eec5d6b153b8828c92c7c7d29f8026d1ea7c3958fa8cc3fe52e9bff163edd3",
+          "src/dds/security_signed_document.zig": "136b1360304b195502a53a6c1f88889a1ece5384618d99d64c3cadaa42cb47f0",
+          "src/dds/status.zig": "c97f15c830c736f7cb66e7aecb01720997bc038de8791b72ef552753cf15fe83",
+          "src/dds/topic.zig": "d9e5fd41df8c807ca8078b5fcf8ce714d95319d6c49b72413f3be517c6f66dbd",
+          "src/dds/typed.zig": "6b0c64d74a962d180685e0d79efc2a0e317a0218fe0efa553874062741375eec",
+          "src/dds/waitset.zig": "fe74304625f76b4300f1f8775e164e6e555803f03406818355f8c8b34f590b31",
+          "src/dds/writer/fragment_repair.zig": "86626350e68c8200a17d794cc91075b8f61e78eadd9ba07ce6b8549933d9cc70",
+          "src/dds/writer/fragment_repair_periodic_tests.zig": "ea0217b1e31a141c5a0c456b68945b10296e00390952f74e4c74a08d33c29c9d",
+          "src/dds/writer/fragment_repair_security_tests.zig": "5433c4b9b6550599c1b61806a74722a9f4e762fa011fc9cbe42143e3a5d60513",
+          "src/dds/writer/fragment_repair_tests.zig": "7c8ead8f70545061bc43741ea7c0ff7133eb750e942c8b6134a34644ca9de96b",
+          "src/dds/writer/heartbeat.zig": "abefda42c45b780963253a69892ef61e802ad34d7f6271cf89a097bd56fc4c94",
+          "src/dds/writer/heartbeat_tests.zig": "09a2285f820a2464db9b34ac30357a039cf6e210459d6874364f0da0947afc41",
+          "src/dds/writer/initial_heartbeat_tests.zig": "b3b2d238d51bd74baf56b966dea30e6837cd9cea6ade9c1395dee62ae8770224",
+          "src/dds/writer/recovery.zig": "92924c21b25ab7c2061460ff7dcc1ee86fa73c3eb0fabba97b94f9e83926b38c",
+          "src/dds/writer/sample_repair.zig": "fcd8c28336466124c17051cecea631f20ee0995788e1f100af0b8f2140ce0720",
+          "src/dds/writer/sample_repair_tests.zig": "98edc010faf817c9ea8b74ec96dd730751687a01d61340107ec6db8ae2b2ae55",
+          "src/dds/writer.zig": "730e172abf450e4c41ec7aaec1ed2f5606848529cc2e36d61af864f80d8dd1a0",
+          "src/dds/xtypes/annotations.zig": "1c0d2713f0b04fbc2e6c75d26157155f2191f9d104034af7ea8e2910f3f5e69e",
+          "src/dds/xtypes/annotations_tests.zig": "e3d2eb3ad9d2d3a6c750c5d530d9429575d9b1c8d06f43c9a7e599bacdac7086",
+          "src/dds/xtypes/autoid_tests.zig": "63c7b5688fd00f873a2d7da127511c9fb07801eafe0c7fd21c6cd8d16e1dddbb",
+          "src/dds/xtypes/complete_to_minimal.zig": "84e622b968eb749190a3fb2881582c40e2b769f10425a8eda6c8c863e4d5a95c",
+          "src/dds/xtypes/complete_to_minimal_tests.zig": "7c90f691cf76fc30bde52c29ef0e9317fb4c2dcadf84c8c018e8c39d03f5f5a3",
+          "src/dds/xtypes/member_ids.zig": "5936405cdf86854ac09a5a54a5846b5cffcc245af401b0b56dca9666fa4d6070",
+          "src/dds/xtypes/scc.zig": "de833067ff4a2588fffb3d60881af7c824bd9c08d4d9366be12e9bbf07263c62",
+          "src/dds/xtypes/scc_tests.zig": "9a8639ee5effe1ec190fc7c0b1306c8527e6a23b635f1db25f077f67366a84da",
+          "src/dds/xtypes/scc_wire_tests.zig": "96412d3cf2f0b37562e33e2cca6aa3b743241e682a9ededadddf43d0ef242d7a",
+          "src/dds/xtypes/type_lookup_client.zig": "d8eac9751e9a99b008ab6483344003e1d67b9883cb72ede2af243adfc15ae4d8",
+          "src/dds/xtypes/wire.zig": "e10a9bcc28b9da6e41eddbe40017a10e5fec6cd2bef28b1c1ffcbb2694f8a086",
+          "src/dds/xtypes.zig": "e4ed8e7140f0e065010442369038ab1bf268fb9c6c122996f66f8d8911967134",
+          "src/ddsz.zig": "39db0c26254431813f1695da03d4bd0e87d7972ebe9c68101fe633d8ce13c3ba",
+          "src/discovery/participant_message.zig": "fbc18a1df0e909a9c83ee423e1820d78be91f567fb0edbd9211f88ac46467925",
+          "src/discovery/sedp.zig": "a44a0fc8abea11374658226bd32c8d69ec2ae5c09a7d108059b3180cd16ad519",
+          "src/discovery/spdp.zig": "de0d9458cb27f29ae6f5c531be105f0dfb3bdb6c3abdc9b6b71d66c83a37d154",
+          "src/idl/ast.zig": "014a278a9be23bdd7c78c27983876550031ae0668a2f9c3e951e880e7bf1c720",
+          "src/idl/codegen.zig": "75f0cafb33eaf8311d15e18c0b34c473d7f2d9eec6a0b4106b22a07c236c9be6",
+          "src/idl/lexer.zig": "c204d6e15551fc14940b422ec6654878a35408c1b18e9a935229d6e9d37b8f2c",
+          "src/idl/member_ids.zig": "f2f4b6908d4c98a41ec410f354f173975dbe8a9221b9b33bcc9831640585d4ab",
+          "src/idl/parser.zig": "1bbb72e25c4e1990a8f2aaa6ebee427d83cb1f8284d7ebee32f7eb7fe5fbebd2",
+          "src/idl/sema.zig": "f7e3a8e2c066f2ba1c7e73369390922f4a62eecdef556ec0e00cf2343c39073c",
+          "src/idl.zig": "664de1936dbd0e2d455a67be9cf572fd7ccc24d995aac4a3cb28f670300da7a1",
+          "src/rtps/count.zig": "dd602a2bf026041dcfc765da2b527644756a08c3f9c256b33ecb6af3683f20e9",
+          "src/rtps/parameter.zig": "9ba6a9af0693aaae5e663dc2cd610acde315df76862568190c2dfefd6cc4242e",
+          "src/rtps/types.zig": "1a348ab8207f9795937335a8e7946a67c5513b5daad38ab513bce4214a40f610",
+          "src/rtps/wire.zig": "9672bd9e54477595ef87239f709465429a4fb02a733372216d406821bee249b3",
+          "src/sync.zig": "a65bc0d1076ede2a3c5be4f3505ae8fbbd81b44eda9ae518c7de620fcddf8829",
+          "src/transport/rtcp.zig": "c682627c1a4fb5dd1bc5a29c18be7b900ea2b2e8a2c9408fe275dd870b5a5095",
+          "src/transport/socket.zig": "39154cf87efc0f2ceed3ed141d9fc157195f9a1b74f29e2f001874b03b8ebea7",
+          "src/transport/tcp.zig": "e750d0b8535a87b9f53dd4ce3369b4877a575f8494771ac373b9d60159bb8177",
+          "src/transport/tls.zig": "255544110b8fce8aaed13fa303dd09b469abfc2b54acd9d557211348baf4fc34",
+          "bench/protocol/CMakeLists.txt": "11e0b644d5c7b4a6573dc92b6972206d409156d8dbf49d878e3fe588972dafa2",
+          "bench/protocol/Frame.idl": "e6eed45d43f2b903a48bf66eea13ecbc506f76446098fcbb64ca0fcde817f650",
+          "bench/protocol/benchmark.py": "12ca8c922f8feb78e7b91c8836ac380a999b2197da33a41b29ae9e27a6a0e85a",
+          "bench/protocol/check_recovery.py": "42c9e4472b587dab1e4a0f511e0117e91802184ef810b39765a217a899e5b1ad",
+          "bench/protocol/common.hpp": "4ba1dd6c49114f0886351827e9431f9ac7ff57fa16bf53a23494c57a5aa048c3",
+          "bench/protocol/compare_ddsz.py": "d9c4e05f9cc32b8565756829ad9f8d2f585327602aa85df79ff11f583d013a0b",
+          "bench/protocol/cyclone.cpp": "0eeff4d3cc7c37fd5791c1eb70eabad5aeaf93b47643a88c1917fe6ee753d657",
+          "bench/protocol/ddsz.zig": "0579b95a81482c3c83492eef3480fc80dab0ac1864430eb22def2bcfb4529e0e",
+          "bench/protocol/fastdds.cpp": "10be1f61b3bde2f11c3f5f9045c5132430104153483912c344cc5155dd29a469",
+          "bench/protocol/fragment_relay.py": "bad5201f7ac60376e8274abb494fad74506bf8d98dee69097950d30b4d815173",
+          "bench/protocol/fragment_relay_tests.py": "a0e67260810112dee18681a9579e4a6ba5cfe2b92428de4775ba3cd3e2c51ef4",
+          "bench/protocol/main.cpp": "cacb763870203c37c1a3e2fb63014e5d692eac8b3dbcce743f23ca866208073a",
+          "build.zig": "d0bc42de82ffa3b93930daddb6bb79842a33de48ae3b1e244ec9343c3068104e",
+          "build.zig.zon": "f7b53b31addbcc9386d90247fd6c0a963dd15adbbde1271219c8e140267729e0"
+        },
+        "binary_sha256": "a2f2b46d66e29f7d612d7fb64f45378d9879799bed9e98b2eb12cf7b6798faa8"
+      },
+      "after": {
+        "revision": "a1f40d12d4d869ebda4a71fd28ebe0883a4fc229",
+        "source_sha256": {
+          "src/cdr/collection_profile.zig": "0cc0f94541aaea686a347a2d52763e0ad57948cf561063955d9904ce1c1660eb",
+          "src/cdr/collections_tests.zig": "8c69e187a5c0a5288a45e7a9702a54fda7bfc2b0e3df715a13581fcfc5f24451",
+          "src/cdr/framing.zig": "9f1d90ea4b73cb3d255149f88c2536f89e7017868d83471b4ac341305956bc25",
+          "src/cdr.zig": "ff4d8552396f9b391c6445083e2bf7981eb32bfd22e7da9e7ad9957b20cdd0a2",
+          "src/dds/builtin.zig": "e66dac0bf506d27e1b8b5f09dbdfa7409edfdd4de057f58ffda5718abb11dfdd",
+          "src/dds/coherent.zig": "d5fc348c79f3672d31444c237e8fbbdf0972f52c387a6d2f2f438423da496796",
+          "src/dds/content_filter.zig": "123189a7921ac4312d3eb05a5ebae01744decfc05070f3691544a6f5846b68fe",
+          "src/dds/content_filtered_topic.zig": "6c17b675ae08462ed014db0f85db7599aa5edd0d9b2e3ffbc5b07ae452156121",
+          "src/dds/data_tags.zig": "40c086497471e9a11b935c4d3b5220a16decf0facc0b0966f8c54b13853252b8",
+          "src/dds/discovery_server.zig": "8e0a00045a61bd6f9976b7ba9340fe41ae9ebb4615b58db48802d173ac7e31dc",
+          "src/dds/dynamic_data.zig": "9f670178732196c443e8381b14f866edbf64bb3b6ab6923577747a52140dc9e5",
+          "src/dds/endpoint_info.zig": "66ca9d96d8ffe00407f4421d461f02818751292cc08f47a0a07595c3092b1df6",
+          "src/dds/endpoint_record.zig": "b05168535ce5c236d08acc53ad5feaf8fef64f64972b37c6cb6d4b350a9134e0",
+          "src/dds/filter.zig": "4ef25f74670287a319834e5007cc3fec5deeda9f6116790e6318c4fbe7c69958",
+          "src/dds/fragment.zig": "88d8c0f883ee30247fd2653d09c7dc7290a361e969ac58affc52238699c36394",
+          "src/dds/key.zig": "e354e0f3c7d7cf4187abd7ed5ac226a14106141b367af4afd098ee2c87dfa212",
+          "src/dds/multi_topic.zig": "66a30c8c27b30ef5d49ff465328cd8a7df887b7d6649ec3eede4395413cd3e6c",
+          "src/dds/ordered.zig": "d771a7d9beccec028609b133146d7cacf09d6ab5d66ff360af5e2eb2bace6b40",
+          "src/dds/participant.zig": "0eea7db55f652487126bcb58104b5cbfe218f661d87ff7c6dd69e2b361da1fe8",
+          "src/dds/persistence.zig": "7af1d8d22e10436c74fb712b756402d71816bf3c8e61668f9143a6100496a024",
+          "src/dds/property.zig": "1fb505f600f8dc0bd798ee8cbceec5f460a8e63726d55f7510458025ae91bb61",
+          "src/dds/pubsub.zig": "d4755b08d99e7276456d35f68275271f9f98c85fa6c409ef1143a2e6cca85bae",
+          "src/dds/qos.zig": "48d7579acd43b76c2104761615864a3682fb533eab91852fc78a4a8a6d666a33",
+          "src/dds/qos_profiles.zig": "357992fb031abb0c893e9a1ab8ca5b136bd098f1c21ede0e03fd0c4451c4da1a",
+          "src/dds/reader/compaction.zig": "1c50974ebc9bacb93d693505578f76681cf5342a74c35b34350f64e5fe5b9495",
+          "src/dds/reader/datagram_feedback.zig": "50e5774b28b847bc949c64a07b4d24de7ab0c067919aa7d0b810ac37fb441aca",
+          "src/dds/reader/datagram_feedback_tests.zig": "0738caf44879e1bdfd8992558e6a3e1dbe505edff4f62e77517a523ae03ab42c",
+          "src/dds/reader/feedback_wire_tests.zig": "367368517621e6f5bf7d606ccf33a3e69a3319f50e7439dbc6912d2c30c32557",
+          "src/dds/reader/fragment_feedback.zig": "8493fbfc1cb088795654f71532a4da5ae7d8120584c5f6232d92abdbb1bd17c5",
+          "src/dds/reader/fragment_feedback_retry.zig": "54159d486fa279ed105a4643458d4ccd63b791b6b5bf6aca7651534eccd303da",
+          "src/dds/reader/fragment_feedback_tests.zig": "42965816a550718099529084dca04e49aaf4a05d76a4315b18317c21b056c144",
+          "src/dds/reader/ranks.zig": "b6fa60550584ca3ff9d5c95856ebc3f5521aed5188d5eeea2a144d4db9694c0d",
+          "src/dds/reader/sample_feedback_retry.zig": "fbe5173eeb4d3ab5ea086e21d9d9e6e854795e1ae6d799086918ee7765a00abd",
+          "src/dds/reader/sample_feedback_tests.zig": "e20bee26d11fbfe0013d09a162ed39f3b953610ee6ca3c7532483b7740afa502",
+          "src/dds/reader.zig": "88c471c9c65372a12845ed42cf509e3eade7ceb216e9c376ef2db194a4684d13",
+          "src/dds/reliable.zig": "6c1627718e91b26f39e5ff0981c75dab17d1d94b259e0c72e3b175b9e91dd605",
+          "src/dds/rpc.zig": "a293cd481b3952b446ffef891703d3f5a750c8eb29b52d8c989e24fc7d3c532a",
+          "src/dds/sample.zig": "a1e8bab6627765973b7bf2b32befe84a05917da110d908aa75617a16b87a1b65",
+          "src/dds/security.zig": "f5ea9ed21e64405cc6290de7096b542c9bbbd1b0b701b23b4477e56835ddd1fd",
+          "src/dds/security_auth.zig": "acd5cc93619b7a08b811eb669ccbe5c1ff0df2ad872872df3a36b1c35025eb25",
+          "src/dds/security_cert.zig": "a5a1930812b0f907442f45a4ddb0e0e73d9dd12dbff85fec6fcc40753b7cedeb",
+          "src/dds/security_endpoint.zig": "762041e0a86279f218f2e753cb370b1014e64455362f541aa1aa6c4f2339a511",
+          "src/dds/security_exchange.zig": "d6d7896f76af6955a4194c2c4264b143551a2779b2470d9fe503f92cebdeae9f",
+          "src/dds/security_governance.zig": "d03069b1198fb260e9d83c4405a43a8c3fcfc848fb4d06bfebc09fa8ebbd9ae7",
+          "src/dds/security_handshake.zig": "8288090e517d17e57fd9ebcd563b2b30b7912c2d1e1674ae53464964fac1cf16",
+          "src/dds/security_kex.zig": "7b1175622ca4c1eaad5f0e880fbffd0156c8febd59c17e84facb3949e8c1a10a",
+          "src/dds/security_keyexchange.zig": "8d500dc42446de37e7951aba2f47c1963d565cf6e0eb7951a7e3b505c15fca65",
+          "src/dds/security_log.zig": "1a8f26694fce178b5abdf86be0fa952e63b7277b7c312157dc5373c97a9a2c57",
+          "src/dds/security_participant.zig": "bb795b816e05d75203730436288695e716e3c52bb736b2a71bb986188670f537",
+          "src/dds/security_permissions.zig": "e4eec5d6b153b8828c92c7c7d29f8026d1ea7c3958fa8cc3fe52e9bff163edd3",
+          "src/dds/security_signed_document.zig": "136b1360304b195502a53a6c1f88889a1ece5384618d99d64c3cadaa42cb47f0",
+          "src/dds/status.zig": "c97f15c830c736f7cb66e7aecb01720997bc038de8791b72ef552753cf15fe83",
+          "src/dds/topic.zig": "d9e5fd41df8c807ca8078b5fcf8ce714d95319d6c49b72413f3be517c6f66dbd",
+          "src/dds/typed.zig": "6b0c64d74a962d180685e0d79efc2a0e317a0218fe0efa553874062741375eec",
+          "src/dds/waitset.zig": "fe74304625f76b4300f1f8775e164e6e555803f03406818355f8c8b34f590b31",
+          "src/dds/writer/fragment_repair.zig": "86626350e68c8200a17d794cc91075b8f61e78eadd9ba07ce6b8549933d9cc70",
+          "src/dds/writer/fragment_repair_periodic_tests.zig": "ea0217b1e31a141c5a0c456b68945b10296e00390952f74e4c74a08d33c29c9d",
+          "src/dds/writer/fragment_repair_security_tests.zig": "5433c4b9b6550599c1b61806a74722a9f4e762fa011fc9cbe42143e3a5d60513",
+          "src/dds/writer/fragment_repair_tests.zig": "7c8ead8f70545061bc43741ea7c0ff7133eb750e942c8b6134a34644ca9de96b",
+          "src/dds/writer/heartbeat.zig": "abefda42c45b780963253a69892ef61e802ad34d7f6271cf89a097bd56fc4c94",
+          "src/dds/writer/heartbeat_tests.zig": "09a2285f820a2464db9b34ac30357a039cf6e210459d6874364f0da0947afc41",
+          "src/dds/writer/initial_heartbeat_tests.zig": "b3b2d238d51bd74baf56b966dea30e6837cd9cea6ade9c1395dee62ae8770224",
+          "src/dds/writer/recovery.zig": "92924c21b25ab7c2061460ff7dcc1ee86fa73c3eb0fabba97b94f9e83926b38c",
+          "src/dds/writer/sample_repair.zig": "fcd8c28336466124c17051cecea631f20ee0995788e1f100af0b8f2140ce0720",
+          "src/dds/writer/sample_repair_tests.zig": "98edc010faf817c9ea8b74ec96dd730751687a01d61340107ec6db8ae2b2ae55",
+          "src/dds/writer.zig": "730e172abf450e4c41ec7aaec1ed2f5606848529cc2e36d61af864f80d8dd1a0",
+          "src/dds/xtypes/annotations.zig": "1c0d2713f0b04fbc2e6c75d26157155f2191f9d104034af7ea8e2910f3f5e69e",
+          "src/dds/xtypes/annotations_tests.zig": "e3d2eb3ad9d2d3a6c750c5d530d9429575d9b1c8d06f43c9a7e599bacdac7086",
+          "src/dds/xtypes/autoid_tests.zig": "63c7b5688fd00f873a2d7da127511c9fb07801eafe0c7fd21c6cd8d16e1dddbb",
+          "src/dds/xtypes/complete_to_minimal.zig": "84e622b968eb749190a3fb2881582c40e2b769f10425a8eda6c8c863e4d5a95c",
+          "src/dds/xtypes/complete_to_minimal_tests.zig": "7c90f691cf76fc30bde52c29ef0e9317fb4c2dcadf84c8c018e8c39d03f5f5a3",
+          "src/dds/xtypes/member_ids.zig": "5936405cdf86854ac09a5a54a5846b5cffcc245af401b0b56dca9666fa4d6070",
+          "src/dds/xtypes/scc.zig": "de833067ff4a2588fffb3d60881af7c824bd9c08d4d9366be12e9bbf07263c62",
+          "src/dds/xtypes/scc_tests.zig": "9a8639ee5effe1ec190fc7c0b1306c8527e6a23b635f1db25f077f67366a84da",
+          "src/dds/xtypes/scc_wire_tests.zig": "96412d3cf2f0b37562e33e2cca6aa3b743241e682a9ededadddf43d0ef242d7a",
+          "src/dds/xtypes/type_lookup_client.zig": "d8eac9751e9a99b008ab6483344003e1d67b9883cb72ede2af243adfc15ae4d8",
+          "src/dds/xtypes/wire.zig": "e10a9bcc28b9da6e41eddbe40017a10e5fec6cd2bef28b1c1ffcbb2694f8a086",
+          "src/dds/xtypes.zig": "e4ed8e7140f0e065010442369038ab1bf268fb9c6c122996f66f8d8911967134",
+          "src/ddsz.zig": "39db0c26254431813f1695da03d4bd0e87d7972ebe9c68101fe633d8ce13c3ba",
+          "src/discovery/participant_message.zig": "fbc18a1df0e909a9c83ee423e1820d78be91f567fb0edbd9211f88ac46467925",
+          "src/discovery/sedp.zig": "a44a0fc8abea11374658226bd32c8d69ec2ae5c09a7d108059b3180cd16ad519",
+          "src/discovery/spdp.zig": "de0d9458cb27f29ae6f5c531be105f0dfb3bdb6c3abdc9b6b71d66c83a37d154",
+          "src/idl/ast.zig": "014a278a9be23bdd7c78c27983876550031ae0668a2f9c3e951e880e7bf1c720",
+          "src/idl/codegen.zig": "75f0cafb33eaf8311d15e18c0b34c473d7f2d9eec6a0b4106b22a07c236c9be6",
+          "src/idl/lexer.zig": "c204d6e15551fc14940b422ec6654878a35408c1b18e9a935229d6e9d37b8f2c",
+          "src/idl/member_ids.zig": "f2f4b6908d4c98a41ec410f354f173975dbe8a9221b9b33bcc9831640585d4ab",
+          "src/idl/parser.zig": "1bbb72e25c4e1990a8f2aaa6ebee427d83cb1f8284d7ebee32f7eb7fe5fbebd2",
+          "src/idl/sema.zig": "f7e3a8e2c066f2ba1c7e73369390922f4a62eecdef556ec0e00cf2343c39073c",
+          "src/idl.zig": "664de1936dbd0e2d455a67be9cf572fd7ccc24d995aac4a3cb28f670300da7a1",
+          "src/rtps/count.zig": "dd602a2bf026041dcfc765da2b527644756a08c3f9c256b33ecb6af3683f20e9",
+          "src/rtps/parameter.zig": "9ba6a9af0693aaae5e663dc2cd610acde315df76862568190c2dfefd6cc4242e",
+          "src/rtps/types.zig": "1a348ab8207f9795937335a8e7946a67c5513b5daad38ab513bce4214a40f610",
+          "src/rtps/wire.zig": "9672bd9e54477595ef87239f709465429a4fb02a733372216d406821bee249b3",
+          "src/sync.zig": "a65bc0d1076ede2a3c5be4f3505ae8fbbd81b44eda9ae518c7de620fcddf8829",
+          "src/transport/rtcp.zig": "c682627c1a4fb5dd1bc5a29c18be7b900ea2b2e8a2c9408fe275dd870b5a5095",
+          "src/transport/socket.zig": "39154cf87efc0f2ceed3ed141d9fc157195f9a1b74f29e2f001874b03b8ebea7",
+          "src/transport/tcp.zig": "e750d0b8535a87b9f53dd4ce3369b4877a575f8494771ac373b9d60159bb8177",
+          "src/transport/tls.zig": "255544110b8fce8aaed13fa303dd09b469abfc2b54acd9d557211348baf4fc34",
+          "bench/protocol/CMakeLists.txt": "11e0b644d5c7b4a6573dc92b6972206d409156d8dbf49d878e3fe588972dafa2",
+          "bench/protocol/Frame.idl": "e6eed45d43f2b903a48bf66eea13ecbc506f76446098fcbb64ca0fcde817f650",
+          "bench/protocol/benchmark.py": "12ca8c922f8feb78e7b91c8836ac380a999b2197da33a41b29ae9e27a6a0e85a",
+          "bench/protocol/check_recovery.py": "42c9e4472b587dab1e4a0f511e0117e91802184ef810b39765a217a899e5b1ad",
+          "bench/protocol/common.hpp": "4ba1dd6c49114f0886351827e9431f9ac7ff57fa16bf53a23494c57a5aa048c3",
+          "bench/protocol/compare_ddsz.py": "d9c4e05f9cc32b8565756829ad9f8d2f585327602aa85df79ff11f583d013a0b",
+          "bench/protocol/cyclone.cpp": "0eeff4d3cc7c37fd5791c1eb70eabad5aeaf93b47643a88c1917fe6ee753d657",
+          "bench/protocol/ddsz.zig": "0579b95a81482c3c83492eef3480fc80dab0ac1864430eb22def2bcfb4529e0e",
+          "bench/protocol/fastdds.cpp": "10be1f61b3bde2f11c3f5f9045c5132430104153483912c344cc5155dd29a469",
+          "bench/protocol/fragment_relay.py": "8a8030ca1a2d8c8bd30c175a0a8199913c73372b1c44be70e530fb2ed288e641",
+          "bench/protocol/fragment_relay_tests.py": "285862d24387439c70fde4cfe1e6f1066d169cbeea005000e744dc0ff1a6bb2b",
+          "bench/protocol/main.cpp": "cacb763870203c37c1a3e2fb63014e5d692eac8b3dbcce743f23ca866208073a",
+          "build.zig": "6ebfabea59ae82eca7e1715495155f379aa0455eb6e13e8e5dd9a68b6ce66b55",
+          "build.zig.zon": "f7b53b31addbcc9386d90247fd6c0a963dd15adbbde1271219c8e140267729e0"
+        },
+        "binary_sha256": "6053bf0e63ac80fc0018c3c8d894c9b1a61a6a4e57f06b5aa3b6191284429f0f"
+      }
+    }
+  },
+  "attempts": [
+    {
+      "variant": "before",
+      "repeat": 0,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 687929.939013635,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 7911433,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 29072728,
+        "bytes": 256
+      },
+      "logs": "60-before-before-pub-256-1-1-r0",
+      "reader_port": 22413,
+      "reader_inode": "158508446",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 5844480,
+      "snapshots": [
+        {
+          "time_ns": 4182122244819369,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122255576346,
+          "rx_queue": 5844480,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122266091016,
+          "rx_queue": 5168000,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122276578074,
+          "rx_queue": 1920,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122287047382,
+          "rx_queue": 11520,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122297528876,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122307998230,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122318470325,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122328927476,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122339379840,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122349833518,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122360292743,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122370756597,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122381203905,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122391651751,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122402093511,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122412564181,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122422978645,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122433422203,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122443863205,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122454304113,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122464740023,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122475169886,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122485614361,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122496054917,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122506501050,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122516926042,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122527352969,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122537784406,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122548220297,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122558646512,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122569071319,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122579494432,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122589923027,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122600359908,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122610786984,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122621213884,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122631636024,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122642055925,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122652481139,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122662918308,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122673302968,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122683724062,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122694150519,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122704573881,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122715023088,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122725446303,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122735876148,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122746305465,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122756727810,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122767154590,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122777578740,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122788009400,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "after",
+      "repeat": 0,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 1643476.6631244267,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 7818636,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 12169324,
+        "bytes": 256
+      },
+      "logs": "60-after-after-pub-256-1-1-r0",
+      "reader_port": 22413,
+      "reader_inode": "158508450",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 4828480,
+      "snapshots": [
+        {
+          "time_ns": 4182122793323087,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122803920275,
+          "rx_queue": 4828480,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122814378519,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122824828169,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122835284107,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122845737017,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122856203918,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122866655883,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122877121747,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122887577509,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122898051734,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122908508412,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122918957257,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122929402167,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122939838845,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122950276570,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122960716970,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122971144427,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122981574678,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182122992014875,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123002439952,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123012866389,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123023298669,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123033678559,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123044105923,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123054531037,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123064950631,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123075371948,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123085800154,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123096234452,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123106657205,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123117091040,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123127517496,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123137941582,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123148377640,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123158810095,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123169232403,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123179656553,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123190105952,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123200531880,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123210953725,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123221379569,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123231802478,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123242229729,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123252660639,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123263084539,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123273506105,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123283913283,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123294337331,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123304754888,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "after",
+      "repeat": 1,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 419417.4245836616,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 11360011,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 47685191,
+        "bytes": 256
+      },
+      "logs": "60-after-after-pub-256-1-1-r1",
+      "reader_port": 22413,
+      "reader_inode": "158508454",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 3587200,
+      "snapshots": [
+        {
+          "time_ns": 4182123317293567,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123327863061,
+          "rx_queue": 699840,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123338330405,
+          "rx_queue": 3587200,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123348789722,
+          "rx_queue": 2546560,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123359247558,
+          "rx_queue": 973440,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123369728736,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123380177386,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123390615435,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123401063630,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123411495077,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123421930302,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123432367360,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123442806917,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123453234300,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123463659089,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123474090601,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123484468677,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123494893067,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123505317884,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123515758998,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123526182464,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123536632780,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123547074921,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123557507591,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123568025371,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123578482588,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123588926460,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123599375536,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123609807066,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123620246290,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123630676895,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123641103073,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123651529502,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123661960253,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123672387024,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123682815582,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123693238677,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123703667688,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123714113126,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123724541703,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123734933056,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123745365837,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123755800023,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123766225146,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123776958965,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123787432292,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123797888369,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123808357981,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123818808984,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123829240782,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123839689163,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123850121249,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123860547324,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "before",
+      "repeat": 1,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 423779.51446860604,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 11661402,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 47194353,
+        "bytes": 256
+      },
+      "logs": "60-before-before-pub-256-1-1-r1",
+      "reader_port": 22413,
+      "reader_inode": "158508458",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 3586240,
+      "snapshots": [
+        {
+          "time_ns": 4182123872697259,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123883254363,
+          "rx_queue": 1115840,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123893707458,
+          "rx_queue": 3586240,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123904178219,
+          "rx_queue": 2010240,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123914628213,
+          "rx_queue": 969600,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123925088186,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123935531086,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123945985264,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123956394405,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123966827175,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123977269696,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123987705152,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182123998137043,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124008565684,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124019028583,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124029479706,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124039905662,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124050331932,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124060779630,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124071202909,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124081625588,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124092088692,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124102513564,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124112954197,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124123388060,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124133815387,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124144240527,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124154667104,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124165093745,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124175514877,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124185950574,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124196390206,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124206773652,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124217196645,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124227621063,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124238040927,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124248458947,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124258886700,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124269306554,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124279725111,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124290149586,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124300567755,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124310982794,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124321403445,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124331825974,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124342244004,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124352659720,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124363086777,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124373507770,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124383925864,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124394348321,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124404767499,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124415183130,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "before",
+      "repeat": 2,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 827926.0105706281,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 7962405,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 24156748,
+        "bytes": 256
+      },
+      "logs": "60-before-before-pub-256-1-1-r2",
+      "reader_port": 22413,
+      "reader_inode": "158508462",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 4729600,
+      "snapshots": [
+        {
+          "time_ns": 4182124429817208,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124440478703,
+          "rx_queue": 4729600,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124450960067,
+          "rx_queue": 3586240,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124461412597,
+          "rx_queue": 5760,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124471857155,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124482297917,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124492727892,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124503155412,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124513579470,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124524007888,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124534429279,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124544846402,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124555261977,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124565682340,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124576108675,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124586526334,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124596942327,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124607365033,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124617787877,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124628210990,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124638629010,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124649042086,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124659459726,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124669875228,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124680297137,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124690711824,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124701127669,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124711541985,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124721954042,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124732379016,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124742793860,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124753212399,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124763631152,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124774050875,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124784466331,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124794883138,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124805296021,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124815711133,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124826126969,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124836539870,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124846951140,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124857362096,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124867772190,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124878181767,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124888594667,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124899009206,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124909417662,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124919831396,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124930244740,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124940656029,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124951064893,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124961477774,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "after",
+      "repeat": 2,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 306955.218487348,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 13231463,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 65156084,
+        "bytes": 256
+      },
+      "logs": "60-after-after-pub-256-1-1-r2",
+      "reader_port": 22413,
+      "reader_inode": "158508466",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 6735040,
+      "snapshots": [
+        {
+          "time_ns": 4182124971385522,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124982050175,
+          "rx_queue": 4397760,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182124992548742,
+          "rx_queue": 6735040,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125003018013,
+          "rx_queue": 5177600,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125013475719,
+          "rx_queue": 3635840,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125023920648,
+          "rx_queue": 2062720,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125034380012,
+          "rx_queue": 506240,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125044825023,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125055265997,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125065699305,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125076137919,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125086567246,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125096995627,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125107420777,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125117852373,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125128325042,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125138762850,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125149193777,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125159620696,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125170048152,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125180477228,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125190858174,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125201294370,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125211716510,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125222136494,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125232568135,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125243001321,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125253422175,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125263842326,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125274263966,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125284685199,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125295103183,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125305524267,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125315941825,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125326359558,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125336784347,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125347201775,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125357618452,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125368043926,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125378462734,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125388880254,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125399308700,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125409737110,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125420238529,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125430722588,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125441138118,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125451582121,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125462050817,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125472495635,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125482927349,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125493353352,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125503779622,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125514200467,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125524618738,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125535044463,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "after",
+      "repeat": 3,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 617883.6601067709,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 14387057,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 32368553,
+        "bytes": 256
+      },
+      "logs": "60-after-after-pub-256-1-1-r3",
+      "reader_port": 22413,
+      "reader_inode": "158508470",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 3567680,
+      "snapshots": [
+        {
+          "time_ns": 4182125544433474,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125555069849,
+          "rx_queue": 1681600,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125565546888,
+          "rx_queue": 3567680,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125575998910,
+          "rx_queue": 2542720,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125586495061,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125596933480,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125607363204,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125617789039,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125628221338,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125638640460,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125649066083,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125659582355,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125670037349,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125680488183,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125690937464,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125701379513,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125711815997,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125722243350,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125732672714,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125743096235,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125753516673,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125763935924,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125774352566,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125784769094,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125795203245,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125805622886,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125816046638,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125826461232,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125836875641,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125847285476,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125857695339,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125868115396,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125878527148,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125888937381,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125899359799,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125909767691,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125920186073,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125930599130,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125941010993,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125951419532,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125961829007,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125972244842,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125982655649,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182125993065374,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126003482312,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126013896517,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126024322603,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126034735679,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126045150931,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126055562063,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126065974741,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126076385243,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "before",
+      "repeat": 3,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 420703.3769207975,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 12758699,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 47539433,
+        "bytes": 256
+      },
+      "logs": "60-before-before-pub-256-1-1-r3",
+      "reader_port": 22413,
+      "reader_inode": "158508474",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 3569600,
+      "snapshots": [
+        {
+          "time_ns": 4182126087048248,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126097738993,
+          "rx_queue": 3364160,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126108527517,
+          "rx_queue": 3569600,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126119045705,
+          "rx_queue": 2011200,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126129593921,
+          "rx_queue": 985280,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126140062748,
+          "rx_queue": 3840,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126150501889,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126160972688,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126171459847,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126181905488,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126192620159,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126203072607,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126213508173,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126223927879,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126234329861,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126244745956,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126255161578,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126265574774,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126275975193,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126286384629,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126296811539,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126307249512,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126317653690,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126328078701,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126338491369,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126348929251,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126359332670,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126369743449,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126380155136,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126390581433,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126401023112,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126411446281,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126421860061,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126432305100,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126442736112,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126453165235,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126463577691,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126473970091,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126484380490,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126494816697,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126505243884,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126515659006,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126526089555,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126536488326,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126546908254,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126557323997,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126567718387,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126578152140,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126588569476,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126599000542,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126609402452,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126619817213,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126630281272,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126640712098,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "before",
+      "repeat": 4,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 424785.5846972862,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 7693681,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 47082577,
+        "bytes": 256
+      },
+      "logs": "60-before-before-pub-256-1-1-r4",
+      "reader_port": 22413,
+      "reader_inode": "158508478",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 5146560,
+      "snapshots": [
+        {
+          "time_ns": 4182126646028064,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126656676465,
+          "rx_queue": 5146560,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126667171737,
+          "rx_queue": 3571520,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126677660258,
+          "rx_queue": 1998400,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126688131067,
+          "rx_queue": 956800,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126698589273,
+          "rx_queue": 3840,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126709047155,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126719499741,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126729898836,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126740341430,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126750774637,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126761207704,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126771633095,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126782075375,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126792502896,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126802927935,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126813369827,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126823806995,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126834234961,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126844657685,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126855101781,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126865529754,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126875951248,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126886378760,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126896808318,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126907229069,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126917653543,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126928097739,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126938519676,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126948944632,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126959367819,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126969798385,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126980187443,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182126990605657,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127001045594,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127011466198,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127021898987,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127032336544,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127042763815,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127054251938,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127064730310,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127075173516,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127085607249,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127096045640,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127106476911,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127116928227,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127127360007,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127137803536,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127148235909,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127158660171,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127169086016,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127179507804,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127189938409,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127200371069,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "after",
+      "repeat": 4,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 407769.8090495538,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 7894313,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 49047280,
+        "bytes": 256
+      },
+      "logs": "60-after-after-pub-256-1-1-r4",
+      "reader_port": 22413,
+      "reader_inode": "158508482",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 4861760,
+      "snapshots": [
+        {
+          "time_ns": 4182127206527477,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127217111999,
+          "rx_queue": 4861760,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127227579881,
+          "rx_queue": 4105920,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127238069328,
+          "rx_queue": 2532800,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127248526340,
+          "rx_queue": 975360,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127258972722,
+          "rx_queue": 1280,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127269427132,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127279873209,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127290313785,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127300817547,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127311306624,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127321741543,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127332202684,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127342644159,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127353079523,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127363519507,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127373952564,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127384379770,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127394807625,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127405230257,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127415654323,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127426076696,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127436496800,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127446915821,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127457339953,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127467764122,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127478184124,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127488607960,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127499026554,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127509455464,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127519882828,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127530304913,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127540725498,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127551170722,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127561607909,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127572011336,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127582433607,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127592857905,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127603283148,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127613704307,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127624137670,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127634560311,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127644977951,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127655394833,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127665815650,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127676242419,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127686663847,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127697088081,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127707507730,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127717925223,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127728357744,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127738778024,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127749209034,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127759634879,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "after",
+      "repeat": 5,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 407739.01701951586,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 7802747,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 49050984,
+        "bytes": 256
+      },
+      "logs": "60-after-after-pub-256-1-1-r5",
+      "reader_port": 22413,
+      "reader_inode": "158508486",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 4878400,
+      "snapshots": [
+        {
+          "time_ns": 4182127766474376,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127777129862,
+          "rx_queue": 4878400,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127787616142,
+          "rx_queue": 4105920,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127798067432,
+          "rx_queue": 2532800,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127808509332,
+          "rx_queue": 975360,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127818945502,
+          "rx_queue": 1280,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127829375651,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127839812135,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127850233573,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127860655789,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127871076874,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127881495663,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127891912081,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127902329334,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127912744105,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127923160625,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127933578137,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127943993223,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127954407067,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127964822949,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127975237674,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127985652703,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182127996079113,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128006498541,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128016914229,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128027330638,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128037748788,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128048172550,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128058591617,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128069006647,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128079420909,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128089834549,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128100262200,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128110681823,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128121097343,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128131514818,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128141929228,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128152341831,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128162781463,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128173198132,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128183623791,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128194038294,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128204449047,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128214862974,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128225278875,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128235693377,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128246105416,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128256516298,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128266928114,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128277340996,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128287750378,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128298161546,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128308577548,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128318988021,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "before",
+      "repeat": 5,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 458020.6340585747,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 7783238,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 43666155,
+        "bytes": 256
+      },
+      "logs": "60-before-before-pub-256-1-1-r5",
+      "reader_port": 22413,
+      "reader_inode": "158508490",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 4911680,
+      "snapshots": [
+        {
+          "time_ns": 4182128326449534,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128337139945,
+          "rx_queue": 4911680,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128347640143,
+          "rx_queue": 3588160,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128358110811,
+          "rx_queue": 2014080,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128368572684,
+          "rx_queue": 773760,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128379034464,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128389479012,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128399922541,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128410392813,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128420826740,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128431251335,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128441681513,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128452113487,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128462535599,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128472963842,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128483344288,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128493766253,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128504194190,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128514612228,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128525028046,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128535447724,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128545874272,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128556301839,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128566719157,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128577139030,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128587556818,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128597975923,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128608400785,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128618820862,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128629240124,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128639659523,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128650073221,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128660493223,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128670913892,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128681336162,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128691753369,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128702177029,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128712595178,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128723013162,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128733437340,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128743815092,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128754232131,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128764657837,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128775075932,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128785498602,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128795918261,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128806338504,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128816755581,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128827169749,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128837590066,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128848013420,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128858430061,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128868845582,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "before",
+      "repeat": 6,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 432785.6510263631,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 11675506,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 46212253,
+        "bytes": 256
+      },
+      "logs": "60-before-before-pub-256-1-1-r6",
+      "reader_port": 22413,
+      "reader_inode": "158508494",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 3570560,
+      "snapshots": [
+        {
+          "time_ns": 4182128879899025,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128890543659,
+          "rx_queue": 2314880,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128901023208,
+          "rx_queue": 3570560,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128911491978,
+          "rx_queue": 2012160,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128921955462,
+          "rx_queue": 454720,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128932400288,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128942885013,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128953383423,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128963868379,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128974329474,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128984786559,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182128995228626,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129005677758,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129016132686,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129026574521,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129037017394,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129047457719,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129057897962,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129068338825,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129078773846,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129089208663,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129099647221,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129110073175,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129120499761,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129130929050,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129141368117,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129151792425,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129162215973,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129172648235,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129183564797,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129194011938,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129204468478,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129214908582,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129225341390,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129235778420,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129246212246,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129256641323,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129267067705,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129277493753,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129287918857,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129298344638,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129308774733,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129319198753,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129329633339,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129340072008,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129350496724,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129360920772,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129371343487,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129381764221,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129392195028,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129402625466,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129413049626,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129423471943,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "after",
+      "repeat": 6,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 410135.83452758053,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 11396252,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 48764332,
+        "bytes": 256
+      },
+      "logs": "60-after-after-pub-256-1-1-r6",
+      "reader_port": 22413,
+      "reader_inode": "158508498",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 3987520,
+      "snapshots": [
+        {
+          "time_ns": 4182129439156076,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129449794859,
+          "rx_queue": 3347520,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129460265722,
+          "rx_queue": 3987520,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129470697762,
+          "rx_queue": 2530880,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129481127689,
+          "rx_queue": 973440,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129491563007,
+          "rx_queue": 1280,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129501984815,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129512413253,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129522841098,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129533257303,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129543722398,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129554173382,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129564611931,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129575031934,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129585464140,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129595889179,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129606328116,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129616754165,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129627177954,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129637590780,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129648012005,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129658432137,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129668843323,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129679254270,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129689673855,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129700107691,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129710521284,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129720932370,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129731354149,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129741763975,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129752185208,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129762608349,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129773018916,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129783440556,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129793865789,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129804284282,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129814700608,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129825116859,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129835534880,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129845944678,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129856359383,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129866776219,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129877190803,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129887602407,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129898019085,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129908440105,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129918851432,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129929269350,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129939684862,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129950098948,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129960515626,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129970935221,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129981349760,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182129991758771,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "after",
+      "repeat": 7,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 409985.6683359848,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 11301603,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 48782193,
+        "bytes": 256
+      },
+      "logs": "60-after-after-pub-256-1-1-r7",
+      "reader_port": 22413,
+      "reader_inode": "158508502",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 4103040,
+      "snapshots": [
+        {
+          "time_ns": 4182130000334377,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130010993585,
+          "rx_queue": 1714880,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130021476495,
+          "rx_queue": 4103040,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130031949230,
+          "rx_queue": 2529920,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130042410261,
+          "rx_queue": 957760,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130052865217,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130063310534,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130073754425,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130084195742,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130094625615,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130105058803,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130115489917,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130125916279,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130136383366,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130146818942,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130157256611,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130167687039,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130178113727,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130188547396,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130198981574,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130209405530,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130219832236,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130230217034,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130240642805,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130251060103,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130261481411,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130271899988,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130282316055,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130292744112,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130303182271,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130313610107,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130324044572,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130334475277,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130344902881,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130355320049,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130365736385,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130376158580,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130386576684,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130396995723,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130407414901,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130417831792,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130428262655,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130438682906,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130449102399,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130459518308,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130469937644,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130480367506,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130490745351,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130501193232,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130511618687,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130522045023,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130532463757,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130542885360,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "before",
+      "repeat": 7,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 520213.4529435849,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 12280363,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 38445757,
+        "bytes": 256
+      },
+      "logs": "60-before-before-pub-256-1-1-r7",
+      "reader_port": 22413,
+      "reader_inode": "158508506",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 3233920,
+      "snapshots": [
+        {
+          "time_ns": 4182130560352955,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130570972635,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130581460980,
+          "rx_queue": 3233920,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130591970179,
+          "rx_queue": 1957440,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130602438050,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130612897591,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130623365418,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130633832411,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130644285701,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130654750157,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130665209419,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130675665940,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130686114368,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130696562112,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130707005772,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130717435015,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130727866183,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130738308278,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130748753827,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130759186228,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130769607536,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130780035677,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130790464105,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130800956127,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130811414185,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130821865188,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130832357903,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130842755886,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130853195463,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130863622567,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130874047635,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130884550322,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130895000631,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130905433744,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130915857960,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130926285767,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130936705473,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130947123513,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130957545237,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130967971387,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130978391640,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130988811522,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182130999234654,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131009652785,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131020095686,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131030533883,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131040958024,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131051381608,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131061804962,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131072231520,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131082659299,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131093052699,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "before",
+      "repeat": 8,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 1103432.0211669158,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 11295696,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 18125267,
+        "bytes": 256
+      },
+      "logs": "60-before-before-pub-256-1-1-r8",
+      "reader_port": 22413,
+      "reader_inode": "158508510",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 1032640,
+      "snapshots": [
+        {
+          "time_ns": 4182131108873352,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131119512338,
+          "rx_queue": 1032640,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131129991766,
+          "rx_queue": 1920,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131140440971,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131150868565,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131161308882,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131171737208,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131182160877,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131192583398,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131203016066,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131213437475,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131223853366,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131234270330,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131244689342,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131255104427,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131265520993,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131275935199,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131286349442,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131296763046,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131307175993,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131317586041,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131327999534,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131338417870,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131348829733,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131359242448,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131369658515,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131380080175,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131390492288,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131400907207,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131411318579,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131421730924,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131432151362,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131442563049,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131452976542,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131463391174,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131473803593,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131484221456,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131494634829,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131505045090,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131515455120,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131525866872,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131536286625,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131546696747,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131557107443,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131567518863,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131577930356,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131588349756,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131598762573,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131609172473,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131619581642,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131629988969,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131640395729,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "after",
+      "repeat": 8,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 412903.03826855554,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 7697218,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 48437522,
+        "bytes": 256
+      },
+      "logs": "60-after-after-pub-256-1-1-r8",
+      "reader_port": 22413,
+      "reader_inode": "158508514",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 5079040,
+      "snapshots": [
+        {
+          "time_ns": 4182131647974956,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131658529329,
+          "rx_queue": 5079040,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131668959026,
+          "rx_queue": 3573440,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131679383278,
+          "rx_queue": 2532800,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131689808076,
+          "rx_queue": 959680,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131700238698,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131710664913,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131721087332,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131731504139,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131741916057,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131752347782,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131762769951,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131773183757,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131783598861,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131794014650,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131804424911,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131814835682,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131825246230,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131835661111,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131846070131,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131856479688,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131866895496,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131877305359,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131887716351,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131898133399,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131908549708,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131918960792,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131929371980,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131939785955,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131950198966,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131960611866,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131971034545,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131981451547,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182131991862105,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132002276995,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132012694683,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132023106343,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132033522594,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132043931671,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132054341470,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132064753314,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132075166604,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132085579429,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132095991136,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132106404546,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132116813408,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132127223689,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132137636228,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132148066582,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132158477390,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132168888763,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132179300829,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132189716230,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "after",
+      "repeat": 9,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 1282848.2926700357,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 11345409,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 15590308,
+        "bytes": 256
+      },
+      "logs": "60-after-after-pub-256-1-1-r9",
+      "reader_port": 22413,
+      "reader_inode": "158508518",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 4562240,
+      "snapshots": [
+        {
+          "time_ns": 4182132206369872,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132216905505,
+          "rx_queue": 4562240,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132227354878,
+          "rx_queue": 1280,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132237788482,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132248215031,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132258639412,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132269062276,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132279484686,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132289906309,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132300328301,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132310749841,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132321168991,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132331587215,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132342005070,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132352421424,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132362841991,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132373262799,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132383677060,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132394091071,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132404505796,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132414920640,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132425331836,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132435746023,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132446158896,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132456569675,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132466984529,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132477396827,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132487806726,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132498217729,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132508633768,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132519044565,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132529454132,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132539865402,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132550280626,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132563204799,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132573641968,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132584105600,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132594537306,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132604963261,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132615384189,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132625800894,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132636227655,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132646642509,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132657054780,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132667468133,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132677880608,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132688299963,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132698713446,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132709126920,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132719535988,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    },
+    {
+      "variant": "before",
+      "repeat": 9,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 426981.25279032247,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 20000,
+        "bytes": 256,
+        "write_ns": 12619690,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 20000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 46840464,
+        "bytes": 256
+      },
+      "logs": "60-before-before-pub-256-1-1-r9",
+      "reader_port": 22413,
+      "reader_inode": "158508522",
+      "monitor_error": null,
+      "socket_drops": 0,
+      "max_rx_queue": 3085120,
+      "snapshots": [
+        {
+          "time_ns": 4182132735718052,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132746402880,
+          "rx_queue": 883840,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132758743928,
+          "rx_queue": 3085120,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132769287959,
+          "rx_queue": 2059200,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132779765351,
+          "rx_queue": 485120,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132790235899,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132800718088,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132811198943,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132821644852,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132832118994,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132842557247,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132853002471,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132863432418,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132873854272,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132884288784,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132894713110,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132905141400,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132915560189,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132925975885,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132936403573,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132946816715,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132957231818,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132967664663,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132978077758,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132988490548,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182132998916707,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133009329172,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133019739351,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133030163417,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133040576243,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133050988468,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133061398302,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133071807619,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133082216833,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133092626437,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133103050559,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133113473654,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133123903433,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133134334232,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133144759336,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133155173291,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133165585339,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133175995313,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133186417630,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133196855392,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133207284939,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133217699089,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133228127323,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133238542111,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133248952484,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133259363847,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133269773690,
+          "rx_queue": 0,
+          "drops": 0
+        },
+        {
+          "time_ns": 4182133280186212,
+          "rx_queue": 0,
+          "drops": 0
+        }
+      ]
+    }
+  ]
+}

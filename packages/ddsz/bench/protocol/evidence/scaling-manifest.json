@@ -1,0 +1,9 @@
+{
+  "subscribers": 9,
+  "attempts": 9,
+  "binary_sha256": {
+    "ddsz": "9a8ff8ebdb0b318c62796f62a37a73e7b5a8d5980684b6ceec551105a4269a0b",
+    "fastdds": "c332aa994597252f998e139ef9560b79716dadb956ddd4466aaedd5800b316fa",
+    "cyclone": "286dbdeeb47f40eeecec19301f9e7d62e7d6d6335d0940d9e3e11e3e814b33d9"
+  }
+}

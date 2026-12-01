@@ -1,0 +1,11 @@
+Build Summary: 7/7 steps succeeded; 213/213 tests passed
+test-integration success
++- run test 213 pass (213 total) 1m MaxRSS:40M
+   +- compile test Debug native success 1m MaxRSS:4G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:27M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:27M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+

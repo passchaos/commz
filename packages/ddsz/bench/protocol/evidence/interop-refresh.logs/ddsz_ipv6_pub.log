@@ -1,0 +1,9 @@
+ddsz participant 5a5a1fb6b6eb40dcfbcb26aa id=100 domain=185 local={ 192, 168, 212, 103 }
+bitset pub matched readers=0 seq=0
+bitset pub matched readers=0 seq=67
+bitset pub matched readers=1 seq=136
+bitset pub matched readers=1 seq=204
+bitset pub matched readers=1 seq=271
+bitset pub matched readers=1 seq=339
+bitset pub matched readers=0 seq=407
+bitset pub done seq=472 matched=0

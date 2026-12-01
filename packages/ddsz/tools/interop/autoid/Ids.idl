@@ -1,0 +1,22 @@
+@autoid(HASH)
+module ids {
+  @final
+  union HashedUnion switch(long) {
+    case 1: long first;
+    default: @hashid("second") string second;
+  };
+
+  @autoid(SEQUENTIAL)
+  @mutable
+  struct Mixed {
+    @id(9) long first;
+    long next;
+    @hashid("second") string renamed;
+  };
+
+  @mutable
+  struct Reordered {
+    string second;
+    long first;
+  };
+};

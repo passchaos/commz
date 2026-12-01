@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<dds>
+  <profiles>
+    <data_writer profile_name="test_writer" is_default_profile="true">
+      <qos>
+        <reliability><kind>RELIABLE</kind><max_blocking_time><sec>0</sec><nanosec>250000000</nanosec></max_blocking_time></reliability>
+        <durability><kind>TRANSIENT_LOCAL</kind></durability>
+        <deadline><period><sec>1</sec><nanosec>500000000</nanosec></period></deadline>
+        <latencyBudget><duration><sec>0</sec><nanosec>2000000</nanosec></duration></latencyBudget>
+        <lifespan><duration><sec>3</sec><nanosec>0</nanosec></duration></lifespan>
+        <liveliness><kind>MANUAL_BY_TOPIC</kind><lease_duration><sec>2</sec><nanosec>0</nanosec></lease_duration></liveliness>
+        <partition><names><name>alpha</name><name>beta</name></names></partition>
+        <userData><value>01.02.03</value></userData>
+        <topicData><value>04.05.06</value></topicData>
+        <groupData><value>07.08.09</value></groupData>
+        <disablePositiveAcks><enabled>true</enabled><duration><sec>0</sec><nanosec>100000000</nanosec></duration></disablePositiveAcks>
+        <ownership><kind>EXCLUSIVE</kind></ownership>
+        <ownershipStrength><value>9</value></ownershipStrength>
+        <destinationOrder><kind>BY_SOURCE_TIMESTAMP</kind></destinationOrder>
+        <publishMode><kind>ASYNCHRONOUS</kind></publishMode>
+        <timeBasedFilter><minimum_separation><sec>0</sec><nanosec>5000000</nanosec></minimum_separation></timeBasedFilter>
+      </qos>
+    </data_writer>
+  </profiles>
+</dds>

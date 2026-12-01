@@ -1,0 +1,9 @@
+ddsz participant 5a5a0aeb32784eb524b883f6 id=108 domain=190 local={ 192, 168, 212, 103 }
+matched readers=0 seq=0
+matched readers=1 seq=297
+matched readers=1 seq=594
+matched readers=1 seq=891
+KEYED_HANDLE id=1 handle=00000001000000000000000000000000
+KEYED_HANDLE id=2 handle=00000002000000000000000000000000
+KEYED_HANDLE id=3 handle=00000003000000000000000000000000
+KEYED_PUB wrote=1185 disposed=1 unregistered=2 matched=1

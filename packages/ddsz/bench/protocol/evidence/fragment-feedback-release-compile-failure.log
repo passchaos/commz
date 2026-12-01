@@ -1,0 +1,39 @@
+test-fragment-feedback
++- run test
+   +- compile test ReleaseFast native 1 errors
+src/dds/reader/fragment_feedback_tests.zig:183:47: error: no field named 'final' in struct 'rtps.wire.AckNackView'
+            try std.testing.expect(!first.ack.final);
+                                              ^~~~~
+src/rtps/wire.zig:264:25: note: struct declared here
+pub const AckNackView = struct {
+                        ^~~~~~
+referenced by:
+    test.fragment feedback repeated NACK_FRAG advances its transmission count: src/dds/participant.zig:810:61
+    participant: src/ddsz.zig:60:37
+    3 reference(s) hidden; use '-freference-trace=5' to see all references
+error: 1 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -OReleaseFast --dep vail -Mroot=/nav_env/project-z/ddsz/src/ddsz.zig -OReleaseFast --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig .zig-cache/o/acaf995c5456238870fa4e60981b83be/vort-br-record-optimal.o .zig-cache/o/3721d9fba8fa8589e89cf7be9dfd1f50/vort-zstd-huffman-x2.o -OReleaseFast -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -OReleaseFast -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig --test-filter "fragment feedback" --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+Build Summary: 8/11 steps succeeded (1 failed)
+test-fragment-feedback transitive failure
++- run test transitive failure
+   +- compile test ReleaseFast native 1 errors
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal ReleaseFast native cached 7ms MaxRSS:32M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native cached 7ms MaxRSS:32M
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+protocol-bench success
++- install ddsz-protocol-bench success
+   +- compile exe ddsz-protocol-bench ReleaseFast native success 3m MaxRSS:4G
+      +- options cached
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/dd4fff3a03c62bbbeb7aeb20540ded6a/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x7e1325db -Z130d3ab398458fdd test-fragment-feedback protocol-bench -Doptimize=ReleaseFast --summary all

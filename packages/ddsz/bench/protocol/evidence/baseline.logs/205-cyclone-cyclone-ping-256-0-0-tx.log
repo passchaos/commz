@@ -1,0 +1,2 @@
+{"ready":true,"engine":"cyclonedds-0.10.5","role":"ping"}
+{"engine":"cyclonedds-0.10.5","role":"ping","count":2000,"bytes":256,"reliable":false,"p50_ns":17093,"p99_ns":163918,"wrong":0}

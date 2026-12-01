@@ -1,0 +1,18 @@
+{
+  "attempts": 6,
+  "subscribers": 4,
+  "count": 2000,
+  "payload": 256,
+  "reliable": true,
+  "batched": true,
+  "binary_sha256": {
+    "ddsz": "9a8ff8ebdb0b318c62796f62a37a73e7b5a8d5980684b6ceec551105a4269a0b",
+    "fastdds": "c332aa994597252f998e139ef9560b79716dadb956ddd4466aaedd5800b316fa",
+    "cyclone": "286dbdeeb47f40eeecec19301f9e7d62e7d6d6335d0940d9e3e11e3e814b33d9"
+  },
+  "adapter_sha256": {
+    "ddsz.zig": "d0d8dd6cc9fee2cd009809102c35b421b89288528df7da601628e38889a4aa28",
+    "fastdds.cpp": "0c5ef8173bb11f227c309f9e1a71e316599339e2ef7549a97d308eaa7b477823",
+    "cyclone.cpp": "3bdd37c841c9dc0ad928b10905801c4c5519bbc6ff3964f30fa91087147ff41f"
+  }
+}

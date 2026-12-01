@@ -1,0 +1,9 @@
+{
+  "binary_sha256": {
+    "ddsz": "58014ef00401a0d2c393e4a4c5ec0f8f63fd80d17a75f7008ccb136c37f4b26c",
+    "cyclone": "f2b1bfb5da9bec13d2530a3f319f7c202e30d98fbc20d73845337e32f1806b8e"
+  },
+  "result": {
+    "error": "peer failed 224-ddsz-cyclone-pub-65536-1-0-trace-loss\n{\"ready\":true,\"engine\":\"ddsz\",\"role\":\"pub\",\"drop_every_n\":3}\n{\"engine\":\"ddsz\",\"role\":\"pub\",\"written\":16,\"bytes\":65536,\"write_ns\":500654,\"acked\":true,\"errors\":0}\n\n{\"ready\":true,\"engine\":\"cyclonedds-0.10.5\",\"role\":\"sub\"}\nERROR reliable delivery incomplete\n{\"engine\":\"cyclonedds-0.10.5\",\"role\":\"sub\",\"received\":6,\"lost\":10,\"duplicates\":0,\"late\":0,\"wrong\":0,\"elapsed_ns\":4011796,\"bytes\":65536}\n"
+  }
+}

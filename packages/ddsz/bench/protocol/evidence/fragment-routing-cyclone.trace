@@ -1,0 +1,1146 @@
+1795608083.866668 [224] cyclone-pr: config: Domain/General/MulticastRecvNetworkInterfaceAddresses/#text: preferred {}
+1795608083.866691 [224] cyclone-pr: config: Domain/General/Interfaces/NetworkInterface[@autodetermine]: false {}
+1795608083.866694 [224] cyclone-pr: config: Domain/General/Interfaces/NetworkInterface[@name]: lo {0}
+1795608083.866696 [224] cyclone-pr: config: Domain/General/Interfaces/NetworkInterface[@address]:  {}
+1795608083.866697 [224] cyclone-pr: config: Domain/General/Interfaces/NetworkInterface[@priority]: default {}
+1795608083.866699 [224] cyclone-pr: config: Domain/General/Interfaces/NetworkInterface[@prefer_multicast]: false {}
+1795608083.866700 [224] cyclone-pr: config: Domain/General/Interfaces/NetworkInterface[@presence_required]: true {}
+1795608083.866702 [224] cyclone-pr: config: Domain/General/Interfaces/NetworkInterface[@multicast]: true {0}
+1795608083.866704 [224] cyclone-pr: config: Domain/General/ExternalNetworkAddress/#text: auto {}
+1795608083.866705 [224] cyclone-pr: config: Domain/General/ExternalNetworkMask/#text: 0.0.0.0 {}
+1795608083.866707 [224] cyclone-pr: config: Domain/General/AllowMulticast/#text: true {0}
+1795608083.866709 [224] cyclone-pr: config: Domain/General/MulticastTimeToLive/#text: 32 {}
+1795608083.866710 [224] cyclone-pr: config: Domain/General/DontRoute/#text: false {}
+1795608083.866712 [224] cyclone-pr: config: Domain/General/Transport/#text: udp {}
+1795608083.866714 [224] cyclone-pr: config: Domain/General/EnableMulticastLoopback/#text: true {}
+1795608083.866716 [224] cyclone-pr: config: Domain/General/MaxMessageSize/#text: 32 KiB {0}
+1795608083.866717 [224] cyclone-pr: config: Domain/General/MaxRexmitMessageSize/#text: 1456 B {}
+1795608083.866719 [224] cyclone-pr: config: Domain/General/FragmentSize/#text: 31000 B {0}
+1795608083.866720 [224] cyclone-pr: config: Domain/General/RedundantNetworking/#text: false {}
+1795608083.866722 [224] cyclone-pr: config: Domain/General/EntityAutoNaming/#text: empty {}
+1795608083.866723 [224] cyclone-pr: config: Domain/General/EntityAutoNaming[@seed]: 1942774854 2277345630 4241092406 3904908132 2279897930 3182442085 1417397569 1325538823 {}
+1795608083.866726 [224] cyclone-pr: config: Domain/Sizing/ReceiveBufferSize/#text: 1 MiB {}
+1795608083.866727 [224] cyclone-pr: config: Domain/Sizing/ReceiveBufferChunkSize/#text: 128 KiB {}
+1795608083.866729 [224] cyclone-pr: config: Domain/Compatibility/StandardsConformance/#text: lax {}
+1795608083.866731 [224] cyclone-pr: config: Domain/Compatibility/ExplicitlyPublishQosSetToDefault/#text: false {}
+1795608083.866732 [224] cyclone-pr: config: Domain/Compatibility/ManySocketsMode/#text: single {}
+1795608083.866734 [224] cyclone-pr: config: Domain/Compatibility/AssumeRtiHasPmdEndpoints/#text: false {}
+1795608083.866735 [224] cyclone-pr: config: Domain/Discovery/Tag/#text:  {}
+1795608083.866737 [224] cyclone-pr: config: Domain/Discovery/ExternalDomainId/#text: 224 {}
+1795608083.866738 [224] cyclone-pr: config: Domain/Discovery/DSGracePeriod/#text: 30 s {}
+1795608083.866740 [224] cyclone-pr: config: Domain/Discovery/ParticipantIndex/#text: 1 {0}
+1795608083.866741 [224] cyclone-pr: config: Domain/Discovery/MaxAutoParticipantIndex/#text: 9 {}
+1795608083.866743 [224] cyclone-pr: config: Domain/Discovery/SPDPMulticastAddress/#text: 239.255.0.1 {}
+1795608083.866744 [224] cyclone-pr: config: Domain/Discovery/SPDPInterval/#text: 30 s {}
+1795608083.866745 [224] cyclone-pr: config: Domain/Discovery/DefaultMulticastAddress/#text: auto {}
+1795608083.866747 [224] cyclone-pr: config: Domain/Discovery/Ports/Base/#text: 7400 {}
+1795608083.866749 [224] cyclone-pr: config: Domain/Discovery/Ports/DomainGain/#text: 250 {}
+1795608083.866750 [224] cyclone-pr: config: Domain/Discovery/Ports/ParticipantGain/#text: 2 {}
+1795608083.866752 [224] cyclone-pr: config: Domain/Discovery/Ports/MulticastMetaOffset/#text: 0 {}
+1795608083.866753 [224] cyclone-pr: config: Domain/Discovery/Ports/UnicastMetaOffset/#text: 10 {}
+1795608083.866755 [224] cyclone-pr: config: Domain/Discovery/Ports/MulticastDataOffset/#text: 1 {}
+1795608083.866756 [224] cyclone-pr: config: Domain/Discovery/Ports/UnicastDataOffset/#text: 11 {}
+1795608083.866762 [224] cyclone-pr: config: Domain/Discovery/EnableTopicDiscoveryEndpoints/#text: false {}
+1795608083.866763 [224] cyclone-pr: config: Domain/Discovery/LeaseDuration/#text: 10 s {}
+1795608083.866768 [224] cyclone-pr: config: Domain/Tracing/Category/#text: trace {0}
+1795608083.866770 [224] cyclone-pr: config: Domain/Tracing/OutputFile/#text: /tmp/ddsz-cyclone-fragment.trace {0}
+1795608083.866772 [224] cyclone-pr: config: Domain/Tracing/AppendToFile/#text: false {}
+1795608083.866773 [224] cyclone-pr: config: Domain/Tracing/PacketCaptureFile/#text:  {}
+1795608083.866775 [224] cyclone-pr: config: Domain/Internal/DeliveryQueueMaxSamples/#text: 256 {}
+1795608083.866776 [224] cyclone-pr: config: Domain/Internal/PrimaryReorderMaxSamples/#text: 128 {}
+1795608083.866777 [224] cyclone-pr: config: Domain/Internal/SecondaryReorderMaxSamples/#text: 128 {}
+1795608083.866779 [224] cyclone-pr: config: Domain/Internal/DefragUnreliableMaxSamples/#text: 4 {}
+1795608083.866780 [224] cyclone-pr: config: Domain/Internal/DefragReliableMaxSamples/#text: 16 {}
+1795608083.866782 [224] cyclone-pr: config: Domain/Internal/BuiltinEndpointSet/#text: writers {}
+1795608083.866783 [224] cyclone-pr: config: Domain/Internal/MeasureHbToAckLatency/#text: false {}
+1795608083.866785 [224] cyclone-pr: config: Domain/Internal/UnicastResponseToSPDPMessages/#text: true {}
+1795608083.866786 [224] cyclone-pr: config: Domain/Internal/SynchronousDeliveryPriorityThreshold/#text: 0 {}
+1795608083.866788 [224] cyclone-pr: config: Domain/Internal/SynchronousDeliveryLatencyBound/#text: inf {}
+1795608083.866789 [224] cyclone-pr: config: Domain/Internal/MaxParticipants/#text: 0 {}
+1795608083.866791 [224] cyclone-pr: config: Domain/Internal/AccelerateRexmitBlockSize/#text: 0 {}
+1795608083.866792 [224] cyclone-pr: config: Domain/Internal/RetransmitMerging/#text: never {}
+1795608083.866794 [224] cyclone-pr: config: Domain/Internal/RetransmitMergingPeriod/#text: 5 ms {}
+1795608083.866795 [224] cyclone-pr: config: Domain/Internal/HeartbeatInterval/#text: 100 ms {}
+1795608083.866797 [224] cyclone-pr: config: Domain/Internal/HeartbeatInterval[@min]: 5 ms {}
+1795608083.866798 [224] cyclone-pr: config: Domain/Internal/HeartbeatInterval[@minsched]: 20 ms {}
+1795608083.866800 [224] cyclone-pr: config: Domain/Internal/HeartbeatInterval[@max]: 8 s {}
+1795608083.866801 [224] cyclone-pr: config: Domain/Internal/MaxQueuedRexmitBytes/#text: 512 KiB {}
+1795608083.866802 [224] cyclone-pr: config: Domain/Internal/MaxQueuedRexmitMessages/#text: 200 {}
+1795608083.866804 [224] cyclone-pr: config: Domain/Internal/WriterLingerDuration/#text: 1 s {}
+1795608083.866806 [224] cyclone-pr: config: Domain/Internal/SocketReceiveBufferSize[@min]: 4 MiB {0}
+1795608083.866807 [224] cyclone-pr: config: Domain/Internal/SocketReceiveBufferSize[@max]: default {}
+1795608083.866809 [224] cyclone-pr: config: Domain/Internal/SocketSendBufferSize[@min]: 64 KiB {}
+1795608083.866810 [224] cyclone-pr: config: Domain/Internal/SocketSendBufferSize[@max]: default {}
+1795608083.866812 [224] cyclone-pr: config: Domain/Internal/NackDelay/#text: 100 ms {}
+1795608083.866813 [224] cyclone-pr: config: Domain/Internal/AckDelay/#text: 10 ms {}
+1795608083.866815 [224] cyclone-pr: config: Domain/Internal/AutoReschedNackDelay/#text: 3 s {}
+1795608083.866816 [224] cyclone-pr: config: Domain/Internal/PreEmptiveAckDelay/#text: 10 ms {}
+1795608083.866817 [224] cyclone-pr: config: Domain/Internal/ScheduleTimeRounding/#text: 0 s {}
+1795608083.866819 [224] cyclone-pr: config: Domain/Internal/DDSI2DirectMaxThreads/#text: 1 {}
+1795608083.866820 [224] cyclone-pr: config: Domain/Internal/SquashParticipants/#text: false {}
+1795608083.866822 [224] cyclone-pr: config: Domain/Internal/SPDPResponseMaxDelay/#text: 0 s {}
+1795608083.866823 [224] cyclone-pr: config: Domain/Internal/LateAckMode/#text: false {}
+1795608083.866825 [224] cyclone-pr: config: Domain/Internal/RetryOnRejectBestEffort/#text: false {}
+1795608083.866826 [224] cyclone-pr: config: Domain/Internal/GenerateKeyhash/#text: false {}
+1795608083.866830 [224] cyclone-pr: config: Domain/Internal/MaxSampleSize/#text: 2147483647 B {}
+1795608083.866831 [224] cyclone-pr: config: Domain/Internal/LivelinessMonitoring/#text: false {}
+1795608083.866832 [224] cyclone-pr: config: Domain/Internal/LivelinessMonitoring[@StackTraces]: true {}
+1795608083.866834 [224] cyclone-pr: config: Domain/Internal/LivelinessMonitoring[@Interval]: 1 s {}
+1795608083.866835 [224] cyclone-pr: config: Domain/Internal/MonitorPort/#text: -1 {}
+1795608083.866837 [224] cyclone-pr: config: Domain/Internal/PrioritizeRetransmit/#text: true {}
+1795608083.866838 [224] cyclone-pr: config: Domain/Internal/UseMulticastIfMreqn/#text: 0 {}
+1795608083.866840 [224] cyclone-pr: config: Domain/Internal/RediscoveryBlacklistDuration/#text: 0 s {}
+1795608083.866841 [224] cyclone-pr: config: Domain/Internal/RediscoveryBlacklistDuration[@enforce]: false {}
+1795608083.866843 [224] cyclone-pr: config: Domain/Internal/MultipleReceiveThreads/#text: default {}
+1795608083.866844 [224] cyclone-pr: config: Domain/Internal/MultipleReceiveThreads[@maxretries]: 4294967295 {}
+1795608083.866846 [224] cyclone-pr: config: Domain/Internal/Test/XmitLossiness/#text: 0 {}
+1795608083.866847 [224] cyclone-pr: config: Domain/Internal/Watermarks/WhcLow/#text: 1 KiB {}
+1795608083.866849 [224] cyclone-pr: config: Domain/Internal/Watermarks/WhcHigh/#text: 500 KiB {}
+1795608083.866850 [224] cyclone-pr: config: Domain/Internal/Watermarks/WhcHighInit/#text: 30 KiB {}
+1795608083.866852 [224] cyclone-pr: config: Domain/Internal/Watermarks/WhcAdaptive/#text: true {}
+1795608083.866854 [224] cyclone-pr: config: Domain/Internal/BurstSize/MaxRexmit/#text: 1 MiB {}
+1795608083.866855 [224] cyclone-pr: config: Domain/Internal/BurstSize/MaxInitTransmit/#text: 4294967295 {}
+1795608083.866857 [224] cyclone-pr: config: Domain/Internal/EnableExpensiveChecks/#text:  [ignored] {}
+1795608083.866858 [224] cyclone-pr: config: Domain/TCP/NoDelay/#text: true {}
+1795608083.866860 [224] cyclone-pr: config: Domain/TCP/Port/#text: -1 {}
+1795608083.866861 [224] cyclone-pr: config: Domain/TCP/ReadTimeout/#text: 2 s {}
+1795608083.866863 [224] cyclone-pr: config: Domain/TCP/WriteTimeout/#text: 2 s {}
+1795608083.866864 [224] cyclone-pr: config: Domain/TCP/AlwaysUsePeeraddrForUnicast/#text: false {}
+1795608083.866866 [224] cyclone-pr: config: Domain/SSL/Enable/#text: false {}
+1795608083.866867 [224] cyclone-pr: config: Domain/SSL/CertificateVerification/#text: true {}
+1795608083.866868 [224] cyclone-pr: config: Domain/SSL/VerifyClient/#text: true {}
+1795608083.866870 [224] cyclone-pr: config: Domain/SSL/SelfSignedCertificates/#text: false {}
+1795608083.866871 [224] cyclone-pr: config: Domain/SSL/KeystoreFile/#text: keystore {}
+1795608083.866873 [224] cyclone-pr: config: Domain/SSL/KeyPassphrase/#text: secret {}
+1795608083.866874 [224] cyclone-pr: config: Domain/SSL/Ciphers/#text: ALL:!ADH:!LOW:!EXP:!MD5:@STRENGTH {}
+1795608083.866875 [224] cyclone-pr: config: Domain/SSL/EntropyFile/#text:  {}
+1795608083.866877 [224] cyclone-pr: config: Domain/SSL/MinimumTLSVersion/#text: 1.3 {}
+1795608083.866878 [224] cyclone-pr: config: Domain/SharedMemory/Enable/#text: false {0}
+1795608083.866880 [224] cyclone-pr: config: Domain/SharedMemory/Locator/#text:  {}
+1795608083.866882 [224] cyclone-pr: config: Domain/SharedMemory/Prefix/#text: DDS_CYCLONE {}
+1795608083.866883 [224] cyclone-pr: config: Domain/SharedMemory/LogLevel/#text: info {}
+1795608083.866884 [224] cyclone-pr: config: Domain[@Id]: 224 {}
+1795608083.866920 [224] cyclone-pr: started at 1795608083.06866889 -- 2026-11-25 20:01:23+08:00
+1795608083.866928 [224] cyclone-pr: udp initialized
+1795608083.867303 [224] cyclone-pr: interfaces: lo udp/127.0.0.1(q1) eth0 udp/192.168.212.103(q9) l4tbr0 udp/192.168.55.1(q9)
+1795608083.867309 [224] cyclone-pr: selected interfaces: lo (index 1 priority 2)
+1795608083.867325 [224] cyclone-pr: ownip: udp/127.0.0.1
+1795608083.867327 [224] cyclone-pr: extmask: invalid/0 (not applicable)
+1795608083.867328 [224] cyclone-pr: SPDP MC: udp/239.255.0.1
+1795608083.867329 [224] cyclone-pr: default MC: udp/239.255.0.1
+1795608083.867335 [224] cyclone-pr: SSM support included
+1795608083.867441 [224] cyclone-pr: ddsi_udp_create_conn unicast socket 4 port 63412
+1795608083.867447 [224] cyclone-pr: ddsi_udp_create_conn unicast socket 5 port 63413
+1795608083.867449 [224] cyclone-pr: rtps_init: uc ports: disc 63412 data 63413
+1795608083.867450 [224] cyclone-pr: rtps_init: domainid 224 participantid 1
+1795608083.867451 [224] cyclone-pr: Unicast Ports: discovery 63412 data 63413
+1795608083.867467 [224] cyclone-pr: ddsi_udp_create_conn multicast socket 6 port 63400
+1795608083.867474 [224] cyclone-pr: ddsi_udp_create_conn multicast socket 7 port 63401
+1795608083.867475 [224] cyclone-pr: Multicast Ports: discovery 63400 data 63401 
+1795608083.867488 [224] cyclone-pr: ddsi_udp_create_conn transmit(uc/mc) socket 8 port 38392
+1795608083.867489 [224] cyclone-pr: interface lo: transmit port 38392
+1795608083.867498 [224] cyclone-pr: join conn 0xaaaac532e020 for (udp/239.255.0.1, *) interface udp/127.0.0.1
+1795608083.867505 [224] cyclone-pr: join conn 0xaaaac532e0a0 for (udp/239.255.0.1, *) interface udp/127.0.0.1
+1795608083.867508 [224] cyclone-pr: join conn 0xaaaac532e020 for (udp/239.255.0.1, *) interface (default): already joined
+1795608083.867509 [224] cyclone-pr: join conn 0xaaaac532e0a0 for (udp/239.255.0.1, *) interface (default): already joined
+1795608083.867528 [224] cyclone-pr: ddsi_new_local_orphan_writer(DCPSParticipant/org::eclipse::cyclonedds::builtin::DCPSParticipant)
+1795608083.867541 [224] cyclone-pr: WRITER 0:0:0:100c2 QOS={user_data=0<>,topic_name="DCPSParticipant",type_name="org::eclipse::cyclonedds::builtin::DCPSParticipant",topic_data=0<>,group_data=0<>,durability=1,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,lifespan=9223372036854775807,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,ownership_strength=0,presentation=1:0:0,partition={"__BUILT-IN PARTITION__"},transport_priority=0,data_representation=1(0),adlink_writer_data_lifecycle=1}
+1795608083.867546 [224] cyclone-pr: match_writer_with_readers(wr 0:0:0:100c2) scanning all rds of topic DCPSParticipant
+1795608083.867548 [224] cyclone-pr: ddsi_new_local_orphan_writer(DCPSTopic/org::eclipse::cyclonedds::builtin::DCPSTopic)
+1795608083.867554 [224] cyclone-pr: WRITER 0:0:0:2c2 QOS={user_data=0<>,topic_name="DCPSTopic",type_name="org::eclipse::cyclonedds::builtin::DCPSTopic",topic_data=0<>,group_data=0<>,durability=1,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,lifespan=9223372036854775807,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,ownership_strength=0,presentation=1:0:0,partition={"__BUILT-IN PARTITION__"},transport_priority=0,data_representation=1(0),adlink_writer_data_lifecycle=1}
+1795608083.867556 [224] cyclone-pr: match_writer_with_readers(wr 0:0:0:2c2) scanning all rds of topic DCPSTopic
+1795608083.867557 [224] cyclone-pr: ddsi_new_local_orphan_writer(DCPSPublication/org::eclipse::cyclonedds::builtin::DCPSPublication)
+1795608083.867563 [224] cyclone-pr: WRITER 0:0:0:3c2 QOS={user_data=0<>,topic_name="DCPSPublication",type_name="org::eclipse::cyclonedds::builtin::DCPSPublication",topic_data=0<>,group_data=0<>,durability=1,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,lifespan=9223372036854775807,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,ownership_strength=0,presentation=1:0:0,partition={"__BUILT-IN PARTITION__"},transport_priority=0,data_representation=1(0),adlink_writer_data_lifecycle=1}
+1795608083.867565 [224] cyclone-pr: match_writer_with_readers(wr 0:0:0:3c2) scanning all rds of topic DCPSPublication
+1795608083.867566 [224] cyclone-pr: ddsi_new_local_orphan_writer(DCPSSubscription/org::eclipse::cyclonedds::builtin::DCPSSubscription)
+1795608083.867571 [224] cyclone-pr: WRITER 0:0:0:4c2 QOS={user_data=0<>,topic_name="DCPSSubscription",type_name="org::eclipse::cyclonedds::builtin::DCPSSubscription",topic_data=0<>,group_data=0<>,durability=1,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,lifespan=9223372036854775807,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,ownership_strength=0,presentation=1:0:0,partition={"__BUILT-IN PARTITION__"},transport_priority=0,data_representation=1(0),adlink_writer_data_lifecycle=1}
+1795608083.867576 [224] cyclone-pr: match_writer_with_readers(wr 0:0:0:4c2) scanning all rds of topic DCPSSubscription
+1795608083.867581 [224] cyclone-pr: create_thread: gc: class 0 priority 0 stack 0
+1795608083.867624 [224] cyclone-pr: create_thread: dq.builtins: class 0 priority 0 stack 0
+1795608083.867654 [224] cyclone-pr: create_thread: dq.user: class 0 priority 0 stack 0
+1795608083.867679 [224] cyclone-pr: create_thread: tev: class 0 priority 0 stack 0
+1795608083.867717 [224] cyclone-pr: create_thread: recv: class 0 priority 0 stack 0
+1795608083.867739 [224] cyclone-pr: create_thread: recvMC: class 0 priority 0 stack 0
+1795608083.867763 [224] cyclone-pr: create_thread: recvUC: class 0 priority 0 stack 0
+1795608083.867791 [224] cyclone-pr: ddsi_new_participant(110d616:d0ff6201:c4cd947:1c1, 0)
+1795608083.867804 [224] cyclone-pr: PARTICIPANT 110d616:d0ff6201:c4cd947:1c1 QOS={user_data=0<>,liveliness=0:10000000000,property_list={1:"__ProcessName":"cyclone-protocol",1:"__Pid":"3119031",1:"__Hostname":"tegra"}:{},adlink_entity_factory=0}
+1795608083.867811 [224] cyclone-pr: new_writer(guid 110d616:d0ff6201:c4cd947:100c2, (null).DCPSParticipant/ParticipantBuiltinTopicData)
+1795608083.867815 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:100c2 @ 0xaaaac533be24) user 1 builtin 1
+1795608083.867824 [224] cyclone-pr: WRITER 110d616:d0ff6201:c4cd947:100c2 QOS={user_data=0<>,topic_name="DCPSParticipant",type_name="ParticipantBuiltinTopicData",topic_data=0<>,group_data=0<>,durability=1,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=0:0,lifespan=9223372036854775807,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,ownership_strength=0,presentation=0:0:0,partition={},time_based_filter=0,transport_priority=0,type_consistency_enforcement=1:11000,data_representation=1(0),adlink_reader_lifespan=0:9223372036854775807,adlink_writer_data_lifecycle=1,adlink_reader_data_lifecycle=9223372036854775807:9223372036854775807,adlink_subscription_keys=0:{}}
+1795608083.867827 [224] cyclone-pr: match_writer_with_proxy_readers(wr 110d616:d0ff6201:c4cd947:100c2) scanning proxy participants tgt=0
+1795608083.867830 [224] cyclone-pr: new_writer(guid 110d616:d0ff6201:c4cd947:4c2, (null).DCPSSubscription/SubscriptionBuiltinTopicData)
+1795608083.867832 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:4c2 @ 0xaaaac533c664) user 1 builtin 2
+1795608083.867838 [224] cyclone-pr: WRITER 110d616:d0ff6201:c4cd947:4c2 QOS={user_data=0<>,topic_name="DCPSSubscription",type_name="SubscriptionBuiltinTopicData",topic_data=0<>,group_data=0<>,durability=1,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,lifespan=9223372036854775807,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,ownership_strength=0,presentation=0:0:0,partition={},transport_priority=0,data_representation=1(0),adlink_writer_data_lifecycle=1}
+1795608083.867840 [224] cyclone-pr: match_writer_with_proxy_readers(wr 110d616:d0ff6201:c4cd947:4c2) scanning proxy participants tgt=4c7
+1795608083.867842 [224] cyclone-pr: new_writer(guid 110d616:d0ff6201:c4cd947:3c2, (null).DCPSPublication/PublicationBuiltinTopicData)
+1795608083.867845 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:3c2 @ 0xaaaac533ceb4) user 1 builtin 3
+1795608083.867854 [224] cyclone-pr: WRITER 110d616:d0ff6201:c4cd947:3c2 QOS={user_data=0<>,topic_name="DCPSPublication",type_name="PublicationBuiltinTopicData",topic_data=0<>,group_data=0<>,durability=1,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,lifespan=9223372036854775807,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,ownership_strength=0,presentation=0:0:0,partition={},transport_priority=0,data_representation=1(0),adlink_writer_data_lifecycle=1}
+1795608083.867856 [224] cyclone-pr: match_writer_with_proxy_readers(wr 110d616:d0ff6201:c4cd947:3c2) scanning proxy participants tgt=3c7
+1795608083.867858 [224] cyclone-pr: new_writer(guid 110d616:d0ff6201:c4cd947:200c2, (null).DCPSParticipantMessage/ParticipantMessageData)
+1795608083.867860 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:200c2 @ 0xaaaac533d764) user 1 builtin 4
+1795608083.867865 [224] cyclone-pr: WRITER 110d616:d0ff6201:c4cd947:200c2 QOS={user_data=0<>,topic_name="DCPSParticipantMessage",type_name="ParticipantMessageData",topic_data=0<>,group_data=0<>,durability=1,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,lifespan=9223372036854775807,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,ownership_strength=0,presentation=0:0:0,partition={},transport_priority=0,data_representation=1(0),adlink_writer_data_lifecycle=1}
+1795608083.867867 [224] cyclone-pr: match_writer_with_proxy_readers(wr 110d616:d0ff6201:c4cd947:200c2) scanning proxy participants tgt=200c7
+1795608083.867870 [224] cyclone-pr: new_writer(guid 110d616:d0ff6201:c4cd947:300c3, (null).DCPSTypeLookupRequest/DDS::Builtin::TypeLookup_Request)
+1795608083.867871 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:300c3 @ 0xaaaac533e024) user 1 builtin 5
+1795608083.867877 [224] cyclone-pr: WRITER 110d616:d0ff6201:c4cd947:300c3 QOS={user_data=0<>,topic_name="DCPSTypeLookupRequest",type_name="DDS::Builtin::TypeLookup_Request",topic_data=0<>,group_data=0<>,durability=0,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,lifespan=9223372036854775807,destination_order=0,history=1:1,resource_limits=-1:-1:-1,ownership=0,ownership_strength=0,presentation=0:0:0,partition={},transport_priority=0,data_representation=1(0),adlink_writer_data_lifecycle=1}
+1795608083.867879 [224] cyclone-pr: match_writer_with_proxy_readers(wr 110d616:d0ff6201:c4cd947:300c3) scanning proxy participants tgt=300c4
+1795608083.867881 [224] cyclone-pr: new_writer(guid 110d616:d0ff6201:c4cd947:301c3, (null).DCPSTypeLookupReply/DDS::Builtin::TypeLookup_Reply)
+1795608083.867882 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:301c3 @ 0xaaaac533e8d4) user 1 builtin 6
+1795608083.867887 [224] cyclone-pr: WRITER 110d616:d0ff6201:c4cd947:301c3 QOS={user_data=0<>,topic_name="DCPSTypeLookupReply",type_name="DDS::Builtin::TypeLookup_Reply",topic_data=0<>,group_data=0<>,durability=0,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,lifespan=9223372036854775807,destination_order=0,history=1:1,resource_limits=-1:-1:-1,ownership=0,ownership_strength=0,presentation=0:0:0,partition={},transport_priority=0,data_representation=1(0),adlink_writer_data_lifecycle=1}
+1795608083.867889 [224] cyclone-pr: match_writer_with_proxy_readers(wr 110d616:d0ff6201:c4cd947:301c3) scanning proxy participants tgt=301c4
+1795608083.867891 [224] cyclone-pr: new_reader(guid 110d616:d0ff6201:c4cd947:100c7, (null).DCPSParticipant/ParticipantBuiltinTopicData)
+1795608083.867893 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:100c7 @ 0xaaaac533ee94) user 1 builtin 7
+1795608083.867903 [224] cyclone-pr: READER 110d616:d0ff6201:c4cd947:100c7 QOS={user_data=0<>,topic_name="DCPSParticipant",type_name="ParticipantBuiltinTopicData",topic_data=0<>,group_data=0<>,durability=1,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=0:0,lifespan=9223372036854775807,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,ownership_strength=0,presentation=0:0:0,partition={},time_based_filter=0,transport_priority=0,type_consistency_enforcement=1:11000,data_representation=1(0),adlink_reader_lifespan=0:9223372036854775807,adlink_writer_data_lifecycle=1,adlink_reader_data_lifecycle=9223372036854775807:9223372036854775807,adlink_subscription_keys=0:{}}
+1795608083.867905 [224] cyclone-pr: match_reader_with_proxy_writers(rd 110d616:d0ff6201:c4cd947:100c7) scanning proxy participants tgt=0
+1795608083.867907 [224] cyclone-pr: new_reader(guid 110d616:d0ff6201:c4cd947:4c7, (null).DCPSSubscription/SubscriptionBuiltinTopicData)
+1795608083.867908 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:4c7 @ 0xaaaac533f204) user 1 builtin 8
+1795608083.867914 [224] cyclone-pr: READER 110d616:d0ff6201:c4cd947:4c7 QOS={user_data=0<>,topic_name="DCPSSubscription",type_name="SubscriptionBuiltinTopicData",topic_data=0<>,group_data=0<>,durability=1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,presentation=0:0:0,partition={},time_based_filter=0,transport_priority=0,type_consistency_enforcement=1:11000,data_representation=1(0),adlink_reader_lifespan=0:9223372036854775807,adlink_reader_data_lifecycle=9223372036854775807:9223372036854775807,adlink_subscription_keys=0:{}}
+1795608083.867916 [224] cyclone-pr: match_reader_with_proxy_writers(rd 110d616:d0ff6201:c4cd947:4c7) scanning proxy participants tgt=4c2
+1795608083.867917 [224] cyclone-pr: new_reader(guid 110d616:d0ff6201:c4cd947:3c7, (null).DCPSPublication/PublicationBuiltinTopicData)
+1795608083.867919 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:3c7 @ 0xaaaac533f594) user 1 builtin 9
+1795608083.867924 [224] cyclone-pr: READER 110d616:d0ff6201:c4cd947:3c7 QOS={user_data=0<>,topic_name="DCPSPublication",type_name="PublicationBuiltinTopicData",topic_data=0<>,group_data=0<>,durability=1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,presentation=0:0:0,partition={},time_based_filter=0,transport_priority=0,type_consistency_enforcement=1:11000,data_representation=1(0),adlink_reader_lifespan=0:9223372036854775807,adlink_reader_data_lifecycle=9223372036854775807:9223372036854775807,adlink_subscription_keys=0:{}}
+1795608083.867926 [224] cyclone-pr: match_reader_with_proxy_writers(rd 110d616:d0ff6201:c4cd947:3c7) scanning proxy participants tgt=3c2
+1795608083.867927 [224] cyclone-pr: new_reader(guid 110d616:d0ff6201:c4cd947:200c7, (null).DCPSParticipantMessage/ParticipantMessageData)
+1795608083.867929 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:200c7 @ 0xaaaac533f924) user 1 builtin 10
+1795608083.867934 [224] cyclone-pr: READER 110d616:d0ff6201:c4cd947:200c7 QOS={user_data=0<>,topic_name="DCPSParticipantMessage",type_name="ParticipantMessageData",topic_data=0<>,group_data=0<>,durability=1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,presentation=0:0:0,partition={},time_based_filter=0,transport_priority=0,type_consistency_enforcement=1:11000,data_representation=1(0),adlink_reader_lifespan=0:9223372036854775807,adlink_reader_data_lifecycle=9223372036854775807:9223372036854775807,adlink_subscription_keys=0:{}}
+1795608083.867937 [224] cyclone-pr: match_reader_with_proxy_writers(rd 110d616:d0ff6201:c4cd947:200c7) scanning proxy participants tgt=200c2
+1795608083.867939 [224] cyclone-pr: new_reader(guid 110d616:d0ff6201:c4cd947:300c4, (null).DCPSTypeLookupRequest/DDS::Builtin::TypeLookup_Request)
+1795608083.867940 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:300c4 @ 0xaaaac533fca4) user 1 builtin 11
+1795608083.867948 [224] cyclone-pr: READER 110d616:d0ff6201:c4cd947:300c4 QOS={user_data=0<>,topic_name="DCPSTypeLookupRequest",type_name="DDS::Builtin::TypeLookup_Request",topic_data=0<>,group_data=0<>,durability=0,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,destination_order=0,history=1:1,resource_limits=-1:-1:-1,ownership=0,presentation=0:0:0,partition={},time_based_filter=0,transport_priority=0,type_consistency_enforcement=1:11000,data_representation=1(0),adlink_reader_lifespan=0:9223372036854775807,adlink_reader_data_lifecycle=9223372036854775807:9223372036854775807,adlink_subscription_keys=0:{}}
+1795608083.867950 [224] cyclone-pr: match_reader_with_proxy_writers(rd 110d616:d0ff6201:c4cd947:300c4) scanning proxy participants tgt=300c3
+1795608083.867951 [224] cyclone-pr: new_reader(guid 110d616:d0ff6201:c4cd947:301c4, (null).DCPSTypeLookupReply/DDS::Builtin::TypeLookup_Reply)
+1795608083.867953 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:301c4 @ 0xaaaac5340034) user 1 builtin 12
+1795608083.867958 [224] cyclone-pr: READER 110d616:d0ff6201:c4cd947:301c4 QOS={user_data=0<>,topic_name="DCPSTypeLookupReply",type_name="DDS::Builtin::TypeLookup_Reply",topic_data=0<>,group_data=0<>,durability=0,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:100000000,destination_order=0,history=1:1,resource_limits=-1:-1:-1,ownership=0,presentation=0:0:0,partition={},time_based_filter=0,transport_priority=0,type_consistency_enforcement=1:11000,data_representation=1(0),adlink_reader_lifespan=0:9223372036854775807,adlink_reader_data_lifecycle=9223372036854775807:9223372036854775807,adlink_subscription_keys=0:{}}
+1795608083.867960 [224] cyclone-pr: match_reader_with_proxy_writers(rd 110d616:d0ff6201:c4cd947:301c4) scanning proxy participants tgt=301c3
+1795608083.867964 [224] cyclone-pr:  => EVERYONE
+1795608083.867967 [224] cyclone-pr: spdp_write(110d616:d0ff6201:c4cd947:1c1)
+1795608083.867970 [224] cyclone-pr: spdp_write(110d616:d0ff6201:c4cd947:1c1) - internals: tegra/0.10.5/Linux/Linux
+1795608083.868024 [224]         gc: started new thread 3119032: gc
+1795608083.868028 [224]         gc: thread_cputime 0.000000000
+1795608083.868030 [224]         gc: gc 0xaaaac53397a0: not yet, shortsleep
+1795608083.868041 [224] dq.builtin: started new thread 3119033: dq.builtins
+1795608083.868043 [224] dq.builtin: thread_cputime 0.000000000
+1795608083.868051 [224]    dq.user: started new thread 3119034: dq.user
+1795608083.868052 [224]    dq.user: thread_cputime 0.000000000
+1795608083.868058 [224]        tev: started new thread 3119035: tev
+1795608083.868077 [224]        tev: thread_cputime 0.000000000
+1795608083.868084 [224]       recv: started new thread 3119036: recv
+1795608083.868087 [224]       recv: thread_cputime 0.000000000
+1795608083.868096 [224]     recvMC: started new thread 3119037: recvMC
+1795608083.868098 [224]     recvMC: thread_cputime 0.000000000
+1795608083.868108 [224]     recvUC: started new thread 3119038: recvUC
+1795608083.868109 [224]     recvUC: thread_cputime 0.000000000
+1795608083.868219 [224] cyclone-pr: write_sample 110d616:d0ff6201:c4cd947:100c2 #1: ST0 DCPSParticipant/ParticipantBuiltinTopicData:{property_list={1:"__ProcessName":"cyclone-protocol",1:"__Pid":"3119031",1:"__Hostname":"tegra"}:{},protocol_version=2:1,vendorid=1:16,participant_lease_duration=10000000000,participant_guid={110d616:d0ff6201:c4cd947:1c1},builtin_endpoint_set=64575,domain_id=224,default_unicast_locator={udp/127.0.0.1:63413},default_multicast_locator={udp/239.255.0.1:63401},metatraffic_unicast_locator={udp/127.0.0.1:63412},metatraffic_multicast_locator={udp/239.255.0.1:63400},adlink_participant_version_info=0:44:0:0:0:"tegra/0.10.5/Linux/Linux",cyclone_receive_buffer_size=10485760}
+1795608083.868231 [224] cyclone-pr: non-timed queue now has 1 items
+1795608083.868257 [224] cyclone-pr: dds_create_topic_generic (pp 0xaaaac5341050 110d616:d0ff6201:c4cd947:1c1 sertype 0xaaaac53415d0 reg?no refc 1 protocol/data/protocol::Frame)
+1795608083.868258 [224] cyclone-pr: lookup_and_check_ktopic_may_unlock_pp: no such ktopic
+1795608083.868260 [224] cyclone-pr: create_and_lock_ktopic: ktp 0xaaaac5338e00
+1795608083.868262 [224] cyclone-pr: dds_create_topic_generic: register new sertype 0xaaaac53415d0
+1795608083.868287 [224] cyclone-pr: ref ddsi_type local sertype 0xaaaac53415d0 id [MINIMAL 94dd825a9c50d24eb6923e06b523] new 0xaaaac5342510add dep <[MINIMAL 94dd825a9c50d24eb6923e06b523], [UINT64 0000000000000000000000000000]>
+1795608083.868291 [224] cyclone-pr: ref ddsi_type type-id [UINT64 0000000000000000000000000000] new 0xaaaac5342b50 refc 1
+1795608083.868294 [224] cyclone-pr: has dep <[MINIMAL 94dd825a9c50d24eb6923e06b523], [UINT64 0000000000000000000000000000]>
+1795608083.868296 [224] cyclone-pr: ref ddsi_type type-id [UINT64 0000000000000000000000000000] refc 2
+1795608083.868299 [224] cyclone-pr: add dep <[MINIMAL 94dd825a9c50d24eb6923e06b523], [PLAIN_SEQUENCE_SMALL 000000000000000000000000000>
+1795608083.868302 [224] cyclone-pr: ref ddsi_type type-id [PLAIN_SEQUENCE_SMALL 000000000000000000000000000 new 0xaaaac5342f00add dep <[PLAIN_SEQUENCE_SMALL 000000000000000000000000000, [BYTE 0000000000000000000000000000]>
+1795608083.868304 [224] cyclone-pr: ref ddsi_type type-id [BYTE 0000000000000000000000000000] new 0xaaaac5343240 refc 1
+1795608083.868305 [224] cyclone-pr:  refc 1
+1795608083.868308 [224] cyclone-pr:  refc 1
+1795608083.868310 [224] cyclone-pr: type [MINIMAL 94dd825a9c50d24eb6923e06b523] resolved
+1795608083.868321 [224] cyclone-pr: ref ddsi_type local sertype 0xaaaac53415d0 id [COMPLETE 2d9f85dcd7bdf4be81dbd763e087] new 0xaaaac53435e0add dep <[COMPLETE 2d9f85dcd7bdf4be81dbd763e087], [UINT64 0000000000000000000000000000]>
+1795608083.868323 [224] cyclone-pr: ref ddsi_type type-id [UINT64 0000000000000000000000000000] refc 3
+1795608083.868325 [224] cyclone-pr: has dep <[COMPLETE 2d9f85dcd7bdf4be81dbd763e087], [UINT64 0000000000000000000000000000]>
+1795608083.868327 [224] cyclone-pr: ref ddsi_type type-id [UINT64 0000000000000000000000000000] refc 4
+1795608083.868329 [224] cyclone-pr: add dep <[COMPLETE 2d9f85dcd7bdf4be81dbd763e087], [PLAIN_SEQUENCE_SMALL 000000000000000000000000000>
+1795608083.868331 [224] cyclone-pr: ref ddsi_type type-id [PLAIN_SEQUENCE_SMALL 000000000000000000000000000 refc 2
+1795608083.868333 [224] cyclone-pr:  refc 1
+1795608083.868334 [224] cyclone-pr: type [COMPLETE 2d9f85dcd7bdf4be81dbd763e087] resolved
+1795608083.868342 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:14d @ 0xaaaac53440b4) user 2 builtin 12
+1795608083.868367 [224]        tev: write_sample 110d616:d0ff6201:c4cd947:200c2 #1: ST0 DCPSParticipantMessage/ParticipantMessageData:{110d616:d0ff6201:c4cd947:1}:1<0>
+1795608083.868374 [224]        tev: resched pmd(110d616:d0ff6201:c4cd947:1c1): 8s
+1795608083.868379 [224]        tev: xpack_addmsg 0xffff98000b70 0xaaaac5340790 0(data(0:0:0:0:#0/1)): niov 0 sz 0 => now niov 3 sz 412
+1795608083.868411 [224]        tev: nn_xpack_send 412: 0xffff98000b7c:20 0xaaaac5340f08:36 0xaaaac5340a74:356 [ udp/239.255.0.1:63400@1 ]
+1795608083.868412 [224]        tev: traffic-xmit (1) 412
+1795608083.868427 [224]       recv: HDR(110d616:d0ff6201:c4cd947 vendor 1.16) len 412 from udp/127.0.0.1:38392
+1795608083.868431 [224]       recv: INFOTS(1795608083.867981833)
+1795608083.868444 [224] cyclone-pr: TOPIC 110d616:d0ff6201:c4cd947:14d QOS={topic_name="protocol/data",type_name="protocol::Frame",durability=0,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=0:100000000,lifespan=9223372036854775807,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,presentation=0:0:0,transport_priority=0,data_representation=2(0,2),type_information=[MINIMAL 94dd825a9c50d24eb6923e06b523]/[COMPLETE 2d9f85dcd7bdf4be81dbd763e087],adlink_subscription_keys=0:{}}
+1795608083.868465 [224] cyclone-pr: ref ddsi_type local sertype 0xaaaac53415d0 id [MINIMAL 94dd825a9c50d24eb6923e06b523] refc 2
+1795608083.868467 [224] cyclone-pr: type [MINIMAL 94dd825a9c50d24eb6923e06b523] resolved
+1795608083.868473 [224] cyclone-pr: ref ddsi_type local sertype 0xaaaac53415d0 id [COMPLETE 2d9f85dcd7bdf4be81dbd763e087] refc 2
+1795608083.868474 [224] cyclone-pr: type [COMPLETE 2d9f85dcd7bdf4be81dbd763e087] resolved
+1795608083.868484 [224] cyclone-pr:  topic-definition 0x0xaaaac5343560: key 0x9ba88bb0df041bfed3a1a0394bfb4174 QOS={topic_name="protocol/data",type_name="protocol::Frame",durability=0,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=0:100000000,lifespan=9223372036854775807,destination_order=0,history=0:1,resource_limits=-1:-1:-1,ownership=0,presentation=0:0:0,transport_priority=0,data_representation=2(0,2),type_information=[MINIMAL 94dd825a9c50d24eb6923e06b523]/[COMPLETE 2d9f85dcd7bdf4be81dbd763e087],adlink_subscription_keys=0:{}}
+1795608083.868487 [224] cyclone-pr:  => EVERYONE
+1795608083.868491 [224] cyclone-pr: dds_create_topic_generic: new topic 119159372
+1795608083.868502 [224] cyclone-pr: new_reader(guid 110d616:d0ff6201:c4cd947:204, (default).protocol/data/protocol::Frame)
+1795608083.868504 [224] cyclone-pr: ddsi_ref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:204 @ 0xaaaac5345974) user 3 builtin 12
+1795608083.868509 [224] cyclone-pr: ref ddsi_type local sertype 0xaaaac53415d0 id [MINIMAL 94dd825a9c50d24eb6923e06b523] refc 3
+1795608083.868514 [224] cyclone-pr: ref ddsi_type local sertype 0xaaaac53415d0 id [COMPLETE 2d9f85dcd7bdf4be81dbd763e087] refc 3
+1795608083.868525 [224] cyclone-pr: READER 110d616:d0ff6201:c4cd947:204 QOS={user_data=0<>,topic_name="protocol/data",type_name="protocol::Frame",topic_data=0<>,group_data=0<>,durability=0,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:10000000000,destination_order=0,history=1:0,resource_limits=32768:1:32768,ownership=0,presentation=0:0:0,partition={},time_based_filter=0,transport_priority=0,type_consistency_enforcement=1:11000,data_representation=1(2),adlink_entity_factory=1,adlink_reader_lifespan=0:9223372036854775807,adlink_reader_data_lifecycle=9223372036854775807:9223372036854775807,adlink_subscription_keys=0:{}}
+1795608083.868529 [224] cyclone-pr:  => EVERYONE
+1795608083.868531 [224] cyclone-pr: match_reader_with_proxy_writers(rd 110d616:d0ff6201:c4cd947:204) scanning all pwrs of topic protocol/data
+1795608083.868532 [224] cyclone-pr: match_reader_with_writers(rd 110d616:d0ff6201:c4cd947:204) scanning all wrs of topic protocol/data
+1795608083.868550 [224] cyclone-pr: write_sample 110d616:d0ff6201:c4cd947:4c2 #1: ST0 DCPSSubscription/SubscriptionBuiltinTopicData:{topic_name="protocol/data",type_name="protocol::Frame",reliability=1:10000000000,history=1:0,resource_limits=32768:1:32768,data_representation=1(2),type_information=[MINIMAL 94dd825a9c50d24eb6923e06b523]/[COMPLETE 2d9f85dcd7bdf4be81dbd763e087],protocol_version=2:1,vendorid=1:16,endpoint_guid={110d616:d0ff6201:c4cd947:204},adlink_entity_factory=1}
+1795608083.868675 [224] dq.builtin: data(builtin, vendor 1.16): 0:0:0:0 #1: ST0 /ParticipantBuiltinTopicData:{property_list={1:"__ProcessName":"cyclone-protocol",1:"__Pid":"3119031",1:"__Hostname":"tegra"}:{},protocol_version=2:1,vendorid=1:16,participant_lease_duration=10000000000,participant_guid={110d616:d0ff6201:c4cd947:1c1},builtin_endpoint_set=64575,domain_id=224,default_unicast_locator={udp/127.0.0.1:63413},default_multicast_locator={udp/239.255.0.1:63401},metatraffic_unicast_locator={udp/127.0.0.1:63412},metatraffic_multicast_locator={udp/239.255.0.1:63400},adlink_participant_version_info=0:44:0:0:0:"tegra/0.10.5/Linux/Linux",cyclone_receive_buffer_size=10485760}
+1795608083.868682 [224] dq.builtin: SPDP ST0 110d616:d0ff6201:c4cd947:1c1 (local)
+1795608083.868686 [224]       recv: DATA(110d616:d0ff6201:c4cd947:100c2 -> 0:0:0:0 #1)
+1795608083.869095 [224]         gc: gc 0xaaaac53397a0: deleting
+1795608083.869110 [224]         gc: gc 0xaaaac53451e0: deleting
+1795608083.870128 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 248 from udp/127.0.0.1:63410
+1795608083.870135 [224]       recv: INFOTS(1795608083.870095709)
+1795608083.870139 [224]       recv: DATA(5a5ab25c:60e0d597:f9a73e4f:100c2 -> 0:0:0:0 #1)
+1795608083.870149 [224] dq.builtin: data(builtin, vendor 90.90): 0:0:0:0 #1: ST0 /ParticipantBuiltinTopicData:{protocol_version=2:3,vendorid=90:90,participant_builtin_endpoints=64575,participant_lease_duration=10000000000,participant_guid={5a5ab25c:60e0d597:f9a73e4f:1c1},builtin_endpoint_set=64575,domain_id=224,default_unicast_locator={udp/127.0.0.1:63411},default_multicast_locator={udp/239.255.0.1:63401},metatraffic_unicast_locator={udp/127.0.0.1:63410},metatraffic_multicast_locator={udp/239.255.0.1:63400}}
+1795608083.870162 [224] dq.builtin: SPDP ST0 5a5ab25c:60e0d597:f9a73e4f:1c1 bes fc3f NEW (data udp/239.255.0.1:63401@1 udp/127.0.0.1:63411@1 meta udp/239.255.0.1:63400@1 udp/127.0.0.1:63410@1) QOS={}
+1795608083.870166 [224] dq.builtin: lease_new(tdur 10000000000 guid 5a5ab25c:60e0d597:f9a73e4f:1c1) @ 0xffff900014c0
+1795608083.870167 [224] dq.builtin: lease_new(tdur 10000000000 guid 5a5ab25c:60e0d597:f9a73e4f:1c1) @ 0xffff90001540
+1795608083.870178 [224] dq.builtin: match_proxy_reader_with_writers(prd 5a5ab25c:60e0d597:f9a73e4f:100c7) scanning participants tgt=0
+1795608083.870184 [224] dq.builtin: match_proxy_writer_with_readers(pwr 5a5ab25c:60e0d597:f9a73e4f:3c2) scanning participants tgt=3c7
+1795608083.870189 [224] dq.builtin:   reader 110d616:d0ff6201:c4cd947:3c7 init_acknack_count = 1
+1795608083.870191 [224] dq.builtin:   reader_add_connection(pwr 5a5ab25c:60e0d597:f9a73e4f:3c2 rd 110d616:d0ff6201:c4cd947:3c7)
+1795608083.870201 [224] dq.builtin:   proxy_writer_add_connection(pwr 5a5ab25c:60e0d597:f9a73e4f:3c2 rd 110d616:d0ff6201:c4cd947:3c7) - out-of-sync
+1795608083.870204 [224] dq.builtin: match_proxy_reader_with_writers(prd 5a5ab25c:60e0d597:f9a73e4f:3c7) scanning participants tgt=3c2
+1795608083.870207 [224] dq.builtin:   proxy_reader_add_connection(wr 110d616:d0ff6201:c4cd947:3c2 prd 5a5ab25c:60e0d597:f9a73e4f:3c7)
+1795608083.870210 [224] dq.builtin:   writer_add_connection(wr 110d616:d0ff6201:c4cd947:3c2 prd 5a5ab25c:60e0d597:f9a73e4f:3c7) - ack seq 0
+1795608083.870213 [224] dq.builtin: setcover: all_addrs udp/239.255.0.1:63400@1 udp/127.0.0.1:63410@1
+1795608083.870214 [224] dq.builtin: reduced nlocs=2
+1795608083.870217 [224] dq.builtin: nloopback = 2, nlocs = 2, redundant_networking = 0
+1795608083.870219 [224] dq.builtin: rdidx 0 lidx udp/239.255.0.1:63400@1 1 -> c
+1795608083.870220 [224] dq.builtin: rdidx 0 lidx udp/127.0.0.1:63410@1 0 -> 4
+1795608083.870223 [224] dq.builtin:                                                                   a
+1795608083.870226 [224] dq.builtin:   loc  0 = udp/127.0.0.1:63410@1                            -1 { +ul }
+1795608083.870228 [224] dq.builtin:   loc  1 = udp/239.255.0.1:63400@1                           0 { +1l }
+1795608083.870229 [224] dq.builtin:   best = 0
+1795608083.870230 [224] dq.builtin:   simple udp/127.0.0.1:63410@1
+1795608083.870233 [224] dq.builtin: ddsi_rebuild_writer_addrset(110d616:d0ff6201:c4cd947:3c2): udp/127.0.0.1:63410@1 (burst size 4294901760 rexmit 1048576)
+1795608083.870240 [224] dq.builtin: match_proxy_writer_with_readers(pwr 5a5ab25c:60e0d597:f9a73e4f:4c2) scanning participants tgt=4c7
+1795608083.870242 [224] dq.builtin:   reader 110d616:d0ff6201:c4cd947:4c7 init_acknack_count = 1
+1795608083.870244 [224] dq.builtin:   reader_add_connection(pwr 5a5ab25c:60e0d597:f9a73e4f:4c2 rd 110d616:d0ff6201:c4cd947:4c7)
+1795608083.870245 [224] dq.builtin:   proxy_writer_add_connection(pwr 5a5ab25c:60e0d597:f9a73e4f:4c2 rd 110d616:d0ff6201:c4cd947:4c7) - out-of-sync
+1795608083.870253 [224] dq.builtin: match_proxy_reader_with_writers(prd 5a5ab25c:60e0d597:f9a73e4f:4c7) scanning participants tgt=4c2
+1795608083.870255 [224] dq.builtin:   proxy_reader_add_connection(wr 110d616:d0ff6201:c4cd947:4c2 prd 5a5ab25c:60e0d597:f9a73e4f:4c7)
+1795608083.870256 [224] dq.builtin:   writer_add_connection(wr 110d616:d0ff6201:c4cd947:4c2 prd 5a5ab25c:60e0d597:f9a73e4f:4c7) - ack seq 1
+1795608083.870259 [224] dq.builtin: setcover: all_addrs udp/239.255.0.1:63400@1 udp/127.0.0.1:63410@1
+1795608083.870260 [224] dq.builtin: reduced nlocs=2
+1795608083.870261 [224] dq.builtin: nloopback = 2, nlocs = 2, redundant_networking = 0
+1795608083.870263 [224] dq.builtin: rdidx 0 lidx udp/239.255.0.1:63400@1 1 -> c
+1795608083.870264 [224] dq.builtin: rdidx 0 lidx udp/127.0.0.1:63410@1 0 -> 4
+1795608083.870265 [224] dq.builtin:                                                                   a
+1795608083.870267 [224] dq.builtin:   loc  0 = udp/127.0.0.1:63410@1                            -1 { +ul }
+1795608083.870269 [224] dq.builtin:   loc  1 = udp/239.255.0.1:63400@1                           0 { +1l }
+1795608083.870270 [224] dq.builtin:   best = 0
+1795608083.870271 [224] dq.builtin:   simple udp/127.0.0.1:63410@1
+1795608083.870273 [224] dq.builtin: ddsi_rebuild_writer_addrset(110d616:d0ff6201:c4cd947:4c2): udp/127.0.0.1:63410@1 (burst size 4294901760 rexmit 1048576)
+1795608083.870275 [224] dq.builtin: match_proxy_writer_with_readers(pwr 5a5ab25c:60e0d597:f9a73e4f:200c2) scanning participants tgt=200c7
+1795608083.870277 [224] dq.builtin:   reader 110d616:d0ff6201:c4cd947:200c7 init_acknack_count = 1
+1795608083.870278 [224] dq.builtin:   reader_add_connection(pwr 5a5ab25c:60e0d597:f9a73e4f:200c2 rd 110d616:d0ff6201:c4cd947:200c7)
+1795608083.870280 [224] dq.builtin:   proxy_writer_add_connection(pwr 5a5ab25c:60e0d597:f9a73e4f:200c2 rd 110d616:d0ff6201:c4cd947:200c7) - out-of-sync
+1795608083.870283 [224] dq.builtin: match_proxy_reader_with_writers(prd 5a5ab25c:60e0d597:f9a73e4f:200c7) scanning participants tgt=200c2
+1795608083.870284 [224] dq.builtin:   proxy_reader_add_connection(wr 110d616:d0ff6201:c4cd947:200c2 prd 5a5ab25c:60e0d597:f9a73e4f:200c7)
+1795608083.870286 [224] dq.builtin:   writer_add_connection(wr 110d616:d0ff6201:c4cd947:200c2 prd 5a5ab25c:60e0d597:f9a73e4f:200c7) - ack seq 1
+1795608083.870288 [224] dq.builtin: setcover: all_addrs udp/239.255.0.1:63400@1 udp/127.0.0.1:63410@1
+1795608083.870289 [224] dq.builtin: reduced nlocs=2
+1795608083.870291 [224] dq.builtin: nloopback = 2, nlocs = 2, redundant_networking = 0
+1795608083.870292 [224] dq.builtin: rdidx 0 lidx udp/239.255.0.1:63400@1 1 -> c
+1795608083.870293 [224] dq.builtin: rdidx 0 lidx udp/127.0.0.1:63410@1 0 -> 4
+1795608083.870295 [224] dq.builtin:                                                                   a
+1795608083.870296 [224] dq.builtin:   loc  0 = udp/127.0.0.1:63410@1                            -1 { +ul }
+1795608083.870298 [224] dq.builtin:   loc  1 = udp/239.255.0.1:63400@1                           0 { +1l }
+1795608083.870299 [224] dq.builtin:   best = 0
+1795608083.870300 [224] dq.builtin:   simple udp/127.0.0.1:63410@1
+1795608083.870302 [224] dq.builtin: ddsi_rebuild_writer_addrset(110d616:d0ff6201:c4cd947:200c2): udp/127.0.0.1:63410@1 (burst size 4294901760 rexmit 1048576)
+1795608083.870308 [224] dq.builtin: match_proxy_writer_with_readers(pwr 5a5ab25c:60e0d597:f9a73e4f:300c3) scanning participants tgt=300c4
+1795608083.870309 [224] dq.builtin:   reader 110d616:d0ff6201:c4cd947:300c4 init_acknack_count = 1
+1795608083.870311 [224] dq.builtin:   reader_add_connection(pwr 5a5ab25c:60e0d597:f9a73e4f:300c3 rd 110d616:d0ff6201:c4cd947:300c4)
+1795608083.870312 [224] dq.builtin:   proxy_writer_add_connection(pwr 5a5ab25c:60e0d597:f9a73e4f:300c3 rd 110d616:d0ff6201:c4cd947:300c4)
+1795608083.870315 [224] dq.builtin: match_proxy_reader_with_writers(prd 5a5ab25c:60e0d597:f9a73e4f:300c4) scanning participants tgt=300c3
+1795608083.870318 [224] dq.builtin:   proxy_reader_add_connection(wr 110d616:d0ff6201:c4cd947:300c3 prd 5a5ab25c:60e0d597:f9a73e4f:300c4)
+1795608083.870320 [224] dq.builtin:   writer_add_connection(wr 110d616:d0ff6201:c4cd947:300c3 prd 5a5ab25c:60e0d597:f9a73e4f:300c4) - ack seq 0
+1795608083.870322 [224] dq.builtin: setcover: all_addrs udp/239.255.0.1:63400@1 udp/127.0.0.1:63410@1
+1795608083.870323 [224] dq.builtin: reduced nlocs=2
+1795608083.870324 [224] dq.builtin: nloopback = 2, nlocs = 2, redundant_networking = 0
+1795608083.870326 [224] dq.builtin: rdidx 0 lidx udp/239.255.0.1:63400@1 1 -> c
+1795608083.870327 [224] dq.builtin: rdidx 0 lidx udp/127.0.0.1:63410@1 0 -> 4
+1795608083.870328 [224] dq.builtin:                                                                   a
+1795608083.870330 [224] dq.builtin:   loc  0 = udp/127.0.0.1:63410@1                            -1 { +ul }
+1795608083.870331 [224] dq.builtin:   loc  1 = udp/239.255.0.1:63400@1                           0 { +1l }
+1795608083.870332 [224] dq.builtin:   best = 0
+1795608083.870334 [224] dq.builtin:   simple udp/127.0.0.1:63410@1
+1795608083.870336 [224] dq.builtin: ddsi_rebuild_writer_addrset(110d616:d0ff6201:c4cd947:300c3): udp/127.0.0.1:63410@1 (burst size 4294901760 rexmit 1048576)
+1795608083.870338 [224] dq.builtin: match_proxy_writer_with_readers(pwr 5a5ab25c:60e0d597:f9a73e4f:301c3) scanning participants tgt=301c4
+1795608083.870340 [224] dq.builtin:   reader 110d616:d0ff6201:c4cd947:301c4 init_acknack_count = 1
+1795608083.870341 [224] dq.builtin:   reader_add_connection(pwr 5a5ab25c:60e0d597:f9a73e4f:301c3 rd 110d616:d0ff6201:c4cd947:301c4)
+1795608083.870343 [224] dq.builtin:   proxy_writer_add_connection(pwr 5a5ab25c:60e0d597:f9a73e4f:301c3 rd 110d616:d0ff6201:c4cd947:301c4)
+1795608083.870346 [224] dq.builtin: match_proxy_reader_with_writers(prd 5a5ab25c:60e0d597:f9a73e4f:301c4) scanning participants tgt=301c3
+1795608083.870348 [224] dq.builtin:   proxy_reader_add_connection(wr 110d616:d0ff6201:c4cd947:301c3 prd 5a5ab25c:60e0d597:f9a73e4f:301c4)
+1795608083.870349 [224] dq.builtin:   writer_add_connection(wr 110d616:d0ff6201:c4cd947:301c3 prd 5a5ab25c:60e0d597:f9a73e4f:301c4) - ack seq 0
+1795608083.870351 [224] dq.builtin: setcover: all_addrs udp/239.255.0.1:63400@1 udp/127.0.0.1:63410@1
+1795608083.870352 [224] dq.builtin: reduced nlocs=2
+1795608083.870354 [224] dq.builtin: nloopback = 2, nlocs = 2, redundant_networking = 0
+1795608083.870355 [224] dq.builtin: rdidx 0 lidx udp/239.255.0.1:63400@1 1 -> c
+1795608083.870357 [224] dq.builtin: rdidx 0 lidx udp/127.0.0.1:63410@1 0 -> 4
+1795608083.870358 [224] dq.builtin:                                                                   a
+1795608083.870360 [224] dq.builtin:   loc  0 = udp/127.0.0.1:63410@1                            -1 { +ul }
+1795608083.870361 [224] dq.builtin:   loc  1 = udp/239.255.0.1:63400@1                           0 { +1l }
+1795608083.870362 [224] dq.builtin:   best = 0
+1795608083.870363 [224] dq.builtin:   simple udp/127.0.0.1:63410@1
+1795608083.870365 [224] dq.builtin: ddsi_rebuild_writer_addrset(110d616:d0ff6201:c4cd947:301c3): udp/127.0.0.1:63410@1 (burst size 4294901760 rexmit 1048576)
+1795608083.870374 [224] dq.builtin:  => EVERYONE
+1795608083.870376 [224] dq.builtin: lease_register(l 0xffff90001540 guid 5a5ab25c:60e0d597:f9a73e4f:1c1)
+1795608083.870385 [224]         gc: gc 0xffff90005960: not yet, shortsleep
+1795608083.870396 [224]        tev: non-timed queue now has 1 items
+1795608083.870400 [224]        tev: xmit spdp 110d616:d0ff6201:c4cd947:1c1 to 5a5ab25c:60e0d597:f9a73e4f:100c7 (resched 1s)
+1795608083.870403 [224]        tev: xpack_addmsg 0xffff98000b70 0xaaaac5340790 0(data(0:0:0:0:#0/1)): niov 0 sz 0 => now niov 3 sz 428
+1795608083.870423 [224]        tev: nn_xpack_send 428: 0xffff98000b7c:20 0xaaaac5340ef8:52 0xaaaac5340a74:356 [ udp/127.0.0.1:63410@1 ]
+1795608083.870425 [224]        tev: traffic-xmit (1) 428
+1795608083.870428 [224] dq.builtin: broadcasted SPDP packet -> answering 0
+1795608083.870463 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 248 from udp/127.0.0.1:63410
+1795608083.870467 [224]       recv: INFOTS(1795608083.870443926)
+1795608083.870470 [224]       recv: DATA(5a5ab25c:60e0d597:f9a73e4f:100c2 -> 0:0:0:0 #2)
+1795608083.870474 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 384 from udp/127.0.0.1:63410
+1795608083.870476 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.870477 [224]       recv: INFOTS(1795608083.870457779)
+1795608083.870500 [224]       recv: DATA(5a5ab25c:60e0d597:f9a73e4f:3c2 -> 110d616:d0ff6201:c4cd947:0 #1 L(:1c1 4149835.252849))
+1795608083.870504 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 68 from udp/127.0.0.1:63410
+1795608083.870506 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.870514 [224]       recv: HEARTBEAT(#1:1..1  L(:1c1 4149835.252879)5a5ab25c:60e0d597:f9a73e4f:3c2 -> 110d616:d0ff6201:c4cd947:0: end-of-tl-seq(rd 110d616:d0ff6201:c4cd947:3c7 #1) msr_in_sync(110d616:d0ff6201:c4cd947:3c7 out-of-sync to tlcatchup) 110d616:d0ff6201:c4cd947:3c7@1(sync))
+1795608083.870518 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 100 from udp/127.0.0.1:63410
+1795608083.870519 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.870520 [224]       recv: INFOTS(1795608083.870464612)
+1795608083.870523 [224]       recv: DATA(5a5ab25c:60e0d597:f9a73e4f:200c2 -> 110d616:d0ff6201:c4cd947:0 #1 L(:1c1 4149835.252893))
+1795608083.870531 [224] dq.builtin: data(builtin, vendor 90.90): 0:0:0:0 #2: ST0 /ParticipantBuiltinTopicData:{protocol_version=2:3,vendorid=90:90,participant_builtin_endpoints=64575,participant_lease_duration=10000000000,participant_guid={5a5ab25c:60e0d597:f9a73e4f:1c1},builtin_endpoint_set=64575,domain_id=224,default_unicast_locator={udp/127.0.0.1:63411},default_multicast_locator={udp/239.255.0.1:63401},metatraffic_unicast_locator={udp/127.0.0.1:63410},metatraffic_multicast_locator={udp/239.255.0.1:63400}}
+1795608083.870537 [224] dq.builtin: SPDP ST0 5a5ab25c:60e0d597:f9a73e4f:1c1 (known) L(:1c1 4149835.252908) (update)ddsi_update_qos_locked 5a5ab25c:60e0d597:f9a73e4f:1c1 delta=0 QOS={user_data=0<>,adlink_entity_factory=0}
+1795608083.870547 [224] dq.builtin: data(builtin, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:3c2 #1: ST0 DCPSPublication/PublicationBuiltinTopicData:{topic_name="protocol/data",type_name="protocol::Frame",durability=0,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:10000000000,lifespan=9223372036854775807,destination_order=0,history=1:1,resource_limits=32768:1:32768,ownership=0,ownership_strength=0,presentation=0:0:0,partition={},time_based_filter=0,data_representation=1(2),protocol_version=2:3,vendorid=90:90,participant_guid={5a5ab25c:60e0d597:f9a73e4f:1c1},endpoint_guid={5a5ab25c:60e0d597:f9a73e4f:103},unicast_locator={udp/127.0.0.1:63411}}
+1795608083.870558 [224] dq.builtin: SEDP ST0 5a5ab25c:60e0d597:f9a73e4f:103 reliable volatile writer unnamed: (default).protocol/data/protocol::Frame p(open) NEW (as udp/127.0.0.1:63411@1 ssm=0) QOS={user_data=0<>,topic_name="protocol/data",type_name="protocol::Frame",topic_data=0<>,group_data=0<>,durability=0,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:10000000000,lifespan=9223372036854775807,destination_order=0,history=1:1,resource_limits=32768:1:32768,ownership=0,ownership_strength=0,presentation=0:0:0,partition={},time_based_filter=0,transport_priority=0,data_representation=1(2),adlink_writer_data_lifecycle=0}
+1795608083.870563 [224] dq.builtin:  => EVERYONE
+1795608083.870565 [224] dq.builtin: match_proxy_writer_with_readers(pwr 5a5ab25c:60e0d597:f9a73e4f:103) scanning all rds of topic protocol/data
+1795608083.870569 [224] dq.builtin:   reader 110d616:d0ff6201:c4cd947:204 init_acknack_count = 1
+1795608083.870570 [224] dq.builtin:   reader_add_connection(pwr 5a5ab25c:60e0d597:f9a73e4f:103 rd 110d616:d0ff6201:c4cd947:204)
+1795608083.870574 [224] dq.builtin:   proxy_writer_add_connection(pwr 5a5ab25c:60e0d597:f9a73e4f:103 rd 110d616:d0ff6201:c4cd947:204)
+1795608083.870583 [224] dq.builtin: data(builtin, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:3c2 #1: ST0 DCPSPublication/PublicationBuiltinTopicData:{topic_name="protocol/data",type_name="protocol::Frame",durability=0,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:10000000000,lifespan=9223372036854775807,destination_order=0,history=1:1,resource_limits=32768:1:32768,ownership=0,ownership_strength=0,presentation=0:0:0,partition={},time_based_filter=0,data_representation=1(2),protocol_version=2:3,vendorid=90:90,participant_guid={5a5ab25c:60e0d597:f9a73e4f:1c1},endpoint_guid={5a5ab25c:60e0d597:f9a73e4f:103},unicast_locator={udp/127.0.0.1:63411}}
+1795608083.870586 [224] dq.builtin: SEDP ST0 5a5ab25c:60e0d597:f9a73e4f:103 reliable volatile writer unnamed: (default).protocol/data/protocol::Frame p(open) known
+1795608083.870592 [224] dq.builtin:  (as udp/127.0.0.1:63411@1 ssm=0) QOS={user_data=0<>,topic_name="protocol/data",type_name="protocol::Frame",topic_data=0<>,group_data=0<>,durability=0,durability_service=0:0:1:-1:-1:-1,deadline=9223372036854775807,latency_budget=0,liveliness=0:9223372036854775807,reliability=1:10000000000,lifespan=9223372036854775807,destination_order=0,history=1:1,resource_limits=32768:1:32768,ownership=0,ownership_strength=0,presentation=0:0:0,partition={},time_based_filter=0,transport_priority=0,data_representation=1(2),adlink_writer_data_lifecycle=0}
+1795608083.870596 [224] dq.builtin: data(builtin, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:200c2 #1: ST0 DCPSParticipantMessage/ParticipantMessageData:{5a5ab25c:60e0d597:f9a73e4f:1000000}:1<0>
+1795608083.870598 [224] dq.builtin:  PMD ST0 pp 5a5ab25c:60e0d597:f9a73e4f kind 16777216 data 1
+1795608083.870600 [224] dq.builtin: data(builtin, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:200c2 #1: ST0 DCPSParticipantMessage/ParticipantMessageData:{5a5ab25c:60e0d597:f9a73e4f:1000000}:1<0>
+1795608083.870601 [224] dq.builtin:  PMD ST0 pp 5a5ab25c:60e0d597:f9a73e4f kind 16777216 data 1
+1795608083.870607 [224]        tev: acknack 110d616:d0ff6201:c4cd947:3c7 -> 5a5ab25c:60e0d597:f9a73e4f:3c2: F#1:2/0:
+1795608083.870609 [224]        tev: send acknack(rd 110d616:d0ff6201:c4cd947:3c7 -> pwr 5a5ab25c:60e0d597:f9a73e4f:3c2)
+1795608083.870611 [224]        tev: xpack_addmsg 0xffff98000b70 0xaaaac5340790 0(control): niov 0 sz 0 => now niov 2 sz 64
+1795608083.870618 [224]        tev: nn_xpack_send 64: 0xffff98000b7c:20 0xaaaac5340ef8:44 [ udp/127.0.0.1:63410@1 ]
+1795608083.870619 [224]        tev: traffic-xmit (1) 64
+1795608083.871445 [224]        tev: writer_hbcontrol: wr 110d616:d0ff6201:c4cd947:3c2 unicasting to prd 5a5ab25c:60e0d597:f9a73e4f:3c7 (rel-prd 1 seq-eq-max 0 seq 0 maxseq 0)
+1795608083.871450 [224]        tev: heartbeat(wr 110d616:d0ff6201:c4cd947:3c2) sent, resched in 0.1 s (min-ack 0!, avail-seq 0, xmit 0)
+1795608083.871452 [224]        tev: xpack_addmsg 0xffff98000b70 0xaaaac5340790 0(control): niov 0 sz 0 => now niov 2 sz 68
+1795608083.871459 [224]        tev: writer_hbcontrol: wr 110d616:d0ff6201:c4cd947:4c2 unicasting to prd 5a5ab25c:60e0d597:f9a73e4f:4c7 (rel-prd 1 seq-eq-max 0 seq 1 maxseq 1)
+1795608083.871460 [224]        tev: heartbeat(wr 110d616:d0ff6201:c4cd947:4c2) sent, resched in 0.1 s (min-ack 1!, avail-seq 1, xmit 1)
+1795608083.871463 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff98001f50 0(control): niov 2 sz 68 => now niov 3 sz 100
+1795608083.871466 [224]        tev: writer_hbcontrol: wr 110d616:d0ff6201:c4cd947:200c2 unicasting to prd 5a5ab25c:60e0d597:f9a73e4f:200c7 (rel-prd 1 seq-eq-max 0 seq 1 maxseq 1)
+1795608083.871468 [224]        tev: heartbeat(wr 110d616:d0ff6201:c4cd947:200c2) sent, resched in 0.1 s (min-ack 1!, avail-seq 1, xmit 1)
+1795608083.871469 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff980020d0 0(control): niov 3 sz 100 => now niov 4 sz 132
+1795608083.871472 [224]        tev: writer_hbcontrol: wr 110d616:d0ff6201:c4cd947:300c3 unicasting to prd 5a5ab25c:60e0d597:f9a73e4f:300c4 (rel-prd 1 seq-eq-max 0 seq 0 maxseq 0)
+1795608083.871474 [224]        tev: heartbeat(wr 110d616:d0ff6201:c4cd947:300c3) sent, resched in 0.1 s (min-ack 0!, avail-seq 0, xmit 0)
+1795608083.871478 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff98002250 0(control): niov 4 sz 132 => now niov 5 sz 164
+1795608083.871481 [224]        tev: writer_hbcontrol: wr 110d616:d0ff6201:c4cd947:301c3 unicasting to prd 5a5ab25c:60e0d597:f9a73e4f:301c4 (rel-prd 1 seq-eq-max 0 seq 0 maxseq 0)
+1795608083.871483 [224]        tev: heartbeat(wr 110d616:d0ff6201:c4cd947:301c3) sent, resched in 0.1 s (min-ack 0!, avail-seq 0, xmit 0)
+1795608083.871484 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff980023d0 0(control): niov 5 sz 164 => now niov 6 sz 196
+1795608083.871493 [224]        tev: nn_xpack_send 196: 0xffff98000b7c:20 0xaaaac5340ef8:48 0xffff98002048:32 0xffff980021c8:32 0xffff98002348:32 0xffff980024c8:32 [ udp/127.0.0.1:63410@1 ]
+1795608083.871495 [224]        tev: traffic-xmit (1) 196
+1795608083.871499 [224]         gc: gc 0xffff90005960: deleting
+1795608083.873648 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63410
+1795608083.873655 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873661 [224]       recv: ACKNACK(F#0:1/0: L(:1c1 4149835.256028) 5a5ab25c:60e0d597:f9a73e4f:3c7 -> 110d616:d0ff6201:c4cd947:3c2 setting-has-replied-to-hb preemptive-nack whc-empty defer_heartbeat_to_peer: 110d616:d0ff6201:c4cd947:3c2 -> 5a5ab25c:60e0d597:f9a73e4f:3c7 - queue for transmit
+1795608083.873664 [224]       recv: non-timed queue now has 1 items
+1795608083.873666 [224]       recv: )
+1795608083.873670 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 68 from udp/127.0.0.1:63410
+1795608083.873671 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873674 [224]       recv: ACKNACK(#0:1/1:1 L(:1c1 4149835.256045) 5a5ab25c:60e0d597:f9a73e4f:4c7 -> 110d616:d0ff6201:c4cd947:4c2 preemptive-nack rebase defer_heartbeat_to_peer: 110d616:d0ff6201:c4cd947:4c2 -> 5a5ab25c:60e0d597:f9a73e4f:4c7 - queue for transmit
+1795608083.873676 [224]       recv: non-timed queue now has 2 items
+1795608083.873677 [224]       recv: )
+1795608083.873680 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63410
+1795608083.873682 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873684 [224]       recv: ACKNACK(F#1:1/0: L(:1c1 4149835.256056) 5a5ab25c:60e0d597:f9a73e4f:300c4 -> 110d616:d0ff6201:c4cd947:300c3 setting-has-replied-to-hb happy-now)
+1795608083.873688 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63410
+1795608083.873689 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873691 [224]       recv: ACKNACK(F#1:1/0: L(:1c1 4149835.256063) 5a5ab25c:60e0d597:f9a73e4f:301c4 -> 110d616:d0ff6201:c4cd947:301c3 setting-has-replied-to-hb happy-now)
+1795608083.873695 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 100 from udp/127.0.0.1:63410
+1795608083.873697 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873698 [224]       recv: INFOTS(1795608083.871529504)
+1795608083.873702 [224]       recv: DATA(5a5ab25c:60e0d597:f9a73e4f:200c2 -> 110d616:d0ff6201:c4cd947:0 #2 L(:1c1 4149835.256070))
+1795608083.873707 [224]        tev: xpack_addmsg 0xffff98000b70 0xaaaac5340790 0(control): niov 0 sz 0 => now niov 2 sz 68
+1795608083.873709 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff98001f50 0(control): niov 2 sz 68 => now niov 3 sz 100
+1795608083.873716 [224]        tev: nn_xpack_send 100: 0xffff98000b7c:20 0xaaaac5340ef8:48 0xffff98002048:32 [ udp/127.0.0.1:63410@1 ]
+1795608083.873717 [224]        tev: traffic-xmit (1) 100
+1795608083.873725 [224] dq.builtin: data(builtin, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:200c2 #2: ST0 DCPSParticipantMessage/ParticipantMessageData:{5a5ab25c:60e0d597:f9a73e4f:1000000}:1<0>
+1795608083.873727 [224] dq.builtin:  PMD ST0 pp 5a5ab25c:60e0d597:f9a73e4f kind 16777216 data 1
+1795608083.873728 [224] dq.builtin: data(builtin, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:200c2 #2: ST0 DCPSParticipantMessage/ParticipantMessageData:{5a5ab25c:60e0d597:f9a73e4f:1000000}:1<0>
+1795608083.873732 [224] dq.builtin:  PMD ST0 pp 5a5ab25c:60e0d597:f9a73e4f kind 16777216 data 1
+1795608083.873738 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63410
+1795608083.873740 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873742 [224]       recv: ACKNACK(F#1:1/0: L(:1c1 4149835.256113) 5a5ab25c:60e0d597:f9a73e4f:3c7 -> 110d616:d0ff6201:c4cd947:3c2 happy-now)
+1795608083.873745 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 68 from udp/127.0.0.1:63410
+1795608083.873746 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873752 [224]       recv: ACKNACK(#1:1/1:1 L(:1c1 4149835.256120) 5a5ab25c:60e0d597:f9a73e4f:4c7 -> 110d616:d0ff6201:c4cd947:4c2 complying RX1non-timed queue now has 1 items
+1795608083.873754 [224]       recv:  rexmit#1 maxseq:1<1<=1defer_heartbeat_to_peer: 110d616:d0ff6201:c4cd947:4c2 -> 5a5ab25c:60e0d597:f9a73e4f:4c7 - queue for transmit
+1795608083.873755 [224]       recv: )
+1795608083.873757 [224]       recv: send_deferred_heartbeat: 8829028749dd59b2 -> bb8c893598bb177f - queue for transmit
+1795608083.873758 [224]       recv: non-timed queue now has 2 items
+1795608083.873763 [224]        tev: xpack_addmsg 0xffff98000b70 0xaaaac5340790 0(rexmit(110d616:d0ff6201:c4cd947:4c2:#1/1)): niov 0 sz 0 => now niov 3 sz 332
+1795608083.873764 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff98001f50 0(control): niov 3 sz 332 => now niov 4 sz 364
+1795608083.873770 [224]        tev: nn_xpack_send 364: 0xffff98000b7c:20 0xaaaac5340ef8:52 0xaaaac5346414:260 0xffff98002048:32 [ udp/127.0.0.1:63410@1 ]
+1795608083.873771 [224]        tev: traffic-xmit (1) 364
+1795608083.873807 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 196 from udp/127.0.0.1:63410
+1795608083.873808 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873810 [224]       recv: INFOTS(1795608083.873799186)
+1795608083.873812 [224]       recv: DATA(5a5ab25c:60e0d597:f9a73e4f:300c3 -> 110d616:d0ff6201:c4cd947:300c4 #1 L(:1c1 4149835.256182))
+1795608083.873817 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 68 from udp/127.0.0.1:63410
+1795608083.873818 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873824 [224]       recv: HEARTBEAT(#1:1..1  L(:1c1 4149835.256192)5a5ab25c:60e0d597:f9a73e4f:300c3 -> 110d616:d0ff6201:c4cd947:300c4: 110d616:d0ff6201:c4cd947:300c4@1(sync))
+1795608083.873827 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 196 from udp/127.0.0.1:63410
+1795608083.873828 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873830 [224]       recv: INFOTS(1795608083.873805825)
+1795608083.873831 [224]       recv: DATA(5a5ab25c:60e0d597:f9a73e4f:300c3 -> 110d616:d0ff6201:c4cd947:300c4 #2 L(:1c1 4149835.256202))
+1795608083.873838 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 68 from udp/127.0.0.1:63410
+1795608083.873839 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873842 [224]       recv: HEARTBEAT(#2:2..2  L(:1c1 4149835.256213)5a5ab25c:60e0d597:f9a73e4f:300c3 -> 110d616:d0ff6201:c4cd947:300c4: 110d616:d0ff6201:c4cd947:300c4@2(sync))
+1795608083.873845 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63410
+1795608083.873846 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873848 [224]       recv: ACKNACK(F#2:2/0: L(:1c1 4149835.256220) 5a5ab25c:60e0d597:f9a73e4f:4c7 -> 110d616:d0ff6201:c4cd947:4c2 setting-has-replied-to-hb happy-now)
+1795608083.873851 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63410
+1795608083.873853 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873854 [224]       recv: ACKNACK(F#3:2/0: L(:1c1 4149835.256226) 5a5ab25c:60e0d597:f9a73e4f:4c7 -> 110d616:d0ff6201:c4cd947:4c2)
+1795608083.873859 [224]        tev: acknack 110d616:d0ff6201:c4cd947:300c4 -> 5a5ab25c:60e0d597:f9a73e4f:300c3: F#1:3/0:
+1795608083.873861 [224]        tev: send acknack(rd 110d616:d0ff6201:c4cd947:300c4 -> pwr 5a5ab25c:60e0d597:f9a73e4f:300c3)
+1795608083.873864 [224]        tev: xpack_addmsg 0xffff98000b70 0xaaaac5340790 0(control): niov 0 sz 0 => now niov 2 sz 64
+1795608083.873869 [224]        tev: nn_xpack_send 64: 0xffff98000b7c:20 0xaaaac5340ef8:44 [ udp/127.0.0.1:63410@1 ]
+1795608083.873870 [224]        tev: traffic-xmit (1) 64
+1795608083.873889 [224] dq.builtin: data(builtin, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:300c3 #1: ST0 DCPSTypeLookupRequest/DDS::Builtin::TypeLookup_Request:{{{{{90,90,178,92,96,224,213,151,249,167,62,79},{{0,3,0},195}},{0,1}},"dds.builtin.TOS.0110d616d0ff62010c4cd947000001c1"},{dlh:3525318099:{pl:27,lc:5,m:206790757,{{241:{148,221,130,90,156,80,210,78,182,146,62,6,181,35}}}}}}
+1795608083.873912 [224] dq.builtin:  handle-tl-req wr 5cb25a5a:97d5e060:4f3ea7f9:c3000300 seqnr 1 ntypeids 1 id [MINIMAL 94dd825a9c50d24eb6923e06b523] tl-reply wr 110d616:d0ff6201:c4cd947:301c3
+1795608083.873924 [224] dq.builtin: write_sample 110d616:d0ff6201:c4cd947:301c3 #1: ST0 DCPSTypeLookupReply/DDS::Builtin::TypeLookup_Reply:{{{{{22,214,16,1,1,98,255,208,71,217,76,12},{{195,1,3},0}},{0,1}},0},{dlh:13225318099:dlh:1240:{pl:116,lc:5,m:41962193,{{{{241:{148,221,130,90,156,80,210,78,182,146,62,6,181,35}},{dlh:72241:81:{1,{dlh:1{0:},},{{dlh:11{0,1,{8:}},{{224,104,194,222}}},{dlh:11{1,1,{8:}},{{45,57,103,138}}},{dlh:16{2,1,{128:{{243,1},0,{2:}}}},{{50,28,60,244}}}}}}}}},lc:5,m:193881463,{{}}}}}
+1795608083.873932 [224] dq.builtin: non-timed queue now has 1 items
+1795608083.873935 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90007fb0 0(data(110d616:d0ff6201:c4cd947:301c3:#1/1)): niov 0 sz 0 => now niov 3 sz 224
+1795608083.873941 [224]        tev: nn_xpack_send 224: 0xffff98000b7c:20 0xffff900080a8:36 0xffff90006e6c:168 [ udp/127.0.0.1:63410@1 ]
+1795608083.873942 [224]        tev: traffic-xmit (1) 224
+1795608083.873953 [224] dq.builtin: data(builtin, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:300c3 #2: ST0 DCPSTypeLookupRequest/DDS::Builtin::TypeLookup_Request:{{{{{90,90,178,92,96,224,213,151,249,167,62,79},{{0,3,0},195}},{0,2}},"dds.builtin.TOS.0110d616d0ff62010c4cd947000001c1"},{dlh:3525318099:{pl:27,lc:5,m:206790757,{{242:{45,159,133,220,215,189,244,190,129,219,215,99,224,135}}}}}}
+1795608083.873962 [224] dq.builtin:  handle-tl-req wr 5cb25a5a:97d5e060:4f3ea7f9:c3000300 seqnr 2 ntypeids 1 id [COMPLETE 2d9f85dcd7bdf4be81dbd763e087] tl-reply wr 110d616:d0ff6201:c4cd947:301c3
+1795608083.873971 [224] dq.builtin: write_sample 110d616:d0ff6201:c4cd947:301c3 #2: ST0 DCPSTypeLookupReply/DDS::Builtin::TypeLookup_Reply:{{{{{22,214,16,1,1,98,255,208,71,217,76,12},{{195,1,3},0}},{0,2}},0},{dlh:18425318099:dlh:1760:{pl:168,lc:5,m:41962193,{{{{242:{45,159,133,220,215,189,244,190,129,219,215,99,224,135}},{dlh:122242:81:{1,{dlh:24{0:},{NULL,NULL,"protocol::Frame"}},{{dlh:18{0,1,{8:}},{"seq",NULL,NULL}},{dlh:22{1,1,{8:}},{"sent_ns",NULL,NULL}},{dlh:26{2,1,{128:{{243,1},0,{2:}}}},{"payload",NULL,NULL}}}}}}}},lc:5,m:193881463,{{}}}}}
+1795608083.873978 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63410
+1795608083.873980 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.873983 [224] dq.builtin: non-timed queue now has 1 items
+1795608083.873986 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90006d20 0(data(110d616:d0ff6201:c4cd947:301c3:#2/1)): niov 0 sz 0 => now niov 3 sz 276
+1795608083.873991 [224]        tev: nn_xpack_send 276: 0xffff98000b7c:20 0xffff90009818:36 0xffff900085ac:220 [ udp/127.0.0.1:63410@1 ]
+1795608083.873992 [224]        tev: traffic-xmit (1) 276
+1795608083.874000 [224]       recv: ACKNACK(F#2:2/0: L(:1c1 4149835.256354) 5a5ab25c:60e0d597:f9a73e4f:301c4 -> 110d616:d0ff6201:c4cd947:301c3 ACK1 RM1)
+1795608083.874027 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63410
+1795608083.874029 [224]       recv: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.874031 [224]       recv: ACKNACK(F#3:3/0: L(:1c1 4149835.256403) 5a5ab25c:60e0d597:f9a73e4f:301c4 -> 110d616:d0ff6201:c4cd947:301c3 ACK1 RM1)
+1795608083.877659 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.877664 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877666 [224]     recvUC: INFOTS(1795608083.874592825)
+1795608083.877670 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #1/[1..1]/[0..31000) of 65560 L(:1c1 4149835.260038))
+1795608083.877687 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.877688 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877689 [224]     recvUC: INFOTS(1795608083.874592825)
+1795608083.877691 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #1/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.260062))
+1795608083.877696 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.877698 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877699 [224]     recvUC: INFOTS(1795608083.874592825)
+1795608083.877701 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #1/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260071) => EVERYONE
+1795608083.877782 [224]     recvUC: data(application, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:103 #1: ST0 protocol/data/protocol::Frame:{0,4149825256964901,{17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,220,95,226,101,232,107,238,113,244,119,250,125,0,131,6,137,12,143,18,149,24,155,30,161,36,167,42,173,48,179,54,185,60,191,66,197,72,203,78,209,84,215,90,221,96,227,102,233,108,239,114,245,120,251,126,1,132,7,138,13,144,19,150,25,156,31,162,37,168,43,174,49,180,55,186,61,192,67,198,73,204,79,210,85,216,91,222,97,228,103,234,109,240,115,246,121,252,127,2,133,8,139,14,145,20,151,26,157,32,163,38,169,44,175,50,181,56,187,62,193,68,199,74,205,80,211,86,217,92,223,98,229,104,235,110,241,116,247,122,253,128,3,134,9,140,15,146,21,152,27,158,33,164,39,170,45,176,51,182,57,188,63,194,69,200,75,206,81,212,87,218,93,224,99,230,105,236,111,242,117,248,123,254,129,4,135,10,141,16,147,22,153,28,159,34,165,40,171,46,177,52,183,58,189,64,195,70,201,76,207,82,213,88,219,94,225,100,231,106,237,112,243,118,249,124,255,130,5,136,11,142,17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,2)
+1795608083.877794 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.877795 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877797 [224]     recvUC: INFOTS(1795608083.874646159)
+1795608083.877799 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #2/[1..1]/[0..31000) of 65560 L(:1c1 4149835.260169))
+1795608083.877803 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.877805 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877806 [224]     recvUC: INFOTS(1795608083.874646159)
+1795608083.877808 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #2/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260178))
+1795608083.877810 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.877812 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877814 [224]     recvUC: HEARTBEATFRAG(#1:2/[1,3] L(:1c1 4149835.260185) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204
+1795608083.877818 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.877820 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877821 [224]     recvUC: INFOTS(1795608083.874677196)
+1795608083.877823 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #3/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260194))
+1795608083.877837 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.877842 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877844 [224]     recvUC: INFOTS(1795608083.874700521)
+1795608083.877846 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #4/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.260216))
+1795608083.877850 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.877851 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877852 [224]     recvUC: INFOTS(1795608083.874700521)
+1795608083.877854 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #4/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260225))
+1795608083.877867 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.877868 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877869 [224]     recvUC: INFOTS(1795608083.874727577)
+1795608083.877871 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #5/[1..1]/[0..31000) of 65560 L(:1c1 4149835.260242))
+1795608083.877885 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.877887 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877888 [224]     recvUC: INFOTS(1795608083.874727577)
+1795608083.877890 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #5/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.260261))
+1795608083.877893 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.877895 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877896 [224]     recvUC: INFOTS(1795608083.874727577)
+1795608083.877898 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #5/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260268))
+1795608083.877911 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.877913 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877914 [224]     recvUC: INFOTS(1795608083.874759364)
+1795608083.877916 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #6/[1..1]/[0..31000) of 65560 L(:1c1 4149835.260286))
+1795608083.877931 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.877932 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877933 [224]     recvUC: INFOTS(1795608083.874759364)
+1795608083.877935 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #6/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.260306))
+1795608083.877938 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.877939 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877941 [224]     recvUC: INFOTS(1795608083.874759364)
+1795608083.877944 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #6/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260313))
+1795608083.877946 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.877947 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877949 [224]     recvUC: HEARTBEATFRAG(#2:6/[1,3] L(:1c1 4149835.260321) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204
+1795608083.877962 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.877963 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877965 [224]     recvUC: INFOTS(1795608083.874817902)
+1795608083.877966 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #8/[1..1]/[0..31000) of 65560 L(:1c1 4149835.260337))
+1795608083.877986 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.877990 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.877991 [224]     recvUC: INFOTS(1795608083.874817902)
+1795608083.877993 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #8/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.260364))
+1795608083.877998 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.877999 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878000 [224]     recvUC: INFOTS(1795608083.874817902)
+1795608083.878002 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #8/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260373))
+1795608083.878006 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.878008 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878009 [224]     recvUC: INFOTS(1795608083.874850865)
+1795608083.878011 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #9/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260381))
+1795608083.878013 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.878015 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878016 [224]     recvUC: HEARTBEATFRAG(#3:9/[1,3] L(:1c1 4149835.260388) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204
+1795608083.878034 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.878036 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878037 [224]     recvUC: INFOTS(1795608083.874874986)
+1795608083.878039 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #10/[1..1]/[0..31000) of 65560 L(:1c1 4149835.260410))
+1795608083.878051 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.878053 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878054 [224]     recvUC: INFOTS(1795608083.874874986)
+1795608083.878056 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #10/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.260427))
+1795608083.878060 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.878061 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878062 [224]     recvUC: INFOTS(1795608083.874874986)
+1795608083.878064 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #10/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260435))
+1795608083.878078 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.878079 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878081 [224]     recvUC: INFOTS(1795608083.874910588)
+1795608083.878083 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #11/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.260453))
+1795608083.878086 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.878088 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878089 [224]     recvUC: INFOTS(1795608083.874910588)
+1795608083.878091 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #11/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260461))
+1795608083.878093 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.878094 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878096 [224]     recvUC: HEARTBEATFRAG(#4:11/[1,3] L(:1c1 4149835.260468) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204
+1795608083.878107 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.878109 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878110 [224]     recvUC: INFOTS(1795608083.874938208)
+1795608083.878114 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #12/[1..1]/[0..31000) of 65560 L(:1c1 4149835.260482))
+1795608083.878127 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.878129 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878130 [224]     recvUC: INFOTS(1795608083.874938208)
+1795608083.878132 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #12/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.260502))
+1795608083.878143 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.878145 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878146 [224]     recvUC: INFOTS(1795608083.874969246)
+1795608083.878150 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #13/[1..1]/[0..31000) of 65560 L(:1c1 4149835.260518))
+1795608083.878154 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.878155 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878156 [224]     recvUC: INFOTS(1795608083.874969246)
+1795608083.878158 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #13/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260529))
+1795608083.878177 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.878178 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878179 [224]     recvUC: INFOTS(1795608083.874999589)
+1795608083.878181 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #14/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.260552))
+1795608083.878185 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.878187 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878188 [224]     recvUC: INFOTS(1795608083.874999589)
+1795608083.878190 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #14/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260560))
+1795608083.878192 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.878193 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878195 [224]     recvUC: HEARTBEATFRAG(#5:14/[1,3] L(:1c1 4149835.260567) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204
+1795608083.878209 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.878211 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878212 [224]     recvUC: INFOTS(1795608083.875027820)
+1795608083.878214 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #15/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.260585))
+1795608083.878217 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.878218 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878220 [224]     recvUC: HEARTBEATFRAG(#6:15/[1,3] L(:1c1 4149835.260592) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204
+1795608083.878231 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.878232 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878233 [224]     recvUC: INFOTS(1795608083.875055405)
+1795608083.878235 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #16/[1..1]/[0..31000) of 65560 L(:1c1 4149835.260606))
+1795608083.878249 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.878250 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878251 [224]     recvUC: INFOTS(1795608083.875055405)
+1795608083.878253 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #16/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.260624))
+1795608083.878259 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.878260 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878262 [224]     recvUC: INFOTS(1795608083.875055405)
+1795608083.878264 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #16/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.260634))
+1795608083.878266 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.878267 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878269 [224]     recvUC: HEARTBEATFRAG(#7:16/[1,3] L(:1c1 4149835.260641) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204
+1795608083.878273 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 68 from udp/127.0.0.1:63411
+1795608083.878274 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878279 [224]     recvUC: HEARTBEAT(#1:1..16  L(:1c1 4149835.260648)5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204: => EVERYONE
+1795608083.878321 [224]     recvUC: data(application, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:103 #5: ST0 protocol/data/protocol::Frame:{4,4149825256964901,{17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,220,95,226,101,232,107,238,113,244,119,250,125,0,131,6,137,12,143,18,149,24,155,30,161,36,167,42,173,48,179,54,185,60,191,66,197,72,203,78,209,84,215,90,221,96,227,102,233,108,239,114,245,120,251,126,1,132,7,138,13,144,19,150,25,156,31,162,37,168,43,174,49,180,55,186,61,192,67,198,73,204,79,210,85,216,91,222,97,228,103,234,109,240,115,246,121,252,127,2,133,8,139,14,145,20,151,26,157,32,163,38,169,44,175,50,181,56,187,62,193,68,199,74,205,80,211,86,217,92,223,98,229,104,235,110,241,116,247,122,253,128,3,134,9,140,15,146,21,152,27,158,33,164,39,170,45,176,51,182,57,188,63,194,69,200,75,206,81,212,87,218,93,224,99,230,105,236,111,242,117,248,123,254,129,4,135,10,141,16,147,22,153,28,159,34,165,40,171,46,177,52,183,58,189,64,195,70,201,76,207,82,213,88,219,94,225,100,231,106,237,112,243,118,249,124,255,130,5,136,11,142,17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,2 => EVERYONE
+1795608083.878364 [224]     recvUC: data(application, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:103 #6: ST0 protocol/data/protocol::Frame:{5,4149825256964901,{17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,220,95,226,101,232,107,238,113,244,119,250,125,0,131,6,137,12,143,18,149,24,155,30,161,36,167,42,173,48,179,54,185,60,191,66,197,72,203,78,209,84,215,90,221,96,227,102,233,108,239,114,245,120,251,126,1,132,7,138,13,144,19,150,25,156,31,162,37,168,43,174,49,180,55,186,61,192,67,198,73,204,79,210,85,216,91,222,97,228,103,234,109,240,115,246,121,252,127,2,133,8,139,14,145,20,151,26,157,32,163,38,169,44,175,50,181,56,187,62,193,68,199,74,205,80,211,86,217,92,223,98,229,104,235,110,241,116,247,122,253,128,3,134,9,140,15,146,21,152,27,158,33,164,39,170,45,176,51,182,57,188,63,194,69,200,75,206,81,212,87,218,93,224,99,230,105,236,111,242,117,248,123,254,129,4,135,10,141,16,147,22,153,28,159,34,165,40,171,46,177,52,183,58,189,64,195,70,201,76,207,82,213,88,219,94,225,100,231,106,237,112,243,118,249,124,255,130,5,136,11,142,17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,2 => EVERYONE
+1795608083.878409 [224]     recvUC: data(application, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:103 #8: ST0 protocol/data/protocol::Frame:{7,4149825256964901,{17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,220,95,226,101,232,107,238,113,244,119,250,125,0,131,6,137,12,143,18,149,24,155,30,161,36,167,42,173,48,179,54,185,60,191,66,197,72,203,78,209,84,215,90,221,96,227,102,233,108,239,114,245,120,251,126,1,132,7,138,13,144,19,150,25,156,31,162,37,168,43,174,49,180,55,186,61,192,67,198,73,204,79,210,85,216,91,222,97,228,103,234,109,240,115,246,121,252,127,2,133,8,139,14,145,20,151,26,157,32,163,38,169,44,175,50,181,56,187,62,193,68,199,74,205,80,211,86,217,92,223,98,229,104,235,110,241,116,247,122,253,128,3,134,9,140,15,146,21,152,27,158,33,164,39,170,45,176,51,182,57,188,63,194,69,200,75,206,81,212,87,218,93,224,99,230,105,236,111,242,117,248,123,254,129,4,135,10,141,16,147,22,153,28,159,34,165,40,171,46,177,52,183,58,189,64,195,70,201,76,207,82,213,88,219,94,225,100,231,106,237,112,243,118,249,124,255,130,5,136,11,142,17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,2 => EVERYONE
+1795608083.878450 [224]     recvUC: data(application, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:103 #10: ST0 protocol/data/protocol::Frame:{9,4149825256964901,{17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,220,95,226,101,232,107,238,113,244,119,250,125,0,131,6,137,12,143,18,149,24,155,30,161,36,167,42,173,48,179,54,185,60,191,66,197,72,203,78,209,84,215,90,221,96,227,102,233,108,239,114,245,120,251,126,1,132,7,138,13,144,19,150,25,156,31,162,37,168,43,174,49,180,55,186,61,192,67,198,73,204,79,210,85,216,91,222,97,228,103,234,109,240,115,246,121,252,127,2,133,8,139,14,145,20,151,26,157,32,163,38,169,44,175,50,181,56,187,62,193,68,199,74,205,80,211,86,217,92,223,98,229,104,235,110,241,116,247,122,253,128,3,134,9,140,15,146,21,152,27,158,33,164,39,170,45,176,51,182,57,188,63,194,69,200,75,206,81,212,87,218,93,224,99,230,105,236,111,242,117,248,123,254,129,4,135,10,141,16,147,22,153,28,159,34,165,40,171,46,177,52,183,58,189,64,195,70,201,76,207,82,213,88,219,94,225,100,231,106,237,112,243,118,249,124,255,130,5,136,11,142,17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,2 => EVERYONE
+1795608083.878493 [224]     recvUC: data(application, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:103 #16: ST0 protocol/data/protocol::Frame:{15,4149825256964901,{17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,220,95,226,101,232,107,238,113,244,119,250,125,0,131,6,137,12,143,18,149,24,155,30,161,36,167,42,173,48,179,54,185,60,191,66,197,72,203,78,209,84,215,90,221,96,227,102,233,108,239,114,245,120,251,126,1,132,7,138,13,144,19,150,25,156,31,162,37,168,43,174,49,180,55,186,61,192,67,198,73,204,79,210,85,216,91,222,97,228,103,234,109,240,115,246,121,252,127,2,133,8,139,14,145,20,151,26,157,32,163,38,169,44,175,50,181,56,187,62,193,68,199,74,205,80,211,86,217,92,223,98,229,104,235,110,241,116,247,122,253,128,3,134,9,140,15,146,21,152,27,158,33,164,39,170,45,176,51,182,57,188,63,194,69,200,75,206,81,212,87,218,93,224,99,230,105,236,111,242,117,248,123,254,129,4,135,10,141,16,147,22,153,28,159,34,165,40,171,46,177,52,183,58,189,64,195,70,201,76,207,82,213,88,219,94,225,100,231,106,237,112,243,118,249,124,255,130,5,136,11,142,17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89, 110d616:d0ff6201:c4cd947:204@16(sync))
+1795608083.878497 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 68 from udp/127.0.0.1:63411
+1795608083.878498 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878501 [224]     recvUC: HEARTBEAT(#2:1..16  L(:1c1 4149835.260872)5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204: 110d616:d0ff6201:c4cd947:204@16(sync))
+1795608083.878509 [224]        tev: acknack 110d616:d0ff6201:c4cd947:204 -> 5a5ab25c:60e0d597:f9a73e4f:103: F#1:17/0:
+1795608083.878511 [224]        tev: send acknack(rd 110d616:d0ff6201:c4cd947:204 -> pwr 5a5ab25c:60e0d597:f9a73e4f:103)
+1795608083.878513 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90006d20 0(control): niov 0 sz 0 => now niov 2 sz 64
+1795608083.878528 [224]        tev: nn_xpack_send 64: 0xffff98000b7c:20 0xffff90009808:44 [ udp/127.0.0.1:63411@1 ]
+1795608083.878529 [224]        tev: traffic-xmit (1) 64
+1795608083.878795 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.878798 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878799 [224]     recvUC: INFOTS(1795608083.878748669)
+1795608083.878805 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #17/[1..1]/[0..31000) of 65560 L(:1c1 4149835.261171))
+1795608083.878817 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.878819 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878820 [224]     recvUC: INFOTS(1795608083.878748669)
+1795608083.878822 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #17/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.261193))
+1795608083.878826 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.878827 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.878829 [224]     recvUC: INFOTS(1795608083.878748669)
+1795608083.878831 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #17/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.261201) => EVERYONE
+1795608083.878854 [224]     recvUC: data(application, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:103 #17: ST0 protocol/data/protocol::Frame:{18446744073709551615,16,{17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,220,95,226,101,232,107,238,113,244,119,250,125,0,131,6,137,12,143,18,149,24,155,30,161,36,167,42,173,48,179,54,185,60,191,66,197,72,203,78,209,84,215,90,221,96,227,102,233,108,239,114,245,120,251,126,1,132,7,138,13,144,19,150,25,156,31,162,37,168,43,174,49,180,55,186,61,192,67,198,73,204,79,210,85,216,91,222,97,228,103,234,109,240,115,246,121,252,127,2,133,8,139,14,145,20,151,26,157,32,163,38,169,44,175,50,181,56,187,62,193,68,199,74,205,80,211,86,217,92,223,98,229,104,235,110,241,116,247,122,253,128,3,134,9,140,15,146,21,152,27,158,33,164,39,170,45,176,51,182,57,188,63,194,69,200,75,206,81,212,87,218,93,224,99,230,105,236,111,242,117,248,123,254,129,4,135,10,141,16,147,22,153,28,159,34,165,40,171,46,177,52,183,58,189,64,195,70,201,76,207,82,213,88,219,94,225,100,231,106,237,112,243,118,249,124,255,130,5,136,11,142,17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214)
+1795608083.880300 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90006d20 0(control): niov 0 sz 0 => now niov 2 sz 64
+1795608083.880303 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90007fb0 0(control): niov 2 sz 64 => now niov 3 sz 92
+1795608083.880313 [224]        tev: nn_xpack_send 92: 0xffff98000b7c:20 0xffff90009808:44 0xffff900080a8:28 [ udp/127.0.0.1:63410@1 ]
+1795608083.880314 [224]        tev: traffic-xmit (1) 92
+1795608083.880393 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90006d20 0(control): niov 0 sz 0 => now niov 2 sz 64
+1795608083.880398 [224]        tev: nn_xpack_send 64: 0xffff98000b7c:20 0xffff90009808:44 [ udp/127.0.0.1:63410@1 ]
+1795608083.880399 [224]        tev: traffic-xmit (1) 64
+1795608083.888887 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.888893 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.888894 [224]     recvUC: INFOTS(1795608083.888841571)
+1795608083.888897 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #18/[1..1]/[0..31000) of 65560 L(:1c1 4149835.271266))
+1795608083.888901 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.888903 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.888904 [224]     recvUC: INFOTS(1795608083.888841571)
+1795608083.888906 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #18/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.271276))
+1795608083.888909 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.888910 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.888915 [224]     recvUC: HEARTBEATFRAG(#8:18/[1,3] L(:1c1 4149835.271284) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204)
+1795608083.898980 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.898983 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.898984 [224]     recvUC: INFOTS(1795608083.898932537)
+1795608083.898987 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #19/[1..1]/[0..31000) of 65560 L(:1c1 4149835.281357))
+1795608083.899000 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.899001 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.899002 [224]     recvUC: INFOTS(1795608083.898932537)
+1795608083.899004 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #19/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.281375))
+1795608083.899008 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.899009 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.899011 [224]     recvUC: INFOTS(1795608083.898932537)
+1795608083.899013 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #19/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.281383))
+1795608083.899015 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.899017 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.899019 [224]     recvUC: HEARTBEATFRAG(#9:19/[1,3] L(:1c1 4149835.281390) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 no interested reliable readers)
+1795608083.899021 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 68 from udp/127.0.0.1:63411
+1795608083.899023 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.899038 [224]        tev: acknack 110d616:d0ff6201:c4cd947:204 -> 5a5ab25c:60e0d597:f9a73e4f:103: F#2:18/0: + nackfrag #1:18/2/1:1
+1795608083.899039 [224]        tev: send acknack(rd 110d616:d0ff6201:c4cd947:204 -> pwr 5a5ab25c:60e0d597:f9a73e4f:103)
+1795608083.899042 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90006d20 0(control): niov 0 sz 0 => now niov 2 sz 100
+1795608083.899052 [224]        tev: nn_xpack_send 100: 0xffff98000b7c:20 0xffff90009808:80 [ udp/127.0.0.1:63411@1 ]
+1795608083.899053 [224]        tev: traffic-xmit (1) 100
+1795608083.899056 [224]     recvUC: HEARTBEAT(#3:1..19  L(:1c1 4149835.281396)5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204: 110d616:d0ff6201:c4cd947:204@17(sync))
+1795608083.899085 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.899087 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.899088 [224]     recvUC: INFOTS(1795608083.888841571)
+1795608083.899091 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #18/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.281460) => EVERYONE
+1795608083.899116 [224]     recvUC: data(application, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:103 #18: ST0 protocol/data/protocol::Frame:{18446744073709551615,16,{17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,220,95,226,101,232,107,238,113,244,119,250,125,0,131,6,137,12,143,18,149,24,155,30,161,36,167,42,173,48,179,54,185,60,191,66,197,72,203,78,209,84,215,90,221,96,227,102,233,108,239,114,245,120,251,126,1,132,7,138,13,144,19,150,25,156,31,162,37,168,43,174,49,180,55,186,61,192,67,198,73,204,79,210,85,216,91,222,97,228,103,234,109,240,115,246,121,252,127,2,133,8,139,14,145,20,151,26,157,32,163,38,169,44,175,50,181,56,187,62,193,68,199,74,205,80,211,86,217,92,223,98,229,104,235,110,241,116,247,122,253,128,3,134,9,140,15,146,21,152,27,158,33,164,39,170,45,176,51,182,57,188,63,194,69,200,75,206,81,212,87,218,93,224,99,230,105,236,111,242,117,248,123,254,129,4,135,10,141,16,147,22,153,28,159,34,165,40,171,46,177,52,183,58,189,64,195,70,201,76,207,82,213,88,219,94,225,100,231,106,237,112,243,118,249,124,255,130,5,136,11,142,17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214 => EVERYONE
+1795608083.899143 [224]     recvUC: data(application, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:103 #19: ST0 protocol/data/protocol::Frame:{18446744073709551615,16,{17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,220,95,226,101,232,107,238,113,244,119,250,125,0,131,6,137,12,143,18,149,24,155,30,161,36,167,42,173,48,179,54,185,60,191,66,197,72,203,78,209,84,215,90,221,96,227,102,233,108,239,114,245,120,251,126,1,132,7,138,13,144,19,150,25,156,31,162,37,168,43,174,49,180,55,186,61,192,67,198,73,204,79,210,85,216,91,222,97,228,103,234,109,240,115,246,121,252,127,2,133,8,139,14,145,20,151,26,157,32,163,38,169,44,175,50,181,56,187,62,193,68,199,74,205,80,211,86,217,92,223,98,229,104,235,110,241,116,247,122,253,128,3,134,9,140,15,146,21,152,27,158,33,164,39,170,45,176,51,182,57,188,63,194,69,200,75,206,81,212,87,218,93,224,99,230,105,236,111,242,117,248,123,254,129,4,135,10,141,16,147,22,153,28,159,34,165,40,171,46,177,52,183,58,189,64,195,70,201,76,207,82,213,88,219,94,225,100,231,106,237,112,243,118,249,124,255,130,5,136,11,142,17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214)
+1795608083.909071 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.909075 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.909076 [224]     recvUC: INFOTS(1795608083.909033809)
+1795608083.909079 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #20/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.291449))
+1795608083.909084 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.909085 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.909086 [224]     recvUC: INFOTS(1795608083.909033809)
+1795608083.909088 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #20/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.291459))
+1795608083.919176 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.919178 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.919179 [224]     recvUC: INFOTS(1795608083.919124785)
+1795608083.919181 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #21/[1..1]/[0..31000) of 65560 L(:1c1 4149835.301552))
+1795608083.919202 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.919203 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.919204 [224]     recvUC: INFOTS(1795608083.919124785)
+1795608083.919206 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #21/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.301577))
+1795608083.919227 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.919229 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.919232 [224]     recvUC: HEARTBEATFRAG(#10:21/[1,3] L(:1c1 4149835.301603) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204)
+1795608083.919235 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 68 from udp/127.0.0.1:63411
+1795608083.919237 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.919254 [224]        tev: acknack 110d616:d0ff6201:c4cd947:204 -> 5a5ab25c:60e0d597:f9a73e4f:103: F#3:20/0: + nackfrag #2:20/1/1:1
+1795608083.919255 [224]        tev: send acknack(rd 110d616:d0ff6201:c4cd947:204 -> pwr 5a5ab25c:60e0d597:f9a73e4f:103)
+1795608083.919258 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90006d20 0(control): niov 0 sz 0 => now niov 2 sz 100
+1795608083.919272 [224]        tev: nn_xpack_send 100: 0xffff98000b7c:20 0xffff90009808:80 [ udp/127.0.0.1:63411@1 ]
+1795608083.919273 [224]        tev: traffic-xmit (1) 100
+1795608083.919276 [224]     recvUC: HEARTBEAT(#4:1..21  L(:1c1 4149835.301610)5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204: 110d616:d0ff6201:c4cd947:204@19(sync))
+1795608083.919307 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.919308 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.919309 [224]     recvUC: INFOTS(1795608083.909033809)
+1795608083.919313 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #20/[1..1]/[0..31000) of 65560 L(:1c1 4149835.301682) => EVERYONE
+1795608083.919340 [224]     recvUC: data(application, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:103 #20: ST0 protocol/data/protocol::Frame:{18446744073709551615,16,{17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,220,95,226,101,232,107,238,113,244,119,250,125,0,131,6,137,12,143,18,149,24,155,30,161,36,167,42,173,48,179,54,185,60,191,66,197,72,203,78,209,84,215,90,221,96,227,102,233,108,239,114,245,120,251,126,1,132,7,138,13,144,19,150,25,156,31,162,37,168,43,174,49,180,55,186,61,192,67,198,73,204,79,210,85,216,91,222,97,228,103,234,109,240,115,246,121,252,127,2,133,8,139,14,145,20,151,26,157,32,163,38,169,44,175,50,181,56,187,62,193,68,199,74,205,80,211,86,217,92,223,98,229,104,235,110,241,116,247,122,253,128,3,134,9,140,15,146,21,152,27,158,33,164,39,170,45,176,51,182,57,188,63,194,69,200,75,206,81,212,87,218,93,224,99,230,105,236,111,242,117,248,123,254,129,4,135,10,141,16,147,22,153,28,159,34,165,40,171,46,177,52,183,58,189,64,195,70,201,76,207,82,213,88,219,94,225,100,231,106,237,112,243,118,249,124,255,130,5,136,11,142,17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214)
+1795608083.919343 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.919344 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.919346 [224]     recvUC: HEARTBEATFRAG(#11:20/[1,3] L(:1c1 4149835.301718) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 no interested reliable readers)
+1795608083.929271 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.929275 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.929276 [224]     recvUC: INFOTS(1795608083.929235186)
+1795608083.929278 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #22/[1..1]/[0..31000) of 65560 L(:1c1 4149835.311648))
+1795608083.929297 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.929299 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.929300 [224]     recvUC: INFOTS(1795608083.929235186)
+1795608083.929302 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #22/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.311672))
+1795608083.929304 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.929306 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.929308 [224]     recvUC: HEARTBEATFRAG(#12:22/[1,3] L(:1c1 4149835.311680) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204)
+1795608083.939368 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.939371 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.939372 [224]     recvUC: INFOTS(1795608083.939329217)
+1795608083.939376 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #23/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.321744))
+1795608083.939379 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.939380 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.939382 [224]     recvUC: INFOTS(1795608083.939329217)
+1795608083.939383 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #23/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.321754))
+1795608083.939386 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 68 from udp/127.0.0.1:63411
+1795608083.939393 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.939404 [224]        tev: acknack 110d616:d0ff6201:c4cd947:204 -> 5a5ab25c:60e0d597:f9a73e4f:103: F#4:21/0: + nackfrag #3:21/3/1:1
+1795608083.939406 [224]        tev: send acknack(rd 110d616:d0ff6201:c4cd947:204 -> pwr 5a5ab25c:60e0d597:f9a73e4f:103)
+1795608083.939408 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90006d20 0(control): niov 0 sz 0 => now niov 2 sz 100
+1795608083.939416 [224]        tev: nn_xpack_send 100: 0xffff98000b7c:20 0xffff90009808:80 [ udp/127.0.0.1:63411@1 ]
+1795608083.939417 [224]        tev: traffic-xmit (1) 100
+1795608083.939420 [224]     recvUC: HEARTBEAT(#5:1..23  L(:1c1 4149835.321767)5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204: 110d616:d0ff6201:c4cd947:204@20(sync))
+1795608083.939430 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.939431 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.939432 [224]     recvUC: INFOTS(1795608083.919124785)
+1795608083.939435 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #21/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.321805) => EVERYONE
+1795608083.939566 [224]     recvUC: data(application, vendor 90.90): 5a5ab25c:60e0d597:f9a73e4f:103 #21: ST0 protocol/data/protocol::Frame:{18446744073709551615,16,{17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214,89,220,95,226,101,232,107,238,113,244,119,250,125,0,131,6,137,12,143,18,149,24,155,30,161,36,167,42,173,48,179,54,185,60,191,66,197,72,203,78,209,84,215,90,221,96,227,102,233,108,239,114,245,120,251,126,1,132,7,138,13,144,19,150,25,156,31,162,37,168,43,174,49,180,55,186,61,192,67,198,73,204,79,210,85,216,91,222,97,228,103,234,109,240,115,246,121,252,127,2,133,8,139,14,145,20,151,26,157,32,163,38,169,44,175,50,181,56,187,62,193,68,199,74,205,80,211,86,217,92,223,98,229,104,235,110,241,116,247,122,253,128,3,134,9,140,15,146,21,152,27,158,33,164,39,170,45,176,51,182,57,188,63,194,69,200,75,206,81,212,87,218,93,224,99,230,105,236,111,242,117,248,123,254,129,4,135,10,141,16,147,22,153,28,159,34,165,40,171,46,177,52,183,58,189,64,195,70,201,76,207,82,213,88,219,94,225,100,231,106,237,112,243,118,249,124,255,130,5,136,11,142,17,148,23,154,29,160,35,166,41,172,47,178,53,184,59,190,65,196,71,202,77,208,83,214)
+1795608083.939569 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.939571 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.939573 [224]     recvUC: HEARTBEATFRAG(#13:21/[1,3] L(:1c1 4149835.321944) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 no interested reliable readers)
+1795608083.949456 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.949459 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.949461 [224]     recvUC: INFOTS(1795608083.949416934)
+1795608083.949463 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #24/[1..1]/[0..31000) of 65560 L(:1c1 4149835.331833))
+1795608083.949467 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.949469 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.949470 [224]     recvUC: INFOTS(1795608083.949416934)
+1795608083.949472 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #24/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.331843))
+1795608083.949475 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.949476 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.949479 [224]     recvUC: HEARTBEATFRAG(#14:24/[1,3] L(:1c1 4149835.331850) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204)
+1795608083.959544 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.959547 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.959551 [224]     recvUC: INFOTS(1795608083.959503512)
+1795608083.959553 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #25/[1..1]/[0..31000) of 65560 L(:1c1 4149835.341920))
+1795608083.959565 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.959567 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.959568 [224]     recvUC: INFOTS(1795608083.959503512)
+1795608083.959570 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #25/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.341940))
+1795608083.959574 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.959575 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.959576 [224]     recvUC: INFOTS(1795608083.959503512)
+1795608083.959579 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #25/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.341949))
+1795608083.959581 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 68 from udp/127.0.0.1:63411
+1795608083.959583 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.959594 [224]        tev: acknack 110d616:d0ff6201:c4cd947:204 -> 5a5ab25c:60e0d597:f9a73e4f:103: F#5:22/0: + nackfrag #4:22/3/1:1
+1795608083.959596 [224]        tev: send acknack(rd 110d616:d0ff6201:c4cd947:204 -> pwr 5a5ab25c:60e0d597:f9a73e4f:103)
+1795608083.959598 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90006d20 0(control): niov 0 sz 0 => now niov 2 sz 100
+1795608083.959607 [224]        tev: nn_xpack_send 100: 0xffff98000b7c:20 0xffff90009808:80 [ udp/127.0.0.1:63411@1 ]
+1795608083.959609 [224]        tev: traffic-xmit (1) 100
+1795608083.959612 [224]     recvUC: HEARTBEAT(#6:1..25  L(:1c1 4149835.341957)5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204: 110d616:d0ff6201:c4cd947:204@21(sync))
+1795608083.959620 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.959622 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.959624 [224]     recvUC: HEARTBEATFRAG(#15:22/[1,3] L(:1c1 4149835.341996) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204)
+1795608083.968300 [224]        tev: non-timed queue now has 1 items
+1795608083.968305 [224]        tev: xmit spdp 110d616:d0ff6201:c4cd947:1c1 to 0:0:0:100c7 (resched 8s)
+1795608083.968308 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90006d20 0(data(0:0:0:0:#0/1)): niov 0 sz 0 => now niov 3 sz 412
+1795608083.968322 [224]        tev: nn_xpack_send 412: 0xffff98000b7c:20 0xffff90009818:36 0xaaaac5340a74:356 [ udp/239.255.0.1:63400@1 ]
+1795608083.968324 [224]        tev: traffic-xmit (1) 412
+1795608083.968335 [224]       recv: HDR(110d616:d0ff6201:c4cd947 vendor 1.16) len 412 from udp/127.0.0.1:38392
+1795608083.968336 [224]       recv: INFOTS(1795608083.867981833)
+1795608083.968342 [224]       recv: DATA(110d616:d0ff6201:c4cd947:100c2 -> 0:0:0:0 #1)
+1795608083.968365 [224] dq.builtin: data(builtin, vendor 1.16): 0:0:0:0 #1: ST0 /ParticipantBuiltinTopicData:{property_list={1:"__ProcessName":"cyclone-protocol",1:"__Pid":"3119031",1:"__Hostname":"tegra"}:{},protocol_version=2:1,vendorid=1:16,participant_lease_duration=10000000000,participant_guid={110d616:d0ff6201:c4cd947:1c1},builtin_endpoint_set=64575,domain_id=224,default_unicast_locator={udp/127.0.0.1:63413},default_multicast_locator={udp/239.255.0.1:63401},metatraffic_unicast_locator={udp/127.0.0.1:63412},metatraffic_multicast_locator={udp/239.255.0.1:63400},adlink_participant_version_info=0:44:0:0:0:"tegra/0.10.5/Linux/Linux",cyclone_receive_buffer_size=10485760}
+1795608083.968369 [224] dq.builtin: SPDP ST0 110d616:d0ff6201:c4cd947:1c1 (local)
+1795608083.969642 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.969645 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.969646 [224]     recvUC: INFOTS(1795608083.969594052)
+1795608083.969652 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #26/[1..1]/[0..31000) of 65560 L(:1c1 4149835.352018))
+1795608083.969665 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 31084 from udp/127.0.0.1:63411
+1795608083.969666 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.969668 [224]     recvUC: INFOTS(1795608083.969594052)
+1795608083.969670 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #26/[2..2]/[31000..62000) of 65560 L(:1c1 4149835.352040))
+1795608083.969672 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 3644 from udp/127.0.0.1:63411
+1795608083.969675 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.969676 [224]     recvUC: INFOTS(1795608083.969594052)
+1795608083.969678 [224]     recvUC: DATAFRAG(5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 #26/[3..3]/[62000..65560) of 65560 L(:1c1 4149835.352048))
+1795608083.969681 [224]     recvUC: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 64 from udp/127.0.0.1:63411
+1795608083.969683 [224]     recvUC: INFODST(110d616:d0ff6201:c4cd947)
+1795608083.969684 [224]     recvUC: HEARTBEATFRAG(#16:26/[1,3] L(:1c1 4149835.352056) 5a5ab25c:60e0d597:f9a73e4f:103 -> 110d616:d0ff6201:c4cd947:204 no interested reliable readers)
+1795608083.971501 [224]        tev: heartbeat(wr 110d616:d0ff6201:c4cd947:3c2) suppressed, resched in inf s (min-ack 0, avail-seq 0, xmit 0)
+1795608083.971504 [224]        tev: heartbeat(wr 110d616:d0ff6201:c4cd947:4c2) suppressed, resched in inf s (min-ack 1, avail-seq 1, xmit 1)
+1795608083.971507 [224]        tev: writer_hbcontrol: wr 110d616:d0ff6201:c4cd947:200c2 unicasting to prd 5a5ab25c:60e0d597:f9a73e4f:200c7 (rel-prd 1 seq-eq-max 0 seq 1 maxseq 1)
+1795608083.971511 [224]        tev: heartbeat(wr 110d616:d0ff6201:c4cd947:200c2) sent, resched in 0.1 s (min-ack 1!, avail-seq 1, xmit 1)
+1795608083.971513 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90006d20 0(control): niov 0 sz 0 => now niov 2 sz 68
+1795608083.971515 [224]        tev: heartbeat(wr 110d616:d0ff6201:c4cd947:300c3) suppressed, resched in inf s (min-ack 0, avail-seq 0, xmit 0)
+1795608083.971517 [224]        tev: heartbeat(wr 110d616:d0ff6201:c4cd947:301c3) suppressed, resched in inf s (min-ack 2, avail-seq 0, xmit 2)
+1795608083.971525 [224]        tev: nn_xpack_send 68: 0xffff98000b7c:20 0xffff90009808:48 [ udp/127.0.0.1:63410@1 ]
+1795608083.971526 [224]        tev: traffic-xmit (1) 68
+1795608083.979809 [224]       recv: HDR(5a5ab25c:60e0d597:f9a73e4f vendor 90.90) len 104 from udp/127.0.0.1:63410
+1795608083.979817 [224]       recv: DATA(5a5ab25c:60e0d597:f9a73e4f:100c2 -> 0:0:0:0 #3)
+1795608083.979825 [224] dq.builtin: data(builtin, vendor 90.90): 0:0:0:0 #3: ST3 /ParticipantBuiltinTopicData:{participant_guid={5a5ab25c:60e0d597:f9a73e4f:1c1}}
+1795608083.979829 [224] dq.builtin: SPDP ST3 5a5ab25c:60e0d597:f9a73e4f:1c1ddsi_delete_proxy_participant_by_guid(5a5ab25c:60e0d597:f9a73e4f:1c1) - deleting
+1795608083.979832 [224] dq.builtin:  => EVERYONE
+1795608083.979836 [224] dq.builtin: delete_ppt(5a5ab25c:60e0d597:f9a73e4f:1c1) - deleting dependent proxy participants
+1795608083.979839 [224] dq.builtin: delete_ppt(5a5ab25c:60e0d597:f9a73e4f:1c1) - deleting endpoints
+1795608083.979842 [224] dq.builtin: ddsi_delete_proxy_writer (5a5ab25c:60e0d597:f9a73e4f:103) - deleting
+1795608083.979844 [224] dq.builtin:  => EVERYONE
+1795608083.979850 [224] dq.builtin: ddsi_delete_proxy_reader (5a5ab25c:60e0d597:f9a73e4f:301c4) - deleting
+1795608083.979854 [224] dq.builtin: ddsi_delete_proxy_writer (5a5ab25c:60e0d597:f9a73e4f:301c3) - deleting
+1795608083.979856 [224] dq.builtin: ddsi_delete_proxy_reader (5a5ab25c:60e0d597:f9a73e4f:300c4) - deleting
+1795608083.979858 [224] dq.builtin: ddsi_delete_proxy_writer (5a5ab25c:60e0d597:f9a73e4f:300c3) - deleting
+1795608083.979860 [224] dq.builtin: ddsi_delete_proxy_reader (5a5ab25c:60e0d597:f9a73e4f:200c7) - deleting
+1795608083.979863 [224] dq.builtin: ddsi_delete_proxy_writer (5a5ab25c:60e0d597:f9a73e4f:200c2) - deleting
+1795608083.979868 [224] dq.builtin: ddsi_delete_proxy_reader (5a5ab25c:60e0d597:f9a73e4f:4c7) - deleting
+1795608083.979871 [224] dq.builtin: ddsi_delete_proxy_writer (5a5ab25c:60e0d597:f9a73e4f:4c2) - deleting
+1795608083.979872 [224] dq.builtin: ddsi_delete_proxy_reader (5a5ab25c:60e0d597:f9a73e4f:3c7) - deleting
+1795608083.979875 [224] dq.builtin: ddsi_delete_proxy_writer (5a5ab25c:60e0d597:f9a73e4f:3c2) - deleting
+1795608083.979877 [224] dq.builtin: ddsi_delete_proxy_reader (5a5ab25c:60e0d597:f9a73e4f:100c7) - deleting
+1795608083.979879 [224] dq.builtin:  delete
+1795608083.979884 [224]         gc: gc 0xffff90008580: not yet, shortsleep
+1795608083.980942 [224]         gc: gc 0xffff90008580: deleting
+1795608083.980944 [224]         gc: gc_delete_proxy_writer_dqueue(0xffff90008580, 5a5ab25c:60e0d597:f9a73e4f:103)
+1795608083.980948 [224]         gc: gc 0xffff900087b0: deleting
+1795608083.980950 [224]         gc: gc_delete_proxy_reader (0xffff900087b0, 5a5ab25c:60e0d597:f9a73e4f:301c4)
+1795608083.980955 [224]         gc: ddsi_rebuild_writer_addrset(110d616:d0ff6201:c4cd947:301c3): (burst size 4294901760 rexmit 1048576)
+1795608083.980957 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=12
+1795608083.980960 [224]         gc: gc 0xffff900089e0: deleting
+1795608083.980961 [224]         gc: gc_delete_proxy_writer_dqueue(0xffff900089e0, 5a5ab25c:60e0d597:f9a73e4f:301c3)
+1795608083.980963 [224]         gc: gc 0xffff90008c10: deleting
+1795608083.980964 [224]         gc: gc_delete_proxy_reader (0xffff90008c10, 5a5ab25c:60e0d597:f9a73e4f:300c4)
+1795608083.980966 [224]         gc: ddsi_rebuild_writer_addrset(110d616:d0ff6201:c4cd947:300c3): (burst size 4294901760 rexmit 1048576)
+1795608083.980968 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=11
+1795608083.980969 [224]         gc: gc 0xffff90008e40: deleting
+1795608083.980971 [224]         gc: gc_delete_proxy_writer_dqueue(0xffff90008e40, 5a5ab25c:60e0d597:f9a73e4f:300c3)
+1795608083.980972 [224]         gc: gc 0xffff90009070: deleting
+1795608083.980973 [224]         gc: gc_delete_proxy_reader (0xffff90009070, 5a5ab25c:60e0d597:f9a73e4f:200c7)
+1795608083.980975 [224]         gc: ddsi_rebuild_writer_addrset(110d616:d0ff6201:c4cd947:200c2): (burst size 4294901760 rexmit 1048576)
+1795608083.980976 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=10
+1795608083.980978 [224]         gc: gc 0xffff900092a0: deleting
+1795608083.980979 [224]         gc: gc_delete_proxy_writer_dqueue(0xffff900092a0, 5a5ab25c:60e0d597:f9a73e4f:200c2)
+1795608083.980980 [224]         gc: gc 0xffff90006df0: deleting
+1795608083.980981 [224]         gc: gc_delete_proxy_reader (0xffff90006df0, 5a5ab25c:60e0d597:f9a73e4f:4c7)
+1795608083.980983 [224]         gc: ddsi_rebuild_writer_addrset(110d616:d0ff6201:c4cd947:4c2): (burst size 4294901760 rexmit 1048576)
+1795608083.980985 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=9
+1795608083.980986 [224]         gc: gc 0xffff90007020: deleting
+1795608083.980987 [224]         gc: gc_delete_proxy_writer_dqueue(0xffff90007020, 5a5ab25c:60e0d597:f9a73e4f:4c2)
+1795608083.980988 [224]         gc: gc 0xffff90007250: deleting
+1795608083.980990 [224]         gc: gc_delete_proxy_reader (0xffff90007250, 5a5ab25c:60e0d597:f9a73e4f:3c7)
+1795608083.980991 [224]         gc: ddsi_rebuild_writer_addrset(110d616:d0ff6201:c4cd947:3c2): (burst size 4294901760 rexmit 1048576)
+1795608083.980992 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=8
+1795608083.980994 [224]         gc: gc 0xffff90007480: deleting
+1795608083.980995 [224]         gc: gc_delete_proxy_writer_dqueue(0xffff90007480, 5a5ab25c:60e0d597:f9a73e4f:3c2)
+1795608083.980996 [224]         gc: gc 0xffff900076b0: deleting
+1795608083.980997 [224]         gc: gc_delete_proxy_reader (0xffff900076b0, 5a5ab25c:60e0d597:f9a73e4f:100c7)
+1795608083.980998 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=7
+1795608083.981005 [224]         gc: gc 0xffff900078e0: deleting
+1795608083.981006 [224]         gc: gc_delete_proxy_participant(0xffff900078e0, 5a5ab25c:60e0d597:f9a73e4f:1c1)
+1795608083.981008 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=6
+1795608083.981011 [224] dq.builtin: gc_delete_proxy_writer_dqueue_bubble(0xffff900089e0, 5a5ab25c:60e0d597:f9a73e4f:301c3)
+1795608083.981014 [224] dq.builtin: gc_delete_proxy_writer_dqueue_bubble(0xffff90008e40, 5a5ab25c:60e0d597:f9a73e4f:300c3)
+1795608083.981015 [224] dq.builtin: gc_delete_proxy_writer_dqueue_bubble(0xffff900092a0, 5a5ab25c:60e0d597:f9a73e4f:200c2)
+1795608083.981016 [224] dq.builtin: gc_delete_proxy_writer_dqueue_bubble(0xffff90007020, 5a5ab25c:60e0d597:f9a73e4f:4c2)
+1795608083.981018 [224] dq.builtin: gc_delete_proxy_writer_dqueue_bubble(0xffff90007480, 5a5ab25c:60e0d597:f9a73e4f:3c2)
+1795608083.981020 [224]         gc: gc 0xffff900089e0: deleting
+1795608083.981021 [224]         gc: gc_delete_proxy_writer (0xffff900089e0, 5a5ab25c:60e0d597:f9a73e4f:301c3)
+1795608083.981024 [224]         gc: ddsi_update_reader_init_acknack_count (110d616:d0ff6201:c4cd947:301c4, 1): 1 -> 1
+1795608083.981028 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=5
+1795608083.981031 [224]         gc: gc 0xffff90008e40: deleting
+1795608083.981032 [224]         gc: gc_delete_proxy_writer (0xffff90008e40, 5a5ab25c:60e0d597:f9a73e4f:300c3)
+1795608083.981034 [224]         gc: ddsi_update_reader_init_acknack_count (110d616:d0ff6201:c4cd947:300c4, 2): 1 -> 2
+1795608083.981035 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=4
+1795608083.981037 [224]         gc: gc 0xffff900092a0: deleting
+1795608083.981038 [224]         gc: gc_delete_proxy_writer (0xffff900092a0, 5a5ab25c:60e0d597:f9a73e4f:200c2)
+1795608083.981040 [224]         gc: ddsi_update_reader_init_acknack_count (110d616:d0ff6201:c4cd947:200c7, 1): 1 -> 1
+1795608083.981041 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=3
+1795608083.981043 [224]         gc: gc 0xffff90007020: deleting
+1795608083.981044 [224]         gc: gc_delete_proxy_writer (0xffff90007020, 5a5ab25c:60e0d597:f9a73e4f:4c2)
+1795608083.981046 [224]         gc: ddsi_update_reader_init_acknack_count (110d616:d0ff6201:c4cd947:4c7, 1): 1 -> 1
+1795608083.981047 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=2
+1795608083.981049 [224]         gc: gc 0xffff90007480: deleting
+1795608083.981050 [224]         gc: gc_delete_proxy_writer (0xffff90007480, 5a5ab25c:60e0d597:f9a73e4f:3c2)
+1795608083.981051 [224]         gc: ddsi_update_reader_init_acknack_count (110d616:d0ff6201:c4cd947:3c7, 2): 1 -> 2
+1795608083.981053 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=1
+1795608083.981060 [224]    dq.user: gc_delete_proxy_writer_dqueue_bubble(0xffff90008580, 5a5ab25c:60e0d597:f9a73e4f:103)
+1795608083.981085 [224]         gc: gc 0xffff90008580: deleting
+1795608083.981086 [224]         gc: gc_delete_proxy_writer (0xffff90008580, 5a5ab25c:60e0d597:f9a73e4f:103)
+1795608083.981091 [224]         gc: ddsi_update_reader_init_acknack_count (110d616:d0ff6201:c4cd947:204, 6): 1 -> 6
+1795608083.981097 [224]         gc: ddsi_unref_proxy_participant(5a5ab25c:60e0d597:f9a73e4f:1c1): refc=0, freeing
+1795608083.981100 [224]         gc: lease_unregister(l 0xffff90001540 guid 5a5ab25c:60e0d597:f9a73e4f:1c1)
+1795608083.981102 [224]         gc: lease_free(l 0xffff90001540 guid 5a5ab25c:60e0d597:f9a73e4f:1c1)
+1795608083.981103 [224]         gc: lease_free(l 0xffff900014c0 guid 5a5ab25c:60e0d597:f9a73e4f:1c1)
+1795608083.981107 [224]         gc: ddsi_remove_deleted_participant_guid(5a5ab25c:60e0d597:f9a73e4f:1c1 for_what=3)
+1795608083.981111 [224]         gc: gc 0xffff90006df0: not yet, shortsleep
+1795608083.982167 [224]         gc: gc 0xffff90006df0: deleting
+1795608083.982170 [224]         gc: gc 0xffff90009070: deleting
+1795608083.982171 [224]         gc: gc 0xffff90008c10: deleting
+1795608083.982175 [224]         gc: gc 0xaaaac5346690: deleting
+1795608084.071561 [224]        tev: heartbeat(wr 110d616:d0ff6201:c4cd947:200c2) suppressed, resched in inf s (min-ack [none], avail-seq 1, xmit 1)
+1795608084.378973 [224] cyclone-pr: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:204) ...
+1795608084.378977 [224] cyclone-pr:  => EVERYONE
+1795608084.378984 [224]         gc: gc 0xaaaac5346730: not yet, shortsleep
+1795608084.380041 [224]         gc: gc 0xaaaac5346730: deleting
+1795608084.380043 [224]         gc: gc_delete_reader(0xaaaac5346730, 110d616:d0ff6201:c4cd947:204)
+1795608084.380056 [224]         gc: write_sample 110d616:d0ff6201:c4cd947:4c2 #2: ST3 DCPSSubscription/SubscriptionBuiltinTopicData:{endpoint_guid={110d616:d0ff6201:c4cd947:204}}
+1795608084.380065 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:204 @ 0xaaaac5345974) user 2 builtin 12
+1795608084.380069 [224]         gc: unref ddsi_type id [MINIMAL 94dd825a9c50d24eb6923e06b523] refc 2 
+1795608084.380071 [224]         gc: unref ddsi_type id [COMPLETE 2d9f85dcd7bdf4be81dbd763e087] refc 2 
+1795608084.380073 [224]         gc: gc 0xffff90008c10: deleting
+1795608084.380108 [224] cyclone-pr: unref ddsi_type id [MINIMAL 94dd825a9c50d24eb6923e06b523] refc 1 unref ddsi_type id [COMPLETE 2d9f85dcd7bdf4be81dbd763e087] refc 1 ddsi_delete_topic (guid 110d616:d0ff6201:c4cd947:14d) ...
+1795608084.380117 [224] cyclone-pr: ddsi_delete_participant (110d616:d0ff6201:c4cd947:1c1)
+1795608084.380120 [224] cyclone-pr:  => EVERYONE
+1795608084.380125 [224] cyclone-pr: trigger_recv_threads: 0 many 0xaaaac5338650
+1795608084.380135 [224]         gc: gc 0xaaaac5346730: deleting
+1795608084.380137 [224]         gc: gc_delete_topic (0xaaaac5346730, 110d616:d0ff6201:c4cd947:14d)
+1795608084.380142 [224]         gc: delete_topic_definition_locked (0xaaaac5343560) - deleting
+1795608084.380144 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:14d @ 0xaaaac53440b4) user 1 builtin 12
+1795608084.380145 [224]         gc: gc 0xaaaac5346960: deleting
+1795608084.380147 [224]         gc: gc_delete_participant (0xaaaac5346960, 110d616:d0ff6201:c4cd947:1c1)
+1795608084.380148 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 0:0:0:0 @ (nil)) user 0 builtin 12
+1795608084.380160 [224]       recv: done
+1795608084.380198 [224] cyclone-pr: trigger_recv_threads: 1 single udp/239.255.0.1:63401
+1795608084.380217 [224] cyclone-pr: trigger_recv_threads: 2 single udp/127.0.0.1:63413
+1795608084.380239 [224]         gc: write_sample 110d616:d0ff6201:c4cd947:100c2 #2: ST3 DCPSParticipant/ParticipantBuiltinTopicData:{participant_guid={110d616:d0ff6201:c4cd947:1c1}}
+1795608084.380260 [224]     recvUC: done
+1795608084.380277 [224]     recvMC: done
+1795608084.380292 [224]         gc: non-timed queue now has 1 items
+1795608084.380298 [224]        tev: xpack_addmsg 0xffff98000b70 0xffff90002780 0(data(0:0:0:0:#0/1)): niov 0 sz 0 => now niov 3 sz 96
+1795608084.380306 [224]        tev: nn_xpack_send 96: 0xffff98000b7c:20 0xffff900067b8:48 0xffff90006764:28 [ udp/239.255.0.1:63400@1 ]
+1795608084.380307 [224]        tev: traffic-xmit (1) 96
+1795608084.380345 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:100c2) ...
+1795608084.380346 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:100c2) ...
+1795608084.380349 [224]         gc: writer_set_state(110d616:d0ff6201:c4cd947:100c2) state transition 0 -> 3
+1795608084.380350 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:3c2) ...
+1795608084.380351 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:3c2) ...
+1795608084.380353 [224]         gc: writer_set_state(110d616:d0ff6201:c4cd947:3c2) state transition 0 -> 3
+1795608084.380354 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:4c2) ...
+1795608084.380355 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:4c2) ...
+1795608084.380362 [224]         gc: writer_set_state(110d616:d0ff6201:c4cd947:4c2) state transition 0 -> 3
+1795608084.380363 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:200c2) ...
+1795608084.380364 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:200c2) ...
+1795608084.380366 [224]         gc: writer_set_state(110d616:d0ff6201:c4cd947:200c2) state transition 0 -> 3
+1795608084.380367 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:100c7) ...
+1795608084.380369 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:2c2) - unknown guid
+1795608084.380371 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:2c7) - unknown guid
+1795608084.380372 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:3c7) ...
+1795608084.380374 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:4c7) ...
+1795608084.380375 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:200c7) ...
+1795608084.380376 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:300c3) ...
+1795608084.380378 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:300c3) ...
+1795608084.380379 [224]         gc: writer_set_state(110d616:d0ff6201:c4cd947:300c3) state transition 0 -> 3
+1795608084.380380 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:301c3) ...
+1795608084.380381 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:301c3) ...
+1795608084.380383 [224]         gc: writer_set_state(110d616:d0ff6201:c4cd947:301c3) state transition 0 -> 3
+1795608084.380384 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:300c4) ...
+1795608084.380386 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:301c4) ...
+1795608084.380387 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:ff0003c2) - unknown guid
+1795608084.380388 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:ff0003c7) - unknown guid
+1795608084.380389 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:ff0004c2) - unknown guid
+1795608084.380391 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:ff0004c7) - unknown guid
+1795608084.380392 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:ff0200c2) - unknown guid
+1795608084.380393 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:ff0200c7) - unknown guid
+1795608084.380394 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:201c3) - unknown guid
+1795608084.380395 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:201c4) - unknown guid
+1795608084.380396 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:ff0101c2) - unknown guid
+1795608084.380397 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:ff0101c7) - unknown guid
+1795608084.380398 [224]         gc: ddsi_delete_writer_nolinger(guid 110d616:d0ff6201:c4cd947:ff0202c3) - unknown guid
+1795608084.380399 [224]         gc: delete_reader_guid(guid 110d616:d0ff6201:c4cd947:ff0202c4) - unknown guid
+1795608084.380401 [224]         gc: gc 0xffff90008c10: deleting
+1795608084.380402 [224]         gc: gc 0xffff90009070: deleting
+1795608084.380403 [224]         gc: gcreq_delete_topic_definition(0xffff90009070)
+1795608084.380407 [224]         gc:  => EVERYONE
+1795608084.380417 [224]         gc: unref ddsi_type id [MINIMAL 94dd825a9c50d24eb6923e06b523] refc 0 remove type unref ddsi_type id [UINT64 0000000000000000000000000000] refc 3 unref ddsi_type id [UINT64 0000000000000000000000000000] refc 2 unref ddsi_type id [PLAIN_SEQUENCE_SMALL 000000000000000000000000000 refc 1 ddsi_type_fini dep <[MINIMAL 94dd825a9c50d24eb6923e06b523], [UINT64 0000000000000000000000000000]>
+1795608084.380420 [224]         gc: ddsi_type_fini dep <[MINIMAL 94dd825a9c50d24eb6923e06b523], [PLAIN_SEQUENCE_SMALL 000000000000000000000000000>
+1795608084.380427 [224]         gc: unref ddsi_type id [COMPLETE 2d9f85dcd7bdf4be81dbd763e087] refc 0 remove type unref ddsi_type id [UINT64 0000000000000000000000000000] refc 1 unref ddsi_type id [UINT64 0000000000000000000000000000] refc 0 remove type unref ddsi_type id [PLAIN_SEQUENCE_SMALL 000000000000000000000000000 refc 0 remove type unref ddsi_type id [BYTE 0000000000000000000000000000] refc 0 remove type ddsi_type_fini dep <[PLAIN_SEQUENCE_SMALL 000000000000000000000000000, [BYTE 0000000000000000000000000000]>
+1795608084.380432 [224]         gc: ddsi_type_fini dep <[COMPLETE 2d9f85dcd7bdf4be81dbd763e087], [UINT64 0000000000000000000000000000]>
+1795608084.380435 [224]         gc: ddsi_type_fini dep <[COMPLETE 2d9f85dcd7bdf4be81dbd763e087], [PLAIN_SEQUENCE_SMALL 000000000000000000000000000>
+1795608084.380438 [224]         gc: gc 0xaaaac5346960: deleting
+1795608084.380439 [224]         gc: gc_delete_writer(0xaaaac5346960, 110d616:d0ff6201:c4cd947:100c2)
+1795608084.380444 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:100c2 @ 0xaaaac533be24) user 0 builtin 11
+1795608084.380446 [224]         gc: gc 0xffff90006df0: deleting
+1795608084.380447 [224]         gc: gc_delete_writer(0xffff90006df0, 110d616:d0ff6201:c4cd947:3c2)
+1795608084.380450 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:3c2 @ 0xaaaac533ceb4) user 0 builtin 10
+1795608084.380452 [224]         gc: gc 0xffff900087b0: deleting
+1795608084.380453 [224]         gc: gc_delete_writer(0xffff900087b0, 110d616:d0ff6201:c4cd947:4c2)
+1795608084.380456 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:4c2 @ 0xaaaac533c664) user 0 builtin 9
+1795608084.380457 [224]         gc: gc 0xffff90005960: deleting
+1795608084.380458 [224]         gc: gc_delete_writer(0xffff90005960, 110d616:d0ff6201:c4cd947:200c2)
+1795608084.380461 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:200c2 @ 0xaaaac533d764) user 0 builtin 8
+1795608084.380463 [224]         gc: gc 0xaaaac53451e0: deleting
+1795608084.380464 [224]         gc: gc_delete_reader(0xaaaac53451e0, 110d616:d0ff6201:c4cd947:100c7)
+1795608084.380466 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:100c7 @ 0xaaaac533ee94) user 0 builtin 7
+1795608084.380468 [224]         gc: gc 0xaaaac53397a0: deleting
+1795608084.380469 [224]         gc: gc_delete_reader(0xaaaac53397a0, 110d616:d0ff6201:c4cd947:3c7)
+1795608084.380471 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:3c7 @ 0xaaaac533f594) user 0 builtin 6
+1795608084.380472 [224]         gc: gc 0xffff940010d0: deleting
+1795608084.380473 [224]         gc: gc_delete_reader(0xffff940010d0, 110d616:d0ff6201:c4cd947:4c7)
+1795608084.380475 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:4c7 @ 0xaaaac533f204) user 0 builtin 5
+1795608084.380476 [224]         gc: gc 0xffff94001300: deleting
+1795608084.380477 [224]         gc: gc_delete_reader(0xffff94001300, 110d616:d0ff6201:c4cd947:200c7)
+1795608084.380479 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:200c7 @ 0xaaaac533f924) user 0 builtin 4
+1795608084.380481 [224]         gc: gc 0xffff94001530: deleting
+1795608084.380482 [224]         gc: gc_delete_writer(0xffff94001530, 110d616:d0ff6201:c4cd947:300c3)
+1795608084.380484 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:300c3 @ 0xaaaac533e024) user 0 builtin 3
+1795608084.380485 [224]         gc: gc 0xffff94001760: deleting
+1795608084.380486 [224]         gc: gc_delete_writer(0xffff94001760, 110d616:d0ff6201:c4cd947:301c3)
+1795608084.380490 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:301c3 @ 0xaaaac533e8d4) user 0 builtin 2
+1795608084.380494 [224]         gc: gc 0xffff94001990: deleting
+1795608084.380495 [224]         gc: gc_delete_reader(0xffff94001990, 110d616:d0ff6201:c4cd947:300c4)
+1795608084.380497 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:300c4 @ 0xaaaac533fca4) user 0 builtin 1
+1795608084.380498 [224]         gc: gc 0xffff94001bc0: deleting
+1795608084.380499 [224]         gc: gc_delete_reader(0xffff94001bc0, 110d616:d0ff6201:c4cd947:301c4)
+1795608084.380501 [224]         gc: ddsi_unref_participant(110d616:d0ff6201:c4cd947:1c1 @ 0xaaaac5338f10 <- 110d616:d0ff6201:c4cd947:301c4 @ 0xaaaac5340034) user 0 builtin 0
+1795608084.380509 [224]         gc: ddsi_remove_deleted_participant_guid(110d616:d0ff6201:c4cd947:1c1 for_what=1)
+1795608084.380510 [224]         gc: gc 0xffff90008c10: deleting
+1795608084.380515 [224]         gc: gc 0xaaaac53397a0: deleting
+1795608084.380520 [224] cyclone-pr: ddsi_delete_writer_nolinger(guid 0:0:0:100c2) ...
+1795608084.380522 [224] cyclone-pr: writer_set_state(0:0:0:100c2) state transition 0 -> 3
+1795608084.380524 [224] cyclone-pr: ddsi_delete_writer_nolinger(guid 0:0:0:2c2) ...
+1795608084.380525 [224] cyclone-pr: writer_set_state(0:0:0:2c2) state transition 0 -> 3
+1795608084.380527 [224] cyclone-pr: ddsi_delete_writer_nolinger(guid 0:0:0:3c2) ...
+1795608084.380528 [224] cyclone-pr: writer_set_state(0:0:0:3c2) state transition 0 -> 3
+1795608084.380530 [224] cyclone-pr: ddsi_delete_writer_nolinger(guid 0:0:0:4c2) ...
+1795608084.380531 [224] cyclone-pr: writer_set_state(0:0:0:4c2) state transition 0 -> 3
+1795608084.380537 [224]         gc: gc 0xaaaac5346730: deleting
+1795608084.380538 [224]         gc: gc_delete_writer(0xaaaac5346730, 0:0:0:100c2)
+1795608084.380541 [224]         gc: gc 0xaaaac5340030: deleting
+1795608084.380542 [224]         gc: gc_delete_writer(0xaaaac5340030, 0:0:0:2c2)
+1795608084.380545 [224]         gc: gc 0xaaaac5346b90: deleting
+1795608084.380546 [224]         gc: gc_delete_writer(0xaaaac5346b90, 0:0:0:3c2)
+1795608084.380548 [224]         gc: gc 0xaaaac5346dc0: deleting
+1795608084.380549 [224]         gc: gc_delete_writer(0xaaaac5346dc0, 0:0:0:4c2)
+1795608084.380555 [224]         gc: gc 0xaaaac5346ff0: deleting
+1795608084.380650 [224] cyclone-pr: leave conn 0xaaaac532e020 for (udp/239.255.0.1, *) interface (default): not leaving yet
+1795608084.380651 [224] cyclone-pr: leave conn 0xaaaac532e0a0 for (udp/239.255.0.1, *) interface (default): not leaving yet
+1795608084.380655 [224] cyclone-pr: leave conn 0xaaaac532e020 for (udp/239.255.0.1, *) interface udp/127.0.0.1
+1795608084.380663 [224] cyclone-pr: leave conn 0xaaaac532e0a0 for (udp/239.255.0.1, *) interface udp/127.0.0.1
+1795608084.380670 [224] cyclone-pr: ddsi_udp_release_conn multicast socket 6 port 63400
+1795608084.380685 [224] cyclone-pr: ddsi_udp_release_conn multicast socket 7 port 63401
+1795608084.380690 [224] cyclone-pr: ddsi_udp_release_conn unicast socket 4 port 63412
+1795608084.380695 [224] cyclone-pr: ddsi_udp_release_conn unicast socket 5 port 63413
+1795608084.380700 [224] cyclone-pr: ddsi_udp_release_conn unicast socket 8 port 38392
+1795608084.380707 [224] cyclone-pr: udp finalized
+1795608084.380792 [224] cyclone-pr: Finis.

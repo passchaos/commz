@@ -1,0 +1,20 @@
+module ddsz {
+  module interop {
+    union FinalChoice switch (long) {
+      case 1: long one;
+      default: double other;
+    };
+
+    @appendable
+    union AppendableChoice switch (long) {
+      case 1: long one;
+      default: string other;
+    };
+
+    struct ExtUnionSample {
+      unsigned long seq;
+      FinalChoice f;
+      AppendableChoice a;
+    };
+  };
+};

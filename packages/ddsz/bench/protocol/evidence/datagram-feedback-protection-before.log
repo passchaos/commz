@@ -1,0 +1,31 @@
+test-datagram-feedback
++- run test 12 pass, 2 fail (14 total)
+error: 'dds.participant.test.datagram feedback DATA batches retain reader control protection' failed:
+       /nav_env/project-z/ddsz/src/dds/reader/datagram_feedback_tests.zig:113:34: 0x1c5bb27 in verify__anon_10683517 (test)
+                       if (key != null) return error.UnprotectedFeedback;
+                                        ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:901:5: 0x1c5c2cb in test.datagram feedback DATA batches retain reader control protection (test)
+           try @import("reader/datagram_feedback_tests.zig").verify(Participant, Participant.handleSedpData, Participant.handleUserHeartbeat, Participant.handleDatagram, 32, .control);
+           ^
+error: 'dds.participant.test.datagram feedback decrypted RTPS batches preserve gaps and control protection' failed:
+       /nav_env/project-z/ddsz/src/dds/reader/datagram_feedback_tests.zig:113:34: 0x153aa9f in verify__anon_43700 (test)
+                       if (key != null) return error.UnprotectedFeedback;
+                                        ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:904:5: 0x153b313 in test.datagram feedback decrypted RTPS batches preserve gaps and control protection (test)
+           try @import("reader/datagram_feedback_tests.zig").verify(Participant, Participant.handleSedpData, Participant.handleUserHeartbeat, Participant.handleDatagram, 16, .rtps);
+           ^
+failed command: ./.zig-cache/o/66f1f4a1e9d91979be91cebe4d0c817f/test --cache-dir=./.zig-cache --seed=0x958f0978 --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 12/14 tests passed (2 failed)
+test-datagram-feedback transitive failure
++- run test 12 pass, 2 fail (14 total)
+   +- compile test Debug native success 59s MaxRSS:2G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 8ms MaxRSS:33M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 8ms MaxRSS:33M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/70d073aaa395aa28518b204a7133c4be/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x958f0978 -Zc7a74b819901fe34 test-datagram-feedback --summary all

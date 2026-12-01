@@ -1,0 +1,3 @@
+alloc64k+touch: p50 25695 ns  p90 25945 ns
+bump fresh 64k: p50 31185 ns  p90 31527 ns
+hot 64k copy: p50 13287 ns  p90 13305 ns

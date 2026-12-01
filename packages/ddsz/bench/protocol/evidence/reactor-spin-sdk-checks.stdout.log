@@ -1,0 +1,4 @@
+sdk-loss exit 1
+sdk-no-loss exit 0
+validation exit 0
+three-engine exit 1

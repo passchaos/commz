@@ -1,0 +1,2 @@
+{"ready":true,"engine":"fastdds-3.6.2","role":"pub"}
+{"engine":"fastdds-3.6.2","role":"pub","written":16,"bytes":65536,"write_ns":635380,"acked":true,"errors":0}

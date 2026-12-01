@@ -14,6 +14,23 @@
 
 **当前不做跨机通信。** TCP/QUIC/HTTP2/3/WebTransport、gRPC、RDMA/DPDK、mDNS/SSDP/gossip、ROS2/Zenoh/MCAP 适配均标记为 deferred：源码可以保留在仓库中，但不进入默认构建、默认导出和主线测试。状态以 `src/status.zig` 与 `README.md` 为准，不得声称 deferred 模块已完成。
 
+## Monorepo 包
+
+本仓库是 monorepo。commz 主线仍在仓库根目录；`packages/` 下是独立 package，各自保留 `build.zig`/`build.zig.zon`：
+
+- `packages/ddsz`：DDS/RTPS 协议库与 checked benchmark（UDP/IPv6/TCP/TLS、发现、XTypes/IDL、DDS-Security、RPC、持久化）。
+- `packages/ros2-client`：基于 ddsz 的 ROS 2 客户端（context/node/typed pub-sub；service/action/parameter 进行中）。
+- `packages/vail`、`packages/vort`：ddsz 的加密与压缩依赖包。
+
+包依赖：`ros2-client -> ddsz -> vail -> vort`，`vort -> vail/archive_crypto`；相对路径在 `packages/` 内解析。包内验证：
+
+```sh
+cd packages/ddsz && zig build test -Doptimize=ReleaseFast
+cd packages/ros2-client && zig build test
+```
+
+包代码不进入 commz 主线的默认导出、默认构建和 `zig build test` 图；只有显式执行对应 package 命令才会构建/测试。
+
 ## 目标能力
 
 - 本地 IPC：共享内存 arena、loan/publish/take/release、refcount/lease、lock-free ring、崩溃清理。
@@ -31,7 +48,7 @@
 - 网络发现：mDNS、SSDP、UDP gossip。
 - 兼容层：ROS2 `r2z` bridge、Zenoh wire protocol、MCAP 录制。
 - 多机设备通信：NCCL、NVSHMEM、GPUDirect RDMA（保留 adapter 源码，默认不构建）。
-- 媒体编解码/容器、HTTP/QUIC/TLS codec、RTP/RTCP/ICE、DDS/RTPS 全栈。
+- 媒体编解码/容器、HTTP/QUIC/TLS codec、RTP/RTCP/ICE；DDS/RTPS 不在 commz 主线，由 `packages/ddsz` 独立提供。
 - 不承诺跨机 zero-copy；本阶段只处理同机共享内存与本地设备内存。
 
 上述 deferred 代码可以保留，但必须满足：
@@ -103,7 +120,8 @@ src/
 
 - `cpz`/`fbz`：主线 payload 校验。
 - `zio`：deferred；当前 IPC 使用 futex wakeup，不依赖事件循环。
-- `netz`/`vail`/`vort`/`pbz`/`boltha`/`mcap`/`r2z`：deferred，仅在重新启用 transport/RPC codec/record/ROS 时恢复。
+- `vail`/`vort`：已作为 `packages/` 依赖包纳入 monorepo；commz 主线仍不依赖它们。
+- `netz`/`pbz`/`boltha`/`mcap`/`r2z`：deferred，仅在重新启用 transport/RPC codec/record/ROS 时恢复。
 - `zkv`、`timez`、`forge`：按需参考，不进入主线依赖。
 
 ## 里程碑

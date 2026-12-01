@@ -1,0 +1,3 @@
+{"ready":true,"engine":"ddsz","role":"sub","drop_every_n":0}
+incomplete measurement: received=24 end_marker=false
+error: IncompleteMeasurement

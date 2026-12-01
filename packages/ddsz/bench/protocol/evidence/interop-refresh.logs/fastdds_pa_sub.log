@@ -1,0 +1,19 @@
+FASTDDS_DISC status=0 prefix=5a5a66b3d5a5f08c91f8044a endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=53042 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5a66b3d5a5f08c91f8044a endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=53042 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5a66b3d5a5f08c91f8044a endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=53042 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5a66b3d5a5f08c91f8044a endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=53042 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5a66b3d5a5f08c91f8044a endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=53042 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5a66b3d5a5f08c91f8044a endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=53042 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5a66b3d5a5f08c91f8044a endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=53042 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5a66b3d5a5f08c91f8044a endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=53042 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5a66b3d5a5f08c91f8044a endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=53042 addr=127.0.0.1
+FASTDDS_SUB received=403 last_seq=404

@@ -1,0 +1,2 @@
+{"ready":true,"engine":"cyclonedds-0.10.5","role":"sub"}
+{"engine":"cyclonedds-0.10.5","role":"sub","received":273,"lost":727,"duplicates":0,"late":0,"wrong":0,"elapsed_ns":17333865,"bytes":65536}

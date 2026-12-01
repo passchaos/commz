@@ -1,0 +1,22 @@
+module oracle {
+  @final
+  enum Selector {
+    num,
+    payload,
+    text
+  };
+  @final
+  struct Payload {
+    unsigned long value;
+  };
+  @final
+  union UnionSample switch (Selector) {
+    case num:
+      unsigned long num;
+    case payload:
+      Payload payload;
+    case text:
+      string text;
+  };
+  typedef unsigned long AliasSample;
+};

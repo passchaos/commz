@@ -1,0 +1,11 @@
+// DDS-XTypes 1.3 7.4.1.1.4 defines maps by equivalent Entry sequences.
+module collections {
+  @final
+  struct StringPrimitiveEntry { string key; unsigned long value; };
+  @final
+  struct StringSequenceEntry { string key; sequence<unsigned long long> value; };
+  @final
+  struct StringPrimitiveMap { sequence<StringPrimitiveEntry> entries; };
+  @final
+  struct StringSequenceMap { sequence<StringSequenceEntry> entries; };
+};

@@ -1,0 +1,1205 @@
+{
+  "before_revision": "7b903fd",
+  "attempts": [
+    {
+      "tx": "fastdds",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 20,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 112050,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 1,
+        "wrong": 0,
+        "elapsed_ns": 3011433739,
+        "bytes": 65536
+      },
+      "logs": "20-fastdds-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_forwarded": 12,
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "feedback_forwarded": 4,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2
+        },
+        "ready_received_ns": 4178349721957342,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 0,
+        "nack_frag_packets": 0,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [],
+        "error": null
+      },
+      "wire_log": "20-fastdds-relay-r0.json.gz",
+      "variant": "before",
+      "comparison_repeat": 0,
+      "artifact": "whole-feedback-comparison.runs/before-r0-fastdds.json"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 21,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 113484,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 1,
+        "wrong": 0,
+        "elapsed_ns": 30155014,
+        "bytes": 65536
+      },
+      "logs": "21-fastdds-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_forwarded": 11,
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "feedback_forwarded": 4,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2
+        },
+        "ready_received_ns": 4178353847654144,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 0,
+        "nack_frag_packets": 0,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [],
+        "error": null
+      },
+      "wire_log": "21-fastdds-relay-r0.json.gz",
+      "variant": "after",
+      "comparison_repeat": 0,
+      "artifact": "whole-feedback-comparison.runs/after-r0-fastdds.json"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 22,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 44811116,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 45116977,
+        "bytes": 65536
+      },
+      "logs": "22-cyclone-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "writer_forwarded": 15,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2,
+          "feedback_forwarded": 6
+        },
+        "ready_received_ns": 4178354534788841,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 6,
+        "nack_frag_packets": 1,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [
+          {
+            "reader": "00000104",
+            "writer": "00000203",
+            "counts": [
+              1
+            ]
+          }
+        ],
+        "error": null
+      },
+      "wire_log": "22-cyclone-relay-r0.json.gz",
+      "variant": "before",
+      "comparison_repeat": 0,
+      "artifact": "whole-feedback-comparison.runs/before-r0-cyclone.json"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 23,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 27531825,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 27844556,
+        "bytes": 65536
+      },
+      "logs": "23-cyclone-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "writer_forwarded": 14,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2,
+          "feedback_forwarded": 6
+        },
+        "ready_received_ns": 4178355442744471,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 6,
+        "nack_frag_packets": 1,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [
+          {
+            "reader": "00000104",
+            "writer": "00000203",
+            "counts": [
+              1
+            ]
+          }
+        ],
+        "error": null
+      },
+      "wire_log": "23-cyclone-relay-r0.json.gz",
+      "variant": "after",
+      "comparison_repeat": 0,
+      "artifact": "whole-feedback-comparison.runs/after-r0-cyclone.json"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 24,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 24802484,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 25113178,
+        "bytes": 65536
+      },
+      "logs": "24-cyclone-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "writer_forwarded": 14,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2,
+          "feedback_forwarded": 6
+        },
+        "ready_received_ns": 4178356225485423,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 6,
+        "nack_frag_packets": 1,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [
+          {
+            "reader": "00000104",
+            "writer": "00000203",
+            "counts": [
+              1
+            ]
+          }
+        ],
+        "error": null
+      },
+      "wire_log": "24-cyclone-relay-r0.json.gz",
+      "variant": "after",
+      "comparison_repeat": 1,
+      "artifact": "whole-feedback-comparison.runs/after-r1-cyclone.json"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 25,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 49479416,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 49814000,
+        "bytes": 65536
+      },
+      "logs": "25-cyclone-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "writer_forwarded": 15,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2,
+          "feedback_forwarded": 6
+        },
+        "ready_received_ns": 4178356906027532,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 6,
+        "nack_frag_packets": 1,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [
+          {
+            "reader": "00000104",
+            "writer": "00000203",
+            "counts": [
+              1
+            ]
+          }
+        ],
+        "error": null
+      },
+      "wire_log": "25-cyclone-relay-r0.json.gz",
+      "variant": "before",
+      "comparison_repeat": 1,
+      "artifact": "whole-feedback-comparison.runs/before-r1-cyclone.json"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 26,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 113475,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 1,
+        "wrong": 0,
+        "elapsed_ns": 33530378,
+        "bytes": 65536
+      },
+      "logs": "26-fastdds-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_forwarded": 11,
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "feedback_forwarded": 4,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2
+        },
+        "ready_received_ns": 4178358263338884,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 0,
+        "nack_frag_packets": 0,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [],
+        "error": null
+      },
+      "wire_log": "26-fastdds-relay-r0.json.gz",
+      "variant": "after",
+      "comparison_repeat": 1,
+      "artifact": "whole-feedback-comparison.runs/after-r1-fastdds.json"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 27,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 112642,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 1,
+        "wrong": 0,
+        "elapsed_ns": 3012471922,
+        "bytes": 65536
+      },
+      "logs": "27-fastdds-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_forwarded": 12,
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "feedback_forwarded": 4,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2
+        },
+        "ready_received_ns": 4178359416010737,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 0,
+        "nack_frag_packets": 0,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [],
+        "error": null
+      },
+      "wire_log": "27-fastdds-relay-r0.json.gz",
+      "variant": "before",
+      "comparison_repeat": 1,
+      "artifact": "whole-feedback-comparison.runs/before-r1-fastdds.json"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 28,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 116549,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 1,
+        "wrong": 0,
+        "elapsed_ns": 3009034176,
+        "bytes": 65536
+      },
+      "logs": "28-fastdds-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_forwarded": 12,
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "feedback_forwarded": 4,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2
+        },
+        "ready_received_ns": 4178363548466558,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 0,
+        "nack_frag_packets": 0,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [],
+        "error": null
+      },
+      "wire_log": "28-fastdds-relay-r0.json.gz",
+      "variant": "before",
+      "comparison_repeat": 2,
+      "artifact": "whole-feedback-comparison.runs/before-r2-fastdds.json"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 29,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 108845,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 1,
+        "wrong": 0,
+        "elapsed_ns": 32192912,
+        "bytes": 65536
+      },
+      "logs": "29-fastdds-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_forwarded": 11,
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "feedback_forwarded": 4,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2
+        },
+        "ready_received_ns": 4178367668596749,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 0,
+        "nack_frag_packets": 0,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [],
+        "error": null
+      },
+      "wire_log": "29-fastdds-relay-r0.json.gz",
+      "variant": "after",
+      "comparison_repeat": 2,
+      "artifact": "whole-feedback-comparison.runs/after-r2-fastdds.json"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 30,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 42269374,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 42580716,
+        "bytes": 65536
+      },
+      "logs": "30-cyclone-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "writer_forwarded": 15,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2,
+          "feedback_forwarded": 6
+        },
+        "ready_received_ns": 4178368360213059,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 6,
+        "nack_frag_packets": 1,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [
+          {
+            "reader": "00000104",
+            "writer": "00000203",
+            "counts": [
+              1
+            ]
+          }
+        ],
+        "error": null
+      },
+      "wire_log": "30-cyclone-relay-r0.json.gz",
+      "variant": "before",
+      "comparison_repeat": 2,
+      "artifact": "whole-feedback-comparison.runs/before-r2-cyclone.json"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 31,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 29291724,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 29622362,
+        "bytes": 65536
+      },
+      "logs": "31-cyclone-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "writer_forwarded": 14,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2,
+          "feedback_forwarded": 6
+        },
+        "ready_received_ns": 4178369066170387,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 6,
+        "nack_frag_packets": 1,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [
+          {
+            "reader": "00000104",
+            "writer": "00000203",
+            "counts": [
+              1
+            ]
+          }
+        ],
+        "error": null
+      },
+      "wire_log": "31-cyclone-relay-r0.json.gz",
+      "variant": "after",
+      "comparison_repeat": 2,
+      "artifact": "whole-feedback-comparison.runs/after-r2-cyclone.json"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 32,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 27405020,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 27721539,
+        "bytes": 65536
+      },
+      "logs": "32-cyclone-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "writer_forwarded": 14,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2,
+          "feedback_forwarded": 6
+        },
+        "ready_received_ns": 4178369954915599,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 6,
+        "nack_frag_packets": 1,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [
+          {
+            "reader": "00000104",
+            "writer": "00000203",
+            "counts": [
+              1
+            ]
+          }
+        ],
+        "error": null
+      },
+      "wire_log": "32-cyclone-relay-r0.json.gz",
+      "variant": "after",
+      "comparison_repeat": 3,
+      "artifact": "whole-feedback-comparison.runs/after-r3-cyclone.json"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 33,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 41530821,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 41849552,
+        "bytes": 65536
+      },
+      "logs": "33-cyclone-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "writer_forwarded": 15,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2,
+          "feedback_forwarded": 6
+        },
+        "ready_received_ns": 4178370734739630,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 6,
+        "nack_frag_packets": 1,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [
+          {
+            "reader": "00000104",
+            "writer": "00000203",
+            "counts": [
+              1
+            ]
+          }
+        ],
+        "error": null
+      },
+      "wire_log": "33-cyclone-relay-r0.json.gz",
+      "variant": "before",
+      "comparison_repeat": 3,
+      "artifact": "whole-feedback-comparison.runs/before-r3-cyclone.json"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 34,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 118197,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 1,
+        "wrong": 0,
+        "elapsed_ns": 35774391,
+        "bytes": 65536
+      },
+      "logs": "34-fastdds-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_forwarded": 11,
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "feedback_forwarded": 4,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2
+        },
+        "ready_received_ns": 4178372097507909,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 0,
+        "nack_frag_packets": 0,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [],
+        "error": null
+      },
+      "wire_log": "34-fastdds-relay-r0.json.gz",
+      "variant": "after",
+      "comparison_repeat": 3,
+      "artifact": "whole-feedback-comparison.runs/after-r3-fastdds.json"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 35,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 197895,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 1,
+        "wrong": 0,
+        "elapsed_ns": 3011180934,
+        "bytes": 65536
+      },
+      "logs": "35-fastdds-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_forwarded": 12,
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "feedback_forwarded": 4,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2
+        },
+        "ready_received_ns": 4178373234814602,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 0,
+        "nack_frag_packets": 0,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [],
+        "error": null
+      },
+      "wire_log": "35-fastdds-relay-r0.json.gz",
+      "variant": "before",
+      "comparison_repeat": 3,
+      "artifact": "whole-feedback-comparison.runs/before-r3-fastdds.json"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 36,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 119606,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 1,
+        "wrong": 0,
+        "elapsed_ns": 3012210784,
+        "bytes": 65536
+      },
+      "logs": "36-fastdds-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_forwarded": 12,
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "feedback_forwarded": 4,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2
+        },
+        "ready_received_ns": 4178377460611107,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 0,
+        "nack_frag_packets": 0,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [],
+        "error": null
+      },
+      "wire_log": "36-fastdds-relay-r0.json.gz",
+      "variant": "before",
+      "comparison_repeat": 4,
+      "artifact": "whole-feedback-comparison.runs/before-r4-fastdds.json"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 37,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 228136,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 1,
+        "wrong": 0,
+        "elapsed_ns": 34552207,
+        "bytes": 65536
+      },
+      "logs": "37-fastdds-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_forwarded": 11,
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "feedback_forwarded": 4,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2
+        },
+        "ready_received_ns": 4178381583430417,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 0,
+        "nack_frag_packets": 0,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [],
+        "error": null
+      },
+      "wire_log": "37-fastdds-relay-r0.json.gz",
+      "variant": "after",
+      "comparison_repeat": 4,
+      "artifact": "whole-feedback-comparison.runs/after-r4-fastdds.json"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 38,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 45819503,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 46123530,
+        "bytes": 65536
+      },
+      "logs": "38-cyclone-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "writer_forwarded": 15,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2,
+          "feedback_forwarded": 6
+        },
+        "ready_received_ns": 4178382282966003,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 6,
+        "nack_frag_packets": 1,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [
+          {
+            "reader": "00000104",
+            "writer": "00000203",
+            "counts": [
+              1
+            ]
+          }
+        ],
+        "error": null
+      },
+      "wire_log": "38-cyclone-relay-r0.json.gz",
+      "variant": "before",
+      "comparison_repeat": 4,
+      "artifact": "whole-feedback-comparison.runs/before-r4-cyclone.json"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "ddsz",
+      "repeat": 0,
+      "domain": 39,
+      "payload": 65536,
+      "count": 2,
+      "passed": true,
+      "workload": "pub",
+      "reliable": true,
+      "batched": false,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 2,
+        "bytes": 65536,
+        "write_ns": 24983597,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 2,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 25318367,
+        "bytes": 65536
+      },
+      "logs": "39-cyclone-ddsz-pub-65536-1-0-relay-r0",
+      "relay": {
+        "stats": {
+          "writer_dropped": 3,
+          "initial_sample_dropped": 3,
+          "writer_forwarded": 14,
+          "feedback_dropped": 2,
+          "whole_requests_dropped": 2,
+          "feedback_forwarded": 6
+        },
+        "ready_received_ns": 4178382993862896,
+        "targeted_samples": 3,
+        "repaired_samples": 3,
+        "heartbeat_frag_packets": 6,
+        "nack_frag_packets": 1,
+        "nack_counts_advance": true,
+        "repeated_fragment_requests": 0,
+        "serials": [
+          {
+            "reader": "00000104",
+            "writer": "00000203",
+            "counts": [
+              1
+            ]
+          }
+        ],
+        "error": null
+      },
+      "wire_log": "39-cyclone-relay-r0.json.gz",
+      "variant": "after",
+      "comparison_repeat": 4,
+      "artifact": "whole-feedback-comparison.runs/after-r4-cyclone.json"
+    }
+  ]
+}

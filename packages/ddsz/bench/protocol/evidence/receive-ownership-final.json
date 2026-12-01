@@ -1,0 +1,802 @@
+[
+  {
+    "variant": "before",
+    "repeat": 0,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 0,
+      "wrong": 0,
+      "elapsed_ns": 7503815,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 287,
+      "queue_peak": 11620,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 0,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 6,
+      "wrong": 0,
+      "elapsed_ns": 36902957,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 435,
+      "queue_peak": 2368,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 0,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 19744,
+      "lost": 256,
+      "duplicates": 0,
+      "late": 50,
+      "wrong": 0,
+      "elapsed_ns": 59152776,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 99,
+      "queue_peak": 1075,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 0,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 230,
+      "wrong": 0,
+      "elapsed_ns": 72780478,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 174,
+      "queue_peak": 969,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 1,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 1,
+      "wrong": 0,
+      "elapsed_ns": 7101408,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 351,
+      "queue_peak": 9793,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 1,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 1,
+      "wrong": 0,
+      "elapsed_ns": 12514771,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 596,
+      "queue_peak": 1619,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 1,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 1,
+      "wrong": 0,
+      "elapsed_ns": 7718143,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 255,
+      "queue_peak": 12865,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 1,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 78,
+      "wrong": 0,
+      "elapsed_ns": 43995032,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 280,
+      "queue_peak": 2192,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 2,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 0,
+      "wrong": 0,
+      "elapsed_ns": 15828516,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 159,
+      "queue_peak": 13268,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 2,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 0,
+      "wrong": 0,
+      "elapsed_ns": 12102771,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 444,
+      "queue_peak": 5120,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 2,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 0,
+      "wrong": 0,
+      "elapsed_ns": 7028776,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 383,
+      "queue_peak": 8467,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 2,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 0,
+      "wrong": 0,
+      "elapsed_ns": 11628549,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 635,
+      "queue_peak": 1024,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 3,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 1,
+      "wrong": 0,
+      "elapsed_ns": 6990645,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 256,
+      "queue_peak": 11841,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 3,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 0,
+      "wrong": 0,
+      "elapsed_ns": 13905392,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 639,
+      "queue_peak": 1024,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 3,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 563,
+      "wrong": 0,
+      "elapsed_ns": 33018364,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 383,
+      "queue_peak": 1588,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 3,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 854,
+      "wrong": 0,
+      "elapsed_ns": 155953016,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 299,
+      "queue_peak": 3199,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 4,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 0,
+      "wrong": 0,
+      "elapsed_ns": 7725568,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 255,
+      "queue_peak": 12071,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 4,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 530,
+      "wrong": 0,
+      "elapsed_ns": 198158531,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 460,
+      "queue_peak": 4736,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 4,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 0,
+      "wrong": 0,
+      "elapsed_ns": 24548707,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 95,
+      "queue_peak": 13498,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 4,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 1314,
+      "wrong": 0,
+      "elapsed_ns": 131794008,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 425,
+      "queue_peak": 3124,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 5,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 2,
+      "wrong": 0,
+      "elapsed_ns": 8325414,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 210,
+      "queue_peak": 12481,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 5,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 1,
+      "wrong": 0,
+      "elapsed_ns": 12838555,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 650,
+      "queue_peak": 1024,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 5,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 1,
+      "wrong": 0,
+      "elapsed_ns": 7619445,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 224,
+      "queue_peak": 12865,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 5,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 134,
+      "wrong": 0,
+      "elapsed_ns": 58926894,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 168,
+      "queue_peak": 1434,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 6,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 1,
+      "wrong": 0,
+      "elapsed_ns": 10188629,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 192,
+      "queue_peak": 13472,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 6,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 907,
+      "wrong": 0,
+      "elapsed_ns": 39682178,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 214,
+      "queue_peak": 10116,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 6,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 0,
+      "wrong": 0,
+      "elapsed_ns": 6448699,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 575,
+      "queue_peak": 1974,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 6,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 0,
+      "wrong": 0,
+      "elapsed_ns": 11145676,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 336,
+      "queue_peak": 9696,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 7,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 722,
+      "wrong": 0,
+      "elapsed_ns": 21771804,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 95,
+      "queue_peak": 15108,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 7,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 38,
+      "wrong": 0,
+      "elapsed_ns": 42075893,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 71,
+      "queue_peak": 10498,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 7,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 1024,
+      "wrong": 0,
+      "elapsed_ns": 19235650,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 95,
+      "queue_peak": 16159,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 7,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 564,
+      "wrong": 0,
+      "elapsed_ns": 154974268,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 342,
+      "queue_peak": 5110,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 8,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 1023,
+      "wrong": 0,
+      "elapsed_ns": 19078193,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 95,
+      "queue_peak": 16197,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 8,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 1020,
+      "wrong": 0,
+      "elapsed_ns": 74796665,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 87,
+      "queue_peak": 7857,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 8,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 637,
+      "wrong": 0,
+      "elapsed_ns": 18885984,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 63,
+      "queue_peak": 17044,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 8,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 65,
+      "wrong": 0,
+      "elapsed_ns": 11737845,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 602,
+      "queue_peak": 1024,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 9,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 701,
+      "wrong": 0,
+      "elapsed_ns": 32865580,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 383,
+      "queue_peak": 1726,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "final",
+    "repeat": 9,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 168,
+      "wrong": 0,
+      "elapsed_ns": 14797779,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 642,
+      "queue_peak": 1504,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 9,
+    "reliable": false,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 715,
+      "wrong": 0,
+      "elapsed_ns": 22154422,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 479,
+      "queue_peak": 1739,
+      "sample_rejected": 0
+    }
+  },
+  {
+    "variant": "before",
+    "repeat": 9,
+    "reliable": true,
+    "rx": {
+      "engine": "ddsz",
+      "role": "sub",
+      "received": 20000,
+      "lost": 0,
+      "duplicates": 0,
+      "late": 151,
+      "wrong": 0,
+      "elapsed_ns": 53701501,
+      "bytes": 256,
+      "app_thread_data_poll": true,
+      "app_polled_datagrams": 328,
+      "queue_peak": 1170,
+      "sample_rejected": 0
+    }
+  }
+]

@@ -1,0 +1,11 @@
+module oracle {
+  @appendable
+  struct AppendableSample {
+    unsigned long id;
+    unsigned long value;
+  };
+  @final
+  struct Holder {
+    AppendableSample inner;
+  };
+};

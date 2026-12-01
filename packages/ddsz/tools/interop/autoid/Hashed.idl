@@ -1,0 +1,15 @@
+module demo {
+  @mutable
+  @autoid(HASH)
+  struct Hashed {
+    long first;
+    string second;
+  };
+
+  @final
+  struct Envelope {
+    Hashed sample;
+    Hashed items[2];
+    long tail;
+  };
+};

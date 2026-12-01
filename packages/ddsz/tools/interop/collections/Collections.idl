@@ -1,0 +1,33 @@
+module collections {
+  @final
+  struct Cell { long value; string label; };
+
+  @final
+  enum Color { RED, GREEN, BLUE };
+
+  typedef unsigned long Pair[2];
+
+  @final
+  struct Sequences {
+    sequence<long> ints;
+    sequence<unsigned long long> wide;
+    sequence<string> text;
+    sequence<Cell> cells;
+    sequence<Color> colors;
+    sequence<sequence<long> > nested;
+    sequence<Pair> pairs;
+    unsigned long tail;
+  };
+
+  @mutable
+  struct MutableSequences {
+    sequence<long> ints;
+    sequence<unsigned long long> wide;
+    sequence<string> text;
+    sequence<Cell> cells;
+    sequence<Color> colors;
+    sequence<sequence<long> > nested;
+    sequence<Pair> pairs;
+    unsigned long tail;
+  };
+};

@@ -1,0 +1,49 @@
+test-sample-recovery
++- run test 4 pass, 2 fail (6 total)
+error: 'dds.participant.test.ACKNACK repair packs data and its heartbeat into one datagram' failed:
+       ACKNACK repair: data and heartbeat combined=false
+       expected true, found false
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x2748317 in expectEqualInner__anon_10999474 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x274968f in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/writer/sample_repair_tests.zig:105:9: 0x2749727 in verifyCommon__anon_10999463 (test)
+               try std.testing.expectEqual(combined, initial.combined);
+               ^
+       /nav_env/project-z/ddsz/src/dds/writer/sample_repair_tests.zig:52:5: 0x274977f in verifyPacking__anon_10999459 (test)
+           return verifyCommon(Participant, handle, budget, combined, false);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:789:5: 0x27497f3 in test.ACKNACK repair packs data and its heartbeat into one datagram (test)
+           try @import("writer/sample_repair_tests.zig").verifyPacking(Participant, Participant.handleUserAckNack, 32000, true);
+           ^
+error: 'dds.participant.test.ACKNACK repair retries without another reader request and stops after ACK' failed:
+       ACKNACK repair: no retry arrived without another reader request
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x192b297 in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/ddsz/src/dds/writer/sample_repair_tests.zig:114:9: 0x192f41b in verifyCommon__anon_43698 (test)
+               try std.testing.expect(repeated.data > 0 and repeated.combined);
+               ^
+       /nav_env/project-z/ddsz/src/dds/writer/sample_repair_tests.zig:56:5: 0x192f68f in verifyRetry__anon_43687 (test)
+           return verifyCommon(Participant, handle, 32000, true, true);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:793:5: 0x192f6f3 in test.ACKNACK repair retries without another reader request and stops after ACK (test)
+           try @import("writer/sample_repair_tests.zig").verifyRetry(Participant, Participant.handleUserAckNack);
+           ^
+failed command: ./.zig-cache/o/99705184f719da7ab161bc55fa96c940/test --cache-dir=./.zig-cache --seed=0x80836e2d --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 4/6 tests passed (2 failed)
+test-sample-recovery transitive failure
++- run test 4 pass, 2 fail (6 total)
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 8ms MaxRSS:33M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:33M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/9a5b09df81af598fae92b702f7557fd1/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x80836e2d -Z45fb1a56ddfaf428 test-sample-recovery --summary all

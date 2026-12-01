@@ -1,0 +1,157 @@
+121-    lifespan: types.Duration = types.Duration.infinite,
+122-    time_based_filter: types.Duration = .{},
+123-    data_representation: u16 = 0, // XCDR1
+124-    /// RTPS 2.4 / FastDDS DisablePositiveACKsQosPolicy. Both endpoints must
+125-    /// enable it; the writer then does not expect positive ACKs and the reader
+126-    /// only reports gaps.
+127:    disable_positive_acks: bool = false,
+128-    /// Single partition name. "" is the default partition; "*" matches any.
+129-    partition: []const u8 = "",
+130-    presentation: Presentation = .{},
+131-    user_data: []const u8 = "",
+132-    topic_data: []const u8 = "",
+133-    group_data: []const u8 = "",
+134-    /// DDS TransportPriorityQosPolicy. Advertised in SEDP as a transport
+135-    /// hint; ddsz shares one participant socket, so it does not change
+136-    /// per-sample scheduling.
+137-    transport_priority: i32 = 0,
+138-    /// DDS PropertyQosPolicy (propagated through SPDP/SEDP).
+139-    properties: property.Set = .{},
+140-    /// DDS-Security DataTagQosPolicy. Immutable after endpoint creation.
+141-    data_tags: []const data_tags.Tag = &.{},
+142-    /// FastDDS PublishModeQosPolicy (local policy, not advertised in SEDP).
+143-    publish_mode: PublishMode = .adaptive,
+--
+189-    latency_budget: types.Duration = .{},
+190-    time_based_filter: types.Duration = .{},
+191-    data_representation: u16 = 0, // XCDR1
+192-    type_consistency: TypeConsistency = .{},
+193-    /// RTPS 2.4 / FastDDS DisablePositiveACKsQosPolicy. When set, this reader
+194-    /// only sends ACKNACKs for gaps and never acknowledges received samples.
+195:    disable_positive_acks: bool = false,
+196-    partition: []const u8 = "",
+197-    presentation: Presentation = .{},
+198-    user_data: []const u8 = "",
+199-    topic_data: []const u8 = "",
+200-    group_data: []const u8 = "",
+201-    /// DDS PropertyQosPolicy (propagated through SEDP).
+202-    properties: property.Set = .{},
+203-    /// DDS-Security DataTagQosPolicy. Immutable after endpoint creation.
+204-    data_tags: []const data_tags.Tag = &.{},
+205-
+206-    pub fn isReliable(self: ReaderQos) bool {
+207-        return self.reliability.kind == .reliable;
+208-    }
+209-};
+210-
+211-/// DDS partition matching. Partition lists are stored as comma-separated
+--
+235-    pub const latency_budget: u32 = 5;
+236-    pub const ownership: u32 = 6;
+237-    pub const liveliness: u32 = 8;
+238-    pub const partition: u32 = 10;
+239-    pub const reliability: u32 = 11;
+240-    pub const destination_order: u32 = 12;
+241:    pub const disable_positive_acks: u32 = 25;
+242-};
+243-
+244-/// Return the policy that prevents the writer from satisfying the reader, or
+245-/// null when the endpoints are compatible.
+246-pub fn firstIncompatibility(writer: WriterQos, reader: ReaderQos) ?u32 {
+247-    if (reader.reliability.kind == .reliable and writer.reliability.kind == .best_effort) return policy_id.reliability;
+248-    if (@intFromEnum(reader.durability.kind) > @intFromEnum(writer.durability.kind)) return policy_id.durability;
+249-    if (@intFromEnum(reader.presentation.access_scope) > @intFromEnum(writer.presentation.access_scope)) return policy_id.presentation;
+250-    if (reader.presentation.coherent_access and !writer.presentation.coherent_access) return policy_id.presentation;
+251-    if (reader.presentation.ordered_access and !writer.presentation.ordered_access) return policy_id.presentation;
+252-    if (writer.deadline.toNanos() > reader.deadline.toNanos()) return policy_id.deadline;
+253-    if (writer.latency_budget.toNanos() > reader.latency_budget.toNanos()) return policy_id.latency_budget;
+254-    if (writer.ownership != reader.ownership) return policy_id.ownership;
+255-    if (@intFromEnum(writer.liveliness.kind) < @intFromEnum(reader.liveliness.kind)) return policy_id.liveliness;
+256-    if (writer.liveliness.lease_duration.toNanos() > reader.liveliness.lease_duration.toNanos()) return policy_id.liveliness;
+257-    if (@intFromEnum(writer.destination_order) < @intFromEnum(reader.destination_order)) return policy_id.destination_order;
+258-    if (writer.reliability.kind == .reliable and reader.reliability.kind == .reliable and
+259:        writer.disable_positive_acks != reader.disable_positive_acks)
+260-    {
+261:        return policy_id.disable_positive_acks;
+262-    }
+263-    if (!partitionsMatch(writer.partition, reader.partition)) return policy_id.partition;
+264-    return null;
+265-}
+266-
+267-pub fn writersMatch(writer: WriterQos, reader: ReaderQos) bool {
+268-    return firstIncompatibility(writer, reader) == null;
+269-}
+270-
+271-test "incompatible QoS reports the first blocking policy" {
+272-    var writer = WriterQos{};
+273-    var reader = ReaderQos{};
+274-    try std.testing.expect(firstIncompatibility(writer, reader) == null);
+275-
+276-    writer.reliability.kind = .best_effort;
+277-    reader.reliability.kind = .reliable;
+--
+288-
+289-test "disable positive acks requires matching reliable endpoints" {
+290-    var writer = WriterQos{};
+291-    var reader = ReaderQos{};
+292-    try std.testing.expect(writersMatch(writer, reader));
+293-
+294:    reader.disable_positive_acks = true;
+295:    try std.testing.expectEqual(policy_id.disable_positive_acks, firstIncompatibility(writer, reader).?);
+296-
+297:    writer.disable_positive_acks = true;
+298-    try std.testing.expect(writersMatch(writer, reader));
+299-
+300-    // The policy only constrains reliable traffic.
+301-    writer.reliability.kind = .best_effort;
+302-    reader.reliability.kind = .best_effort;
+303:    reader.disable_positive_acks = false;
+304-    try std.testing.expect(writersMatch(writer, reader));
+305-}
+306-
+307-test "presentation QoS compatibility" {
+308-    var writer = WriterQos{};
+309-    var reader = ReaderQos{};
+310-    reader.presentation.access_scope = .topic;
+311-    try std.testing.expectEqual(policy_id.presentation, firstIncompatibility(writer, reader).?);
+312-
+313-    writer.presentation.access_scope = .group;
+314-    try std.testing.expect(firstIncompatibility(writer, reader) == null);
+315-
+316-    reader.presentation.coherent_access = true;
+317-    try std.testing.expectEqual(policy_id.presentation, firstIncompatibility(writer, reader).?);
+318-    writer.presentation.coherent_access = true;
+319-    try std.testing.expect(firstIncompatibility(writer, reader) == null);
+        mode == .advertised_limit or mode == .advertised_complete or mode == .directed_reader;
+    const sn: i64 = if (mode == .complete_sample or mode == .no_positive_ack) 1 else 7;
+    const total: u32 = if (mode == .bitmap_limit) 300 else 4;
+    if (partial) {
+        var assembly: FragmentAssembly = .{
+            .data = try std.testing.allocator.alloc(u8, total * 1024),
+            .bitmap = try std.testing.allocator.alloc(u8, (total + 7) / 8),
+            .sample_size = total * 1024,
+            .fragment_size = 1024,
+            .total_fragments = total,
+            .received_count = 0,
+            .last_seen_ns = types.monotonicNanos(),
+        };
+        @memset(assembly.bitmap, 0);
+        _ = assembly.mark(0);
+        assembly.received_count = 1;
+        try participant.fragments.put(std.testing.allocator, .{ .writer = writer, .sn = sn }, assembly);
+    }
+    if (mode == .complete_sample or mode == .no_positive_ack) {
+        const state = &participant.remote_endpoints.getPtr(writer).?.rx;
+        _ = state.note(1);
+    }
+    if (mode == .nack_wrap) {
+        const endpoint = participant.remote_endpoints.getPtr(writer).?;
+        endpoint.nack_frag_count = std.math.maxInt(i32);
+        endpoint.rx.count = 30;
+thread 566983 panic: unrecognized command line argument: --test-filter
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:61:18: 0x10ac8bf in main (test)
+            panic("unrecognized command line argument: {s}", .{arg});
+                 ^
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/start.zig:699:88: 0x10aa81b in callMain (test)
+    if (fn_info.params[0].type.? == std.process.Init.Minimal) return wrapMain(root.main(.{
+                                                                                       ^

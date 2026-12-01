@@ -1,0 +1,54 @@
+MIME-Version: 1.0
+Content-Type: multipart/signed; protocol="application/x-pkcs7-signature"; micalg="sha-256"; boundary="----BFF5A57ECC9BA6300E3366CBE3970BC8"
+
+This is an S/MIME signed message
+
+------BFF5A57ECC9BA6300E3366CBE3970BC8
+Content-Type: text/plain
+
+<?xml version="1.0" encoding="utf-8"?>
+<dds xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <permissions>
+    <grant name="ec_grant">
+      <subject_name>O=ddsz,CN=ddsz Test EC</subject_name>
+      <validity>
+        <not_before>2020-01-01T00:00:00</not_before>
+        <not_after>2035-01-01T00:00:00</not_after>
+      </validity>
+      <allow_rule>
+        <domains><id_range><min>0</min><max>230</max></id_range></domains>
+        <publish><topics><topic>ec/*</topic></topics></publish>
+        <subscribe><topics><topic>ec/*</topic></topics></subscribe>
+      </allow_rule>
+      <default>DENY</default>
+    </grant>
+  </permissions>
+</dds>
+
+------BFF5A57ECC9BA6300E3366CBE3970BC8
+Content-Type: application/x-pkcs7-signature; name="smime.p7s"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="smime.p7s"
+
+MIIDfAYJKoZIhvcNAQcCoIIDbTCCA2kCAQExDzANBglghkgBZQMEAgEFADALBgkq
+hkiG9w0BBwGgggGsMIIBqDCCAU2gAwIBAgIUKm2ZnovHuwSjxcwjRqx8wxAgdc8w
+CgYIKoZIzj0EAwIwKTENMAsGA1UECgwEZGRzejEYMBYGA1UEAwwPZGRzeiBUZXN0
+IEVDIENBMB4XDTI2MTExMzExNDA1NVoXDTM2MTExMDExNDA1NVowKTENMAsGA1UE
+CgwEZGRzejEYMBYGA1UEAwwPZGRzeiBUZXN0IEVDIENBMFkwEwYHKoZIzj0CAQYI
+KoZIzj0DAQcDQgAECJgH9DDLVUhMCJoJQH5rTeIZUl4EiMetQsA32n5EgzRFEOYE
+5LBD0jOxs8dQ9N1ckc2CcmjdQU4fUW4PwObo36NTMFEwHQYDVR0OBBYEFH2iEdFI
+zT/ptpVgK2I/gfkqrfanMB8GA1UdIwQYMBaAFH2iEdFIzT/ptpVgK2I/gfkqrfan
+MA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSQAwRgIhAP7YZyVi0mQGRvWb
+0VFiAJBWQIPStoSV8qZ2xI0CBBoVAiEAhuMRnI4xa+qucprMDBSU2VRnsBVkFV+V
+A1/cvLkgQUUxggGUMIIBkAIBATBBMCkxDTALBgNVBAoMBGRkc3oxGDAWBgNVBAMM
+D2Rkc3ogVGVzdCBFQyBDQQIUKm2ZnovHuwSjxcwjRqx8wxAgdc8wDQYJYIZIAWUD
+BAIBBQCggeQwGAYJKoZIhvcNAQkDMQsGCSqGSIb3DQEHATAcBgkqhkiG9w0BCQUx
+DxcNMjYxMTEzMTE0MDU1WjAvBgkqhkiG9w0BCQQxIgQgrNwdagn7W+jSy9fO+ddC
+5M/1/COyo+BB2on3bE8Bat8weQYJKoZIhvcNAQkPMWwwajALBglghkgBZQMEASow
+CwYJYIZIAWUDBAEWMAsGCWCGSAFlAwQBAjAKBggqhkiG9w0DBzAOBggqhkiG9w0D
+AgICAIAwDQYIKoZIhvcNAwICAUAwBwYFKw4DAgcwDQYIKoZIhvcNAwICASgwCgYI
+KoZIzj0EAwIERjBEAiAEzdaV9AWYmJyyZ1t7T8t6xFVCWqlTGtmQc/01TF5/XgIg
+Dzkcr0P5+LjDJVfGpVrp6+zPotH3MFwGtVgaVwAKM7c=
+
+------BFF5A57ECC9BA6300E3366CBE3970BC8--
+

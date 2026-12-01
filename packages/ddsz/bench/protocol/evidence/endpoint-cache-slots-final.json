@@ -1,0 +1,98 @@
+[
+  {
+    "variant": "cache8",
+    "writers": 4,
+    "rep": 0,
+    "ms": 11.779652,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 4,
+    "rep": 0,
+    "ms": 4.563263,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 8,
+    "rep": 0,
+    "ms": 6.09495,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 8,
+    "rep": 0,
+    "ms": 7.369173,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 4,
+    "rep": 1,
+    "ms": 15.324401,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 4,
+    "rep": 1,
+    "ms": 20.13981,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 8,
+    "rep": 1,
+    "ms": 11.39395,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 8,
+    "rep": 1,
+    "ms": 5.644034,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 4,
+    "rep": 2,
+    "ms": 4.778187,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 4,
+    "rep": 2,
+    "ms": 16.570451,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 8,
+    "rep": 2,
+    "ms": 7.367192,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 8,
+    "rep": 2,
+    "ms": 6.392226,
+    "lost": 0,
+    "received": 4000
+  }
+]

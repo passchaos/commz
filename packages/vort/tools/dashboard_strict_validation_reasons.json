@@ -1,0 +1,446 @@
+{
+  "schema": "vort.dashboard_strict_validation_reasons",
+  "schema_version": 1,
+  "expected_reasons": [
+    {
+      "reason": "missing_producer_steps",
+      "check": "validation_missing_producer_steps",
+      "fixture": "missing_producer_steps"
+    },
+    {
+      "reason": "missing_required_smoke_gates",
+      "check": "validation_missing_required_smoke_gates",
+      "fixture": "missing_required_smoke_gates"
+    },
+    {
+      "reason": "non_json_artifact_failed",
+      "check": "validation_non_json_artifact_failed",
+      "fixture": "non_json_artifact_failed"
+    },
+    {
+      "reason": "missing_header_inspect_artifact",
+      "check": "validation_missing_header_inspect_artifact",
+      "fixture": "missing_header_inspect_artifact"
+    },
+    {
+      "reason": "header_inspect_failed",
+      "check": "validation_header_inspect_failed",
+      "fixture": "header_inspect_failed"
+    },
+    {
+      "reason": "missing_header_workflows",
+      "check": "validation_missing_header_workflows",
+      "fixture": "missing_header_workflows"
+    },
+    {
+      "reason": "header_inspect_undercovered",
+      "check": "validation_header_inspect_undercovered",
+      "fixture": "header_inspect_undercovered"
+    },
+    {
+      "reason": "missing_dashboard_strict_artifact",
+      "check": "validation_missing_dashboard_strict_artifact",
+      "fixture": "missing_dashboard_strict_artifact"
+    },
+    {
+      "reason": "dashboard_strict_failed",
+      "check": "validation_dashboard_strict_failed",
+      "fixture": "dashboard_strict_failed"
+    },
+    {
+      "reason": "missing_dashboard_strict_modes",
+      "check": "validation_missing_dashboard_strict_modes",
+      "fixture": "missing_dashboard_strict_modes"
+    },
+    {
+      "reason": "missing_dashboard_configuration_artifact",
+      "check": "validation_missing_dashboard_configuration_artifact",
+      "fixture": "missing_dashboard_configuration_artifact"
+    },
+    {
+      "reason": "dashboard_configuration_failed",
+      "check": "validation_dashboard_configuration_failed",
+      "fixture": "dashboard_configuration_failed"
+    },
+    {
+      "reason": "missing_validation_json_smoke_artifact",
+      "check": "validation_missing_validation_json_smoke_artifact",
+      "fixture": "missing_validation_json_smoke_artifact"
+    },
+    {
+      "reason": "validation_json_failed",
+      "check": "validation_validation_json_failed",
+      "fixture": "validation_json_failed"
+    },
+    {
+      "reason": "missing_validation_json_docs_negative_artifact",
+      "check": "validation_missing_validation_json_docs_negative_artifact",
+      "fixture": "missing_validation_json_docs_negative_artifact"
+    },
+    {
+      "reason": "validation_json_docs_negative_failed",
+      "check": "validation_validation_json_docs_negative_failed",
+      "fixture": "validation_json_docs_negative_failed"
+    },
+    {
+      "reason": "missing_sidecar_corrupt_artifact",
+      "check": "validation_missing_sidecar_corrupt_artifact",
+      "fixture": "missing_sidecar_corrupt_artifact"
+    },
+    {
+      "reason": "sidecar_corrupt_failed",
+      "check": "validation_sidecar_corrupt_failed",
+      "fixture": "sidecar_corrupt_failed"
+    },
+    {
+      "reason": "missing_huffman_length_artifact",
+      "check": "validation_missing_huffman_length_artifact",
+      "fixture": "missing_huffman_length_artifact"
+    },
+    {
+      "reason": "huffman_length_failed",
+      "check": "validation_huffman_length_failed",
+      "fixture": "huffman_length_failed"
+    },
+    {
+      "reason": "missing_level_report_artifact",
+      "check": "validation_missing_level_report_artifact",
+      "fixture": "missing_level_report_artifact"
+    },
+    {
+      "reason": "level_report_failed",
+      "check": "validation_level_report_failed",
+      "fixture": "level_report_failed"
+    },
+    {
+      "reason": "missing_dynamic_plan_artifact",
+      "check": "validation_missing_dynamic_plan_artifact",
+      "fixture": "missing_dynamic_plan_artifact"
+    },
+    {
+      "reason": "dynamic_plan_failed",
+      "check": "validation_dynamic_plan_failed",
+      "fixture": "dynamic_plan_failed"
+    },
+    {
+      "reason": "missing_fuzz_corpus_artifact",
+      "check": "validation_missing_fuzz_corpus_artifact",
+      "fixture": "missing_fuzz_corpus_artifact"
+    },
+    {
+      "reason": "fuzz_corpus_failed",
+      "check": "validation_fuzz_corpus_failed",
+      "fixture": "fuzz_corpus_failed"
+    },
+    {
+      "reason": "missing_fuzz_coverage_artifact",
+      "check": "validation_missing_fuzz_coverage_artifact",
+      "fixture": "missing_fuzz_coverage_artifact"
+    },
+    {
+      "reason": "fuzz_coverage_failed",
+      "check": "validation_fuzz_coverage_failed",
+      "fixture": "fuzz_coverage_failed"
+    },
+    {
+      "reason": "missing_native_fuzz_corpus_artifact",
+      "check": "validation_missing_native_fuzz_corpus_artifact",
+      "fixture": "missing_native_fuzz_corpus_artifact"
+    },
+    {
+      "reason": "native_fuzz_corpus_failed",
+      "check": "validation_native_fuzz_corpus_failed",
+      "fixture": "native_fuzz_corpus_failed"
+    },
+    {
+      "reason": "missing_native_fuzz_coverage_artifact",
+      "check": "validation_missing_native_fuzz_coverage_artifact",
+      "fixture": "missing_native_fuzz_coverage_artifact"
+    },
+    {
+      "reason": "native_fuzz_coverage_failed",
+      "check": "validation_native_fuzz_coverage_failed",
+      "fixture": "native_fuzz_coverage_failed"
+    },
+    {
+      "reason": "missing_png_scratch_artifact",
+      "check": "validation_missing_png_scratch_artifact",
+      "fixture": "missing_png_scratch_artifact"
+    },
+    {
+      "reason": "png_scratch_failed",
+      "check": "validation_png_scratch_failed",
+      "fixture": "png_scratch_failed"
+    },
+    {
+      "reason": "missing_zlib_relaxed_artifact",
+      "check": "validation_missing_zlib_relaxed_artifact",
+      "fixture": "missing_zlib_relaxed_artifact"
+    },
+    {
+      "reason": "zlib_relaxed_failed",
+      "check": "validation_zlib_relaxed_failed",
+      "fixture": "zlib_relaxed_failed"
+    },
+    {
+      "reason": "missing_native_allocation_artifact",
+      "check": "validation_missing_native_allocation_artifact",
+      "fixture": "missing_native_allocation_artifact"
+    },
+    {
+      "reason": "native_allocation_failed",
+      "check": "validation_native_allocation_failed",
+      "fixture": "native_allocation_failed"
+    },
+    {
+      "reason": "missing_native_library_bench_artifact",
+      "check": "validation_missing_native_library_bench_artifact",
+      "fixture": "missing_native_library_bench_artifact"
+    },
+    {
+      "reason": "native_library_bench_failed",
+      "check": "validation_native_library_bench_failed",
+      "fixture": "native_library_bench_failed"
+    },
+    {
+      "reason": "missing_decode_stage_artifact",
+      "check": "validation_missing_decode_stage_artifact",
+      "fixture": "missing_decode_stage_artifact"
+    },
+    {
+      "reason": "decode_stage_failed",
+      "check": "validation_decode_stage_failed",
+      "fixture": "decode_stage_failed"
+    },
+    {
+      "reason": "missing_python_zlib_diff_artifact",
+      "check": "validation_missing_python_zlib_diff_artifact",
+      "fixture": "missing_python_zlib_diff_artifact"
+    },
+    {
+      "reason": "python_zlib_diff_failed",
+      "check": "validation_python_zlib_diff_failed",
+      "fixture": "python_zlib_diff_failed"
+    },
+    {
+      "reason": "missing_native_codec_probes_artifact",
+      "check": "validation_missing_native_codec_probes_artifact",
+      "fixture": "missing_native_codec_probes_artifact"
+    },
+    {
+      "reason": "native_codec_probes_failed",
+      "check": "validation_native_codec_probes_failed",
+      "fixture": "native_codec_probes_failed"
+    },
+    {
+      "reason": "missing_checksum_bench_artifact",
+      "check": "validation_missing_checksum_bench_artifact",
+      "fixture": "missing_checksum_bench_artifact"
+    },
+    {
+      "reason": "checksum_bench_failed",
+      "check": "validation_checksum_bench_failed",
+      "fixture": "checksum_bench_failed"
+    },
+    {
+      "reason": "missing_chunk_cursor_bench_artifact",
+      "check": "validation_missing_chunk_cursor_bench_artifact",
+      "fixture": "missing_chunk_cursor_bench_artifact"
+    },
+    {
+      "reason": "chunk_cursor_bench_failed",
+      "check": "validation_chunk_cursor_bench_failed",
+      "fixture": "chunk_cursor_bench_failed"
+    },
+    {
+      "reason": "missing_snappy_report_artifact",
+      "check": "validation_missing_snappy_report_artifact",
+      "fixture": "missing_snappy_report_artifact"
+    },
+    {
+      "reason": "snappy_report_failed",
+      "check": "validation_snappy_report_failed",
+      "fixture": "snappy_report_failed"
+    },
+    {
+      "reason": "missing_deflate_match_copy_bench_artifact",
+      "check": "validation_missing_deflate_match_copy_bench_artifact",
+      "fixture": "missing_deflate_match_copy_bench_artifact"
+    },
+    {
+      "reason": "deflate_match_copy_bench_failed",
+      "check": "validation_deflate_match_copy_bench_failed",
+      "fixture": "deflate_match_copy_bench_failed"
+    },
+    {
+      "reason": "missing_deflate_huffman_build_bench_artifact",
+      "check": "validation_missing_deflate_huffman_build_bench_artifact",
+      "fixture": "missing_deflate_huffman_build_bench_artifact"
+    },
+    {
+      "reason": "deflate_huffman_build_bench_failed",
+      "check": "validation_deflate_huffman_build_bench_failed",
+      "fixture": "deflate_huffman_build_bench_failed"
+    },
+    {
+      "reason": "missing_deflate_huffman_lookup_bench_artifact",
+      "check": "validation_missing_deflate_huffman_lookup_bench_artifact",
+      "fixture": "missing_deflate_huffman_lookup_bench_artifact"
+    },
+    {
+      "reason": "deflate_huffman_lookup_bench_failed",
+      "check": "validation_deflate_huffman_lookup_bench_failed",
+      "fixture": "deflate_huffman_lookup_bench_failed"
+    },
+    {
+      "reason": "missing_deflate_chunked_huffman_bench_artifact",
+      "check": "validation_missing_deflate_chunked_huffman_bench_artifact",
+      "fixture": "missing_deflate_chunked_huffman_bench_artifact"
+    },
+    {
+      "reason": "deflate_chunked_huffman_bench_failed",
+      "check": "validation_deflate_chunked_huffman_bench_failed",
+      "fixture": "deflate_chunked_huffman_bench_failed"
+    },
+    {
+      "reason": "missing_deflate_extra_bits_bench_artifact",
+      "check": "validation_missing_deflate_extra_bits_bench_artifact",
+      "fixture": "missing_deflate_extra_bits_bench_artifact"
+    },
+    {
+      "reason": "deflate_extra_bits_bench_failed",
+      "check": "validation_deflate_extra_bits_bench_failed",
+      "fixture": "deflate_extra_bits_bench_failed"
+    },
+    {
+      "reason": "missing_dictionary_decode_bench_artifact",
+      "check": "validation_missing_dictionary_decode_bench_artifact",
+      "fixture": "missing_dictionary_decode_bench_artifact"
+    },
+    {
+      "reason": "dictionary_decode_bench_failed",
+      "check": "validation_dictionary_decode_bench_failed",
+      "fixture": "dictionary_decode_bench_failed"
+    },
+    {
+      "reason": "missing_png_scanline_bench_artifact",
+      "check": "validation_missing_png_scanline_bench_artifact",
+      "fixture": "missing_png_scanline_bench_artifact"
+    },
+    {
+      "reason": "png_scanline_bench_failed",
+      "check": "validation_png_scanline_bench_failed",
+      "fixture": "png_scanline_bench_failed"
+    },
+    {
+      "reason": "missing_chunked_zlib_bench_artifact",
+      "check": "validation_missing_chunked_zlib_bench_artifact",
+      "fixture": "missing_chunked_zlib_bench_artifact"
+    },
+    {
+      "reason": "chunked_zlib_bench_failed",
+      "check": "validation_chunked_zlib_bench_failed",
+      "fixture": "chunked_zlib_bench_failed"
+    },
+    {
+      "reason": "missing_png_streaming_zlib_bench_artifact",
+      "check": "validation_missing_png_streaming_zlib_bench_artifact",
+      "fixture": "missing_png_streaming_zlib_bench_artifact"
+    },
+    {
+      "reason": "png_streaming_zlib_bench_failed",
+      "check": "validation_png_streaming_zlib_bench_failed",
+      "fixture": "png_streaming_zlib_bench_failed"
+    },
+    {
+      "reason": "missing_deflate_dynamic_decode_profile_artifact",
+      "check": "validation_missing_deflate_dynamic_decode_profile_artifact",
+      "fixture": "missing_deflate_dynamic_decode_profile_artifact"
+    },
+    {
+      "reason": "deflate_dynamic_decode_profile_failed",
+      "check": "validation_deflate_dynamic_decode_profile_failed",
+      "fixture": "deflate_dynamic_decode_profile_failed"
+    },
+    {
+      "reason": "missing_zstd_compare_artifact",
+      "check": "validation_missing_zstd_compare_artifact",
+      "fixture": "missing_zstd_compare_artifact"
+    },
+    {
+      "reason": "zstd_compare_failed",
+      "check": "validation_zstd_compare_failed",
+      "fixture": "zstd_compare_failed"
+    },
+    {
+      "reason": "missing_br_static_dictionary_artifact",
+      "check": "validation_missing_br_static_dictionary_artifact",
+      "fixture": "missing_br_static_dictionary_artifact"
+    },
+    {
+      "reason": "br_static_dictionary_failed",
+      "check": "validation_br_static_dictionary_failed",
+      "fixture": "br_static_dictionary_failed"
+    },
+    {
+      "reason": "missing_native_summary_error_dashboard_artifact",
+      "check": "validation_missing_native_summary_error_dashboard_artifact",
+      "fixture": "missing_native_summary_error_dashboard_artifact"
+    },
+    {
+      "reason": "native_summary_error_dashboard_undercovered",
+      "check": "validation_native_summary_error_dashboard_undercovered",
+      "fixture": "native_summary_error_dashboard_undercovered"
+    },
+    {
+      "reason": "missing_native_summary_error_negative_artifact",
+      "check": "validation_missing_native_summary_error_negative_artifact",
+      "fixture": "missing_native_summary_error_negative_artifact"
+    },
+    {
+      "reason": "native_summary_error_negative_failed",
+      "check": "validation_native_summary_error_negative_failed",
+      "fixture": "native_summary_error_negative_failed"
+    },
+    {
+      "reason": "missing_lz4_native_summary_artifact",
+      "check": "validation_missing_lz4_native_summary_artifact",
+      "fixture": "missing_lz4_native_summary_artifact"
+    },
+    {
+      "reason": "lz4_native_summary_undercovered",
+      "check": "validation_lz4_native_summary_undercovered",
+      "fixture": "lz4_native_summary_undercovered"
+    },
+    {
+      "reason": "missing_zstd_native_summary_artifact",
+      "check": "validation_missing_zstd_native_summary_artifact",
+      "fixture": "missing_zstd_native_summary_artifact"
+    },
+    {
+      "reason": "zstd_native_summary_undercovered",
+      "check": "validation_zstd_native_summary_undercovered",
+      "fixture": "zstd_native_summary_undercovered"
+    },
+    {
+      "reason": "missing_native_tier_range_artifact",
+      "check": "validation_missing_native_tier_range_artifact",
+      "fixture": "missing_native_tier_range_artifact"
+    },
+    {
+      "reason": "native_tier_range_failed",
+      "check": "validation_native_tier_range_failed",
+      "fixture": "native_tier_range_failed"
+    },
+    {
+      "reason": "missing_native_tier_corpus_discovery_artifact",
+      "check": "validation_missing_native_tier_corpus_discovery_artifact",
+      "fixture": "missing_native_tier_corpus_discovery_artifact"
+    },
+    {
+      "reason": "native_tier_corpus_discovery_failed",
+      "check": "validation_native_tier_corpus_discovery_failed",
+      "fixture": "native_tier_corpus_discovery_failed"
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+test-all
++- run test 209 pass, 1 fail (210 total)
+error: 'integration.test.app-thread polling defers listener callbacks to the event thread' failed:
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x1b0866f in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/ddsz/tests/integration.zig:11092:5: 0x2c47323 in test.app-thread polling defers listener callbacks to the event thread (test)
+           try std.testing.expect(p2.appPolledDatagrams() > 0);
+           ^
+failed command: ./.zig-cache/o/31b44d952b9efee807facfe6603b6d32/test --cache-dir=./.zig-cache --seed=0xe42dac2b --listen=-
+
+Build Summary: 7/9 steps succeeded (1 failed); 682/684 tests passed (1 skipped, 1 failed)
+test-all transitive failure
++- run test 473 pass, 1 skip (474 total) 7s MaxRSS:24M
+|  +- compile test Debug native success 1m MaxRSS:4G
+|     +- WriteFile cached
+|     +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:33M
+|     +- WriteFile cached
+|     +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:33M
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test 209 pass, 1 fail (210 total)
+   +- compile test Debug native success 1m MaxRSS:4G
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/0efdfbe8ecc5706ac97d6b557fe141a4/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0xe42dac2b -Z658f72b0866513a2 test-all --summary all

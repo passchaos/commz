@@ -1,0 +1,21 @@
+Build Summary: 11/11 steps succeeded; 26/26 tests passed
+test-recovery success
++- run test 26 pass (26 total) 194ms MaxRSS:10M
+   +- compile test ReleaseFast native success 4m MaxRSS:4G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal ReleaseFast native cached 6ms MaxRSS:33M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native cached 7ms MaxRSS:33M
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+protocol-bench success
++- install ddsz-protocol-bench success
+   +- compile exe ddsz-protocol-bench ReleaseFast native success 4m MaxRSS:4G
+      +- options cached
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+

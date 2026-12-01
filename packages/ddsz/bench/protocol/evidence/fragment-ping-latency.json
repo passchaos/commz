@@ -1,0 +1,98 @@
+[
+  {
+    "engine": "ddsz",
+    "rep": 0,
+    "reliable": true,
+    "p50_us": 92.685,
+    "p99_us": 7590.318,
+    "count": 200
+  },
+  {
+    "engine": "ddsz",
+    "rep": 0,
+    "reliable": false,
+    "p50_us": 43.926,
+    "p99_us": 59.351,
+    "count": 200
+  },
+  {
+    "engine": "cyclone",
+    "rep": 0,
+    "reliable": true,
+    "p50_us": 54.611,
+    "p99_us": 3944.912,
+    "count": 200
+  },
+  {
+    "engine": "cyclone",
+    "rep": 0,
+    "reliable": false,
+    "p50_us": 51.139,
+    "p99_us": 777.708,
+    "count": 200
+  },
+  {
+    "engine": "fastdds",
+    "rep": 0,
+    "reliable": true,
+    "p50_us": 77.129,
+    "p99_us": 3229.611,
+    "count": 200
+  },
+  {
+    "engine": "fastdds",
+    "rep": 0,
+    "reliable": false,
+    "p50_us": 61.38,
+    "p99_us": 3023.993,
+    "count": 200
+  },
+  {
+    "engine": "ddsz",
+    "rep": 1,
+    "reliable": true,
+    "p50_us": 89.924,
+    "p99_us": 4433.531,
+    "count": 200
+  },
+  {
+    "engine": "ddsz",
+    "rep": 1,
+    "reliable": false,
+    "p50_us": 42.463,
+    "p99_us": 4603.178,
+    "count": 200
+  },
+  {
+    "engine": "cyclone",
+    "rep": 1,
+    "reliable": true,
+    "p50_us": 55.241,
+    "p99_us": 3971.765,
+    "count": 200
+  },
+  {
+    "engine": "cyclone",
+    "rep": 1,
+    "reliable": false,
+    "p50_us": 49.102,
+    "p99_us": 939.884,
+    "count": 200
+  },
+  {
+    "engine": "fastdds",
+    "rep": 1,
+    "reliable": true,
+    "p50_us": 78.167,
+    "p99_us": 3654.777,
+    "count": 200
+  },
+  {
+    "engine": "fastdds",
+    "rep": 1,
+    "reliable": false,
+    "p50_us": 61.732,
+    "p99_us": 1774.888,
+    "count": 200
+  }
+]

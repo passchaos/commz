@@ -1,0 +1,29 @@
+FASTDDS_DISC status=0 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5ac737eb7c17850c27070e endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=4 port=3505056352 addr=127.0.0.1
+FASTDDS_SUB received=337 last_seq=437

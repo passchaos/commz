@@ -1,0 +1,31 @@
+test-fragment-repair
++- run test 6 pass, 1 fail (7 total)
+error: 'dds.participant.test.NACK_FRAG repair retries an unacknowledged fragment without another request and stops after ACK' failed:
+       NACK_FRAG repair: no retry arrived without another reader request
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x192addb in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/ddsz/src/dds/writer/fragment_repair_tests.zig:137:9: 0x192f937 in verifyCommon__anon_43706 (test)
+               try std.testing.expect(repeated.data and repeated.heartbeat and repeated.range_heartbeat);
+               ^
+       /nav_env/project-z/ddsz/src/dds/writer/fragment_repair_tests.zig:67:5: 0x192fb77 in verifyRetry__anon_43695 (test)
+           return verifyCommon(Participant, handle, ack, 32000, true, true);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:763:5: 0x192fbdb in test.NACK_FRAG repair retries an unacknowledged fragment without another request and stops after ACK (test)
+           try @import("writer/fragment_repair_tests.zig").verifyRetry(Participant, Participant.handleNackFrag, Participant.handleUserAckNack);
+           ^
+failed command: ./.zig-cache/o/33abdc303fcdf433faf321556968ef6f/test --cache-dir=./.zig-cache --seed=0x26a45a15 --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 6/7 tests passed (1 failed)
+test-fragment-repair transitive failure
++- run test 6 pass, 1 fail (7 total)
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:33M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 6ms MaxRSS:33M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/5700455b5c30a56a9d1dd7111b84adc0/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x26a45a15 -Z3219616a57b4149f test-fragment-repair --summary all

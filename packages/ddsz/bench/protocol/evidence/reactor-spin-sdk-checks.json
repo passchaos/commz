@@ -1,0 +1,98 @@
+{
+  "checks": [
+    {
+      "check": "sdk-loss",
+      "app_poll_requested": true,
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/fragment_relay.py",
+        "--wait-ready",
+        "--count",
+        "64",
+        "--drops",
+        "3",
+        "--drop-initial-sample",
+        "--drop-whole-requests",
+        "2",
+        "--repeats",
+        "3",
+        "--domain",
+        "50",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/reactor-spin-sdk-loss.json"
+      ],
+      "exit_code": 1,
+      "elapsed_ns": 6611782998,
+      "output": "bench/protocol/evidence/reactor-spin-sdk-loss.json",
+      "log": "bench/protocol/evidence/reactor-spin-sdk-loss.stdout.log"
+    },
+    {
+      "check": "sdk-no-loss",
+      "app_poll_requested": true,
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/fragment_relay.py",
+        "--wait-ready",
+        "--count",
+        "64",
+        "--drops",
+        "0",
+        "--repeats",
+        "2",
+        "--domain",
+        "70",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/reactor-spin-sdk-no-loss.json"
+      ],
+      "exit_code": 0,
+      "elapsed_ns": 6445764522,
+      "output": "bench/protocol/evidence/reactor-spin-sdk-no-loss.json",
+      "log": "bench/protocol/evidence/reactor-spin-sdk-no-loss.stdout.log"
+    },
+    {
+      "check": "validation",
+      "app_poll_requested": true,
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/benchmark.py",
+        "--skip-build",
+        "--validate-only",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/reactor-spin-validation.json"
+      ],
+      "exit_code": 0,
+      "elapsed_ns": 7642343865,
+      "output": "bench/protocol/evidence/reactor-spin-validation.json",
+      "log": "bench/protocol/evidence/reactor-spin-validation.stdout.log"
+    },
+    {
+      "check": "three-engine",
+      "app_poll_requested": true,
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/benchmark.py",
+        "--skip-build",
+        "--repeats",
+        "3",
+        "--count",
+        "20000",
+        "--latency-count",
+        "500",
+        "--payloads",
+        "256",
+        "--domain",
+        "205",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/reactor-spin-three-engine.json"
+      ],
+      "exit_code": 1,
+      "elapsed_ns": 64703314335,
+      "output": "bench/protocol/evidence/reactor-spin-three-engine.json",
+      "log": "bench/protocol/evidence/reactor-spin-three-engine.stdout.log"
+    }
+  ]
+}

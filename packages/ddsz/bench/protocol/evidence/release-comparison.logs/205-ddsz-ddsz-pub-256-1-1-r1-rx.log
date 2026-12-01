@@ -1,0 +1,2 @@
+{"ready":true,"engine":"ddsz","role":"sub"}
+{"engine":"ddsz","role":"sub","received":50000,"lost":0,"duplicates":0,"late":5,"wrong":0,"elapsed_ns":3148688025,"bytes":256}

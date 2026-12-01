@@ -1,0 +1,105 @@
+test-datagram-feedback
++- run test
+   +- compile test ReleaseFast native 1 errors
+src/dds/reader/datagram_feedback.zig:31:44: error: no field named 'bytes' in struct 'rtps.types.EntityId'
+        const writer: types.EntityId = .{ .bytes = sub.body[offset..][0..4].* };
+                                           ^~~~~
+src/rtps/types.zig:41:22: note: struct declared here
+pub const EntityId = struct {
+                     ^~~~~~
+referenced by:
+    handleDatagram: src/dds/participant.zig:3119:60
+    verify__anon_10686549: src/dds/reader/datagram_feedback_tests.zig:72:13
+    5 reference(s) hidden; use '-freference-trace=7' to see all references
+error: 1 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -OReleaseFast --dep vail -Mroot=/nav_env/project-z/ddsz/src/ddsz.zig -OReleaseFast --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig .zig-cache/o/acaf995c5456238870fa4e60981b83be/vort-br-record-optimal.o .zig-cache/o/3721d9fba8fa8589e89cf7be9dfd1f50/vort-zstd-huffman-x2.o -OReleaseFast -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -OReleaseFast -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig --test-filter "datagram feedback" --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+test-receive-feedback
++- run test
+   +- compile test ReleaseFast native 1 errors
+src/dds/reader/datagram_feedback.zig:31:44: error: no field named 'bytes' in struct 'rtps.types.EntityId'
+        const writer: types.EntityId = .{ .bytes = sub.body[offset..][0..4].* };
+                                           ^~~~~
+src/rtps/types.zig:41:22: note: struct declared here
+pub const EntityId = struct {
+                     ^~~~~~
+referenced by:
+    handleDatagram: src/dds/participant.zig:3119:60
+    drainSocket: src/dds/participant.zig:2835:36
+    8 reference(s) hidden; use '-freference-trace=10' to see all references
+error: 1 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -OReleaseFast --dep vail -Mroot=/nav_env/project-z/ddsz/src/ddsz.zig -OReleaseFast --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig .zig-cache/o/acaf995c5456238870fa4e60981b83be/vort-br-record-optimal.o .zig-cache/o/3721d9fba8fa8589e89cf7be9dfd1f50/vort-zstd-huffman-x2.o -OReleaseFast -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -OReleaseFast -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig --test-filter "fragment feedback" --test-filter "sample feedback" --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+protocol-bench
++- install ddsz-protocol-bench
+   +- compile exe ddsz-protocol-bench ReleaseFast native 1 errors
+src/dds/reader/datagram_feedback.zig:31:44: error: no field named 'bytes' in struct 'rtps.types.EntityId'
+        const writer: types.EntityId = .{ .bytes = sub.body[offset..][0..4].* };
+                                           ^~~~~
+src/rtps/types.zig:41:22: note: struct declared here
+pub const EntityId = struct {
+                     ^~~~~~
+referenced by:
+    handleDatagram: src/dds/participant.zig:3119:60
+    drainSocketNonBlocking: src/dds/participant.zig:2968:36
+    13 reference(s) hidden; use '-freference-trace=15' to see all references
+error: 1 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig build-exe -OReleaseFast --dep ddsz --dep bench_build_options -Mroot=/nav_env/project-z/ddsz/bench/protocol/ddsz.zig -OReleaseFast --dep vail -Mddsz=/nav_env/project-z/ddsz/src/ddsz.zig -Mbench_build_options=.zig-cache/c/6b1fcf2a62a2b276115794634361d1ff/options.zig -OReleaseFast --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig .zig-cache/o/acaf995c5456238870fa4e60981b83be/vort-br-record-optimal.o .zig-cache/o/3721d9fba8fa8589e89cf7be9dfd1f50/vort-zstd-huffman-x2.o -OReleaseFast -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -OReleaseFast -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name ddsz-protocol-bench --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+test-recovery
++- run test
+   +- compile test ReleaseFast native 1 errors
+src/dds/reader/datagram_feedback.zig:31:44: error: no field named 'bytes' in struct 'rtps.types.EntityId'
+        const writer: types.EntityId = .{ .bytes = sub.body[offset..][0..4].* };
+                                           ^~~~~
+src/rtps/types.zig:41:22: note: struct declared here
+pub const EntityId = struct {
+                     ^~~~~~
+referenced by:
+    handleDatagram: src/dds/participant.zig:3119:60
+    drainSocket: src/dds/participant.zig:2835:36
+    8 reference(s) hidden; use '-freference-trace=10' to see all references
+error: 1 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -OReleaseFast --dep vail -Mroot=/nav_env/project-z/ddsz/src/ddsz.zig -OReleaseFast --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig .zig-cache/o/acaf995c5456238870fa4e60981b83be/vort-br-record-optimal.o .zig-cache/o/3721d9fba8fa8589e89cf7be9dfd1f50/vort-zstd-huffman-x2.o -OReleaseFast -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -OReleaseFast -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig --test-filter "fragment recovery" --test-filter "sample recovery" --test-filter "NACK_FRAG repair" --test-filter "ACKNACK repair" --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+Build Summary: 5/17 steps succeeded (4 failed)
+test-datagram-feedback transitive failure
++- run test transitive failure
+   +- compile test ReleaseFast native 1 errors
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal ReleaseFast native cached 9ms MaxRSS:33M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native cached 9ms MaxRSS:33M
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+test-receive-feedback transitive failure
++- run test transitive failure
+   +- compile test ReleaseFast native 1 errors
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+test-recovery transitive failure
++- run test transitive failure
+   +- compile test ReleaseFast native 1 errors
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+protocol-bench transitive failure
++- install ddsz-protocol-bench transitive failure
+   +- compile exe ddsz-protocol-bench ReleaseFast native 1 errors
+      +- options cached
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/70d073aaa395aa28518b204a7133c4be/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x131da648 -Z36f0dc824d0b2a0d test-datagram-feedback test-receive-feedback test-recovery protocol-bench -Doptimize=ReleaseFast --summary all

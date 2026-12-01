@@ -1,0 +1,56 @@
+test-fragment-recovery
++- run test 14 pass, 2 fail (16 total)
+error: 'dds.participant.test.NACK_FRAG repair breaks the dropped packet phase for periodic fragment loss' failed:
+       expected 1, found 4
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x192fe8f in expectEqualInner__anon_45091 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x274d12b in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/writer/fragment_repair_periodic_tests.zig:66:5: 0x274d187 in verify__anon_10999341 (test)
+           try std.testing.expectEqual(@as(u32, 0b001), received);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:777:5: 0x274d417 in test.NACK_FRAG repair breaks the dropped packet phase for periodic fragment loss (test)
+           try @import("writer/fragment_repair_periodic_tests.zig").verify(Participant, Participant.handleNackFrag, Participant.retryNackFrag);
+           ^
+error: 'dds.participant.test.NACK_FRAG repair complementary protected fragment loss retains one ciphertext' failed:
+       /nav_env/project-z/vail/src/crypto/aead/aes_gcm.zig:186:17: 0x1e4c94f in decrypt (test)
+                       return error.AuthenticationFailed;
+                       ^
+       /nav_env/project-z/ddsz/src/dds/security.zig:209:94: 0x1e4c537 in decrypt (test)
+                   .aes_256 => |*context| context.decrypt(plaintext, ciphertext, tag, "", iv) catch return error.AuthenticationFailed,
+                                                                                                    ^
+       /nav_env/project-z/ddsz/src/dds/security.zig:467:9: 0x1e4c167 in decodePayloadInto (test)
+               try ctx.gcm.decrypt(parsed.header.iv, parsed.body, parsed.common_mac, plaintext);
+               ^
+       /nav_env/project-z/ddsz/src/dds/security_endpoint.zig:397:5: 0x1930e3f in decodePayloadWithKeyMaterial (test)
+           return security.decodePayloadInto(&ctx, out, encoded);
+           ^
+       /nav_env/project-z/ddsz/src/dds/writer/fragment_repair_security_tests.zig:46:19: 0x1932c73 in decode (test)
+           const plain = try endpoint.decodePayloadWithKeyMaterial(std.testing.allocator, key, cipher.bytes[0..cipher.size]);
+                         ^
+       /nav_env/project-z/ddsz/src/dds/writer/fragment_repair_security_tests.zig:113:5: 0x193404b in verifyCommon__anon_43705 (test)
+           try decode(&retry, &writer.security.?.payload, &payload);
+           ^
+       /nav_env/project-z/ddsz/src/dds/writer/fragment_repair_security_tests.zig:56:5: 0x19342b3 in verifyComplementaryLoss__anon_43695 (test)
+           return verifyCommon(Participant, handle, ack, true);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:781:5: 0x1934317 in test.NACK_FRAG repair complementary protected fragment loss retains one ciphertext (test)
+           try @import("writer/fragment_repair_security_tests.zig").verifyComplementaryLoss(Participant, Participant.handleNackFrag, Participant.handleUserAckNack);
+           ^
+failed command: ./.zig-cache/o/529cc6fe3d7d076f362d5b536aee501f/test --cache-dir=./.zig-cache --seed=0x93f1e3cd --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 14/16 tests passed (2 failed)
+test-fragment-recovery transitive failure
++- run test 14 pass, 2 fail (16 total)
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 6ms MaxRSS:33M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:33M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/37da38b8d96a0583b9b43431b06bd3c2/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x93f1e3cd -Zcee52e548e25a964 test-fragment-recovery --summary all

@@ -1,0 +1,2 @@
+{"ready":true,"engine":"ddsz","role":"sub","drop_every_n":0,"app_thread_data_poll":true}
+{"engine":"ddsz","role":"sub","received":3019,"lost":1981,"duplicates":0,"late":2,"wrong":0,"elapsed_ns":10096231,"bytes":4096,"app_thread_data_poll":true,"app_polled_datagrams":213,"queue_peak":1845,"sample_rejected":0}

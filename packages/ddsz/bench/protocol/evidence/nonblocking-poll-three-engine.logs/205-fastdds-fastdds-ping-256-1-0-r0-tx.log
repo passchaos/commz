@@ -1,0 +1,2 @@
+{"ready":true,"engine":"fastdds-3.6.2","role":"ping"}
+{"engine":"fastdds-3.6.2","role":"ping","count":500,"bytes":256,"reliable":true,"p50_ns":36297,"p99_ns":46510,"wrong":0}

@@ -1,0 +1,7 @@
+module oracle {
+  @final
+  struct OptionalSample {
+    @optional unsigned long maybe;
+    unsigned long always;
+  };
+};

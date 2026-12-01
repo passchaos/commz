@@ -1,0 +1,12 @@
+{
+  "before_failure_retained": true,
+  "after_integration_tests": 212,
+  "final_integration_tests": 213,
+  "final_unit_tests": 506,
+  "unit_skipped": 1,
+  "source_sha256": {
+    "src/dds/participant.zig": "c368ba5c0c2ed47c6b36768b01b82931b7f7ddfe25f2633ccb85e4d9d58cb2a1",
+    "tests/integration.zig": "a55bdca84d414123737cac4bd6e8d028d3f9f09b47ec603b601007bde6f3e610"
+  },
+  "test_log_sha256": "12eca50af2680d4f7837914e9d4cc6d9549aa9addc7699e4ae94f8f60ab208c2"
+}

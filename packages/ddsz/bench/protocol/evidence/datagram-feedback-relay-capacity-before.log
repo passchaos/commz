@@ -1,0 +1,13 @@
+....F..
+======================================================================
+FAIL: test_ready_handoff_retains_64_large_samples_and_the_end_marker (__main__.RelayTests.test_ready_handoff_retains_64_large_samples_and_the_end_marker)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/nav_env/project-z/ddsz/bench/protocol/fragment_relay_tests.py", line 42, in test_ready_handoff_retains_64_large_samples_and_the_end_marker
+    self.assertIsNone(relay.error)
+AssertionError: 'ready handoff queue limit exceeded' is not None
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.638s
+
+FAILED (failures=1)

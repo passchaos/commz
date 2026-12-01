@@ -1,0 +1,50 @@
+test-fragment-feedback
++- run test
+   +- compile test ReleaseFast native 1 errors
+src/dds/reader/fragment_feedback_tests.zig:244:22: error: expected type '*T', found '*const T'
+        removed.value.deinit(std.testing.allocator);
+        ~~~~~~~~~~~~~^~~~~~~
+src/dds/reader/fragment_feedback_tests.zig:244:22: note: T = dds.fragment.FragmentAssembly
+src/dds/reader/fragment_feedback_tests.zig:244:22: note: cast discards const qualifier
+src/dds/fragment.zig:38:25: note: parameter type declared here
+    pub fn deinit(self: *FragmentAssembly, gpa: std.mem.Allocator) void {
+                        ^~~~~~~~~~~~~~~~~
+referenced by:
+    test.fragment feedback completed reassembly cancels pending requests: src/dds/participant.zig:861:61
+    participant: src/ddsz.zig:60:37
+    3 reference(s) hidden; use '-freference-trace=5' to see all references
+error: 1 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -OReleaseFast --dep vail -Mroot=/nav_env/project-z/ddsz/src/ddsz.zig -OReleaseFast --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig .zig-cache/o/acaf995c5456238870fa4e60981b83be/vort-br-record-optimal.o .zig-cache/o/3721d9fba8fa8589e89cf7be9dfd1f50/vort-zstd-huffman-x2.o -OReleaseFast -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -OReleaseFast -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig --test-filter "fragment feedback" --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+Build Summary: 11/14 steps succeeded (1 failed); 27/27 tests passed
+test-fragment-feedback transitive failure
++- run test transitive failure
+   +- compile test ReleaseFast native 1 errors
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal ReleaseFast native cached 7ms MaxRSS:32M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native cached 6ms MaxRSS:32M
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+test-recovery success
++- run test 27 pass (27 total) 193ms MaxRSS:12M
+   +- compile test ReleaseFast native success 3m MaxRSS:4G
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+protocol-bench success
++- install ddsz-protocol-bench success
+   +- compile exe ddsz-protocol-bench ReleaseFast native success 3m MaxRSS:4G
+      +- options cached
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/dd4fff3a03c62bbbeb7aeb20540ded6a/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0xf37fbace -Z8d854a6c6083ad3a test-fragment-feedback test-recovery protocol-bench -Doptimize=ReleaseFast --summary all

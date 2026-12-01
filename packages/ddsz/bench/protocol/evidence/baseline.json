@@ -1,0 +1,585 @@
+{
+  "manifest": {
+    "date": "2026-11-25T17:36:33+0800",
+    "uname": {
+      "system": "Linux",
+      "node": "tegra",
+      "release": "6.8.12-1021-rt-tegra",
+      "version": "#1 SMP PREEMPT_RT Tue Aug 11 17:40:15 CST 2026",
+      "machine": "aarch64",
+      "processor": "aarch64"
+    },
+    "cpus": [
+      12,
+      13
+    ],
+    "load": [
+      6.13427734375,
+      8.283203125,
+      8.6123046875
+    ],
+    "ddsz_revision": "d1800586ed70604c5f8e3d0ddda5363f187eefd8",
+    "fastdds_revision": "39303846fb8534ef69fa65f9fa4bcc9e6a7c995a",
+    "fastcdr_revision": "1d6ceb8b570a3c8239c1134e77fe84ad97c833d2",
+    "binary_sha256": {
+      "ddsz": "df808a62b9e3794e3e9a1a28a9671375d8de7ec66cf60b8d7293377a234ee4ed",
+      "fastdds": "5546e2820a38dde45edbe663074997be814bb4915b8acfa805a8ebe404233431",
+      "cyclone": "94857caec7f0e2b8850765872aeaab41e27994c1a14fd3580543102e47c93482"
+    },
+    "source_sha256": {
+      "bench/protocol/CMakeLists.txt": "11e0b644d5c7b4a6573dc92b6972206d409156d8dbf49d878e3fe588972dafa2",
+      "bench/protocol/Frame.idl": "e6eed45d43f2b903a48bf66eea13ecbc506f76446098fcbb64ca0fcde817f650",
+      "bench/protocol/benchmark.py": "f2a36a7d0dc7f5565c30b8c43c7d4c806ea170ebfdc88cff45ded2151be5c221",
+      "bench/protocol/common.hpp": "4ba1dd6c49114f0886351827e9431f9ac7ff57fa16bf53a23494c57a5aa048c3",
+      "bench/protocol/cyclone.cpp": "92389b793625e82000b65b9991c7ece363693c18f5c6a2ed97cc1ed4c362e0f6",
+      "bench/protocol/ddsz.zig": "c7961da5f72a96f71a46b0a1f40fce7ddf7a3c3e59cfa3bb0f0cf45d5728fd5d",
+      "bench/protocol/fastdds.cpp": "8b959036bd90dded88cfa3439cdb2649efc33ac641333f7417aedcf8a145e8ed",
+      "bench/protocol/main.cpp": "865e19b5293b90ca2ce13c09aef27205313abd4c20abf13c22e2b6f8d01b6220"
+    },
+    "transport": "UDPv4 loopback; shared memory and data sharing disabled",
+    "max_datagram": 32768,
+    "fragment_size": 31000,
+    "history": "KEEP_ALL, max_samples=32768",
+    "clock": "CLOCK_MONOTONIC; same host",
+    "count": 50000,
+    "latency_count": 2000,
+    "warmup": 500,
+    "repeats": 1
+  },
+  "runs": [
+    {
+      "tx": "ddsz",
+      "rx": "ddsz",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": false,
+      "batched": false,
+      "delivered_per_second": 188601.835165529,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 50000,
+        "bytes": 256,
+        "write_ns": 89067663,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 24877,
+        "lost": 25123,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 131902216,
+        "bytes": 256
+      },
+      "logs": "205-ddsz-ddsz-pub-256-0-0",
+      "repeat": 0
+    },
+    {
+      "tx": "fastdds",
+      "rx": "fastdds",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": false,
+      "batched": false,
+      "delivered_per_second": 145814.89652233338,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 50000,
+        "bytes": 256,
+        "write_ns": 267838428,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "sub",
+        "received": 39096,
+        "lost": 10904,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 268120754,
+        "bytes": 256
+      },
+      "logs": "205-fastdds-fastdds-pub-256-0-0",
+      "repeat": 0
+    },
+    {
+      "tx": "cyclone",
+      "rx": "cyclone",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": false,
+      "batched": false,
+      "delivered_per_second": 285026.8888096312,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 50000,
+        "bytes": 256,
+        "write_ns": 173526420,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "sub",
+        "received": 50000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 175422046,
+        "bytes": 256
+      },
+      "logs": "205-cyclone-cyclone-pub-256-0-0",
+      "repeat": 0
+    },
+    {
+      "tx": "ddsz",
+      "rx": "ddsz",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": false,
+      "batched": true,
+      "delivered_per_second": 88895.10372259798,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 50000,
+        "bytes": 256,
+        "write_ns": 5306081,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 16160,
+        "lost": 33840,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 181787290,
+        "bytes": 256
+      },
+      "logs": "205-ddsz-ddsz-pub-256-0-1",
+      "repeat": 0
+    },
+    {
+      "tx": "fastdds",
+      "rx": "fastdds",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": false,
+      "batched": true,
+      "delivered_per_second": 125847.65756848006,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 50000,
+        "bytes": 256,
+        "write_ns": 231464010,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "sub",
+        "received": 40322,
+        "lost": 9678,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 320403262,
+        "bytes": 256
+      },
+      "logs": "205-fastdds-fastdds-pub-256-0-1",
+      "repeat": 0
+    },
+    {
+      "tx": "cyclone",
+      "rx": "cyclone",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": false,
+      "batched": true,
+      "delivered_per_second": 549474.1949554664,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 50000,
+        "bytes": 256,
+        "write_ns": 88393332,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "sub",
+        "received": 50000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 90996084,
+        "bytes": 256
+      },
+      "logs": "205-cyclone-cyclone-pub-256-0-1",
+      "repeat": 0
+    },
+    {
+      "tx": "ddsz",
+      "rx": "ddsz",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 11654.968026309665,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 50000,
+        "bytes": 256,
+        "write_ns": 122225367,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 50000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 5,
+        "wrong": 0,
+        "elapsed_ns": 4290016059,
+        "bytes": 256
+      },
+      "logs": "205-ddsz-ddsz-pub-256-1-0",
+      "repeat": 0
+    },
+    {
+      "tx": "fastdds",
+      "rx": "fastdds",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 96840.14893720513,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 50000,
+        "bytes": 256,
+        "write_ns": 513656341,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "sub",
+        "received": 50000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 516314778,
+        "bytes": 256
+      },
+      "logs": "205-fastdds-fastdds-pub-256-1-0",
+      "repeat": 0
+    },
+    {
+      "tx": "cyclone",
+      "rx": "cyclone",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 153008.64244529454,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 50000,
+        "bytes": 256,
+        "write_ns": 326587369,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "sub",
+        "received": 50000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 326778927,
+        "bytes": 256
+      },
+      "logs": "205-cyclone-cyclone-pub-256-1-0",
+      "repeat": 0
+    },
+    {
+      "tx": "ddsz",
+      "rx": "ddsz",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 13395.49330896288,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 50000,
+        "bytes": 256,
+        "write_ns": 171338621,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 50000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 6,
+        "wrong": 0,
+        "elapsed_ns": 3732598632,
+        "bytes": 256
+      },
+      "logs": "205-ddsz-ddsz-pub-256-1-1",
+      "repeat": 0
+    },
+    {
+      "tx": "fastdds",
+      "rx": "fastdds",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 10022.985524270682,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 50000,
+        "bytes": 256,
+        "write_ns": 272001414,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "sub",
+        "received": 50000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 4988533594,
+        "bytes": 256
+      },
+      "logs": "205-fastdds-fastdds-pub-256-1-1",
+      "repeat": 0
+    },
+    {
+      "tx": "cyclone",
+      "rx": "cyclone",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": true,
+      "delivered_per_second": 356332.56198736303,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 50000,
+        "bytes": 256,
+        "write_ns": 140285608,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "sub",
+        "received": 50000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 140318358,
+        "bytes": 256
+      },
+      "logs": "205-cyclone-cyclone-pub-256-1-1",
+      "repeat": 0
+    },
+    {
+      "tx": "ddsz",
+      "rx": "ddsz",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": false,
+      "batched": false,
+      "p50_ns": 419947,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 2000,
+        "bytes": 256,
+        "reliable": false,
+        "p50_ns": 419947,
+        "p99_ns": 6535867,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 2500,
+        "wrong": 0
+      },
+      "logs": "205-ddsz-ddsz-ping-256-0-0",
+      "repeat": 0
+    },
+    {
+      "tx": "fastdds",
+      "rx": "fastdds",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": false,
+      "batched": false,
+      "p50_ns": 24779,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "ping",
+        "count": 2000,
+        "bytes": 256,
+        "reliable": false,
+        "p50_ns": 24779,
+        "p99_ns": 27463,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "pong",
+        "received": 2500,
+        "wrong": 0
+      },
+      "logs": "205-fastdds-fastdds-ping-256-0-0",
+      "repeat": 0
+    },
+    {
+      "tx": "cyclone",
+      "rx": "cyclone",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": false,
+      "batched": false,
+      "p50_ns": 17093,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "ping",
+        "count": 2000,
+        "bytes": 256,
+        "reliable": false,
+        "p50_ns": 17093,
+        "p99_ns": 163918,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pong",
+        "received": 2500,
+        "wrong": 0
+      },
+      "logs": "205-cyclone-cyclone-ping-256-0-0",
+      "repeat": 0
+    },
+    {
+      "tx": "ddsz",
+      "rx": "ddsz",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 620134,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 2000,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 620134,
+        "p99_ns": 6539608,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 2500,
+        "wrong": 0
+      },
+      "logs": "205-ddsz-ddsz-ping-256-1-0",
+      "repeat": 0
+    },
+    {
+      "tx": "fastdds",
+      "rx": "fastdds",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 36381,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "ping",
+        "count": 2000,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 36381,
+        "p99_ns": 43612,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "pong",
+        "received": 2500,
+        "wrong": 0
+      },
+      "logs": "205-fastdds-fastdds-ping-256-1-0",
+      "repeat": 0
+    },
+    {
+      "tx": "cyclone",
+      "rx": "cyclone",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 16250,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "ping",
+        "count": 2000,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 16250,
+        "p99_ns": 37102,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pong",
+        "received": 2500,
+        "wrong": 0
+      },
+      "logs": "205-cyclone-cyclone-ping-256-1-0",
+      "repeat": 0
+    }
+  ]
+}

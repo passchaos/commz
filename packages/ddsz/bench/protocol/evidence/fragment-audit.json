@@ -1,0 +1,70 @@
+{
+  "purpose": "fragmented interoperability without injected loss",
+  "binary_sha256": {
+    "ddsz": "0db6f0ad7587419819604b29c9d420b9ad1f67628fb8f4af1315862678c297a3",
+    "fastdds": "3f3d9a796219533fe870e23b30c742e9a38e061b8fb9f90335d963f20071ee77",
+    "cyclone": "94857caec7f0e2b8850765872aeaab41e27994c1a14fd3580543102e47c93482"
+  },
+  "runs": [
+    {
+      "tx": "ddsz",
+      "rx": "fastdds",
+      "workload": "pub",
+      "payload": 65536,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 21897.530505997187,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 8,
+        "bytes": 65536,
+        "write_ns": 333514,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "sub",
+        "received": 8,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 365338,
+        "bytes": 65536
+      },
+      "logs": "220-ddsz-fastdds-pub-65536-1-0-no-loss"
+    },
+    {
+      "tx": "ddsz",
+      "rx": "cyclone",
+      "workload": "pub",
+      "payload": 65536,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 2286.7975743938127,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 8,
+        "bytes": 65536,
+        "write_ns": 314439,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "sub",
+        "received": 8,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 3498342,
+        "bytes": 65536
+      },
+      "logs": "221-ddsz-cyclone-pub-65536-1-0-no-loss"
+    }
+  ]
+}

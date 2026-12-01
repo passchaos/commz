@@ -1,0 +1,16 @@
+{
+  "writers": [
+    2,
+    4
+  ],
+  "total_samples": 4000,
+  "payload": 256,
+  "reliable": true,
+  "batched": true,
+  "attempts": 12,
+  "binary_sha256": {
+    "ddsz": "624061133b93acb47a7e8bcaea8ee22ca6535f526f5696abda74b067854f8e0b",
+    "fastdds": "ad8dd90e8646c52f762ce187b1432f03e571eff7982a546412a8d26757612595",
+    "cyclone": "24c68deedc823b45a8c70163cfeb82cab1f5b532b1cddc903bc053b1cb836ab4"
+  }
+}

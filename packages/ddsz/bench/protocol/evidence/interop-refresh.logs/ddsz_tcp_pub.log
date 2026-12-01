@@ -1,0 +1,9 @@
+ddsz participant 5a5ac737eb7c17850c27070e id=36 domain=184 local={ 192, 168, 212, 103 } tcp=60000
+matched readers=0 seq=0
+matched readers=0 seq=100
+matched readers=1 seq=169
+matched readers=1 seq=237
+matched readers=1 seq=304
+matched readers=1 seq=372
+matched readers=0 seq=440
+done seq=536 matched=0

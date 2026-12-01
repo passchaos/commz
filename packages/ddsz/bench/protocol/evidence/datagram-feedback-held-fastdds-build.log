@@ -1,0 +1,3 @@
+[ 33%] Building CXX object CMakeFiles/fastdds-protocol.dir/main.cpp.o
+[ 66%] Linking CXX executable fastdds-protocol
+[100%] Built target fastdds-protocol

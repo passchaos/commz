@@ -1,0 +1,16 @@
+diff --git a/src/dds/participant.zig b/src/dds/participant.zig
+index 52c0cbd..bc42aa6 100644
+--- a/src/dds/participant.zig
++++ b/src/dds/participant.zig
+@@ -1812,6 +1812,11 @@ pub const Participant = struct {
+         const spin_ns: i64 = @intCast(@min(self.config.spin_us, 1_000_000_000) * 1000);
+         var idle_since = types.monotonicNanos();
+         while (self.running.load(.acquire)) {
++            if (self.appPollingActive(types.monotonicNanos())) {
++                self.step(50) catch {};
++                idle_since = types.monotonicNanos();
++                continue;
++            }
+             if (self.drainAll()) {
+                 idle_since = types.monotonicNanos();
+                 continue;

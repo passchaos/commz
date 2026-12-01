@@ -1,0 +1,16 @@
+{
+  "checks": [
+    {
+      "check": "reactor-final-ping",
+      "attempts": 80,
+      "failures": 0,
+      "output": "bench/protocol/evidence/reactor-final-ping.json"
+    },
+    {
+      "check": "reactor-final-throughput",
+      "attempts": 48,
+      "failures": 0,
+      "output": "bench/protocol/evidence/reactor-final-throughput.json"
+    }
+  ]
+}

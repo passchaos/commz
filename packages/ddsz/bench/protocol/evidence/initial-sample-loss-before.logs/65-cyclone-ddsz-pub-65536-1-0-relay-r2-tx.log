@@ -1,0 +1,2 @@
+{"ready":true,"engine":"cyclonedds-0.10.5","role":"pub"}
+{"engine":"cyclonedds-0.10.5","role":"pub","written":16,"bytes":65536,"write_ns":22139253,"acked":true,"errors":0}

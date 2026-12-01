@@ -1,0 +1,107 @@
+test-heartbeats
++- run test 4 pass, 6 fail (10 total)
+error: 'dds.participant.test.heartbeat emission user count advances without new DATA' failed:
+       heartbeat emission user: unchanged sequence produced counts 2147483647, 2147483647
+       expected 1, found 2147483647
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x14eabbf in expectEqualInner__anon_44822 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x14eb253 in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/writer/heartbeat_tests.zig:50:5: 0x14eb2cf in verify__anon_43690 (test)
+           try std.testing.expectEqual(@as(i32, 1), first);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:712:5: 0x1aae647 in test.heartbeat emission user count advances without new DATA (test)
+           try heartbeat_tests.verify(Participant, emitHeartbeatForTest, .user);
+           ^
+error: 'dds.participant.test.heartbeat emission fragment count advances for the same sample' failed:
+       heartbeat emission fragment: unchanged sequence produced counts 2147483647, 2147483647
+       expected 1, found 2147483647
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x14eabbf in expectEqualInner__anon_44822 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x14eb253 in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/writer/heartbeat_tests.zig:50:5: 0x14eb2cf in verify__anon_43690 (test)
+           try std.testing.expectEqual(@as(i32, 1), first);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:715:5: 0x1aae5df in test.heartbeat emission fragment count advances for the same sample (test)
+           try heartbeat_tests.verify(Participant, emitHeartbeatForTest, .fragment);
+           ^
+error: 'dds.participant.test.heartbeat emission SEDP starts at a fresh count' failed:
+       heartbeat emission sedp: unchanged sequence produced counts 0, 1
+       expected 1, found 0
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x14eabbf in expectEqualInner__anon_44822 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x14eb253 in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/writer/heartbeat_tests.zig:50:5: 0x14eb2cf in verify__anon_43690 (test)
+           try std.testing.expectEqual(@as(i32, 1), first);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:718:5: 0x1aae577 in test.heartbeat emission SEDP starts at a fresh count (test)
+           try heartbeat_tests.verify(Participant, emitHeartbeatForTest, .sedp);
+           ^
+error: 'dds.participant.test.heartbeat emission TypeLookup requests advance on retry' failed:
+       heartbeat emission lookup_request: unchanged sequence produced counts 5, 5
+       expected 1, found 5
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x14eabbf in expectEqualInner__anon_44822 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x14eb253 in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/writer/heartbeat_tests.zig:50:5: 0x14eb2cf in verify__anon_43690 (test)
+           try std.testing.expectEqual(@as(i32, 1), first);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:721:5: 0x1aae50f in test.heartbeat emission TypeLookup requests advance on retry (test)
+           try heartbeat_tests.verify(Participant, emitHeartbeatForTest, .lookup_request);
+           ^
+error: 'dds.participant.test.heartbeat emission TypeLookup replies advance on retry' failed:
+       heartbeat emission lookup_reply: unchanged sequence produced counts 5, 5
+       expected 1, found 5
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x14eabbf in expectEqualInner__anon_44822 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x14eb253 in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/writer/heartbeat_tests.zig:50:5: 0x14eb2cf in verify__anon_43690 (test)
+           try std.testing.expectEqual(@as(i32, 1), first);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:724:5: 0x1aad66f in test.heartbeat emission TypeLookup replies advance on retry (test)
+           try heartbeat_tests.verify(Participant, emitHeartbeatForTest, .lookup_reply);
+           ^
+error: 'dds.participant.test.heartbeat emission discovery-server SPDP advances on retry' failed:
+       heartbeat emission server_spdp: unchanged sequence produced counts 5, 5
+       expected 1, found 5
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x14eabbf in expectEqualInner__anon_44822 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x14eb253 in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/writer/heartbeat_tests.zig:50:5: 0x14eb2cf in verify__anon_43690 (test)
+           try std.testing.expectEqual(@as(i32, 1), first);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:727:5: 0x14eb77b in test.heartbeat emission discovery-server SPDP advances on retry (test)
+           try heartbeat_tests.verify(Participant, emitHeartbeatForTest, .server_spdp);
+           ^
+failed command: ./.zig-cache/o/92c5e1adac7323ba4609a83d008c06b7/test --cache-dir=./.zig-cache --seed=0x61b23604 --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 4/10 tests passed (6 failed)
+test-heartbeats transitive failure
++- run test 4 pass, 6 fail (10 total)
+   +- compile test Debug native cached 18ms MaxRSS:34M
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 8ms MaxRSS:34M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 8ms MaxRSS:34M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/977fbb5ecb9a7360653a85893d8507c4/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x61b23604 -Z0b681faef21ad952 test-heartbeats --summary all

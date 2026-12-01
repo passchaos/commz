@@ -1,0 +1,11 @@
+module oracle {
+  @mutable
+  struct MutableSample {
+    unsigned long id;
+    unsigned long value;
+  };
+  @final
+  struct Holder {
+    MutableSample inner;
+  };
+};

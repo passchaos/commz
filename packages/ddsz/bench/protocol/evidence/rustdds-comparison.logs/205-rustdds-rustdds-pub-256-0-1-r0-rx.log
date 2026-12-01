@@ -1,0 +1,2 @@
+{"ready":true,"engine":"rustdds","role":"sub","reliable":false}
+{"engine":"rustdds","role":"sub","received":35621,"lost":14379,"duplicates":0,"late":0,"wrong":0,"elapsed_ns":113505610,"bytes":256}

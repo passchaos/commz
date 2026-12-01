@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+project(ddsz_protocol_bench LANGUAGES C CXX)
+find_package(fastdds 3 REQUIRED)
+add_executable(fastdds-protocol main.cpp fastdds.cpp)
+target_compile_features(fastdds-protocol PRIVATE cxx_std_17)
+target_link_libraries(fastdds-protocol PRIVATE fastdds)

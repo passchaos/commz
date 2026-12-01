@@ -1,0 +1,4 @@
+struct UnboundedSample {
+  unsigned long key;
+  string name;
+};

@@ -1,0 +1,48 @@
+EF
+======================================================================
+ERROR: test_pong_remains_alive_until_sender_validates_final_reply (__main__.ActorLifetimeTests.test_pong_remains_alive_until_sender_validates_final_reply)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/nav_env/project-z/ddsz/bench/protocol/benchmark_tests.py", line 50, in test_pong_remains_alive_until_sender_validates_final_reply
+    self.probe(False)
+  File "/nav_env/project-z/ddsz/bench/protocol/benchmark_tests.py", line 42, in probe
+    row = run_pair({'probe': actor}, 'probe', 'probe', 'ping', 0,
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/nav_env/project-z/ddsz/bench/protocol/benchmark.py", line 69, in run_pair
+    if sender.returncode or receiver.returncode:raise RuntimeError('peer failed '+key+'\n'+tx_text+'\n'+rx_text)
+                                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+RuntimeError: peer failed 0-probe-probe-ping-256-1-0
+{"ready": true, "role": "ping"}
+pong closed before final reply validation
+
+{"ready": true, "role": "pong"}
+
+
+======================================================================
+FAIL: test_sender_failure_releases_pong_and_preserves_both_logs (__main__.ActorLifetimeTests.test_sender_failure_releases_pong_and_preserves_both_logs)
+----------------------------------------------------------------------
+RuntimeError: peer failed 0-probe-probe-ping-256-1-0
+{"ready": true, "role": "ping"}
+pong closed before final reply validation
+
+{"ready": true, "role": "pong"}
+
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/nav_env/project-z/ddsz/bench/protocol/benchmark_tests.py", line 53, in test_sender_failure_releases_pong_and_preserves_both_logs
+    self.probe(True)
+  File "/nav_env/project-z/ddsz/bench/protocol/benchmark_tests.py", line 38, in probe
+    with self.assertRaisesRegex(RuntimeError, 'sender validation failed'):
+AssertionError: "sender validation failed" does not match "peer failed 0-probe-probe-ping-256-1-0
+{"ready": true, "role": "ping"}
+pong closed before final reply validation
+
+{"ready": true, "role": "pong"}
+"
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.157s
+
+FAILED (failures=1, errors=1)

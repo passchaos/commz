@@ -1,0 +1,7 @@
+module demo {
+  @appendable
+  struct Evolved {
+    long first;
+    @default(9) long second;
+  };
+};

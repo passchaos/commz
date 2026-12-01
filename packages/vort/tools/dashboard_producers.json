@@ -1,0 +1,1094 @@
+{
+  "allow_missing": {
+    "contains": [],
+    "exact": []
+  },
+  "artifact_metadata": {
+    "vort-br-static-dictionary-candidate-upstream-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-upstream-smoke"
+    },
+    "vort-br-static-dictionary-candidates-upstream.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-upstream-smoke"
+    },
+    "vort-br-static-dictionary-candidates-upstream.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-upstream-smoke"
+    },
+    "vort-br-static-dictionary-candidates-upstream4096.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream4096 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream4096.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream4096 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-12223-13247.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-12223-13247 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-12223-13247.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-12223-13247 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-13247-14271.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-13247-14271 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-13247-14271.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-13247-14271 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-14271-15295.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-14271-15295 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-14271-15295.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-14271-15295 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-15295-16319.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-15295-16319 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-15295-16319.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-15295-16319 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-16319-17343.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-16319-17343 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-16319-17343.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-16319-17343 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-17343-18367.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-17343-18367 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-17343-18367.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-17343-18367 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-18367-19391.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-18367-19391 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-18367-19391.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-18367-19391 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-19391-20415.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-19391-20415 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-19391-20415.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-19391-20415 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-20415-21439.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-20415-21439 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-20415-21439.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-20415-21439 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-21439-22463.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-21439-22463 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-21439-22463.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-21439-22463 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-22463-23487.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-22463-23487 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-22463-23487.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-22463-23487 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-23487-tail.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-23487-tail -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream4096-23487-tail.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream4096-23487-tail -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream2048.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream2048 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream2048.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream2048 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-6137-7161.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-6137-7161 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-6137-7161.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-6137-7161 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-7161-8185.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-7161-8185 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-7161-8185.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-7161-8185 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-8185-9209.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-8185-9209 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-8185-9209.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-8185-9209 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-9209-10233.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-9209-10233 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-9209-10233.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-9209-10233 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-10233-11257.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-10233-11257 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-10233-11257.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-10233-11257 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-11257-12281.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-11257-12281 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-11257-12281.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-11257-12281 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-12281-tail.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-12281-tail -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream2048-12281-tail.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream2048-12281-tail -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream1024.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream1024 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream1024.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream1024 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream128.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream128 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream128.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream128 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream256.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream256 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream256.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream256 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream512.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream512 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream512.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream512 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream80.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream80 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates-upstream80.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-upstream80 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-candidates.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-smoke"
+    },
+    "vort-br-static-dictionary-candidates.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-candidate-report-smoke"
+    },
+    "vort-br-static-dictionary-node-probe-full.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-full"
+    },
+    "vort-br-static-dictionary-node-probe-full.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-full"
+    },
+    "vort-br-static-dictionary-node-probe-upstream.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream"
+    },
+    "vort-br-static-dictionary-node-probe-upstream.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-0-1024.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-0-1024 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-0-1024.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-0-1024 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-1024-2048.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-1024-2048 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-1024-2048.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-1024-2048 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-2048-3072.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-2048-3072 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-2048-3072.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-2048-3072 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-3072-4096.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-3072-4096 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-3072-4096.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-3072-4096 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-6144-tail.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-6144-tail -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-6144-tail.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-6144-tail -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-5120-6144.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-5120-6144 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-5120-6144.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-5120-6144 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-4096-5120.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-4096-5120 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream1024-4096-5120.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream1024-4096-5120 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream128.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream128 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream128.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream128 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream256.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream256 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream256.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream256 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream512.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream512 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream512.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream512 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream80.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream80 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-upstream80.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-upstream80 -- --brotli-common-dir <path>"
+    },
+    "vort-br-static-dictionary-node-probe-wide.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-wide"
+    },
+    "vort-br-static-dictionary-node-probe-wide.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe-wide"
+    },
+    "vort-br-static-dictionary-node-probe.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe"
+    },
+    "vort-br-static-dictionary-node-probe.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-node-probe"
+    },
+    "vort-br-static-dictionary-report-negative-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-report-negative-smoke"
+    },
+    "vort-br-static-dictionary-report.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-br-static-dictionary-report-smoke"
+    },
+    "vort-br-static-dictionary-report.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-report-smoke"
+    },
+    "vort-br-static-dictionary-report.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-br-static-dictionary-report-smoke"
+    },
+    "vort-br-static-dictionary-source-audit-negative-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-source-audit-negative-smoke"
+    },
+    "vort-br-static-dictionary-source-audit.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-br-static-dictionary-source-audit"
+    },
+    "vort-checksum-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-checksum-bench-gate"
+    },
+    "vort-chunk-cursor-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-chunk-cursor-bench-gate"
+    },
+    "vort-chunked-zlib-bench-report-repeat3.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-chunked-zlib-bench-report-gate"
+    },
+    "vort-chunked-zlib-bench-report.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-chunked-zlib-bench-report-csv"
+    },
+    "vort-chunked-zlib-bench-report.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-chunked-zlib-bench-report-dashboard"
+    },
+    "vort-dashboard-category-negative-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-dashboard-category-negative-smoke"
+    },
+    "vort-dashboard-config-index-negative-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-dashboard-config-index-negative-smoke"
+    },
+    "vort-dashboard-config-index-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-dashboard-config-index-smoke"
+    },
+    "vort-dashboard-index.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-dashboard-index"
+    },
+    "vort-dashboard-index.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-dashboard-index"
+    },
+    "vort-dashboard-producers-negative-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-dashboard-producers-negative-smoke"
+    },
+    "vort-dashboard-producers-required-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-dashboard-producers-required-smoke"
+    },
+    "vort-dashboard-strict-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-dashboard-strict-dashboard"
+    },
+    "vort-dashboard-strict-smoke.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-dashboard-strict-dashboard"
+    },
+    "vort-deflate-chunked-huffman-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-deflate-chunked-huffman-bench-gate"
+    },
+    "vort-deflate-decode-stage-report-repeat3.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-deflate-decode-stage-report-csv-repeat3"
+    },
+    "vort-deflate-decode-stage-report.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-deflate-decode-stage-report-csv"
+    },
+    "vort-deflate-decode-stage-report.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-deflate-decode-stage-report-dashboard"
+    },
+    "vort-deflate-decode-stage-report.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-deflate-decode-stage-report-dashboard"
+    },
+    "vort-deflate-dynamic-decode-profile.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-deflate-dynamic-decode-profile-csv"
+    },
+    "vort-deflate-extra-bits-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-deflate-extra-bits-bench-gate"
+    },
+    "vort-deflate-huffman-build-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-deflate-huffman-build-bench-gate"
+    },
+    "vort-deflate-huffman-lookup-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-deflate-huffman-lookup-bench-gate"
+    },
+    "vort-deflate-match-copy-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-deflate-match-copy-bench-gate"
+    },
+    "vort-deflate-wrapper-fuzz-corpus.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-deflate-wrapper-fuzz-corpus-dashboard"
+    },
+    "vort-deflate-wrapper-fuzz-corpus.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-deflate-wrapper-fuzz-corpus-dashboard"
+    },
+    "vort-dictionary-corpus-dashboard.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-dictionary-corpus-dashboard"
+    },
+    "vort-dictionary-decode-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-dictionary-decode-bench-gate"
+    },
+    "vort-dictionary-deflate-report.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-dictionary-deflate-report-csv"
+    },
+    "vort-dictionary-deflate-report.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-dictionary-deflate-report-dashboard"
+    },
+    "vort-dynamic-plan-builtins-report.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-dynamic-plan-builtins-report-csv"
+    },
+    "vort-dynamic-plan-report.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-dynamic-plan-report-csv"
+    },
+    "vort-file-corpus-standard-dashboard.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-file-corpus-standard-dashboard"
+    },
+    "vort-file-corpus-standard-full-dashboard.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-file-corpus-standard-full-dashboard"
+    },
+    "vort-fuzz-corpus-coverage-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-fuzz-corpus-coverage-smoke"
+    },
+    "vort-header-inspect-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-header-inspect-dashboard"
+    },
+    "vort-header-inspect-smoke.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-header-inspect-dashboard"
+    },
+    "vort-huffman-length-report.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-huffman-length-report-dashboard"
+    },
+    "vort-huffman-length-report.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-huffman-length-report-dashboard"
+    },
+    "vort-level-report.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-level-report-csv"
+    },
+    "vort-level-report.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-level-report-dashboard"
+    },
+    "vort-native-allocation-negative-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-native-allocation-negative-smoke"
+    },
+    "vort-native-allocation-report.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-native-allocation-report-dashboard"
+    },
+    "vort-native-allocation-report.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-native-allocation-report-dashboard"
+    },
+    "vort-native-allocation-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-native-allocation-smoke"
+    },
+    "vort-native-codec-probes.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-native-codec-probes-dashboard"
+    },
+    "vort-native-codec-probes.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-native-codec-probes-dashboard"
+    },
+    "vort-native-fuzz-corpus-coverage-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-native-fuzz-corpus-coverage-smoke"
+    },
+    "vort-native-fuzz-corpus.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-native-fuzz-corpus-dashboard"
+    },
+    "vort-native-fuzz-corpus.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-native-fuzz-corpus-dashboard"
+    },
+    "vort-native-library-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-native-library-bench-gate"
+    },
+    "vort-native-parallel-dashboard.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-native-parallel-dashboard"
+    },
+    "vort-native-thread-pool-full-dashboard.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-native-thread-pool-full-dashboard"
+    },
+    "vort-native-tier-range-bench-gate.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-native-tier-range-bench-gate"
+    },
+    "vort-native-tier-range-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-native-tier-range-bench-gate"
+    },
+    "vort-native-tier-range-corpus-bench-gate.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-native-tier-range-corpus-bench-gate"
+    },
+    "vort-native-tier-range-corpus-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-native-tier-range-corpus-bench-gate"
+    },
+    "vort-native-tier-range-corpus-discovery.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-native-tier-range-corpus-bench-gate"
+    },
+    "vort-native-tier-range-files-bench-gate.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-native-tier-range-files-bench-gate"
+    },
+    "vort-native-tier-range-files-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-native-tier-range-files-bench-gate"
+    },
+    "vort-png-scanline-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-png-scanline-bench-gate"
+    },
+    "vort-png-scratch-report.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-png-scratch-report-dashboard"
+    },
+    "vort-png-scratch-report.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-png-scratch-report-dashboard"
+    },
+    "vort-png-streaming-zlib-bench-report-repeat3.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-png-streaming-zlib-bench-report-gate"
+    },
+    "vort-python-zlib-diff-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-python-zlib-diff-dashboard"
+    },
+    "vort-rust-deflate-benchmark-summary-repeat3.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-rust-deflate-benchmark-summary-repeat3"
+    },
+    "vort-rust-deflate-benchmark-summary.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-rust-deflate-benchmark-summary"
+    },
+    "vort-rust-deflate-decode-bench-repeat3.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-rust-deflate-bench-csv-repeat3"
+    },
+    "vort-rust-deflate-decode-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-rust-deflate-bench-csv"
+    },
+    "vort-rust-deflate-encode-bench-repeat3.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-rust-deflate-encode-bench-csv-repeat3"
+    },
+    "vort-rust-deflate-encode-bench.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-rust-deflate-encode-bench-csv"
+    },
+    "vort-sidecar-corrupt-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-sidecar-corrupt-dashboard"
+    },
+    "vort-sidecar-corrupt-smoke.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-sidecar-corrupt-dashboard"
+    },
+    "vort-standard-corpus-dashboard.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-standard-corpus-dashboard"
+    },
+    "vort-standard-corpus-full-dashboard.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-standard-corpus-full-dashboard"
+    },
+    "vort-standard-multi-corpus-dashboard.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-standard-multi-corpus-dashboard"
+    },
+    "vort-standard-multi-corpus-full-dashboard.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build -Doptimize=ReleaseFast run-standard-multi-corpus-full-dashboard"
+    },
+    "vort-validation-json-docs-negative-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-validation-json-docs-negative-smoke"
+    },
+    "vort-validation-json-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-validation-json-dashboard"
+    },
+    "vort-zlib-relaxed-report-gate.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-zlib-relaxed-report-gate"
+    },
+    "vort-zlib-relaxed-report.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-zlib-relaxed-report-gate"
+    },
+    "vort-zlib-relaxed-report.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-zlib-relaxed-report-gate"
+    },
+    "vort-zstd-compare-block-sweep-gate.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-zstd-compare-block-sweep-gate"
+    },
+    "vort-zstd-compare-block-sweep-releasefast-gate.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-zstd-compare-block-sweep-releasefast-gate"
+    },
+    "vort-zstd-compare-block-sweep-releasefast.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-zstd-compare-block-sweep-releasefast-gate"
+    },
+    "vort-zstd-compare-block-sweep-releasefast.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-zstd-compare-block-sweep-releasefast-gate"
+    },
+    "vort-zstd-compare-block-sweep.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-zstd-compare-block-sweep-gate"
+    },
+    "vort-zstd-compare-block-sweep.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-zstd-compare-block-sweep-gate"
+    },
+    "vort-zstd-compare-gate.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-zstd-compare-gate"
+    },
+    "vort-zstd-compare-standard-gate.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-zstd-compare-standard-gate"
+    },
+    "vort-zstd-compare-standard-releasefast-gate.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-zstd-compare-standard-releasefast-gate"
+    },
+    "vort-zstd-compare-standard-releasefast.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-zstd-compare-standard-releasefast-gate"
+    },
+    "vort-zstd-compare-standard-releasefast.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-zstd-compare-standard-releasefast-gate"
+    },
+    "vort-zstd-compare-standard.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-zstd-compare-standard-gate"
+    },
+    "vort-zstd-compare-standard.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-zstd-compare-standard-gate"
+    },
+    "vort-zstd-compare.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-zstd-compare-gate"
+    },
+    "vort-zstd-compare.md": {
+      "expected_format": "md",
+      "smoke_gate": "zig build run-zstd-compare-gate"
+    },
+    "vort-lz4-native-stream-summary.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-lz4-native-summary-dashboard"
+    },
+    "vort-zstd-native-stream-summary.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-zstd-native-summary-dashboard"
+    },
+    "vort-native-summary-error-dashboard.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-native-summary-error-dashboard"
+    },
+    "vort-native-summary-error-negative-smoke.json": {
+      "expected_format": "json",
+      "smoke_gate": "zig build run-native-summary-error-negative-smoke"
+    },
+    "vort-snappy-report.csv": {
+      "expected_format": "csv",
+      "smoke_gate": "zig build run-snappy-report-gate"
+    }
+  },
+  "contains": [
+    {
+      "match": "native-parallel",
+      "producer_step": "zig build -Doptimize=ReleaseFast bench-native-parallel"
+    },
+    {
+      "match": "path-dashboard",
+      "producer_step": "zig build -Doptimize=ReleaseFast run-file-corpus-dashboard -- <paths>"
+    },
+    {
+      "match": "tar-dashboard",
+      "producer_step": "zig build -Doptimize=ReleaseFast run-standard-corpus-report -- --paths <tar>"
+    },
+    {
+      "match": "br-static-dictionary-candidates-upstream8192",
+      "producer_step": "python3 tools/br_static_dictionary_candidate_report.py --source-limit 8192 --brotli-common-dir <path> --json <out.json> --markdown <out.md>"
+    },
+    {
+      "match": "br-static-dictionary-node-probe-upstream8192",
+      "producer_step": "python3 tools/br_static_dictionary_node_probe.py <vort-cli> --candidates zig-out/vort-br-static-dictionary-candidates-upstream8192.json --start-index <n> --limit 1024 --json <out.json> --markdown <out.md> --require-vort-ok"
+    },
+    {
+      "match": "br-static-dictionary-source-audit-current",
+      "producer_step": "python3 tools/br_static_dictionary_source_audit.py --brotli-common-dir <path> --summary zig-out/vort-br-static-dictionary-source-audit-current.json --generated-zig zig-out/vort-br-static-dictionary-generated-current.zig"
+    },
+    {
+      "match": "dashboard-index-summary-fields",
+      "producer_step": "python3 tools/dashboard_index.py --output zig-out/vort-dashboard-index-summary-fields.md --manifest zig-out/vort-dashboard-index-summary-fields.json"
+    },
+    {
+      "match": "dashboard-index-lz4-summary",
+      "producer_step": "python3 tools/dashboard_index.py --output zig-out/vort-dashboard-index-lz4-summary.md --manifest zig-out/vort-dashboard-index-lz4-summary.json"
+    }
+  ],
+  "exact": {
+    "vort-br-static-dictionary-candidate-upstream-smoke.json": "zig build run-br-static-dictionary-candidate-upstream-smoke",
+    "vort-br-static-dictionary-candidates-upstream.json": "zig build run-br-static-dictionary-candidate-upstream-smoke",
+    "vort-br-static-dictionary-candidates-upstream.md": "zig build run-br-static-dictionary-candidate-upstream-smoke",
+    "vort-br-static-dictionary-candidates-upstream4096.json": "zig build run-br-static-dictionary-candidate-report-upstream4096 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream4096.md": "zig build run-br-static-dictionary-candidate-report-upstream4096 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-12223-13247.json": "zig build run-br-static-dictionary-node-probe-upstream4096-12223-13247 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-12223-13247.md": "zig build run-br-static-dictionary-node-probe-upstream4096-12223-13247 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-13247-14271.json": "zig build run-br-static-dictionary-node-probe-upstream4096-13247-14271 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-13247-14271.md": "zig build run-br-static-dictionary-node-probe-upstream4096-13247-14271 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-14271-15295.json": "zig build run-br-static-dictionary-node-probe-upstream4096-14271-15295 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-14271-15295.md": "zig build run-br-static-dictionary-node-probe-upstream4096-14271-15295 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-15295-16319.json": "zig build run-br-static-dictionary-node-probe-upstream4096-15295-16319 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-15295-16319.md": "zig build run-br-static-dictionary-node-probe-upstream4096-15295-16319 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-16319-17343.json": "zig build run-br-static-dictionary-node-probe-upstream4096-16319-17343 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-16319-17343.md": "zig build run-br-static-dictionary-node-probe-upstream4096-16319-17343 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-17343-18367.json": "zig build run-br-static-dictionary-node-probe-upstream4096-17343-18367 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-17343-18367.md": "zig build run-br-static-dictionary-node-probe-upstream4096-17343-18367 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-18367-19391.json": "zig build run-br-static-dictionary-node-probe-upstream4096-18367-19391 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-18367-19391.md": "zig build run-br-static-dictionary-node-probe-upstream4096-18367-19391 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-19391-20415.json": "zig build run-br-static-dictionary-node-probe-upstream4096-19391-20415 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-19391-20415.md": "zig build run-br-static-dictionary-node-probe-upstream4096-19391-20415 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-20415-21439.json": "zig build run-br-static-dictionary-node-probe-upstream4096-20415-21439 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-20415-21439.md": "zig build run-br-static-dictionary-node-probe-upstream4096-20415-21439 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-21439-22463.json": "zig build run-br-static-dictionary-node-probe-upstream4096-21439-22463 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-21439-22463.md": "zig build run-br-static-dictionary-node-probe-upstream4096-21439-22463 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-22463-23487.json": "zig build run-br-static-dictionary-node-probe-upstream4096-22463-23487 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-22463-23487.md": "zig build run-br-static-dictionary-node-probe-upstream4096-22463-23487 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-23487-tail.json": "zig build run-br-static-dictionary-node-probe-upstream4096-23487-tail -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream4096-23487-tail.md": "zig build run-br-static-dictionary-node-probe-upstream4096-23487-tail -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream2048.json": "zig build run-br-static-dictionary-candidate-report-upstream2048 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream2048.md": "zig build run-br-static-dictionary-candidate-report-upstream2048 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-6137-7161.json": "zig build run-br-static-dictionary-node-probe-upstream2048-6137-7161 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-6137-7161.md": "zig build run-br-static-dictionary-node-probe-upstream2048-6137-7161 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-7161-8185.json": "zig build run-br-static-dictionary-node-probe-upstream2048-7161-8185 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-7161-8185.md": "zig build run-br-static-dictionary-node-probe-upstream2048-7161-8185 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-8185-9209.json": "zig build run-br-static-dictionary-node-probe-upstream2048-8185-9209 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-8185-9209.md": "zig build run-br-static-dictionary-node-probe-upstream2048-8185-9209 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-9209-10233.json": "zig build run-br-static-dictionary-node-probe-upstream2048-9209-10233 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-9209-10233.md": "zig build run-br-static-dictionary-node-probe-upstream2048-9209-10233 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-10233-11257.json": "zig build run-br-static-dictionary-node-probe-upstream2048-10233-11257 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-10233-11257.md": "zig build run-br-static-dictionary-node-probe-upstream2048-10233-11257 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-11257-12281.json": "zig build run-br-static-dictionary-node-probe-upstream2048-11257-12281 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-11257-12281.md": "zig build run-br-static-dictionary-node-probe-upstream2048-11257-12281 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-12281-tail.json": "zig build run-br-static-dictionary-node-probe-upstream2048-12281-tail -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream2048-12281-tail.md": "zig build run-br-static-dictionary-node-probe-upstream2048-12281-tail -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream1024.json": "zig build run-br-static-dictionary-candidate-report-upstream1024 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream1024.md": "zig build run-br-static-dictionary-candidate-report-upstream1024 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream128.json": "zig build run-br-static-dictionary-candidate-report-upstream128 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream128.md": "zig build run-br-static-dictionary-candidate-report-upstream128 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream256.json": "zig build run-br-static-dictionary-candidate-report-upstream256 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream256.md": "zig build run-br-static-dictionary-candidate-report-upstream256 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream512.json": "zig build run-br-static-dictionary-candidate-report-upstream512 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream512.md": "zig build run-br-static-dictionary-candidate-report-upstream512 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream80.json": "zig build run-br-static-dictionary-candidate-report-upstream80 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates-upstream80.md": "zig build run-br-static-dictionary-candidate-report-upstream80 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-candidates.json": "zig build run-br-static-dictionary-candidate-report",
+    "vort-br-static-dictionary-candidates.md": "zig build run-br-static-dictionary-candidate-report",
+    "vort-br-static-dictionary-node-probe-full.json": "zig build run-br-static-dictionary-node-probe-full",
+    "vort-br-static-dictionary-node-probe-full.md": "zig build run-br-static-dictionary-node-probe-full",
+    "vort-br-static-dictionary-node-probe-upstream.json": "zig build run-br-static-dictionary-node-probe-upstream",
+    "vort-br-static-dictionary-node-probe-upstream.md": "zig build run-br-static-dictionary-node-probe-upstream",
+    "vort-br-static-dictionary-node-probe-upstream1024-0-1024.json": "zig build run-br-static-dictionary-node-probe-upstream1024-0-1024 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-0-1024.md": "zig build run-br-static-dictionary-node-probe-upstream1024-0-1024 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-1024-2048.json": "zig build run-br-static-dictionary-node-probe-upstream1024-1024-2048 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-1024-2048.md": "zig build run-br-static-dictionary-node-probe-upstream1024-1024-2048 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-2048-3072.json": "zig build run-br-static-dictionary-node-probe-upstream1024-2048-3072 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-2048-3072.md": "zig build run-br-static-dictionary-node-probe-upstream1024-2048-3072 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-3072-4096.json": "zig build run-br-static-dictionary-node-probe-upstream1024-3072-4096 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-3072-4096.md": "zig build run-br-static-dictionary-node-probe-upstream1024-3072-4096 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-6144-tail.json": "zig build run-br-static-dictionary-node-probe-upstream1024-6144-tail -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-6144-tail.md": "zig build run-br-static-dictionary-node-probe-upstream1024-6144-tail -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-5120-6144.json": "zig build run-br-static-dictionary-node-probe-upstream1024-5120-6144 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-5120-6144.md": "zig build run-br-static-dictionary-node-probe-upstream1024-5120-6144 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-4096-5120.json": "zig build run-br-static-dictionary-node-probe-upstream1024-4096-5120 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream1024-4096-5120.md": "zig build run-br-static-dictionary-node-probe-upstream1024-4096-5120 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream128.json": "zig build run-br-static-dictionary-node-probe-upstream128 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream128.md": "zig build run-br-static-dictionary-node-probe-upstream128 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream256.json": "zig build run-br-static-dictionary-node-probe-upstream256 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream256.md": "zig build run-br-static-dictionary-node-probe-upstream256 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream512.json": "zig build run-br-static-dictionary-node-probe-upstream512 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream512.md": "zig build run-br-static-dictionary-node-probe-upstream512 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream80.json": "zig build run-br-static-dictionary-node-probe-upstream80 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-upstream80.md": "zig build run-br-static-dictionary-node-probe-upstream80 -- --brotli-common-dir <path>",
+    "vort-br-static-dictionary-node-probe-wide.json": "zig build run-br-static-dictionary-node-probe-wide",
+    "vort-br-static-dictionary-node-probe-wide.md": "zig build run-br-static-dictionary-node-probe-wide",
+    "vort-br-static-dictionary-node-probe.json": "zig build run-br-static-dictionary-node-probe",
+    "vort-br-static-dictionary-node-probe.md": "zig build run-br-static-dictionary-node-probe",
+    "vort-br-static-dictionary-report-negative-smoke.json": "zig build run-br-static-dictionary-report-negative-smoke",
+    "vort-br-static-dictionary-report.csv": "zig build run-br-static-dictionary-report-dashboard",
+    "vort-br-static-dictionary-report.json": "zig build run-br-static-dictionary-report-dashboard",
+    "vort-br-static-dictionary-report.md": "zig build run-br-static-dictionary-report-dashboard",
+    "vort-br-static-dictionary-source-audit-negative-smoke.json": "zig build run-br-static-dictionary-source-audit-negative-smoke",
+    "vort-br-static-dictionary-source-audit.json": "zig build run-br-static-dictionary-source-audit",
+    "vort-checksum-bench.csv": "zig build -Doptimize=ReleaseFast run-checksum-bench-gate",
+    "vort-chunk-cursor-bench.csv": "zig build run-chunk-cursor-bench-gate",
+    "vort-chunked-zlib-bench-report-repeat3.csv": "zig build -Doptimize=ReleaseFast run-chunked-zlib-bench-report-gate",
+    "vort-chunked-zlib-bench-report.csv": "zig build -Doptimize=ReleaseFast run-chunked-zlib-bench-report-csv",
+    "vort-chunked-zlib-bench-report.md": "zig build -Doptimize=ReleaseFast run-chunked-zlib-bench-report-dashboard",
+    "vort-dashboard-category-negative-smoke.json": "zig build run-dashboard-category-negative-smoke",
+    "vort-dashboard-config-index-negative-smoke.json": "zig build run-dashboard-config-index-negative-smoke",
+    "vort-dashboard-config-index-smoke.json": "zig build run-dashboard-config-index-smoke",
+    "vort-dashboard-index.json": "zig build run-dashboard-index",
+    "vort-dashboard-index.md": "zig build run-dashboard-index",
+    "vort-dashboard-producers-negative-smoke.json": "zig build run-dashboard-producers-negative-smoke",
+    "vort-dashboard-producers-required-smoke.json": "zig build run-dashboard-producers-required-smoke",
+    "vort-dashboard-strict-smoke.json": "zig build run-dashboard-strict-dashboard",
+    "vort-dashboard-strict-smoke.md": "zig build run-dashboard-strict-dashboard",
+    "vort-deflate-chunked-huffman-bench.csv": "zig build run-deflate-chunked-huffman-bench-gate",
+    "vort-deflate-decode-stage-report-repeat3.csv": "zig build -Doptimize=ReleaseFast run-deflate-decode-stage-report-csv-repeat3",
+    "vort-deflate-decode-stage-report.csv": "zig build run-deflate-decode-stage-report-csv",
+    "vort-deflate-decode-stage-report.json": "zig build run-deflate-decode-stage-report-dashboard",
+    "vort-deflate-decode-stage-report.md": "zig build run-deflate-decode-stage-report-dashboard",
+    "vort-deflate-dynamic-decode-profile.csv": "zig build -Doptimize=ReleaseFast run-deflate-dynamic-decode-profile-csv",
+    "vort-deflate-extra-bits-bench.csv": "zig build run-deflate-extra-bits-bench-gate",
+    "vort-deflate-huffman-build-bench.csv": "zig build run-deflate-huffman-build-bench-gate",
+    "vort-deflate-huffman-lookup-bench.csv": "zig build run-deflate-huffman-lookup-bench-gate",
+    "vort-deflate-match-copy-bench.csv": "zig build run-deflate-match-copy-bench-gate",
+    "vort-deflate-wrapper-fuzz-corpus.json": "zig build run-deflate-wrapper-fuzz-corpus-dashboard",
+    "vort-deflate-wrapper-fuzz-corpus.md": "zig build run-deflate-wrapper-fuzz-corpus-dashboard",
+    "vort-dictionary-corpus-dashboard.md": "zig build -Doptimize=ReleaseFast run-dictionary-corpus-dashboard",
+    "vort-dictionary-decode-bench.csv": "zig build run-dictionary-decode-bench-gate",
+    "vort-dictionary-deflate-report.csv": "zig build run-dictionary-deflate-report-csv",
+    "vort-dictionary-deflate-report.md": "zig build run-dictionary-deflate-report-dashboard",
+    "vort-dynamic-plan-builtins-report.csv": "zig build run-dynamic-plan-builtins-report-csv",
+    "vort-dynamic-plan-report.csv": "zig build run-dynamic-plan-report-csv",
+    "vort-file-corpus-standard-dashboard.md": "zig build -Doptimize=ReleaseFast run-file-corpus-standard-dashboard",
+    "vort-file-corpus-standard-full-dashboard.md": "zig build -Doptimize=ReleaseFast run-file-corpus-standard-full-dashboard",
+    "vort-fuzz-corpus-coverage-smoke.json": "zig build run-fuzz-corpus-coverage-smoke",
+    "vort-header-inspect-smoke.json": "zig build run-header-inspect-dashboard",
+    "vort-header-inspect-smoke.md": "zig build run-header-inspect-dashboard",
+    "vort-huffman-length-report.csv": "zig build run-huffman-length-report-dashboard",
+    "vort-huffman-length-report.md": "zig build run-huffman-length-report-dashboard",
+    "vort-level-report.csv": "zig build run-level-report-csv",
+    "vort-level-report.md": "zig build run-level-report-dashboard",
+    "vort-native-allocation-negative-smoke.json": "zig build run-native-allocation-negative-smoke",
+    "vort-native-allocation-report.json": "zig build run-native-allocation-report-dashboard",
+    "vort-native-allocation-report.md": "zig build run-native-allocation-report-dashboard",
+    "vort-native-allocation-smoke.json": "zig build run-native-allocation-smoke",
+    "vort-native-codec-probes.json": "zig build run-native-codec-probes-dashboard",
+    "vort-native-codec-probes.md": "zig build run-native-codec-probes-dashboard",
+    "vort-native-fuzz-corpus-coverage-smoke.json": "zig build run-native-fuzz-corpus-coverage-smoke",
+    "vort-native-fuzz-corpus.json": "zig build run-native-fuzz-corpus-dashboard",
+    "vort-native-fuzz-corpus.md": "zig build run-native-fuzz-corpus-dashboard",
+    "vort-native-library-bench.csv": "zig build run-native-library-bench-gate",
+    "vort-native-parallel-dashboard.md": "zig build -Doptimize=ReleaseFast run-native-parallel-dashboard",
+    "vort-native-thread-pool-full-dashboard.md": "zig build -Doptimize=ReleaseFast run-native-thread-pool-full-dashboard",
+    "vort-native-tier-range-bench-gate.json": "zig build run-native-tier-range-bench-gate",
+    "vort-native-tier-range-bench.csv": "zig build run-native-tier-range-bench-gate",
+    "vort-native-tier-range-corpus-bench-gate.json": "zig build run-native-tier-range-corpus-bench-gate",
+    "vort-native-tier-range-corpus-bench.csv": "zig build run-native-tier-range-corpus-bench-gate",
+    "vort-native-tier-range-corpus-discovery.json": "zig build run-native-tier-range-corpus-bench-gate",
+    "vort-native-tier-range-files-bench-gate.json": "zig build run-native-tier-range-files-bench-gate",
+    "vort-native-tier-range-files-bench.csv": "zig build run-native-tier-range-files-bench-gate",
+    "vort-png-scanline-bench.csv": "zig build run-png-scanline-bench-gate",
+    "vort-png-scratch-report.json": "zig build run-png-scratch-report-dashboard",
+    "vort-png-scratch-report.md": "zig build run-png-scratch-report-dashboard",
+    "vort-png-streaming-zlib-bench-report-repeat3.csv": "zig build -Doptimize=ReleaseFast run-png-streaming-zlib-bench-report-gate",
+    "vort-python-zlib-diff-smoke.json": "zig build run-python-zlib-diff-dashboard",
+    "vort-rust-deflate-benchmark-summary-repeat3.md": "zig build -Doptimize=ReleaseFast run-rust-deflate-benchmark-summary-repeat3",
+    "vort-rust-deflate-benchmark-summary.md": "zig build -Doptimize=ReleaseFast run-rust-deflate-benchmark-summary",
+    "vort-rust-deflate-decode-bench-repeat3.csv": "zig build -Doptimize=ReleaseFast run-rust-deflate-bench-csv-repeat3",
+    "vort-rust-deflate-decode-bench.csv": "zig build -Doptimize=ReleaseFast run-rust-deflate-bench-csv",
+    "vort-rust-deflate-encode-bench-repeat3.csv": "zig build -Doptimize=ReleaseFast run-rust-deflate-encode-bench-csv-repeat3",
+    "vort-rust-deflate-encode-bench.csv": "zig build -Doptimize=ReleaseFast run-rust-deflate-encode-bench-csv",
+    "vort-sidecar-corrupt-smoke.json": "zig build run-sidecar-corrupt-dashboard",
+    "vort-sidecar-corrupt-smoke.md": "zig build run-sidecar-corrupt-dashboard",
+    "vort-standard-corpus-dashboard.md": "zig build -Doptimize=ReleaseFast run-standard-corpus-dashboard",
+    "vort-standard-corpus-full-dashboard.md": "zig build -Doptimize=ReleaseFast run-standard-corpus-full-dashboard",
+    "vort-standard-multi-corpus-dashboard.md": "zig build -Doptimize=ReleaseFast run-standard-multi-corpus-dashboard",
+    "vort-standard-multi-corpus-full-dashboard.md": "zig build -Doptimize=ReleaseFast run-standard-multi-corpus-full-dashboard",
+    "vort-validation-json-docs-negative-smoke.json": "zig build run-validation-json-docs-negative-smoke",
+    "vort-validation-json-smoke.json": "zig build run-validation-json-dashboard",
+    "vort-zlib-relaxed-report-gate.json": "zig build run-zlib-relaxed-report-gate",
+    "vort-zlib-relaxed-report.json": "zig build run-zlib-relaxed-report",
+    "vort-zlib-relaxed-report.md": "zig build run-zlib-relaxed-report",
+    "vort-zstd-compare-block-sweep-gate.json": "zig build run-zstd-compare-block-sweep-gate",
+    "vort-zstd-compare-block-sweep-releasefast-gate.json": "zig build run-zstd-compare-block-sweep-releasefast-gate",
+    "vort-zstd-compare-block-sweep-releasefast.csv": "zig build run-zstd-compare-block-sweep-releasefast-gate",
+    "vort-zstd-compare-block-sweep-releasefast.md": "zig build run-zstd-compare-block-sweep-releasefast-gate",
+    "vort-zstd-compare-block-sweep.csv": "zig build run-zstd-compare-block-sweep-gate",
+    "vort-zstd-compare-block-sweep.md": "zig build run-zstd-compare-block-sweep-gate",
+    "vort-zstd-compare-gate.json": "zig build run-zstd-compare-gate",
+    "vort-zstd-compare-standard-gate.json": "zig build run-zstd-compare-standard-gate",
+    "vort-zstd-compare-standard-releasefast-gate.json": "zig build run-zstd-compare-standard-releasefast-gate",
+    "vort-zstd-compare-standard-releasefast.csv": "zig build run-zstd-compare-standard-releasefast-gate",
+    "vort-zstd-compare-standard-releasefast.md": "zig build run-zstd-compare-standard-releasefast-gate",
+    "vort-zstd-compare-standard.csv": "zig build run-zstd-compare-standard-gate",
+    "vort-zstd-compare-standard.md": "zig build run-zstd-compare-standard-gate",
+    "vort-zstd-compare.csv": "zig build run-zstd-compare-gate",
+    "vort-zstd-compare.md": "zig build run-zstd-compare-gate",
+    "vort-lz4-native-stream-summary.json": "zig build run-lz4-native-summary-dashboard",
+    "vort-zstd-native-stream-summary.json": "zig build run-zstd-native-summary-dashboard",
+    "vort-native-summary-error-dashboard.json": "zig build run-native-summary-error-dashboard",
+    "vort-native-summary-error-negative-smoke.json": "zig build run-native-summary-error-negative-smoke",
+    "vort-snappy-report.csv": "zig build run-snappy-report-gate"
+  },
+  "required_smoke_gates": [
+    "vort-br-static-dictionary-candidates-upstream.json",
+    "vort-br-static-dictionary-candidate-upstream-smoke.json",
+    "vort-br-static-dictionary-node-probe.json",
+    "vort-br-static-dictionary-candidates.json",
+    "vort-br-static-dictionary-report-negative-smoke.json",
+    "vort-br-static-dictionary-source-audit.json",
+    "vort-br-static-dictionary-source-audit-negative-smoke.json",
+    "vort-br-static-dictionary-report.csv",
+    "vort-br-static-dictionary-report.json",
+    "vort-br-static-dictionary-report.md",
+    "vort-checksum-bench.csv",
+    "vort-chunk-cursor-bench.csv",
+    "vort-chunked-zlib-bench-report-repeat3.csv",
+    "vort-chunked-zlib-bench-report.md",
+    "vort-dashboard-category-negative-smoke.json",
+    "vort-dashboard-config-index-negative-smoke.json",
+    "vort-dashboard-config-index-smoke.json",
+    "vort-dashboard-producers-negative-smoke.json",
+    "vort-dashboard-producers-required-smoke.json",
+    "vort-dashboard-strict-smoke.json",
+    "vort-dashboard-strict-smoke.md",
+    "vort-deflate-chunked-huffman-bench.csv",
+    "vort-deflate-decode-stage-report.json",
+    "vort-deflate-extra-bits-bench.csv",
+    "vort-deflate-huffman-build-bench.csv",
+    "vort-deflate-huffman-lookup-bench.csv",
+    "vort-deflate-match-copy-bench.csv",
+    "vort-deflate-wrapper-fuzz-corpus.json",
+    "vort-deflate-wrapper-fuzz-corpus.md",
+    "vort-dictionary-decode-bench.csv",
+    "vort-fuzz-corpus-coverage-smoke.json",
+    "vort-header-inspect-smoke.json",
+    "vort-header-inspect-smoke.md",
+    "vort-huffman-length-report.csv",
+    "vort-huffman-length-report.md",
+    "vort-native-allocation-negative-smoke.json",
+    "vort-native-allocation-report.json",
+    "vort-native-allocation-report.md",
+    "vort-native-allocation-smoke.json",
+    "vort-native-codec-probes.json",
+    "vort-native-codec-probes.md",
+    "vort-native-fuzz-corpus-coverage-smoke.json",
+    "vort-native-fuzz-corpus.json",
+    "vort-native-fuzz-corpus.md",
+    "vort-native-library-bench.csv",
+    "vort-native-tier-range-bench-gate.json",
+    "vort-native-tier-range-bench.csv",
+    "vort-native-tier-range-corpus-bench-gate.json",
+    "vort-native-tier-range-corpus-bench.csv",
+    "vort-native-tier-range-corpus-discovery.json",
+    "vort-native-tier-range-files-bench-gate.json",
+    "vort-native-tier-range-files-bench.csv",
+    "vort-png-scanline-bench.csv",
+    "vort-png-scratch-report.json",
+    "vort-png-scratch-report.md",
+    "vort-png-streaming-zlib-bench-report-repeat3.csv",
+    "vort-python-zlib-diff-smoke.json",
+    "vort-sidecar-corrupt-smoke.json",
+    "vort-sidecar-corrupt-smoke.md",
+    "vort-validation-json-docs-negative-smoke.json",
+    "vort-validation-json-smoke.json",
+    "vort-zlib-relaxed-report-gate.json",
+    "vort-zlib-relaxed-report.json",
+    "vort-zlib-relaxed-report.md",
+    "vort-zstd-compare-block-sweep-gate.json",
+    "vort-zstd-compare-gate.json",
+    "vort-zstd-compare-standard-gate.json",
+    "vort-native-summary-error-dashboard.json",
+    "vort-native-summary-error-negative-smoke.json",
+    "vort-lz4-native-stream-summary.json",
+    "vort-zstd-native-stream-summary.json"
+  ],
+  "schema": "vort.dashboard_producers",
+  "schema_version": 1
+}

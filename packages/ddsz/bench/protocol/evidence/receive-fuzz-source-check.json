@@ -1,0 +1,16 @@
+{
+  "test": "fuzz: random RTPS datagrams do not panic in the receive path",
+  "phases": [
+    "random bodies 3000",
+    "every truncation 20..2048",
+    "structured submessages 1500",
+    "announced writer with extreme sequence numbers 1500"
+  ],
+  "unit_tests": 507,
+  "skipped": 2,
+  "test_all_total": 722,
+  "test_log_sha256": "e3fbb11549b2a5a122be275acbdb2343cf4b4937b139010e009a80f5d93bba9d",
+  "source_sha256": {
+    "src/dds/participant.zig": "2f3bf4310a7152ed5d4427ac1ae0b2c24c9a83dd1e5ea31c1262757c3a30286f"
+  }
+}

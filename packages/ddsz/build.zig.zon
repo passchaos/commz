@@ -1,0 +1,23 @@
+.{
+    .name = .ddsz,
+    .version = "0.1.0",
+    .minimum_zig_version = "0.16.0",
+    .fingerprint = 0x6e1c_6ea3_8011_5359,
+    .dependencies = .{
+        // Pure-Zig cryptographic protocol library shared with the sibling
+        // netz/vail projects. Used for AES-GCM record protection.
+        .vail = .{
+            .path = "../vail",
+        },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "tests",
+        "tools",
+        "bench",
+        "README.md",
+        "LICENSE",
+    },
+}

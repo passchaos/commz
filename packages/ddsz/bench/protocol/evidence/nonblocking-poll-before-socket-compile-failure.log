@@ -1,0 +1,101 @@
+test-application-polling
++- run test
+   +- compile test Debug native 7 errors
+src/dds/reader/application_poll_tests.zig:39:17: error: expected type '*T', found '*const T'
+    defer sender.close();
+          ~~~~~~^~~~~~
+src/dds/reader/application_poll_tests.zig:39:17: note: T = transport.socket.Socket
+src/dds/reader/application_poll_tests.zig:39:17: note: cast discards const qualifier
+src/transport/socket.zig:315:24: note: parameter type declared here
+    pub fn close(self: *Socket) void {
+                       ^~~~~~~
+referenced by:
+    test.application polling nonblocking take receives IPv6 user datagrams: src/dds/participant.zig:926:60
+    participant: src/ddsz.zig:60:37
+    3 reference(s) hidden; use '-freference-trace=5' to see all references
+src/dds/reader/application_poll_tests.zig:39:17: error: expected type '*T', found '*const T'
+    defer sender.close();
+          ~~~~~~^~~~~~
+src/dds/reader/application_poll_tests.zig:39:17: note: T = transport.socket.Socket
+src/dds/reader/application_poll_tests.zig:39:17: note: cast discards const qualifier
+src/transport/socket.zig:315:24: note: parameter type declared here
+    pub fn close(self: *Socket) void {
+                       ^~~~~~~
+src/dds/reader/application_poll_tests.zig:39:17: error: expected type '*T', found '*const T'
+    defer sender.close();
+          ~~~~~~^~~~~~
+src/dds/reader/application_poll_tests.zig:39:17: note: T = transport.socket.Socket
+src/dds/reader/application_poll_tests.zig:39:17: note: cast discards const qualifier
+src/transport/socket.zig:315:24: note: parameter type declared here
+    pub fn close(self: *Socket) void {
+                       ^~~~~~~
+src/dds/reader/application_poll_tests.zig:39:17: error: expected type '*T', found '*const T'
+    defer sender.close();
+          ~~~~~~^~~~~~
+src/dds/reader/application_poll_tests.zig:39:17: note: T = transport.socket.Socket
+src/dds/reader/application_poll_tests.zig:39:17: note: cast discards const qualifier
+src/transport/socket.zig:315:24: note: parameter type declared here
+    pub fn close(self: *Socket) void {
+                       ^~~~~~~
+src/dds/reader/application_poll_tests.zig:39:17: error: expected type '*T', found '*const T'
+    defer sender.close();
+          ~~~~~~^~~~~~
+src/dds/reader/application_poll_tests.zig:39:17: note: T = transport.socket.Socket
+src/dds/reader/application_poll_tests.zig:39:17: note: cast discards const qualifier
+src/transport/socket.zig:315:24: note: parameter type declared here
+    pub fn close(self: *Socket) void {
+                       ^~~~~~~
+src/dds/reader/application_poll_tests.zig:39:17: error: expected type '*T', found '*const T'
+    defer sender.close();
+          ~~~~~~^~~~~~
+src/dds/reader/application_poll_tests.zig:39:17: note: T = transport.socket.Socket
+src/dds/reader/application_poll_tests.zig:39:17: note: cast discards const qualifier
+src/transport/socket.zig:315:24: note: parameter type declared here
+    pub fn close(self: *Socket) void {
+                       ^~~~~~~
+src/dds/reader/application_poll_tests.zig:39:17: error: expected type '*T', found '*const T'
+    defer sender.close();
+          ~~~~~~^~~~~~
+src/dds/reader/application_poll_tests.zig:39:17: note: T = transport.socket.Socket
+src/dds/reader/application_poll_tests.zig:39:17: note: cast discards const qualifier
+src/transport/socket.zig:315:24: note: parameter type declared here
+    pub fn close(self: *Socket) void {
+                       ^~~~~~~
+error: 7 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -ODebug --dep vail -Mroot=/nav_env/project-z/ddsz/src/ddsz.zig -ODebug --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig .zig-cache/o/47d597d6f164817a78c1e653f7aa73ae/vort-br-record-optimal.o .zig-cache/o/b9ad8e890267de7552275819dcb06dad/vort-zstd-huffman-x2.o -ODebug -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -ODebug -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig --test-filter "application polling" --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+test-application-polling
++- run test 3 pass, 1 fail (4 total)
+error: 'integration.test.application polling nonblocking take keeps callbacks on the event thread' failed:
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x192e5b7 in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/ddsz/tests/reader/application_poll.zig:92:9: 0x192f397 in callbacks__anon_42493 (test)
+               try std.testing.expect(received);
+               ^
+       /nav_env/project-z/ddsz/tests/integration.zig:11004:5: 0x192fb2f in test.application polling nonblocking take keeps callbacks on the event thread (test)
+           try @import("reader/application_poll.zig").callbacks(makePayload, .nonblocking);
+           ^
+failed command: ./.zig-cache/o/d7044f9276bcc495afbd005eafb3078d/test --cache-dir=./.zig-cache --seed=0x4dcc0771 --listen=-
+
+Build Summary: 5/9 steps succeeded (2 failed); 3/4 tests passed (1 failed)
+test-application-polling transitive failure
++- run test transitive failure
+|  +- compile test Debug native 7 errors
+|     +- WriteFile cached
+|     +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:33M
+|     +- WriteFile cached
+|     +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:33M
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test 3 pass, 1 fail (4 total)
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/0ef4db6cf70eab55131d53d2941bae17/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x4dcc0771 -Z84cfb9bd040eba4c test-application-polling --summary all

@@ -1,0 +1,519 @@
+{
+  "binary_sha256": {
+    "before": "a2f2b46d66e29f7d612d7fb64f45378d9879799bed9e98b2eb12cf7b6798faa8",
+    "after": "6053bf0e63ac80fc0018c3c8d894c9b1a61a6a4e57f06b5aa3b6191284429f0f"
+  },
+  "attempts": [
+    {
+      "variant": "before",
+      "repeat": 0,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 620595,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 620595,
+        "p99_ns": 7155295,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-before-before-ping-256-1-0-r0"
+    },
+    {
+      "variant": "after",
+      "repeat": 0,
+      "passed": false,
+      "error": "peer failed 85-after-after-ping-256-1-0-r0\n{\"ready\":true,\"engine\":\"ddsz\",\"role\":\"ping\",\"drop_every_n\":0}\nerror: ReplyTimeout\n\n{\"ready\":true,\"engine\":\"ddsz\",\"role\":\"pong\",\"drop_every_n\":0}\n{\"engine\":\"ddsz\",\"role\":\"pong\",\"received\":1000,\"wrong\":0}\n"
+    },
+    {
+      "variant": "after",
+      "repeat": 1,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 622483,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 622483,
+        "p99_ns": 7798417,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-after-after-ping-256-1-0-r1"
+    },
+    {
+      "variant": "before",
+      "repeat": 1,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 620807,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 620807,
+        "p99_ns": 6335102,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-before-before-ping-256-1-0-r1"
+    },
+    {
+      "variant": "before",
+      "repeat": 2,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 619909,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 619909,
+        "p99_ns": 7556039,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-before-before-ping-256-1-0-r2"
+    },
+    {
+      "variant": "after",
+      "repeat": 2,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 622159,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 622159,
+        "p99_ns": 6528635,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-after-after-ping-256-1-0-r2"
+    },
+    {
+      "variant": "after",
+      "repeat": 3,
+      "passed": false,
+      "error": "peer failed 85-after-after-ping-256-1-0-r3\n{\"ready\":true,\"engine\":\"ddsz\",\"role\":\"ping\",\"drop_every_n\":0}\nerror: ReplyTimeout\n\n{\"ready\":true,\"engine\":\"ddsz\",\"role\":\"pong\",\"drop_every_n\":0}\n{\"engine\":\"ddsz\",\"role\":\"pong\",\"received\":1000,\"wrong\":0}\n"
+    },
+    {
+      "variant": "before",
+      "repeat": 3,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 619992,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 619992,
+        "p99_ns": 6762108,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-before-before-ping-256-1-0-r3"
+    },
+    {
+      "variant": "before",
+      "repeat": 4,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 621891,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 621891,
+        "p99_ns": 7152212,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-before-before-ping-256-1-0-r4"
+    },
+    {
+      "variant": "after",
+      "repeat": 4,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 620704,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 620704,
+        "p99_ns": 7392117,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-after-after-ping-256-1-0-r4"
+    },
+    {
+      "variant": "after",
+      "repeat": 5,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 621537,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 621537,
+        "p99_ns": 6538173,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-after-after-ping-256-1-0-r5"
+    },
+    {
+      "variant": "before",
+      "repeat": 5,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 619463,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 619463,
+        "p99_ns": 6540664,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-before-before-ping-256-1-0-r5"
+    },
+    {
+      "variant": "before",
+      "repeat": 6,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 619917,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 619917,
+        "p99_ns": 6326693,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-before-before-ping-256-1-0-r6"
+    },
+    {
+      "variant": "after",
+      "repeat": 6,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 621834,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 621834,
+        "p99_ns": 7150792,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-after-after-ping-256-1-0-r6"
+    },
+    {
+      "variant": "after",
+      "repeat": 7,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 622158,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 622158,
+        "p99_ns": 7593862,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-after-after-ping-256-1-0-r7"
+    },
+    {
+      "variant": "before",
+      "repeat": 7,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 619547,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 619547,
+        "p99_ns": 7351826,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-before-before-ping-256-1-0-r7"
+    },
+    {
+      "variant": "before",
+      "repeat": 8,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 620621,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 620621,
+        "p99_ns": 7170154,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-before-before-ping-256-1-0-r8"
+    },
+    {
+      "variant": "after",
+      "repeat": 8,
+      "passed": false,
+      "error": "peer failed 85-after-after-ping-256-1-0-r8\n{\"ready\":true,\"engine\":\"ddsz\",\"role\":\"ping\",\"drop_every_n\":0}\nerror: ReplyTimeout\n\n{\"ready\":true,\"engine\":\"ddsz\",\"role\":\"pong\",\"drop_every_n\":0}\n{\"engine\":\"ddsz\",\"role\":\"pong\",\"received\":1000,\"wrong\":0}\n"
+    },
+    {
+      "variant": "after",
+      "repeat": 9,
+      "passed": true,
+      "tx": "after",
+      "rx": "after",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 622740,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 622740,
+        "p99_ns": 7152339,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-after-after-ping-256-1-0-r9"
+    },
+    {
+      "variant": "before",
+      "repeat": 9,
+      "passed": true,
+      "tx": "before",
+      "rx": "before",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 620045,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 620045,
+        "p99_ns": 6325741,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0
+      },
+      "logs": "85-before-before-ping-256-1-0-r9"
+    }
+  ]
+}

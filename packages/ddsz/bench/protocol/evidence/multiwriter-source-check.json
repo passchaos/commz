@@ -1,0 +1,30 @@
+{
+  "source_sha256": {
+    "src/dds/participant.zig": "7b95bdeaa450c4f0fce6ce9b580ce583746fbe484e1eddd94f34ed3d3fa8339a",
+    "bench/protocol/ddsz.zig": "886d8a1845427ddc59c725f4c8f87be951028404b76388c723af992841f2bb2b",
+    "bench/protocol/main.cpp": "2a0966e66c0667742928c9c94fd8bf0d8fe81d4c7183a4cc5fc6cacd6b223448"
+  },
+  "ab_runs": 18,
+  "ab_losses": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "standard_attempts": 24,
+  "test_log_sha256": "0ff4a6a2f8fbef4bc242b2eb28aa496398cb2a4d51c3e70791ebd7a15f2a9902"
+}

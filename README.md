@@ -16,13 +16,44 @@ plane. The mainline unit tests and integration tests run natively on macOS;
 Windows needs a handle-based shared-memory and named-pipe control-plane backend
 and is not enabled yet.
 
-Cross-machine transport, gRPC, ROS2, Zenoh, MCAP and multi-node device adapters
-are **deferred**. Their source remains in the tree, but they are not exported,
-not built by default and not part of the mainline test graph.
+Cross-machine transport, gRPC, Zenoh, MCAP and multi-node device adapters are
+**deferred**. Their source remains in the tree, but they are not exported, not
+built by default and not part of the mainline test graph. The DDS/RTPS stack
+and a ROS 2 client are separate in-tree packages (see below); they do not add
+dependencies to the commz mainline.
 
 This repository is under active construction. **Do not assume any module is
 complete unless the status table says so.** The source of truth is
 `src/status.zig` and the tests that exercise it.
+
+## Monorepo packages
+
+`commz` is a monorepo. The mainline library stays at the repository root;
+additional Zig packages keep their own `build.zig`/`build.zig.zon` under
+`packages/`:
+
+| Package | Contents |
+| --- | --- |
+| `packages/ddsz` | DDS/RTPS protocol library (UDP/IPv6/TCP/TLS, discovery, XTypes/IDL, DDS-Security, RPC, persistence) with its checked UDP benchmark harness and ROS 2 interop tools |
+| `packages/ros2-client` | ROS 2 client library built on ddsz (context, node, typed pub/sub; services/actions/parameters in progress) |
+| `packages/vail` | Crypto/TLS/X.509 library used by ddsz |
+| `packages/vort` | Compression library used by vail |
+
+The package dependency graph is `ros2-client -> ddsz -> vail -> vort` and
+`vort -> vail/archive_crypto`; the relative paths in each `build.zig.zon`
+resolve inside `packages/`. Each package is built and tested from its own
+directory, independently of the commz mainline graph:
+
+```sh
+zig build -Doptimize=ReleaseFast                    # commz mainline
+cd packages/ddsz && zig build test -Doptimize=ReleaseFast
+cd packages/ros2-client && zig build test
+cd packages/vail && zig build test
+cd packages/vort && zig build test
+```
+
+The large benchmark and documentation corpora of `vail` and `vort` are not
+vendored; their sources, build files, tests and examples are.
 
 ## Scope
 

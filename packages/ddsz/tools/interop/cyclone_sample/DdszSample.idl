@@ -1,0 +1,5 @@
+struct DdszSample {
+  unsigned long seq;
+  unsigned long key;
+  octet baggage[8];
+};

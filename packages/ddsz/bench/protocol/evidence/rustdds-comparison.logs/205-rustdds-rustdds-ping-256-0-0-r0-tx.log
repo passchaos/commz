@@ -1,0 +1,2 @@
+{"ready":true,"engine":"rustdds","role":"ping","reliable":false}
+{"engine":"rustdds","role":"ping","count":2000,"bytes":256,"reliable":false,"p50_ns":35482,"p99_ns":51954,"wrong":0}

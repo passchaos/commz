@@ -1,0 +1,22 @@
+FASTDDS_DISC status=0 prefix=5a5aa1add1ae33aa951fe0d5 endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=55256 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5aa1add1ae33aa951fe0d5 endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=55256 addr=127.0.0.1
+[37;1m2026-11-27 16:17:41.701 [31;1m[[37;1mDDSSQLFILTER[31;1m Error] [37mNo TypeObject found for type DdszSample[34;1m -> Function [36mcreate_content_filter[m
+FASTDDS_DISC status=1 prefix=5a5aa1add1ae33aa951fe0d5 endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=55256 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5aa1add1ae33aa951fe0d5 endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=55256 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5aa1add1ae33aa951fe0d5 endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=55256 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5aa1add1ae33aa951fe0d5 endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=55256 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5aa1add1ae33aa951fe0d5 endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=55256 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5aa1add1ae33aa951fe0d5 endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=55256 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5aa1add1ae33aa951fe0d5 endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=55256 addr=127.0.0.1
+FASTDDS_DISC status=1 prefix=5a5aa1add1ae33aa951fe0d5 endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=55256 addr=127.0.0.1
+FASTDDS_PUB wrote=794

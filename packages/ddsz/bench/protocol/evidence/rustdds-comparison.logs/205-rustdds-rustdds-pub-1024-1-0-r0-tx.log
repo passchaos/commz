@@ -1,0 +1,2 @@
+{"ready":true,"engine":"rustdds","role":"pub","reliable":true}
+{"engine":"rustdds","role":"pub","written":50000,"bytes":1024,"write_ns":3628037847,"acked":true,"errors":0}

@@ -1,0 +1,146 @@
+[
+  {
+    "variant": "cache1",
+    "writers": 1,
+    "rep": 0,
+    "ms": 0.937026,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache8",
+    "writers": 1,
+    "rep": 0,
+    "ms": 0.786259,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache1",
+    "writers": 2,
+    "rep": 0,
+    "ms": 1.147544,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache8",
+    "writers": 2,
+    "rep": 0,
+    "ms": 4.346303,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache1",
+    "writers": 4,
+    "rep": 0,
+    "ms": 5.00912,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache8",
+    "writers": 4,
+    "rep": 0,
+    "ms": 7.87594,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache8",
+    "writers": 1,
+    "rep": 1,
+    "ms": 0.839019,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache1",
+    "writers": 1,
+    "rep": 1,
+    "ms": 3.844458,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache8",
+    "writers": 2,
+    "rep": 1,
+    "ms": 0.532467,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache1",
+    "writers": 2,
+    "rep": 1,
+    "ms": 1.524353,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache8",
+    "writers": 4,
+    "rep": 1,
+    "ms": 2.022634,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache1",
+    "writers": 4,
+    "rep": 1,
+    "ms": 2.100838,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache1",
+    "writers": 1,
+    "rep": 2,
+    "ms": 0.77039,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache8",
+    "writers": 1,
+    "rep": 2,
+    "ms": 0.759538,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache1",
+    "writers": 2,
+    "rep": 2,
+    "ms": 1.334726,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache8",
+    "writers": 2,
+    "rep": 2,
+    "ms": 0.589567,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache1",
+    "writers": 4,
+    "rep": 2,
+    "ms": 5.591698,
+    "lost": 0,
+    "received": 2000
+  },
+  {
+    "variant": "cache8",
+    "writers": 4,
+    "rep": 2,
+    "ms": 3.064772,
+    "lost": 0,
+    "received": 2000
+  }
+]

@@ -1,0 +1,19 @@
+{
+  "change": "per-writer spare history payload buffer",
+  "keep_last_32744_before_us": 62.0,
+  "keep_last_32744_after_us": 35.9,
+  "keep_all_65536_us": 94.0,
+  "alloc_ns": {
+    "1024": 290,
+    "32768": 513,
+    "65536": 24396
+  },
+  "standard_compare_attempts": 24,
+  "standard_compare_failures": 0,
+  "test_log_sha256": "b12cad1848ce6bc462a8e932a513df1ea911c4999c50034f8c127c7dcfeaa1af",
+  "source_sha256": {
+    "src/dds/participant.zig": "5bb3f3330e40c9cd33890c4f5f2ba85ce0d0578253005bdc043fb7fde498f9f6",
+    "src/dds/writer.zig": "6b03eabf4a669aea1484bf43cde83c4b8f34ed81e86555b56db2cd96c2d48511",
+    "bench/protocol/ddsz.zig": "d0c95f2181c05d3819b4d1ba09642813474a4a1fca541d831c48de0d6f37f577"
+  }
+}

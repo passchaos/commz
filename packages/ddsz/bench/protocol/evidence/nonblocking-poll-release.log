@@ -1,0 +1,56 @@
+Build Summary: 22/22 steps succeeded; 94/94 tests passed
+test-application-polling success
++- run test 11 pass (11 total) 7ms MaxRSS:13M
+|  +- compile test ReleaseFast native success 4m MaxRSS:4G
+|     +- WriteFile cached
+|     +- compile obj vort-br-record-optimal ReleaseFast native cached 6ms MaxRSS:33M
+|     +- WriteFile cached
+|     +- compile obj vort-zstd-huffman-x2 ReleaseFast native cached 6ms MaxRSS:33M
+|     +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+|     +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
++- run test 4 pass (4 total) 12ms MaxRSS:12M
+   +- compile test ReleaseFast native success 4m MaxRSS:4G
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+test-datagram-feedback success
++- run test 15 pass (15 total) 7ms MaxRSS:12M
+   +- compile test ReleaseFast native success 2m MaxRSS:3G
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+test-receive-feedback success
++- run test 36 pass (36 total) 1s MaxRSS:13M
+   +- compile test ReleaseFast native success 4m MaxRSS:4G
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+test-recovery success
++- run test 28 pass (28 total) 221ms MaxRSS:12M
+   +- compile test ReleaseFast native success 4m MaxRSS:4G
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+protocol-bench success
++- install ddsz-protocol-bench success
+   +- compile exe ddsz-protocol-bench ReleaseFast native success 4m MaxRSS:4G
+      +- options cached
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+

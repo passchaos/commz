@@ -1,0 +1,27 @@
+test-fragment-feedback
++- run test 15 pass, 1 fail (16 total)
+error: 'dds.participant.test.fragment feedback keeps missing-data requests with positive ACKs disabled' failed without output
+failed command: ./.zig-cache/o/5bd92f11f9fc939f86211725e59e7690/test --cache-dir=./.zig-cache --seed=0xc140d1f4 --listen=-
+
+Build Summary: 8/10 steps succeeded (1 failed); 42/43 tests passed (1 failed)
+test-fragment-feedback transitive failure
++- run test 15 pass, 1 fail (16 total)
+   +- compile test ReleaseFast native success 1m MaxRSS:2G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal ReleaseFast native cached 6ms MaxRSS:32M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native cached 7ms MaxRSS:32M
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+test-recovery success
++- run test 27 pass (27 total) 194ms MaxRSS:11M
+   +- compile test ReleaseFast native success 3m MaxRSS:4G
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/dd4fff3a03c62bbbeb7aeb20540ded6a/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0xc140d1f4 -Z5a5cecc63114f199 test-fragment-feedback test-recovery -Doptimize=ReleaseFast --summary all

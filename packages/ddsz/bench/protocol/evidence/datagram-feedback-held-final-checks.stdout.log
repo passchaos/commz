@@ -1,0 +1,6 @@
+native-comparison exit 0
+socket-comparison exit 0
+sdk-loss exit 0
+sdk-no-loss exit 0
+validation exit 0
+three-engine exit 1

@@ -1,0 +1,29 @@
+test-fragment-feedback
++- run test
+   +- compile test Debug native 1 errors
+src/dds/reader/fragment_feedback_tests.zig:48:96: error: no field named 'bytes' in struct 'dds.security.DecodedSubmessage'
+                    var inner: wire.Message = .{ .header = message.header, .datagram = decoded.bytes, .pos = 0 };
+                                                                                               ^~~~~
+src/dds/security.zig:584:31: note: struct declared here
+pub const DecodedSubmessage = struct {
+                              ^~~~~~
+referenced by:
+    verify__anon_10681275: src/dds/reader/fragment_feedback_tests.zig:185:30
+    test.fragment feedback repeated NACK_FRAG advances its transmission count: src/dds/participant.zig:810:61
+    4 reference(s) hidden; use '-freference-trace=6' to see all references
+error: 1 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -ODebug --dep vail -Mroot=/nav_env/project-z/ddsz/src/ddsz.zig -ODebug --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig .zig-cache/o/47d597d6f164817a78c1e653f7aa73ae/vort-br-record-optimal.o .zig-cache/o/b9ad8e890267de7552275819dcb06dad/vort-zstd-huffman-x2.o -ODebug -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -ODebug -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig --test-filter "fragment feedback" --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+Build Summary: 4/7 steps succeeded (1 failed)
+test-fragment-feedback transitive failure
++- run test transitive failure
+   +- compile test Debug native 1 errors
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 6ms MaxRSS:32M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 5ms MaxRSS:32M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/dd4fff3a03c62bbbeb7aeb20540ded6a/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x310e3e83 -Z8f93fac1aba38060 test-fragment-feedback --summary all

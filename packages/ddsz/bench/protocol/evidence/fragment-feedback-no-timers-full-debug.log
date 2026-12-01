@@ -1,0 +1,19 @@
+Build Summary: 9/9 steps succeeded; 667/668 tests passed (1 skipped)
+test-all success
++- run test 457 pass, 1 skip (458 total) 5s MaxRSS:23M
+|  +- compile test Debug native success 1m MaxRSS:4G
+|     +- WriteFile cached
+|     +- compile obj vort-br-record-optimal Debug native cached 8ms MaxRSS:32M
+|     +- WriteFile cached
+|     +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:32M
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test 210 pass (210 total) 1m MaxRSS:34M
+   +- compile test Debug native success 1m MaxRSS:4G
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+

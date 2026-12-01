@@ -1,0 +1,28 @@
+test-fragment-repair
++- run test 4 pass, 1 fail (5 total)
+error: 'dds.participant.test.NACK_FRAG repair uses the discovered reader locator instead of the control source port' failed:
+       NACK_FRAG repair: advertised data=false, control-source data=true
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x14f02e3 in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/ddsz/src/dds/writer/fragment_repair_tests.zig:89:5: 0x14f425b in verify__anon_43687 (test)
+           try std.testing.expect(correct.data and correct.heartbeat);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:754:5: 0x14f4397 in test.NACK_FRAG repair uses the discovered reader locator instead of the control source port (test)
+           try @import("writer/fragment_repair_tests.zig").verify(Participant, Participant.handleNackFrag);
+           ^
+failed command: ./.zig-cache/o/01931c81fe77ed5f356a644e3d24efcb/test --cache-dir=./.zig-cache --seed=0xc79c4241 --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 4/5 tests passed (1 failed)
+test-fragment-repair transitive failure
++- run test 4 pass, 1 fail (5 total)
+   +- compile test Debug native success 1m MaxRSS:2G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:32M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:32M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/5700455b5c30a56a9d1dd7111b84adc0/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0xc79c4241 -Z8b22fa9f14d0d68e test-fragment-repair --summary all

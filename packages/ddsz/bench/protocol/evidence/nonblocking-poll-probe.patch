@@ -1,0 +1,36 @@
+diff --git a/bench/protocol/ddsz.zig b/bench/protocol/ddsz.zig
+index 0c19f9a..0d5096d 100644
+--- a/bench/protocol/ddsz.zig
++++ b/bench/protocol/ddsz.zig
+@@ -53,6 +53,7 @@ pub fn main(init: std.process.Init) !void {
+         .max_datagram_bytes = 32768,
+         .fragment_size = 31000,
+         .spin_us = 200,
++        .app_thread_data_poll = true,
+         .drop_every_n = drop_every_n,
+         .debug_packets = debug_packets,
+     });
+@@ -133,6 +134,7 @@ pub fn main(init: std.process.Init) !void {
+                 }
+                 spins +%= 1;
+                 if ((spins & 255) == 0 and now() - start > timeout) return error.ReplyTimeout;
++                _ = participant.pollUserData();
+                 std.atomic.spinLoopHint();
+             }
+             if (i >= 500) rtts[i - 500] = now() - start;
+@@ -153,6 +155,7 @@ pub fn main(init: std.process.Init) !void {
+             } else {
+                 spins +%= 1;
+                 if ((spins & 255) == 0 and now() > deadline) return error.PongTimeout;
++                _ = participant.pollUserData();
+                 std.atomic.spinLoopHint();
+             }
+         }
+@@ -222,6 +225,7 @@ pub fn main(init: std.process.Init) !void {
+                     const time = now();
+                     if ((ended != 0 and time - ended > 500000000) or time > deadline) break;
+                 }
++                _ = participant.pollUserData();
+                 std.atomic.spinLoopHint();
+             }
+             if (!reliable and received == count and ended != 0) break;

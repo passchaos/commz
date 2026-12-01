@@ -1,0 +1,18 @@
+{
+  "attempts": 90,
+  "failures": 0,
+  "ddsz_pub_runs": 20,
+  "ddsz_reliable_losses": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "binary_sha256": "bafffe0ca593bafd7b30b4ab1317fa62b0f38cc74025bf266680a80aee6d011b"
+}

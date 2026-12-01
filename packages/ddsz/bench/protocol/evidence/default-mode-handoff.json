@@ -1,0 +1,622 @@
+{
+  "manifest": {
+    "date": "2026-11-27T00:44:40+0800",
+    "revision": "b258202631aa71018aaa490a3584f9215ae2a625",
+    "build": {
+      "adapter_mode": "ReleaseFast",
+      "library_mode": "ReleaseFast",
+      "zig_version": "0.16.0"
+    },
+    "binary_sha256": "d81aa8e8b22d0a289a23b4bc32504d67dda8815bf00681eb4c5422aff27f23a4",
+    "cpus": [
+      12,
+      13
+    ],
+    "count": 500,
+    "payload": 256,
+    "repeats": 5,
+    "transport": "UDPv4 loopback"
+  },
+  "attempts": [
+    {
+      "repeat": 0,
+      "tx_app": false,
+      "rx_app": false,
+      "reliable": true,
+      "p50_ns": 621351,
+      "p99_ns": 6526441,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 621351,
+        "p99_ns": 6526441,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "logs": "87-ping-tx0-rx0-1-r0",
+      "passed": true
+    },
+    {
+      "repeat": 0,
+      "tx_app": true,
+      "rx_app": false,
+      "reliable": true,
+      "p50_ns": 219413,
+      "p99_ns": 5448274,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 219413,
+        "p99_ns": 5448274,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1610
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "logs": "87-ping-tx1-rx0-1-r0",
+      "passed": true
+    },
+    {
+      "repeat": 0,
+      "tx_app": false,
+      "rx_app": true,
+      "reliable": true,
+      "p50_ns": 222607,
+      "p99_ns": 5449292,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 222607,
+        "p99_ns": 5449292,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1602
+      },
+      "logs": "87-ping-tx0-rx1-1-r0",
+      "passed": true
+    },
+    {
+      "repeat": 0,
+      "tx_app": true,
+      "rx_app": true,
+      "reliable": true,
+      "p50_ns": 8426,
+      "p99_ns": 24833,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 8426,
+        "p99_ns": 24833,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1019
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1020
+      },
+      "logs": "87-ping-tx1-rx1-1-r0",
+      "passed": true
+    },
+    {
+      "repeat": 1,
+      "tx_app": true,
+      "rx_app": false,
+      "reliable": true,
+      "p50_ns": 219978,
+      "p99_ns": 5447514,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 219978,
+        "p99_ns": 5447514,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1620
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "logs": "87-ping-tx1-rx0-1-r1",
+      "passed": true
+    },
+    {
+      "repeat": 1,
+      "tx_app": false,
+      "rx_app": true,
+      "reliable": true,
+      "p50_ns": 224710,
+      "p99_ns": 4394180,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 224710,
+        "p99_ns": 4394180,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1599
+      },
+      "logs": "87-ping-tx0-rx1-1-r1",
+      "passed": true
+    },
+    {
+      "repeat": 1,
+      "tx_app": true,
+      "rx_app": true,
+      "reliable": true,
+      "p50_ns": 8222,
+      "p99_ns": 21102,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 8222,
+        "p99_ns": 21102,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1019
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1020
+      },
+      "logs": "87-ping-tx1-rx1-1-r1",
+      "passed": true
+    },
+    {
+      "repeat": 1,
+      "tx_app": false,
+      "rx_app": false,
+      "reliable": true,
+      "p50_ns": 620434,
+      "p99_ns": 6327946,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 620434,
+        "p99_ns": 6327946,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "logs": "87-ping-tx0-rx0-1-r1",
+      "passed": true
+    },
+    {
+      "repeat": 2,
+      "tx_app": false,
+      "rx_app": true,
+      "reliable": true,
+      "p50_ns": 223479,
+      "p99_ns": 5446673,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 223479,
+        "p99_ns": 5446673,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1605
+      },
+      "logs": "87-ping-tx0-rx1-1-r2",
+      "passed": true
+    },
+    {
+      "repeat": 2,
+      "tx_app": true,
+      "rx_app": true,
+      "reliable": true,
+      "p50_ns": 8306,
+      "p99_ns": 20584,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 8306,
+        "p99_ns": 20584,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1019
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1018
+      },
+      "logs": "87-ping-tx1-rx1-1-r2",
+      "passed": true
+    },
+    {
+      "repeat": 2,
+      "tx_app": false,
+      "rx_app": false,
+      "reliable": true,
+      "p50_ns": 621001,
+      "p99_ns": 7375208,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 621001,
+        "p99_ns": 7375208,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "logs": "87-ping-tx0-rx0-1-r2",
+      "passed": true
+    },
+    {
+      "repeat": 2,
+      "tx_app": true,
+      "rx_app": false,
+      "reliable": true,
+      "p50_ns": 219246,
+      "p99_ns": 5445988,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 219246,
+        "p99_ns": 5445988,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1612
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "logs": "87-ping-tx1-rx0-1-r2",
+      "passed": true
+    },
+    {
+      "repeat": 3,
+      "tx_app": true,
+      "rx_app": true,
+      "reliable": true,
+      "p50_ns": 8231,
+      "p99_ns": 21472,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 8231,
+        "p99_ns": 21472,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1017
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1016
+      },
+      "logs": "87-ping-tx1-rx1-1-r3",
+      "passed": true
+    },
+    {
+      "repeat": 3,
+      "tx_app": false,
+      "rx_app": false,
+      "reliable": true,
+      "p50_ns": 621584,
+      "p99_ns": 6960604,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 621584,
+        "p99_ns": 6960604,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "logs": "87-ping-tx0-rx0-1-r3",
+      "passed": true
+    },
+    {
+      "repeat": 3,
+      "tx_app": true,
+      "rx_app": false,
+      "reliable": true,
+      "p50_ns": 219219,
+      "p99_ns": 4397246,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 219219,
+        "p99_ns": 4397246,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1593
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "logs": "87-ping-tx1-rx0-1-r3",
+      "passed": true
+    },
+    {
+      "repeat": 3,
+      "tx_app": false,
+      "rx_app": true,
+      "reliable": true,
+      "p50_ns": 223599,
+      "p99_ns": 4397811,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 223599,
+        "p99_ns": 4397811,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1604
+      },
+      "logs": "87-ping-tx0-rx1-1-r3",
+      "passed": true
+    },
+    {
+      "repeat": 4,
+      "tx_app": false,
+      "rx_app": false,
+      "reliable": true,
+      "p50_ns": 622407,
+      "p99_ns": 6750487,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 622407,
+        "p99_ns": 6750487,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "logs": "87-ping-tx0-rx0-1-r4",
+      "passed": true
+    },
+    {
+      "repeat": 4,
+      "tx_app": true,
+      "rx_app": false,
+      "reliable": true,
+      "p50_ns": 219747,
+      "p99_ns": 5446942,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 219747,
+        "p99_ns": 5446942,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1609
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "logs": "87-ping-tx1-rx0-1-r4",
+      "passed": true
+    },
+    {
+      "repeat": 4,
+      "tx_app": false,
+      "rx_app": true,
+      "reliable": true,
+      "p50_ns": 223348,
+      "p99_ns": 5441657,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 223348,
+        "p99_ns": 5441657,
+        "wrong": 0,
+        "app_thread_data_poll": false,
+        "app_polled_datagrams": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1608
+      },
+      "logs": "87-ping-tx0-rx1-1-r4",
+      "passed": true
+    },
+    {
+      "repeat": 4,
+      "tx_app": true,
+      "rx_app": true,
+      "reliable": true,
+      "p50_ns": 8342,
+      "p99_ns": 25232,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 500,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 8342,
+        "p99_ns": 25232,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1018
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 1000,
+        "wrong": 0,
+        "app_thread_data_poll": true,
+        "app_polled_datagrams": 1018
+      },
+      "logs": "87-ping-tx1-rx1-1-r4",
+      "passed": true
+    }
+  ]
+}

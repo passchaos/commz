@@ -1,0 +1,258 @@
+[
+  {
+    "variant": "cache8",
+    "writers": 1,
+    "rep": 0,
+    "ms": 2.840189,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 1,
+    "rep": 0,
+    "ms": 1.973952,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 2,
+    "rep": 0,
+    "ms": 2.476442,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 2,
+    "rep": 0,
+    "ms": 2.26637,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 4,
+    "rep": 0,
+    "ms": 14.559902,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 4,
+    "rep": 0,
+    "ms": 3.105031,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 8,
+    "rep": 0,
+    "ms": 10.457542,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 8,
+    "rep": 0,
+    "ms": 9.29708,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 1,
+    "rep": 1,
+    "ms": 1.512939,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 1,
+    "rep": 1,
+    "ms": 1.721933,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 2,
+    "rep": 1,
+    "ms": 4.86693,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 2,
+    "rep": 1,
+    "ms": 10.747207,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 4,
+    "rep": 1,
+    "ms": 4.582974,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 4,
+    "rep": 1,
+    "ms": 20.215997,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 8,
+    "rep": 1,
+    "ms": 8.801497,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 8,
+    "rep": 1,
+    "ms": 5.5329,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 1,
+    "rep": 2,
+    "ms": 1.808041,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 1,
+    "rep": 2,
+    "ms": 2.693564,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 2,
+    "rep": 2,
+    "ms": 2.563305,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 2,
+    "rep": 2,
+    "ms": 0.984642,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 4,
+    "rep": 2,
+    "ms": 3.044533,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 4,
+    "rep": 2,
+    "ms": 2.793885,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 8,
+    "rep": 2,
+    "ms": 5.417048,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 8,
+    "rep": 2,
+    "ms": 5.490172,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 1,
+    "rep": 3,
+    "ms": 3.70218,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 1,
+    "rep": 3,
+    "ms": 2.160444,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 2,
+    "rep": 3,
+    "ms": 2.929218,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 2,
+    "rep": 3,
+    "ms": 11.147094,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 4,
+    "rep": 3,
+    "ms": 4.37577,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 4,
+    "rep": 3,
+    "ms": 3.758339,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache16",
+    "writers": 8,
+    "rep": 3,
+    "ms": 5.142869,
+    "lost": 0,
+    "received": 4000
+  },
+  {
+    "variant": "cache8",
+    "writers": 8,
+    "rep": 3,
+    "ms": 11.763801,
+    "lost": 0,
+    "received": 4000
+  }
+]

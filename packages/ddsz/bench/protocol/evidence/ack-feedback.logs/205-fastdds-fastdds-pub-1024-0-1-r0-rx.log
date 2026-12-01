@@ -1,0 +1,2 @@
+{"ready":true,"engine":"fastdds-3.6.2","role":"sub"}
+{"engine":"fastdds-3.6.2","role":"sub","received":14934,"lost":35066,"duplicates":0,"late":0,"wrong":0,"elapsed_ns":297473992,"bytes":1024}

@@ -1,0 +1,84 @@
+{
+  "note": "Intermediate states from the chunked-history investigation. The arena-only build was never committed; the fault diagnostic explains why it did not move the reliable ping.",
+  "before_commit_6d509e9": {
+    "reliable_keep_all_ping_us": {
+      "65536": [
+        90.1,
+        92.3
+      ],
+      "32744": [
+        56.0,
+        57.3
+      ]
+    },
+    "reliable_keep_last_depth1_ping_us": {
+      "65536": [
+        1108.7,
+        1104.6
+      ],
+      "32744": [
+        37.2,
+        37.3
+      ]
+    }
+  },
+  "arena_only_no_release": {
+    "reliable_keep_all_ping_us": {
+      "65536": [
+        90.1,
+        92.3
+      ],
+      "32744": [
+        56.0,
+        57.3
+      ]
+    },
+    "peak_rss_mb_64k_3000_samples": {
+      "rx": 223.2,
+      "tx": 221.1
+    },
+    "payload_total_mib": 188
+  },
+  "fault_cost_ns": {
+    "alloc64k_and_touch": 25695,
+    "bump_fresh_64k_pages": 31185,
+    "hot_64k_store": 13287,
+    "source": "history-chunk-faults.zig",
+    "log": "history-chunk-faults.log"
+  },
+  "competitor_peak_rss_mb_64k_3000_samples": {
+    "ddsz_before_release": {
+      "rx": 223.2,
+      "tx": 221.1
+    },
+    "fastdds": {
+      "rx": 3043.8,
+      "tx": 3043.7
+    },
+    "cyclone": {
+      "rx": 9.3,
+      "tx": 9.3
+    }
+  },
+  "keep_last_intermediate": {
+    "note": "Early deferral with a per-sample fallback deadline; the eventfd wake per sample regressed KEEP_ALL. Removing the per-sample re-arm restored it.",
+    "keep_all_65536_p50_us": [
+      61.9,
+      65.5
+    ],
+    "keep_last_65536_p50_us": [
+      61.3,
+      61.6
+    ],
+    "final_keep_all_65536_p50_us": [
+      50.1,
+      50.6,
+      50.5
+    ],
+    "final_keep_last_65536_p50_us": [
+      49.8,
+      47.3,
+      50.8
+    ]
+  }
+}

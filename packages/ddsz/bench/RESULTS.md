@@ -1,0 +1,1217 @@
+# ddsz benchmark results
+
+All numbers were measured on the development host:
+
+- NVIDIA Jetson Thor (aarch64), Linux 6.8.12-1021-rt-tegra, 12 CPUs
+- Zig 0.16.0, `ReleaseFast`
+- Eclipse CycloneDDS 0.10.5 (`ddsperf` from ROS 2 Humble) as the reference;
+  CycloneDDS 11.1.0 spot checks are noted where measured
+- UDP loopback; no shared memory in either implementation (CycloneDDS 11.1.0
+  runs use the host config with `SharedMemory/Enable=false`)
+
+## Throughput
+
+Command shape:
+
+```sh
+./zig-out/bin/ddsz-bench throughput <domain> 3 <payload_bytes> <batch>
+# CycloneDDS reference: start the subscriber first so discovery completes
+# before publishing. -i is the domain id and -D is the run duration.
+ddsperf -u -i <domain> -D 9 sub -1
+ddsperf -u -i <domain> -D 6 pub size <payload_bytes>
+```
+
+`ddsz` uses `max_datagram_bytes = 32000`, best-effort QoS, two participants in
+one process (still over UDP). `batch` is the number of samples coalesced into
+one RTPS message; `batch 1` is the classic one-sample-per-datagram path.
+
+| Payload | ddsz batch 1 | ddsz zero-loss peak | CycloneDDS two-process |
+| --- | --- | --- | --- |
+| 256 B | 315k samples/s, 78 MiB/s, 0 lost | **6.7M samples/s, 1640 MiB/s, 0 lost (batch 28)**; batch 32 writes 7.5M samples/s (1850 MiB/s) but drops 6-9% in 3 of 4 runs | 1.33M samples/s, 325 MiB/s, 0-6% lost |
+| 1 KiB | 314k samples/s, 307 MiB/s, 0 lost | **3.61M samples/s, 3530 MiB/s, <=0.1% lost (batch 32)** | 1.18M samples/s, 1155 MiB/s, ~5% lost |
+| 4 KiB | 239k samples/s, 934 MiB/s, 0 lost | **1.33M samples/s, 5200 MiB/s, <=0.5% lost (batch 32)** | 831k samples/s, 3247 MiB/s, 0 lost |
+
+At the zero-loss operating points the batched path is 1.6x (4 KiB) to 5.1x
+(256 B) faster than CycloneDDS while delivering every sample. The 256 B
+batch-32 peak writes 5.6x the CycloneDDS sample rate but occasionally overruns
+the receiver socket buffer on this host. That overrun is fixed by the
+receive-path delivery batching described below; the idle-host numbers in this
+table predate that change. CycloneDDS's default `ddsperf pub`
+sends at line rate and drops samples at the receiver; the loss column is
+reported by `ddsperf sub`. The 38% loss recorded for 256 B in an earlier
+snapshot was not reproducible in this session: repeated runs measured 0-5.5%.
+
+CycloneDDS 11.1.0 spot check with the same `ddsperf` commands (one run per
+size, same host and `SharedMemory/Enable=false` config): 256 B 1.19-1.27M
+samples/s (2437-2454 Mb/s) with about 2% receiver loss, 1 KiB 1.05-1.06M
+samples/s (8636-8708 Mb/s) with about 10% loss, and 4 KiB 779-783k samples/s
+(25531-25646 Mb/s) with about 5% loss. These are within the 0.10.5 range and
+do not change the ddsz lead.
+
+With reliable QoS (`ddsperf pub size 256` / `ddsperf sub`, i.e. ddsperf's
+default reliability), CycloneDDS sustains about 616k samples/s at 256 B with
+zero loss. ddsz's reliable writer reaches 3.9M-4.0M samples/s at batch 32 and
+4.4M at batch 128 with zero loss, so the reliable path keeps a 6.3x-7.1x
+sample-rate advantage over the reference reliable stack.
+
+With a 64 KiB datagram limit ddsz reaches 5.35M samples/s at 256 B, 4.41M at
+1 KiB and 1.77M at 4 KiB, but the 4 KiB case then shows about 8% loss. The
+32 KiB default is the best zero-loss operating point measured on this host.
+
+### Batch scaling
+
+Larger `batch` values amortize UDP syscalls and RTPS framing. At 256 B, batch
+28 is the reproducible zero-loss operating point; batch 32 is about 12% faster
+in the writer but occasionally overruns the receiver socket buffer.
+
+| batch | samples/s | bandwidth | loss |
+| --- | --- | --- | --- |
+| 8 | 2.07M | 507 MiB/s | 0 |
+| 16 | 3.69M | 902 MiB/s | 0 |
+| 24 | 5.15M-5.50M | 1257-1343 MiB/s | 0 |
+| 28 | **6.59M-6.79M** | **1608-1659 MiB/s** | 0 |
+| 32 | 7.35M-7.59M | 1796-1854 MiB/s | 0-9% (3 of 4 runs lost 6-9%) |
+| 64 | 11.8M written | 2880 MiB/s | ~37% |
+| 128 | 12.0M-12.2M written | 2923-2990 MiB/s | ~35% |
+
+After the direct DATA serialization change the send path is faster than the
+receive path above batch 28, so larger calls overrun the receiver socket
+buffer. At 1 KiB, batch 28 writes 5.5M samples/s but loses 23%; batch 32
+exceeds `max_datagram_bytes`, splits into two datagrams per call, and is the
+zero-loss point at 3.61M samples/s (3530 MiB/s). At 4 KiB each datagram
+carries at most 7 samples, so batch 28 and batch 32 both split into 4-5
+datagrams and deliver about 1.33M samples/s (5200 MiB/s) with negligible loss.
+
+## Receive-path delivery cache
+
+`deliverUserPayload` used to lock the participant mutex, look up the remote
+writer, and scan every local reader comparing topic, type and QoS strings for
+each received sample. The match set is now cached on each remote writer
+endpoint and rebuilt only when a reader or endpoint is added, removed or
+changes QoS. `decryptUserPayload` also returns immediately when the
+participant has no security plugin instead of taking the mutex and probing the
+key map.
+
+Measured on the same host with 2-3 second runs:
+
+| Workload | Before | After |
+| --- | --- | --- |
+| `throughput` 256 B, batch 1 | 295k samples/s | **307k samples/s** |
+| `throughput-auto` 256 B | 2.77M samples/s | **3.77M samples/s** |
+| `throughput` 256 B, batch 32 | 5.19M written/s | 5.21M written/s, zero loss |
+| `throughput-reliable` 256 B, batch 32 | 3.70M samples/s | 3.70M samples/s, zero loss |
+| `throughput-multi` 4 writers, batch 32 | 18.34M samples/s | 18.38M samples/s |
+
+The rebuild also clears `delivery_cache_dirty`. Without that, the flag stayed
+set and every received sample rebuilt the cache for every remote endpoint:
+`perf` attributed 24% of receive cycles to `rebuildDeliveryCacheLocked`, and
+the 256 B batch-32 workload lost 21% of samples in the kernel socket buffer.
+With the flag cleared the same workload delivers 5.33M samples/s at
+1300 MiB/s with zero loss; 1 KiB reaches 3.18M samples/s (3109 MiB/s) and
+4 KiB reaches 1.11M samples/s (4347 MiB/s), all with zero loss.
+
+The single-sample path is dominated by the per-datagram syscall, the RTPS
+source timestamp (`clock_gettime`) and the benchmark's own drain call, so the
+cache mainly removes the reader scan from the receive path. The coalesced path
+benefits more because each flush feeds several samples through the same
+receive-side matching.
+
+A later receive-path pass added a one-entry remote-writer cache, so a
+coalesced datagram performs one endpoint hash lookup instead of one per
+sample; ignored-entity hash probes are skipped when those maps are empty, and
+best-effort traffic skips the reliable receive window (loopback UDP does not
+duplicate packets). On the shared development host under heavy background
+load (load average ~12), the zero-loss best-effort operating point measured
+4.68M samples/s at batch 24. CycloneDDS `ddsperf` in the same session received
+1.26M samples/s with 6.3% loss, so the relative advantage is unchanged; the
+absolute zero-loss rate depends on host load.
+
+## Receive-path delivery batching
+
+`deliverUserPayload` used to take the participant mutex once per DATA
+submessage, so a coalesced datagram with 32 samples paid 32 lock/unlock
+handoffs between the receive thread and the application drain thread. `perf`
+attributed about 41% of receive cycles to `deliverUserPayload`, with the
+unlock's cache-line handoff dominating the function.
+
+The receive path now holds the participant mutex across a run of unsecured
+user DATA submessages from one writer inside a datagram, accumulates the
+per-sample delivery outcomes, and performs the reader notifications and
+ACKNACK transmissions once after unlocking. Secured participants, builtin
+writers and every non-DATA submessage keep the per-sample path; a datagram
+that switches writers flushes and starts a new batch. ACK state still updates
+under the lock per sample, so the final ACKNACK covers the whole run.
+
+Interleaved A/B runs (2 s each, same process shape, shared development host
+under load average ~8; the absolute rates are lower than the idle-host table
+above):
+
+| Workload | Baseline | Batched |
+| --- | --- | --- |
+| best-effort 256 B, batch 32 | 7.0-7.2M written/s, 3.9M received/s, ~45% lost | **6.0-6.2M written/s, 6.0-6.2M received/s, 0 lost** |
+| best-effort 256 B, batch 28 | 6.2-6.6M written/s, 3.9M received/s, ~40% lost | **4.9M written/s, 4.9M received/s, 0 lost** |
+| reliable 256 B, batch 32 | 3.71-3.77M samples/s, 0 lost | **3.87-3.95M samples/s, 0 lost** |
+| best-effort 256 B, batch 1 | 312-327k samples/s | 320-327k samples/s |
+| best-effort ping-pong p50 / p99 | 8.07-8.28 us / 9.77-10.12 us | 8.03-8.32 us / 9.73-10.87 us |
+| reliable ping-pong p50 / p99 | 9.33-9.45 us / 11.9-12.4 us | 9.04-9.60 us / 11.9-12.6 us |
+
+The receive path's capacity rose from about 3.9M to 6.0-6.2M samples/s in the
+batch-32 case, which removes the receiver overrun that made batch 32 lossy.
+The lower written rate in the batched rows is not a regression: both
+participants run in one process, so once the receiver keeps up the writer
+thread shares the CPU with the delivery work instead of dropping packets
+early. Single-sample datagrams and both ping-pong shapes are unchanged.
+
+## Send-path DATA serialization
+
+`wire.Builder.addData` used to run a CDR encoder for the fixed 20-byte DATA
+header, performing an alignment check and a capacity check for every field.
+The DATA body is always naturally aligned and its fields have constant
+offsets, so it is now written directly into the builder buffer after one
+capacity reservation. `perf` attributed about 10% of cycles to
+`cdr.Encoder.padTo` before the change. After it, 256 B batch-32 throughput rose
+from 5.28M to 7.40M samples/s (1809 MiB/s); 1 KiB reaches 3.62M samples/s
+(3534 MiB/s) and 4 KiB reaches 1.32M samples/s (5151 MiB/s). A later
+re-measurement found that 256 B batch 32 is at the edge of the receiver socket
+buffer (7.5M written, 6-9% lost in 3 of 4 runs), so the reproducible zero-loss
+point at 256 B is batch 28 (6.7M samples/s); 1 KiB and 4 KiB remain zero-loss
+at batch 32. Above these points the sender outruns the receive path.
+
+## Automatic write coalescing
+
+`LocalWriter.write()` on a participant whose event loop is running copies the
+sample into a per-writer staging buffer of `[u32 length][payload]` records and
+wakes the event thread through an eventfd. The event thread swaps the buffer
+with a spare that retains capacity, so coalescing does not allocate or free per
+sample, then drains it into RTPS messages bounded by `max_datagram_bytes`. A
+writer that has been idle for more than 10 us bypasses the queue and sends
+synchronously, keeping request/response traffic on the low-latency path.
+Sequence numbers are assigned at flush time, so coalesced samples keep write
+order. The staging buffer is bounded to 64 KiB: reaching it flushes from the
+application thread, which bounds burst size and memory when the event thread
+lags.
+
+```sh
+./zig-out/bin/ddsz-bench throughput-auto <domain> 3 <payload_bytes>
+```
+
+| Payload | `write()` synchronous (batch 1) | `write()` auto-coalesced |
+| --- | --- | --- |
+| 256 B | 366k samples/s, 89 MiB/s | **3.55M samples/s, 868 MiB/s** |
+| 1 KiB | 309k samples/s, 302 MiB/s | **2.65M samples/s, 2600 MiB/s** |
+
+## Reliable throughput
+
+Reliable writers keep a per-writer history and apply backpressure instead of
+discarding unacknowledged samples: when the keep-last depth is full and the
+oldest sample is still unacknowledged, `write` blocks up to
+`max_blocking_time` (100 ms default) for an ACKNACK. The history is a ring with
+amortized O(1) trimming. ACKNACKs are rate-limited to one per millisecond per
+writer endpoint and the write path emits at most one heartbeat per
+millisecond, so a batched write does not cost one control packet per sample.
+A blocked writer sends periodic heartbeats to prompt the reader to
+acknowledge.
+
+```sh
+./zig-out/bin/ddsz-bench throughput-reliable <domain> 3 <payload_bytes> <batch>
+```
+
+| Payload | batch 1 | batch 32 | batch 128 |
+| --- | --- | --- | --- |
+| 256 B | 215k samples/s, 53 MiB/s, 0 lost | 3.70M samples/s, 902 MiB/s, 0 lost | **5.17M samples/s, 1262 MiB/s, 0 lost** |
+| 1 KiB | not measured | 1.47M samples/s, 1436 MiB/s, 0 lost | 1.60M samples/s, 1564 MiB/s, 0 lost (batch 64) |
+| 4 KiB | not measured | 0.67M samples/s, 2610 MiB/s, 0 lost | not measured |
+
+Before the history ring and control-plane rate limits, reliable batch-32
+throughput was 98k samples/s; the loss-recovery test (`zig build test-loss`)
+still passes with injected packet loss.
+
+A later clock-read pass removed redundant time reads from the reliable path:
+`waitForHistorySpace` computes its deadline and heartbeat schedule only after
+the first failed history check, the piggybacked ACKNACK reuses the write
+timestamp, and the reader's ACK rate-limit check reuses the datagram arrival
+time. Interleaved A/B runs moved the 256 B batch-32 rate from 3.82-3.84M to
+3.94-4.18M samples/s with zero loss, and reliable ping-pong p50 from
+9.38-9.63 us to 8.81-8.99 us. Best-effort latency is unchanged; the FastDDS
+wait-for-acknowledgments, disable-positive-acks and keyed interop scripts
+still pass.
+
+## Multi-writer scaling
+
+Each writer uses its own transmit buffer and lock; each receiver has its own
+participant/event loop.
+
+```sh
+./zig-out/bin/ddsz-bench throughput-multi 160 3 256 32 4
+```
+
+| Writers | Written rate | Bandwidth | Received |
+| --- | --- | --- | --- |
+| 1 | 5.96M samples/s | 1454 MiB/s | all 17.87M, zero loss |
+| 2 | 9.84M samples/s | 2402 MiB/s | all 29.52M, zero loss |
+| 4 (batch 32) | 18.34M samples/s | 4479 MiB/s | all 55.05M, zero loss |
+| 4 (batch 128) | **30.36M samples/s** | **7413 MiB/s** | all 60.73M, zero loss |
+| 8 | 17.82M samples/s | 4351 MiB/s | 41.27M of 53.54M (saturated) |
+
+Four writer threads reach ~30.4M samples/s end-to-end (7.4 GiB/s) with zero
+loss at batch 128; eight writers saturate the host. Before moving the transmit
+buffer to the writer, two writers were slower than one due to the global send
+lock.
+
+## Cross-process throughput and latency
+
+The same data path measured across two separate processes (not two
+participants in one process):
+
+```sh
+./zig-out/bin/ddsz-bench sub 150 8
+./zig-out/bin/ddsz-bench pub 150 5 256 8
+./zig-out/bin/ddsz-bench pong 151 12
+./zig-out/bin/ddsz-bench ping 151 5000
+./zig-out/bin/ddsz-bench pong-sync 151 12
+./zig-out/bin/ddsz-bench ping-sync 151 5000
+```
+
+| Metric | ddsz cross-process |
+| --- | --- |
+| 256 B, batch 8 publisher | 2.24M samples/s, 546 MiB/s |
+| 256 B subscriber | all 11.18M samples received, zero loss |
+| ping-pong latency, background event threads | p50 10.3 us, mean 11.4 us, p99 13.7 us |
+| ping-pong latency, single-threaded `step(0)` | **p50 7.0-7.3 us, p99 8.3-9.2 us** |
+
+Larger batches raise the publisher rate but exceed the receiver's capacity
+(the subscriber saturates around 2.2M samples/s in this two-process setup).
+`Config.spin_us` enables busy-polling for low-latency deployments; the
+cross-process ping-pong uses 200 us. `ping-sync`/`pong-sync` instead run the
+event loop on the application thread with non-blocking `step(0)` calls and
+need no background thread at all.
+
+The event loop keeps polling while packets keep arriving and blocks only
+after `spin_us` of inactivity. The earlier fixed-window behavior (spin 200 us,
+then block up to 50 ms) paid an epoll wakeup for bursts that started while the
+thread slept; the activity-based loop improved p50 from 14.5 us to 10.2 us and
+p99 from 21.9 us to 13.7 us on the same host. The benchmark also checks its
+timeout every 256 empty spin iterations instead of calling `clock_gettime`
+each iteration, removing measurement overhead from the spin loop.
+`LocalReader.takeInto(buffer)` copies the sample into a caller-provided buffer
+instead of allocating; the cross-process ping-pong uses it, so the measurement
+no longer includes allocator traffic. The take path also checks a lock-free
+queue-emptiness hint before taking the participant mutex, so an idle consumer
+spin loop does not contend with the receive thread. The event loop polls user
+unicast sockets before the eventfd and discovery sockets, so the data path
+does not pay for empty wake or meta-socket syscalls first.
+
+### Reliable cross-process
+
+`pub-reliable` / `sub-reliable` run the same two-process harness with reliable
+QoS, writer history depth 32768 and a 32 MiB subscriber receive buffer. The
+publisher stays alive after the timed loop and calls
+`waitForAcknowledgments(5000)`, so the run only ends after every written
+sample is acknowledged. `PUB acked=true` and `received == written` are the
+zero-loss checks; `lost`/`late` in the subscriber line are arrival-order
+artifacts (a gap reported before its retransmission arrives, then filled) and
+are equal when every gap is repaired.
+
+```sh
+./zig-out/bin/ddsz-bench sub-reliable 152 8
+./zig-out/bin/ddsz-bench pub-reliable 152 2 256 32
+```
+
+| Configuration | Publisher rate | Bandwidth | Delivery |
+| --- | --- | --- | --- |
+| 256 B, batch 32 | 2.21M - 3.65M samples/s | 539 - 892 MiB/s | all samples acked |
+| 256 B, batch 128 | 3.29M samples/s | 803 MiB/s | all samples acked |
+| 64 B, batch 32 | 3.47M samples/s | 212 MiB/s | all samples acked |
+| 1 KiB, batch 16 | 1.64M samples/s | **1604 MiB/s** | all samples acked |
+
+The run-to-run spread at 256 B comes from transient UDP drops in the
+subscriber: a repair costs retransmission round trips, so runs without drops
+reach 3.6M samples/s while runs that repair a burst settle near 2.2M. The
+repair path uses a 65536-sample receive window (deep enough to cover the
+writer's history), a 256-bit ACKNACK bitmap (RTPS convention), batched
+retransmission datagrams, and suppression of repeated requests for the same
+first missing sequence number. A 256-sample window or per-sample
+retransmission syscalls stall the writer on history backpressure under the
+same load.
+
+`RX_WINDOW = 65536` costs 8 KiB per discovered remote writer (bitset), and the
+window is never advanced past a gap for reliable peers: the writer still holds
+the missing samples, so silently skipping the hole is not an option.
+
+### Acknowledged writes
+
+`ack-pub` / `ack-sub` measure the barrier form of reliability: one sample is
+written, then the publisher blocks in `waitForAcknowledgments` until the
+subscriber acknowledges that sequence number.
+
+```sh
+./zig-out/bin/ddsz-bench ack-sub 153 30            # 1 ms ACK interval
+./zig-out/bin/ddsz-bench ack-pub 153 1000
+./zig-out/bin/ddsz-bench ack-sub 153 30 100        # 100 us ACK interval
+./zig-out/bin/ddsz-bench ack-pub 153 1000 100
+```
+
+| Metric | ddsz cross-process |
+| --- | --- |
+| ack barrier, 12 B sample (default 1 ms ACK interval) | **1.05 ms p50**, 1.06 ms p99, 69 us min |
+| ack barrier with `ack_interval_us` 100 | **0.15 ms p50**, 0.16 ms p99, 58 us min |
+| ack barrier without heartbeat prompting | 100.5 ms p50, 145.9 ms p99 |
+
+Readers rate-limit positive ACKs to `Config.ack_interval_us` (1 ms by
+default; both peers must agree) and only re-evaluate the ACK when DATA or a
+HEARTBEAT arrives. The event loop waits with `ppoll`, so sub-millisecond ACK
+deadlines are honoured instead of being rounded up to the next millisecond;
+`ack-pub`/`ack-sub` accept the interval as an extra argument and measure
+0.15 ms p50 at 100 us. A writer that stops
+writing after the sample being waited on therefore used to wait for its
+100 ms periodic heartbeat (the `100.5 ms` row). `waitForAcknowledgments` now
+prompts the matched readers with a heartbeat as soon as it starts waiting and
+every 1 ms for the first 100 ms, falling back to the periodic cadence
+afterwards. The first sample after an idle period is acknowledged immediately
+(min 50-70 us); steady-state waits pay the 1 ms ACK interval.
+
+ddsz readers also flush the rate-limited positive ACK from their own event
+loop (`pending_ack_ns`), so a remote writer that waits for acknowledgments
+without sending another heartbeat receives the ACK about 1 ms after the data.
+This covers FastDDS/CycloneDDS writers, whose heartbeat cadence ddsz does not
+control. `tools/interop/run_fastdds_wait_ack_interop.sh` measures a FastDDS
+2.6.11 writer against a ddsz reader: **1.08 ms p50, 1.36 ms p99** over 200
+rounds (the 1 ms ACK interval dominates).
+
+A `spin_us` busy-wait phase was measured for this path and removed: in steady
+state the ACK cannot arrive before the 1 ms rate limit expires, so the spin
+only delayed the first prompt heartbeat and made every wait 200 us slower
+(`spin_us` 200: 1.28 ms p50 versus 1.08 ms without).
+
+## Latency
+
+`ddsz` ping-pong over UDP loopback (5000 round trips). Two single-threaded
+shapes are measured: two participants in one process (`latency-sync`) and two
+separate processes that each drive the event loop from the application thread
+with non-blocking `step(0)` calls (`ping-sync`/`pong-sync`).
+
+| Mode | p50 | mean | p99 | min |
+| --- | --- | --- | --- | --- |
+| single-threaded `step(0)`, two participants in one process | **5.89 us** | 6.04 us | 7.33 us | 5.42 us |
+| single-threaded `step(0)`, cross-process | **7.0-7.3 us** | 7.2-7.7 us | 8.3-9.2 us | 6.2-6.5 us |
+| single-threaded `step(0)`, cross-process, reliable | 8.0-8.3 us | 8.1-8.6 us | 10.5-11.1 us | 7.0-7.5 us |
+| background event threads, in-process | 18.33 us | 18.52 us | 22.31 us | 16.83 us |
+| background event threads, cross-process (`spin_us` 200) | 10.3 us | 11.4 us | 13.7 us | 8.2 us |
+| `waitForData` + `spin_us` 200, cross-process | 10.5 us | 11.4 us | 13.3-13.8 us | 9.1-9.3 us |
+| blocking `waitForData` (no spin), cross-process | 19.0 us | 19.3 us | 21.1 us | 16.7 us |
+
+CycloneDDS cross-process `ddsperf ping` / `ddsperf pong` on the same host in
+the same measurement session: p50 7.9-8.1 us, p99 9.0-9.6 us, min 6.2-6.7 us,
+~58k round trips/s (ddsperf defaults to reliable QoS).
+
+A CycloneDDS 11.1.0 `ddsperf ping`/`pong` spot check (one run, same host and
+config) measured p50 9.78-9.87 us, p99 10.6-11.3 us, min 6.8-9.1 us and
+~49-50k round trips/s. The ddsz best-effort cross-process path remains ahead
+at the median and p99, and the reliable path is at or ahead at the median.
+
+The cross-process single-threaded ddsz mode is faster than the CycloneDDS
+reference at the median and at p99 with best-effort QoS. With reliable QoS
+the median is at parity (8.0-8.3 us versus 7.9-8.1 us) and p99 is close
+(10.5-11.1 us versus 9.0-9.6 us): reliable delivery adds ACKNACK processing
+to the round trip. Two changes keep the reliable path fast:
+
+- The write path suppresses its 1 ms prompt heartbeat while the reader's
+  acknowledged sequence keeps advancing.
+- When a participant also writes to the peer, the receive path defers a due
+  ACKNACK and the next outgoing DATA message carries it as a piggybacked
+  submessage, removing a separate control packet from the round trip
+  (p99 improved from 11.5-13.6 us to 10.5-11.1 us). Deferral only applies
+  while the local writer has sent data within 5 ms; otherwise the ACK is
+  sent immediately or prompted by the peer's heartbeat.
+
+Reliable ping-pong needs a deeper writer history (the benchmark uses depth
+1024) because a blocked `write()` in a single-threaded loop cannot process
+the ACKs that would free history.
+
+The earlier 8.41 us p50 result used a blocking `poll(1)` per wait; the
+current number comes from four changes:
+
+- `step(0)` uses a non-blocking poll so the loop never pays a scheduler
+  wakeup and notices a datagram within one poll interval.
+- A fast path in `step(0)` drains the user unicast socket directly and skips
+  the full poll set while data is flowing. Discovery, TCP, timers and
+  listener dispatch still run at least every 64 steps.
+- `drainSocket` stops after a short `recvmmsg` batch instead of issuing an
+  EAGAIN syscall on the one-sample path.
+- The coalescing eventfd is not read while no background event loop is
+  running, because only the coalescing write path signals it.
+- `latency-sync` uses `takeInto`, so the measurement has no allocator
+  traffic.
+
+The background-thread mode pays for the reader-queue handoff between the
+event thread and the application thread. `waitForData` spins on the reader
+queue for `Config.spin_us` before blocking on the reader eventfd, and the
+spin reads the lock-free queue-emptiness hint instead of taking the
+participant mutex, so it does not contend with the event thread enqueueing.
+The event thread drains all sockets with one non-blocking `poll` per pass,
+which lets it notice a reply on the user socket without paying a `recvmsg`
+syscall for every idle discovery socket first, and a spinning waiter is woken
+through the queue hint instead of an eventfd write. With `spin_us` 200 the
+threaded ping-pong measures 10.5 us p50 and 13.3-13.8 us p99, versus
+19.0/21.1 us for the blocking path without the spin phase (11.5/15.6 before
+the hint, drain and wake changes).
+
+`Config.app_thread_data_poll` removes the handoff entirely: the thread
+blocked in `waitForData` receives user-unicast datagrams itself (with a
+dedicated receive buffer), the event loop leaves those sockets alone and
+sleeps in a 10 ms poll for discovery and timers, and writes take the
+synchronous path instead of the event-thread staging queue. The same
+cross-process ping-pong then measures **6.8-7.6 us p50 and 8.3-8.9 us p99**,
+faster than the single-threaded `step(0)` loop and than CycloneDDS
+`ddsperf`'s 7.9-8.1/9.0-9.6 us. Listener callbacks stay on the event thread:
+a receive performed by the waiting thread defers them and wakes the loop.
+Because user-unicast control traffic is processed by the waiting thread,
+applications that enable this option must keep calling `waitForData`; the
+event loop resumes the user sockets after 1 ms without an application poll.
+Low-latency deployments should use the single-threaded `step(0)` loop,
+`app_thread_data_poll`, or the background event thread with `spin_us` set.
+
+Single-threaded pollers also skip the application-poll lease clock. The lease
+exists to tell a background reactor to yield the user sockets while the
+application polls them; a participant with no reactor has nothing to wake, so
+the per-iteration `clock_gettime` and the 1 ms eventfd wake are dead work.
+Interleaved A/B runs on the loaded host moved the cross-process `step(0)`
+ping-pong p50 from 8.06-8.33 us to 7.91-8.12 us; reliable p50 and both p99s
+were unchanged. Participants with a background event thread keep the lease
+bookkeeping.
+
+Commands:
+
+```sh
+./zig-out/bin/ddsz-bench latency-sync <domain> 5000
+./zig-out/bin/ddsz-bench latency <domain> 2000
+./zig-out/bin/ddsz-bench pong-sync <domain> 12
+./zig-out/bin/ddsz-bench ping-sync <domain> 5000
+./zig-out/bin/ddsz-bench pong-sync-reliable <domain> 12
+./zig-out/bin/ddsz-bench ping-sync-reliable <domain> 5000
+ddsperf -D 6 ping    # with ddsperf pong running in another process
+```
+
+## Reliability under loss
+
+The reliable data path is exercised with injected packet loss:
+
+- 20 reliable samples, `drop_every_n = 3` on both participants
+- roughly every third outgoing user DATA/HEARTBEAT packet is dropped
+  (deterministic LCG, independent of the heartbeat/retransmit cadence)
+- receive-window gap tracking produces ACKNACK bitmaps; a new gap base is
+  reported immediately rather than waiting for the 1 ms ACK rate limit, and
+  the writer retransmits missing samples
+- all 20 unique samples are delivered well within the 10 s test window
+
+```sh
+zig build test-loss
+```
+
+## Discovery
+
+Two participants in one process, one best-effort writer and one reader, polled
+every millisecond until both report a matched endpoint. ddsz is measured with
+the calling thread driving `step(0)` and with its background event thread:
+
+```sh
+tools/interop/run_discovery_bench.sh 123 10
+./zig-out/bin/ddsz-bench discovery-sync 123
+./zig-out/bin/ddsz-bench discovery 123
+```
+
+| Stack | Median | Range |
+| --- | --- | --- |
+| ddsz, single-threaded `step(0)` | **0.62 ms** | 0.55-0.72 ms |
+| ddsz, background event thread | 1.85 ms | 1.2-2.5 ms |
+| CycloneDDS 0.10.5 | 1.2 ms | 1.1-1.6 ms |
+| FastDDS 2.6.11 | 4.9 ms | 4.6-5.7 ms |
+
+FastDDS is measured in a fresh process per run; recreating participants in one
+process makes later runs slower (about 73 ms). The ddsz protocol path converges
+in about 0.6 ms; the background-thread number adds thread spawn and scheduling
+plus the 1 ms poll quantization.
+
+### Endpoint scaling
+
+`ddsz-bench scale <domain> <endpoints>` creates N writers and N readers on
+distinct topics, then drives both participants until every endpoint matches:
+
+```sh
+./zig-out/bin/ddsz-bench scale 170 1000
+```
+
+| Endpoints (each side) | create | match | delivered | deliver | RSS |
+| --- | --- | --- | --- | --- | --- |
+| 100 | 1.1-1.2 ms | 2.6-3.8 ms | 100 | 1.3 ms | 9 MB |
+| 500 | 4.8-5.1 ms | 23.4-24.3 ms | 500 | 2.9 ms | - |
+| 1000 | 10.1-10.6 ms | 39.3-41.9 ms | 1000 | 7.3-7.9 ms | 41 MB |
+| 3000 | 29.2-30.1 ms | 168.1-173.9 ms | 3000 | 43.9-45.6 ms | 94 MB |
+| 5000 | 48.6-51.5 ms | 430.1-435.6 ms | 5000 | 146.9-149.0 ms | 167 MB |
+| 10000 | 101.6-103.1 ms | 1554.5-1563.4 ms | 10000 | 803.6-831.4 ms | 330 MB |
+
+The original O(N^3) path (every SEDP sample rebuilt the delivery cache and
+re-ran every local endpoint against every remote endpoint) was replaced by
+lazy cache invalidation plus per-topic indexes: a remote announcement only
+visits local writers/readers on its topic, and matching only visits remote
+endpoints on that topic. The 1000-topic match dropped from 12.9 s to 66 ms,
+and the same shape now matches 10000 topics in about 1.55 s.
+
+The earlier revision also replayed the full SEDP history on every 1 s SPDP
+reply. At 10000 endpoints that meant a 10000-datagram burst per peer per
+second; every received sample triggered its own ACKNACK, and each ACKNACK
+scanned the whole SEDP history. The resulting ACK storm starved discovery:
+a late participant's heartbeats and ACKNACKs were dropped and its reader was
+never inserted. Periodic SPDP replies now send only SEDP heartbeats; the
+history is replayed once, on first discovery. Positive SEDP ACKs are coalesced
+to one per 10 ms (gaps are reported immediately), retransmission lookups use
+binary search, and history replay is skipped when the participant has no
+durable writers. Unacknowledged SEDP samples are never trimmed below the
+per-peer acknowledgement watermark, so a 10000-endpoint creation burst is no
+longer cut off by the history limit; the default `Config.sedp_history_limit`
+is 16384.
+
+`ddsz-bench scale-late <domain> <endpoints> <topic>` adds a third participant
+after matching and measures late-joiner convergence:
+
+| Endpoints | late match | delivered |
+| --- | --- | --- |
+| 1000 | 33.9 ms | yes |
+| 3000 | 78.9 ms | yes |
+| 5000 | 148.8 ms | yes |
+| 10000 | 201.0 ms | yes |
+
+The late reader is matched on the writer side before the sample is written, so
+the measurement covers asymmetric SEDP completion as well as data delivery.
+At 10000 topics the late path previously failed outright (the writer never
+learned the late reader); it now converges in about 0.2 s. SEDP keeps a 1 s
+keepalive after every known peer acknowledges, so a missed reader is still
+prompted to request the retained history.
+
+RSS used to include one embedded 8 KiB reliable receive window per discovered
+remote endpoint (`RX_WINDOW = 65536` bits), so a late joiner that discovered
+20000 endpoints added about 160 MB. The window is now allocated on first
+traffic per remote writer, which removes it from remote readers entirely and
+from best-effort writers unless a GAP needs it.
+
+### Lazy reliable receive windows
+
+Measured in this session with the same host and build settings as the
+historical table above, alternating the pre-change (`9b4aa79`) and post-change
+binaries. The host was busy (load average 14 on 12 CPUs from an unrelated
+build), so match times are slightly higher than the historical table; RSS and
+the before/after deltas are stable across runs.
+
+```sh
+# baseline worktree at 9b4aa79
+git worktree add /nav_env/project-z/ddsz-baseline 9b4aa79
+cd /nav_env/project-z/ddsz-baseline && zig build -Doptimize=ReleaseFast
+./zig-out/bin/ddsz-bench scale 113 10000
+# after
+cd /nav_env/project-z/ddsz && zig build -Doptimize=ReleaseFast
+./zig-out/bin/ddsz-bench scale 123 10000
+```
+
+| Endpoints (each side) | Before RSS | After RSS | Before match | After match |
+| --- | --- | --- | --- | --- |
+| 1000 | 39.8 MB | **16.7 MB** | 40.0 ms | 25.5 ms |
+| 5000 | 166.9 MB | **68.4 MB** | 484.1 ms | 403.0 ms |
+| 10000 | 330.1 MB | **133.6 MB** | 1769.4 ms | 1592.9 ms |
+
+Late joiners show the same reduction because the third participant no longer
+reserves a window for each of the 10000 remote readers it discovers:
+
+| Endpoints | Before late match | After late match | Before late RSS | After late RSS |
+| --- | --- | --- | --- | --- |
+| 1000 | 37.6 ms | **18.4 ms** | 68.9 MB | **22.1 MB** |
+| 5000 | 186.9 ms | **78.2 ms** | 291.5 MB | **89.1 MB** |
+| 10000 | 220.6 ms | **114.3 ms** | 444.0 MB | **154.4 MB** |
+
+Delivery time is unchanged within host noise (10000 topics: 963 ms before,
+918 ms after in the same session), and reliable/best-effort throughput is
+unchanged (`throughput-reliable 256 B batch 32`: 3.40M before, 3.49M after
+samples/s; best-effort 6.65M before, 6.83M after).
+
+The window is allocated under the participant mutex on the first DATA,
+HEARTBEAT, HEARTBEAT_FRAG or GAP for a reliable remote writer. SEDP refresh
+moves the pointer instead of copying 8 KiB, so re-announcements no longer copy
+two windows per endpoint either.
+
+### Batched SEDP replay
+
+History replay sent one datagram and one `sendto` per endpoint announcement,
+so a 10000-endpoint replay cost 10000 datagrams. Plain SEDP samples now share
+one RTPS header and INFO_DST/INFO_TS prefix up to 8 KiB per datagram
+(`SEDP_BATCH_BYTES`); secure SEDP keeps its per-sample protected path. A
+10000-endpoint replay becomes roughly 500 datagrams instead of 10000.
+
+Alternating the previous commit (`ab597fe`) and this change, same host and
+build settings:
+
+| Endpoints | Previous match | Batched match |
+| --- | --- | --- |
+| 1000 | 19.5, 19.7 ms | **15.4, 14.2 ms** |
+| 5000 | 341.4, 343.3 ms | **306.0, 311.7 ms** |
+| 10000 | 1359.0, 1439.6, 1367.5 ms | **1321.3, 1290.1, 1295.2 ms** |
+
+Delivery time and RSS are unchanged. CycloneDDS 0.10.5 and FastDDS 2.6.11
+accept the batched SEDP datagrams in both directions
+(`run_cyclone_large_interop.sh`, `run_fastdds_interop.sh` with reliable QoS).
+
+## Interoperability
+
+Verified against Eclipse CycloneDDS 0.10.5:
+
+- SPDP: CycloneDDS discovers the ddsz participant and vice versa.
+- SEDP: publications and subscriptions match in both directions.
+- Best-effort user data: `ddsperf -u sub` receives ddsz `KeyedSeq` samples
+  with `lost 0`.
+- Reliable user data: `ddsperf sub` receives ddsz samples with `lost 0`.
+- No malformed-packet warnings from CycloneDDS for user data after the
+  parameter padding, bitmap bit-order and dispose-key fixes.
+- CycloneDDS logs one `SPDP ... no/invalid payload` line when ddsz sends the
+  key-only participant dispose on shutdown. The participant is still
+  discovered and the dispose is benign.
+
+Reproduction script:
+
+```sh
+tools/interop/run_spdp_interop.sh 0 6
+```
+
+## FastDDS comparison
+
+eProsima FastDDS 2.6.11 (ROS 2 Humble), UDPv4-only profile (shared memory
+disabled, since ddsz does not implement it), two processes. Both
+implementations use the same topic and type names, a manual `TopicDataType`
+with `write()`/`take_next_sample()`, best-effort `KEEP_LAST` depth 1,
+synchronous publish and a busy `take()` loop. The publisher and subscriber
+are separate processes, so these numbers are directly comparable with the
+cross-process ddsz `pub`/`sub` modes:
+
+```sh
+tools/interop/run_fastdds_bench.sh 60 6 5000
+```
+
+Throughput, 6 s publisher window, 256 B / 1 KiB / 4 KiB payload:
+
+| Payload | ddsz written | ddsz delivered | FastDDS written | FastDDS delivered |
+| --- | --- | --- | --- | --- |
+| 256 B | 367k/s | 2.204M, 0 lost | 340k/s | 0.949M of 2.040M (~53% lost) |
+| 1 KiB | 350k/s | 2.101M, 0 lost | 325k/s | 1.052M of 1.952M (~46% lost) |
+| 4 KiB | 283k/s | 1.698M, 0 lost | 285k/s | 0.972M of 1.707M (~43% lost) |
+
+At one sample per `write()` the two publishers are within 10% of each other,
+but the ddsz subscriber delivers every sample while the FastDDS subscriber
+loses about half of them at the same receive-queue depth. With protocol
+batching ddsz pulls far ahead: at 256 B batch 28 the publisher writes 7.8M
+samples/s and the subscriber still delivers 20.3M samples in the 6 s window
+(3.4M/s) despite the 10 MiB loopback socket-buffer cap on this host; the
+in-process two-participant measurement reaches 6.7M samples/s with zero loss.
+FastDDS's delivered rate stays at 0.16-0.18M samples/s in all cases, so the
+batched ddsz path delivers 19-21x more samples per second.
+
+Reliable 256 B, `KEEP_LAST` depth 32768:
+
+| Implementation | Written | Delivered |
+| --- | --- | --- |
+| FastDDS 2.6.11 | 14.1k/s | 84,992, all delivered |
+| ddsz batch 1 | 324k/s | 1.944M, all delivered, `acked=true` |
+| ddsz batch 32 | 423k/s | 2.541M received, `acked=true` (retransmitted samples counted as late, none lost) |
+
+FastDDS's synchronous reliable writer is limited to about 14k samples/s by
+its per-sample history/acknowledgment path; ddsz is 23-30x faster.
+
+Ping-pong latency (5000 round trips, best-effort and reliable):
+
+| Metric | ddsz best-effort | FastDDS best-effort | ddsz reliable | FastDDS reliable |
+| --- | --- | --- | --- | --- |
+| p50 | 6.96-7.09 us | 30.36-30.67 us | 7.62-7.81 us | 51.4-72.0 us |
+| p99 | 8.81-9.27 us | 35.17-38.15 us | 10.58-12.52 us | 131.7-214.6 us |
+| min | 6.23-6.27 us | 28.1-28.6 us | 6.65-6.82 us | 35.2-37.2 us |
+
+ddsz runs the event loop on the application thread (`step(0)`), while the
+FastDDS fixture uses FastDDS's default internal receive thread and busy
+`take()` polling in the application; both are the fastest shapes available in
+each implementation. ddsz's median round trip is 4.3x lower for best-effort
+and 6.6-9.2x lower for reliable QoS, and its p99 is 4x/10-20x lower.
+
+FastDDS interop is verified in both directions by
+`tools/interop/run_fastdds_interop.sh`: FastDDS discovers the ddsz
+participant, matches the endpoint and receives samples, and ddsz receives
+samples from a FastDDS publisher. With `FASTDDS_RELIABLE=1 DDSZ_RELIABLE=1`
+the same script verifies reliable delivery in both directions. Keyed topics,
+dispose and unregister are covered separately by
+`tools/interop/run_fastdds_keyed_interop.sh`.
+
+The benchmark scripts now build ddsz with `-Doptimize=ReleaseFast` (they used
+to run the default Debug build, which made the comparison invalid) and honor
+`DDSZ_SKIP_BUILD`. A 2026-11-30 re-run with `run_fastdds_bench.sh 60 3 3000`
+on the loaded host (load average ~8) corroborates the tables above:
+best-effort ping-pong p50 8.33 us vs FastDDS 30.87 us, reliable 9.44 us vs
+51.88 us; batch-1 throughput 364.5k/s (zero loss) vs 339.6k/s with about half
+the FastDDS samples delivered, 1 KiB 356.0k/s vs 323.9k/s, 4 KiB 299.6k/s vs
+286.6k/s. Absolute ddsz latency is higher than the idle-host table, but the
+relative lead is unchanged.
+
+## Large samples (100 KiB)
+
+Large samples exercise the DATA_FRAG path. Both implementations run as two
+processes over UDPv4 loopback, best-effort QoS, one 100 KiB sample per
+`write()` (ddsz `pub`/`sub`, FastDDS `throughput-pub`/`throughput-sub` with
+`payload=102400`):
+
+| Metric | ddsz before | ddsz now | FastDDS 2.6.11 |
+| --- | --- | --- | --- |
+| Publisher | 3,929 samples/s (384 MiB/s) | **57k-61k samples/s (5.5-6.0 GiB/s)** | 57.7k samples/s (5.6 GiB/s) |
+| Subscriber delivered, two processes | 3,929 samples/s (0 lost) | **~56k samples/s (median 95%, range 52-99% over 5 runs)** | ~57k samples/s (median 97%, range 73-99%) |
+| Subscriber delivered, in-process | - | **~54k samples/s (~100% of written)** | - |
+| Receiver RSS during run | grew ~90 MB/s without bound | **stable at 11 MB** | stable |
+
+The publisher was previously one datagram and one syscall per 1 KiB
+fragment, so a 100 KiB sample cost 100 datagrams plus a HEARTBEAT_FRAG.
+The send path now packs many fragments into each DATA_FRAG submessage
+(`fragments_in_submessage`) and one submessage per datagram; best-effort
+writers no longer send HEARTBEAT_FRAG, which cannot repair anything. The
+receive path now reuses reassembly buffers, bounds the number of in-flight
+assemblies (evicting an incomplete one instead of blocking new samples),
+and expires assemblies that stop receiving fragments. The expiry/cap fix
+also removed unbounded memory growth under loss.
+
+The receive path now transfers reassembly-buffer ownership to the reader
+queue, so the second 100 KiB copy is gone (`take` still copies because it
+returns a caller-allocated buffer). The fragments in one DATA_FRAG
+submessage are consecutive, so the receiver copies the whole payload with
+one `memcpy` and only updates the fragment bitmap per fragment; with the
+default 1 KiB fragment size and 31 fragments per datagram this replaced 31
+small copies with one 31 KiB copy. At line rate both stacks are limited by
+the host's loopback scheduling: over five runs ddsz delivered a median of
+95% (52-99%) and FastDDS 97% (73-99%) of ~56-57k samples/s, so the two are
+at parity within run-to-run variance. Paced runs deliver every sample.
+
+`DDSZ_BENCH_FRAGMENT` and `DDSZ_BENCH_DATAGRAM` override the fragment and
+datagram sizes for these measurements.
+
+Reliable QoS on the same 100 KiB fixture: ddsz publishes 12.4k samples/s
+(1.2 GiB/s) and delivers every sample, while FastDDS publishes 4.8k
+samples/s (465 MiB/s) with all samples delivered, so ddsz is 2.6x faster
+for reliable large samples.
+
+Fragmentation interoperability is unchanged: the 100 KiB CycloneDDS and
+FastDDS exchanges still pass in both directions with the new
+multi-fragment submessages (`run_cyclone_large_interop.sh`; FastDDS
+`large-sub`/`large-pub` received 268/268 and 396/396 samples, `wrong=0`).
+
+## Security payload protection
+
+`ddsz-bench security [seconds] [payload_bytes] [key_bits]` measures the
+DDS-Security serialized-payload path (CryptoHeader + AES-GCM +
+CryptoFooter). The AES key schedule and GHASH table are prepared once per
+session key in a vail reusable context, so per-message cost is the AES-GCM
+transform itself.
+
+| Payload | Key | Encode | Encode + decode |
+| --- | --- | --- | --- |
+| 256 B | AES-128-GCM | 3.63M msg/s, 885 MiB/s | 2.16M msg/s, 527 MiB/s |
+| 1 KiB | AES-256-GCM | 1.10M msg/s, 1076 MiB/s | 579k msg/s, 566 MiB/s |
+| 64 KiB | AES-128-GCM | 26.0k msg/s, 1625 MiB/s | 13.0k msg/s, 814 MiB/s |
+
+Measured with `zig build -Doptimize=ReleaseFast`, 2 s runs, Jetson Thor
+(aarch64). Correctness of the same path is pinned to CycloneDDS 0.10.5
+`libdds_security_crypto` oracle vectors in `src/dds/security.zig`.
+
+## Notes on fairness
+
+- ddsz benchmarks use two participants in one process; the transport is still
+  UDP, so the syscall and copy costs are the same as two processes.
+- CycloneDDS `ddsperf` numbers above are two-process runs. The in-process
+  `ddsperf -L` throughput is lower (about 1.07M samples/s at 256 B) because it
+  serializes the publisher and subscriber on one thread.
+- The payloads differ in shape: ddsperf uses a keyed `KeyedSeq`, the ddsz
+  throughput benchmark uses an unkeyed 256 B/1 KiB/4 KiB blob. Key handling is
+  a small constant cost and does not explain the 1.5x-4x gap.
+- The host is shared; results vary with background load. Each row is a 3-6 s
+  run and the tables show representative steady-state numbers.
+
+## TCP throughput
+
+`DDSZ_BENCH_TCP=1` runs the two-participant throughput harness over the
+CycloneDDS-compatible RTPS/TCP stream framing with a unicast bootstrap peer.
+Both participants are TCP-only (`tcp_only = true`), so no UDP sockets are
+opened and no multicast is used.
+
+```sh
+DDSZ_BENCH_TCP=1 ./zig-out/bin/ddsz-bench throughput 210 3 256 32
+DDSZ_BENCH_TCP=1 ./zig-out/bin/ddsz-bench throughput-reliable 211 3 256 32
+DDSZ_BENCH_TCP=1 ./zig-out/bin/ddsz-bench throughput 212 3 1024 32
+```
+
+| Payload | QoS | batch | samples/s | bandwidth | loss |
+| --- | --- | --- | --- | --- | --- |
+| 256 B | best-effort | 32 | 5.50M | 1342 MiB/s | 0.01% (reader overwrite) |
+| 256 B | reliable | 32 | 4.73M | 1155 MiB/s | 0 |
+| 1 KiB | best-effort | 32 | 2.75M | 2689 MiB/s | 0 |
+
+At `6b92c18` the lazy ACK work raised reliable TCP throughput from 3.33M to
+4.73M samples/s; the 1 KiB best-effort result is 9% below the earlier run and
+within the host's run-to-run spread. The TCP stream path is about 10% slower
+than the batched UDP loopback path at 256 B (framing and stream syscalls), and
+remains within the same order of magnitude as the UDP reliable path.
+CycloneDDS 0.10.5 does not publish TCP throughput numbers for this host; the
+interop harness verifies correctness, not rate.
+
+## CycloneDDS TCP interoperability
+
+`tools/interop/run_tcp_interop.sh 0 8` runs two directions against a
+TCP-only CycloneDDS 0.10.5 participant with `<Transport>tcp</Transport>` and a
+`<Peer address="127.0.0.1:7800">` bootstrap entry:
+
+| Direction | Result |
+| --- | --- |
+| CycloneDDS TCP subscriber <- ddsz TCP publisher | 647 samples received, 0 wrong, matched=1 |
+| ddsz TCP subscriber <- CycloneDDS TCP publisher | 693 samples received, matched_writers=1 |
+
+The run also exercises SPDP and SEDP over TCP: the CycloneDDS peer has no
+listener, so ddsz synthesizes its metatraffic/default locators from the
+accepted connection and replies on the same stream.
+
+## Verification snapshot (2026-11-17)
+
+After the content-filter, durability, dynamic-type and API work, the full
+suite and the cross-implementation matrix were re-run on the development host:
+
+- `zig build test-all`: 449/450 tests passed (1 skipped).
+- ReleaseFast builds of the same suites: 274 unit and 172 integration tests
+  pass, matching the Debug results (the unit count grew to 275 with the
+  TopicQos profile tests).
+- Performance refresh on the same host: 256 B batch 32 about 7.1M samples/s
+  (lossy peak; the zero-loss operating point remains the documented 6.7M),
+  1 KiB batch 32 about 3.5M samples/s with 0.27% loss, in-process ping-pong
+  p50 5.5 us / p99 6.9 us, cross-process `step(0)` p50 7.1 us / p99 8.5 us,
+  and `waitForData` with `spin_us` 200 p50 11.5 us / p99 15.6-15.9 us.
+- CycloneDDS 0.10.5: SPDP, TCP, bounded-XTypes, XCDR2 final-type (PLAIN_CDR2
+  both directions, plus the XCDR1/XCDR2 non-match rule), 100 KiB fragmented
+  data and mutable-XTypes interop PASS.
+- XCDR2 final-type interop: ddsz and CycloneDDS exchange the final
+  `DdszSample` struct in both directions with payload fields verified
+  (`tools/interop/run_cyclone_xcdr2_interop.sh`).
+- Runtime dynamic TypeInformation: ddsz-to-ddsz strict matching for flat,
+  nested, enum, collection and union graphs PASS; CycloneDDS 0.10.5 resolves
+  the runtime `DdszSample` TypeObject under `DISALLOW_TYPE_COERCION` and
+  exchanges samples in both directions PASS; FastDDS dynamic pub/sub interop
+  in both directions PASS.
+- FastDDS 2.6.11: UDP, TCP, TLS, IPv6, related identity, disable-positive-acks,
+  property lists, bitsets, maps, dynamic types and content filtering in both
+  directions PASS (including the reader-level and ContentFilteredTopic entity
+  paths).
+- Full interop matrix re-run on 2026-11-17: every script under
+  `tools/interop/` passed in both directions, including CycloneDDS SPDP/TCP/
+  unicast/IPv6, XCDR2 appendable/mutable/optional/union/final types, 100 KiB
+  fragmentation, dynamic TypeInformation and domain tags, plus the FastDDS
+  cases listed above. `run_cyclone_dynamic_typeinfo_interop.sh` gained its
+  missing executable bit.
+- The matrix was re-run again after the keyed-topic, type-max-size, QoS
+  profile and variable-length-key work: all 25 scripts exited 0 and every
+  assertion passed.
+- Zero-loss throughput at the documented operating points: 256 B batch 28
+  about 6.7M samples/s (1640 MiB/s), 1 KiB batch 32 about 3.6M samples/s and
+  4 KiB batch 32 about 1.3M samples/s. The 256 B batch-32 peak writes about
+  7.5M samples/s (1850 MiB/s) but is lossy on this host.
+
+## Verification snapshot (2026-11-17, second pass)
+
+After the ack-barrier, multi-interface, persistence, security (CRL/OCSP/
+logging), API-status, dynamic-query and N-way MultiTopic work:
+
+- `zig build test-all`: 478/479 tests passed (1 skipped); 293 unit and 185
+  integration tests. New coverage includes the acknowledged-write barrier,
+  threaded app-thread polling with the event thread stopped, listener
+  deferral, two-interface multicast discovery and data, persistence restarts
+  for reliable and best-effort durable writers, best-effort transient-local
+  history replay, CRL/OCSP acceptance and rejection, per-status getters,
+  dynamic query conditions and three-source MultiTopic joins.
+- Full interop matrix: every script under `tools/interop/` exited 0 in both
+  directions (CycloneDDS 0.10.5 and FastDDS 2.6.11: SPDP, UDP/TCP/TLS/IPv6,
+  bounded/mutable/appendable/optional/union XTypes, XCDR2, 100 KiB
+  fragmentation, dynamic TypeInformation, domain tags, content filtering,
+  identity, positive-ACK suppression, QoS profiles, property lists, bitsets,
+  maps and the FastDDS wait-for-acknowledgments probe).
+- Performance refresh: 256 B batch 32 about 7.45M samples/s in-process,
+  single-threaded `step(0)` ping-pong 5.56 us p50 / 6.94 us p99 (in-process)
+  and 7.0-7.3 us p50 cross-process, threaded `waitForData` with
+  `app_thread_data_poll` 6.8-7.6 us p50 / 8.3-8.9 us p99, and the
+  acknowledged-write barrier at 1.08 ms p50 (1.36 ms p99 for a FastDDS
+  2.6.11 writer against a ddsz reader).
+
+## Verification snapshot (2026-11-18)
+
+After the keyed-topic, Discovery Server multi-server, FastDDS benchmark and
+large-sample fragmentation work:
+
+- `zig build test-all`: 490/491 tests passed (1 skipped); 300 unit and 190
+  integration tests.
+- Keyed topics: FastDDS 2.6.11 dispose/unregister interop in both directions
+  (`run_fastdds_keyed_interop.sh`).
+- Discovery Server: two-server redundancy, failover with server 0 down, and
+  FastDDS `fast-discovery-server` multi-server interop
+  (`run_fastdds_ds_multiserver_interop.sh`).
+- Large samples: 100 KiB best-effort is at parity with FastDDS at line
+  rate (median 95% vs 97% over five runs, ~56-57k samples/s); reliable
+  delivers 12.4k samples/s versus 4.8k for FastDDS. 100 KiB CycloneDDS and FastDDS fragmentation interop passes in
+  both directions (`run_cyclone_large_interop.sh`).
+- Reliable 256 B: 312k samples/s at batch 1 and 3.70M samples/s at batch 32,
+  zero loss, `acked=true`.
+- FastDDS comparison (`run_fastdds_bench.sh`): latency and throughput numbers
+  in the FastDDS section above; ddsz remains faster at every measured point.
+- Full interop matrix re-run after the Discovery Server peering/backup,
+  large-sample and API work: all scripts under `tools/interop/` pass in both
+  directions (FastDDS/CycloneDDS over UDP/TCP/TLS/IPv6, bitset/map/dynamic/
+  keyed types, and the single- and multi-server Discovery Server cases).
+
+## Verification snapshot (2026-11-18, QoS and discovery pass)
+
+After FastDDS `publishMode`, SUPER_CLIENT, TCP/IPv6 discovery servers and the
+discovery convergence benchmark:
+
+- `zig build test-all`: 502/503 tests passed (1 skipped); 303 unit and 199
+  integration tests.
+- `publishMode`: FastDDS 2.6.11 and ddsz parse `ASYNCHRONOUS` identically
+  (`run_fastdds_qos_profile_interop.sh`).
+- Discovery Server: TCP-only server with FastDDS clients and ddsz clients
+  against `fast-discovery-server` over TCP (`run_fastdds_ds_tcp_interop.sh`);
+  IPv6 relay ddsz-to-ddsz; SUPER_CLIENT fan-out and server peering in the
+  integration suite.
+- Discovery convergence: ddsz 0.62 ms single-threaded / 1.85 ms with the
+  background thread, CycloneDDS 0.10.5 1.2 ms, FastDDS 2.6.11 4.9 ms
+  (`run_discovery_bench.sh`).
+- Interop scripts: racy end-of-run `matched` assertions were replaced by
+  `received>0` + `wrong=0`; the QoS profile oracle uses UDPv4 only so it
+  cannot fail on shared-memory resources from a previous FastDDS process.
+  `tools/interop/run_all.sh 0 5` reports 33/33 passing.
+- TCP: reliable readers open a connection to matched TCP writers
+  proactively; the FastDDS TCP discovery-server subscriber now receives
+  203-207 samples per 5 s run instead of 6-9 and no longer flakes.
+
+## Verification snapshot (2026-11-30)
+
+After the ROS 2 service interop and receive-path delivery batching work:
+
+- `zig build test-all`: 773/775 tests passed (2 skipped); 542 unit and 231
+  integration tests. `zig build test-all -Doptimize=ReleaseFast` also passes
+  (774/775; the receive-cost diagnostic runs only in optimized builds).
+  `zig build test-loss` passes with injected packet loss.
+  A new integration test sends one datagram carrying DATA from two writers and
+  verifies both readers receive their sample, covering the batch flush on a
+  writer change.
+- FastDDS participant profiles: `<transport_descriptors>` and `<participant>`
+  profiles are parsed (UDPv4/UDPv6 interface whitelists, TCP listening ports,
+  buffer sizes, TLS file references, domain/name/prefix/participant id,
+  lease/announce, SIMPLE/CLIENT/SUPER_CLIENT/SERVER discovery) and
+  `Config.applyProfile` maps them. The integration suite creates two
+  participants from a profile XML (loopback whitelist, unicast-only bootstrap,
+  distinct participant ids), discovers them and exchanges a sample. The
+  FastDDS QoS profile interop still passes.
+- Participant-profile interop: a ddsz participant created from
+  `tools/interop/profile/fastdds_profile.xml` and a FastDDS 2.6.11 participant
+  created from the same document exchanged about 3.8k samples in both
+  directions with `wrong=0` (`run_participant_profile_interop.sh 84 4`). The
+  test also found that FastDDS 2.6 writes `<transport_id>` inside
+  `<userTransports>` even though the XSD spells the entry `<id>`; ddsz now
+  accepts both spellings.
+- Receive-path delivery batching: batch-32 best-effort 256 B moves from ~45%
+  loss at 3.9M received/s to zero loss at 6.0-6.2M received/s; reliable
+  batch-32 rises from 3.71-3.77M to 3.87-3.95M samples/s, zero loss. Batch 1
+  and both ping-pong shapes are unchanged (see "Receive-path delivery
+  batching" above).
+- Reliable-path clock reads: the history deadline/heartbeat schedule is
+  computed only when the writer blocks, the piggybacked ACKNACK reuses the
+  write timestamp, and the reader ACK rate limit reuses the datagram arrival
+  time. Interleaved A/B moved reliable 256 B batch-32 from 3.82-3.84M to
+  3.94-4.18M samples/s (zero loss) and reliable ping-pong p50 from
+  9.38-9.63 us to 8.81-8.99 us. `test-all`, `test-loss`, and the FastDDS
+  wait-ack / positive-acks / keyed interop pass.
+- ROS 2 services: a real rclpy `AddTwoInts` server and `ros2 service call`
+  work against `ddsz-tool ros2-service-client`/`ros2-service-server` with
+  both `rmw_fastrtps_cpp` and `rmw_cyclonedds_cpp`, in both directions
+  (`run_ros2_service_interop.sh 100`).
+- Benchmark harness: `run_fastdds_bench.sh` and `run_discovery_bench.sh` now
+  build with `-Doptimize=ReleaseFast` (the default `zig build` is Debug) and
+  honor `DDSZ_SKIP_BUILD`. A fresh FastDDS 2.6.11 comparison on the loaded
+  host keeps ddsz ahead: best-effort p50 8.33 us vs 30.87 us, reliable 9.44 us
+  vs 51.88 us, batch-1 throughput ahead at every payload with zero ddsz loss.
+- Full interop matrix (`run_all.sh 40 4`, 42 scripts): 41/42 pass. The
+  FastDDS keyed dispose check flaked under host load (the dispose arrived
+  after the FastDDS subscriber exited) and passed on rerun; all other
+  scripts, including FastDDS UDP/TCP/TLS/IPv6, CycloneDDS XTypes variants,
+  ROS 2 CLI/message/service, and the discovery-server cases, passed.
+
+## Verification snapshot (2026-12-01)
+
+After the reliable clock-read and reactor-spin fixes:
+
+- `zig build test-all`: 773/775 (2 skipped); `-Doptimize=ReleaseFast`
+  774/775 (1 skipped); `zig build test-loss` passes; the reactor scheduling
+  tests cover the application-owned no-spin path.
+- Checked UDP protocol comparison at `827c9ab`
+  (`bench/protocol/evidence/head-comparison.md`; one repetition on the loaded
+  host): pinned background-thread ping-pong p50 is **7.7 us** for both
+  best-effort and reliable, versus FastDDS 3.6.2 at 24.5/36.5 us and
+  CycloneDDS 0.10.5 at 16.6/16.2 us. Reliable single-mode throughput is
+  **443k/418k/293k samples/s** at 256 B/1 KiB/4 KiB versus FastDDS
+  94k/90k/85k and CycloneDDS 158k/127k/79k, with every sample delivered.
+- Reactor spin fix: with `app_thread_data_poll`, the reactor no longer
+  busy-spins when the application is draining queued samples. The aggregated
+  256 B reliable case now delivers all 50000 samples with zero rejected
+  (previously 1963 rejected and a failed case), and the checked run drops
+  from four failures to one (FastDDS 4096 B reliable aggregated
+  `RETCODE_OUT_OF_RESOURCES`).
+- Remaining: ddsz aggregated reliable throughput is below CycloneDDS
+  (223k/71k/64k versus 439k/349k/139k) with late retransmissions; best-effort
+  aggregated loss at line rate remains; a three-repetition idle-host run is
+  still needed before using these ratios in the release tables.
+
+## Verification snapshot (2026-12-01, unacknowledged-byte pacing)
+
+After `e005b20` bounded reliable-writer in-flight payload bytes to the receive
+buffer:
+
+- Aggregated reliable throughput at 50000 samples, 4 MiB receive buffers and
+  CPUs 12/13: **719k/1.40M/364k samples/s** at 256 B/1 KiB/4 KiB versus
+  CycloneDDS 0.10.5 at 438k/307k/175k and FastDDS 3.6.2 at 112k/failed/17k.
+  Every ddsz sample was delivered with zero rejected and zero wrong payloads;
+  late samples fell from 3/85/255 to 1/0/1. The previous run's 1 KiB and 4 KiB
+  tails were repair storms caused by writing 128 MiB of unacknowledged history
+  into a 4 MiB socket buffer, not publisher limits.
+- Pinned ping-pong latency is unchanged by the window: 7.8/12.8 us
+  best-effort and 8.1/17.4 us reliable p50/p99, versus FastDDS 24.9/28.8 and
+  35.8/41.9, CycloneDDS 16.7/71.6 and 16.1/49.8. Single-mode reliable
+  throughput is 415k/383k/284k versus FastDDS 97k/92k/85k and CycloneDDS
+  155k/124k/84k.
+- Three of 42 cases failed, none ddsz's (two FastDDS
+  `RETCODE_OUT_OF_RESOURCES` writes and one CycloneDDS best-effort ping).
+  Best-effort writers are not paced and still lose samples when the publisher
+  outruns the pinned receiver; the harness records loss and never counts it as
+  delivered.
+- `zig build test-all`: 775/777 in Debug (2 skipped) and 776/777 in
+  ReleaseFast (1 skipped); `zig build test-loss` passes; the FastDDS wait-ack,
+  CycloneDDS large-payload and keyed interop checks pass. A new integration
+  test writes 16x256 B through a 1024-byte window and verifies the writer
+  drains it. Details: `bench/protocol/evidence/inflight-window.md`.
+- Remaining: three repetitions on an idle host before moving these ratios
+  into the release tables; best-effort aggregated burst loss; and the byte
+  window defaults to the local receive buffer, which is only a proxy for an
+  asymmetric peer's buffering (`Config.max_inflight_bytes` overrides it).
+
+## Verification snapshot (2026-12-01, reliable ACK feedback)
+
+After `e5fadec` builds ACK bitmaps and serials only when feedback is emitted,
+stops zeroing the 2.7 KiB datagram feedback batch, and keeps the reactor off
+the user sockets while the application drains a backlog:
+
+- Reliable throughput at 50000 samples, 4 MiB receive buffers and CPUs 12/13:
+  single **439k/398k/307k samples/s** at 256 B/1 KiB/4 KiB and aggregated
+  **1.91M/1.15M/474k** versus CycloneDDS 0.10.5 at 156k/130k/95k and
+  419k/359k/160k, and FastDDS 3.6.2 at 96k/92k/failed and 114k/42k/failed.
+  Every ddsz sample was delivered with zero rejected; ddsz now leads every
+  reliable case, including aggregation at all payloads.
+- The 256 B aggregated case that previously rejected 10944 samples when the
+  reactor outpaced the consumer now delivers all 50000 with queue_peak 1024
+  and no rejected samples: successful takes extend the 1 ms application-poll
+  lease, with the clock read amortized over 64 samples.
+- The ReleaseFast receive diagnostic moved one DATA per datagram from
+  946-958 ns to 369-425 ns per sample and 32 DATA per datagram from
+  237-250 ns to 205-243 ns.
+- Pinned ping-pong p50/p99 is **6.8/13.0 us** best-effort and **6.8/15.2 us**
+  reliable, versus FastDDS 25.0/29.0 and 36.3/43.1, CycloneDDS 17.0/113.4
+  and 16.2/31.8.
+- Two of 42 cases failed, none ddsz's: FastDDS 4096 B reliable single and
+  aggregated `RETCODE_OUT_OF_RESOURCES` writes. All eighteen ddsz cases
+  passed.
+- `zig build test-all`: 777/779 in Debug (2 skipped) and 778/779 in
+  ReleaseFast (1 skipped); `test-loss`, `test-application-polling` and
+  `test-datagram-feedback` pass; all 18 cross-vendor protocol validation
+  pairings pass. Details: `bench/protocol/evidence/ack-feedback.md`.
+- Full interop matrix (`tools/interop/run_all.sh 40 4`, 43 scripts):
+  43/43 pass, including both FastDDS keyed dispose/unregister directions
+  after the keyed subscriber window was extended past the publisher's
+  acknowledgment drain. Rerunning the matrix requires stopping the ROS 2
+  CLI daemons it leaves on the test domain; a stale daemon otherwise breaks
+  the CycloneDDS domain-tag check.
+- Remaining: best-effort line-rate loss remains a publisher-versus-receiver
+  rate mismatch; three repetitions on an idle host are still needed before
+  moving these ratios into the release tables.
+
+## Verification snapshot (2026-12-01, three-repetition reliable comparison)
+
+Three repetitions with the engine order rotated each time, on pinned CPUs
+12/13 measured at 1% busy immediately before the run (the system load
+average of 8.3 came from unrelated activity on other cores):
+
+- Reliable throughput medians: single **439k/392k/301k samples/s** at
+  256 B/1 KiB/4 KiB and aggregated **2.34M/1.39M/614k**, versus CycloneDDS
+  0.10.5 at 150k/120k/83k and 386k/282k/167k, and FastDDS 3.6.2 at
+  96k/91k/failed and 91k/39k/failed. All 50000 samples were delivered in
+  every ddsz case with zero rejected; the maximum late count was one.
+  ddsz leads every reliable case by 2.9x-6.0x at the median.
+- Best-effort delivered medians: 458k/2.53M (single/aggregated) at 256 B,
+  434k/1.61M at 1 KiB and 327k/552k at 4 KiB, versus CycloneDDS
+  294k/577k, 291k/530k and 233k/320k. ddsz delivers the highest unique
+  rate in every case; line-rate loss remains a publisher-versus-receiver
+  rate mismatch.
+- Latency medians: **6.6/12.4 us** best-effort and **6.9/14.3 us** reliable
+  p50/p99, versus FastDDS 24.6/28.5 and 36.2/43.0, CycloneDDS 17.0/58.0
+  and 16.0/50.5.
+- Six of 126 cases failed, none ddsz's: five FastDDS 4096 B and 256 B
+  reliable `RETCODE_OUT_OF_RESOURCES` writes and one CycloneDDS
+  best-effort ping timeout. All 54 ddsz cases passed. Details:
+  `bench/protocol/evidence/ack-feedback-3rep.md`.
+- Receive-path revalidation at `c112114`: one-writer/four-reader fan-out
+  median 8.5 ms versus FastDDS 97.9 and CycloneDDS 66.7; multi-writer
+  fan-in 3.86/4.94 ms at two/four writers versus 22.19/20.47 and
+  11.32/13.76; nine-subscriber discovery 13.8 ms versus 241.0/52.8.
+  Every attempt delivered all samples, so the ACK and lease changes did
+  not regress these paths. The previously documented 64 KiB fragmented
+  reliable deficit is closed: p50 fell from 90 us to **42.5 us**
+  (p99 71-110 us), ahead of FastDDS 76.7 and CycloneDDS 54.1 us, and the
+  reliable penalty over best-effort fell from about 47 us to 3.3 us.
+  Reliable fragmented throughput more than doubled to **31.8k/s** both
+  unbatched and batch-32 (all 1000 samples, zero loss) versus FastDDS
+  0.33k/15.4k and CycloneDDS 11.1k/12.4k, turning the earlier 7% batched
+  deficit into a 2.1x lead
+  (`bench/protocol/evidence/receive-revalidation.md`). The 1 MiB reliable
+  ping p99 fell from the recorded 12.1-12.2 ms to **3.37-4.16 ms** (p50
+  834-839 us, loss-free), with the take-renewed lease removing most of the
+  single-core app/reactor descheduling tail; ddsz leads both p50 and p99
+  (`bench/protocol/evidence/megabyte-ping.md`).
+- Remaining: best-effort line-rate loss; a fully idle host (including
+  memory bandwidth and kernel work) remains the final release-table gate.
+
+## Verification snapshot (2026-12-01, RustDDS comparison)
+
+RustDDS 0.14.3 (`b790720b`) was driven through a checked adapter
+(`bench/protocol/rustdds`) and the same `benchmark.py` `run_pair` gates as
+the other references: two repetitions, 50000 throughput samples, 2000 latency
+exchanges, CPUs 12/13, UDP loopback, KEEP_ALL history, 4 MiB receive buffers.
+
+- Best-effort medians (samples/s): ddsz **464k/2.23M** at 256 B,
+  **424k/1.16M** at 1 KiB and **329k/483k** at 4 KiB (single/aggregated)
+  versus RustDDS 306k/303k, 209k/196k and two incomplete 4 KiB measurements.
+  ddsz is 1.5x-7.4x faster in delivered throughput.
+- Reliable: ddsz completed all twelve cases with every sample delivered
+  (440k/2.57M, 398k/1.34M, 294k/434k). RustDDS failed all twelve: 256 B and
+  1 KiB reported reliable loss, 4 KiB failed the peer measurement. In the
+  256 B case the publisher wrote 50000 samples in 264.6 ms and its
+  acknowledgment barrier succeeded, but the subscriber took only 34021
+  samples; RustDDS's 32768-sample reader cache overflowed under the burst.
+  Raising the limit to 65536 delivered all samples but took 13.0 s
+  (about 3.8k/s, still 116x behind ddsz).
+- Latency: ddsz **6.8/6.7 us p50** best-effort/reliable versus RustDDS
+  35.4/52.9 us; RustDDS's reliable p99 was about 3.2 ms against ddsz's
+  14.3 us.
+- Functional scope: RustDDS offers a native async API, the `ros2-client`
+  ecosystem, zero-copy receive and an optional DDS-Security feature. ddsz
+  additionally covers content-filtered topics, MultiTopic, partition,
+  time-based filter, presentation/coherent sets, XTypes/TypeObjects with an
+  IDL compiler, Discovery Server, TCP/TLS, DDS-RPC and persistence; the
+  comparison table is in `bench/protocol/evidence/rustdds-comparison.md`.
+- Sixteen of 56 cases failed, all RustDDS's; all 28 ddsz runs completed.

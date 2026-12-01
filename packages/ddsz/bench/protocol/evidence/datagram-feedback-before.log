@@ -1,0 +1,45 @@
+test-datagram-feedback
++- run test 4 pass, 2 fail (6 total)
+error: 'dds.participant.test.datagram feedback does not request later DATA from the same packet' failed:
+       expected 1, found 31
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x1533da7 in expectEqualInner__anon_45174 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x1c56983 in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/reader/datagram_feedback_tests.zig:75:5: 0x1c56a4f in verify__anon_10683428 (test)
+           try std.testing.expectEqual(@as(usize, 1), count);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:891:5: 0x1c56ef7 in test.datagram feedback does not request later DATA from the same packet (test)
+           try @import("reader/datagram_feedback_tests.zig").verify(Participant, Participant.handleSedpData, Participant.handleUserHeartbeat, Participant.handleDatagram, 32);
+           ^
+error: 'dds.participant.test.datagram feedback retains genuinely missing later samples' failed:
+       expected 1, found 16
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x1533da7 in expectEqualInner__anon_45174 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x1536ea3 in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/reader/datagram_feedback_tests.zig:75:5: 0x1536f6f in verify__anon_43697 (test)
+           try std.testing.expectEqual(@as(usize, 1), count);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:894:5: 0x15374e7 in test.datagram feedback retains genuinely missing later samples (test)
+           try @import("reader/datagram_feedback_tests.zig").verify(Participant, Participant.handleSedpData, Participant.handleUserHeartbeat, Participant.handleDatagram, 16);
+           ^
+failed command: ./.zig-cache/o/cfa1762825a9d2f7937d938a40689805/test --cache-dir=./.zig-cache --seed=0xcf781a25 --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 4/6 tests passed (2 failed)
+test-datagram-feedback transitive failure
++- run test 4 pass, 2 fail (6 total)
+   +- compile test Debug native success 59s MaxRSS:2G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:33M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 8ms MaxRSS:33M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/70d073aaa395aa28518b204a7133c4be/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0xcf781a25 -Z3cee25b061fb70d1 test-datagram-feedback --summary all

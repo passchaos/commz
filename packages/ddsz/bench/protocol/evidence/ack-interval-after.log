@@ -1,0 +1,3 @@
+1/2 ack_interval.test.ACK interval conversion supports millisecond and maximum configurations...OK
+2/2 ack_interval.test.ACK interval conversion preserves zero and oversized clamping...OK
+All 2 tests passed.

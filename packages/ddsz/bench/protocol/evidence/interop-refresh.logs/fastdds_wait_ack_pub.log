@@ -1,0 +1,3 @@
+FASTDDS_DISC status=0 prefix=5a5ac920ec2b7bf037b28a63 endpoints=0000fc3f meta=1 def=1
+  FASTDDS_DISC_META kind=1 port=53248 addr=127.0.0.1
+FASTDDS_WAIT_ACK rounds=8 min=448us mean=930us p50=999us p99=1001us max=1001us

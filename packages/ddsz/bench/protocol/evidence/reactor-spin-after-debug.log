@@ -1,0 +1,19 @@
+Build Summary: 9/9 steps succeeded; 18/18 tests passed
+test-reactor-scheduling success
++- run test 14 pass (14 total) 128ms MaxRSS:14M
+|  +- compile test Debug native success 1m MaxRSS:3G
+|     +- WriteFile cached
+|     +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:30M
+|     +- WriteFile cached
+|     +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:30M
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test 4 pass (4 total) 62ms MaxRSS:16M
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+

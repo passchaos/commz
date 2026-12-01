@@ -1,0 +1,68 @@
+{
+  "binary_sha256": {
+    "before": "e4bf37049a39c2c8cda68495552755da72d2d0e6ada72fd510b5319105699d45",
+    "after": "3b0c316498db0e0ab4669501e71296142a6b8f82d01ef1a8e58457f27989fc9f"
+  },
+  "runs": [
+    {
+      "tx": "before",
+      "rx": "fastdds",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 127224.00279282131,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 1000,
+        "bytes": 256,
+        "write_ns": 2505886,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "sub",
+        "received": 1000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 7860152,
+        "bytes": 256
+      },
+      "logs": "206-before-fastdds-pub-256-1-0-fresh-domain"
+    },
+    {
+      "tx": "after",
+      "rx": "fastdds",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 127710.70766163354,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 1000,
+        "bytes": 256,
+        "write_ns": 2489385,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "sub",
+        "received": 1000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 7830197,
+        "bytes": 256
+      },
+      "logs": "207-after-fastdds-pub-256-1-0-fresh-domain"
+    }
+  ]
+}

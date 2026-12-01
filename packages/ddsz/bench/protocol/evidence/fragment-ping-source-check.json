@@ -1,0 +1,10 @@
+{
+  "probe": "fragment_ping_probe.py",
+  "payload": 65536,
+  "round_trips": 200,
+  "attempts": 12,
+  "retained_gap": "reliable fragmented p50 89.9-92.7 us vs FastDDS 77.1-78.2 and Cyclone 54.6-55.2",
+  "binary_sha256": {
+    "ddsz": "624061133b93acb47a7e8bcaea8ee22ca6535f526f5696abda74b067854f8e0b"
+  }
+}

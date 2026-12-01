@@ -1,0 +1,674 @@
+{
+  "manifest": {
+    "date": "2026-11-25T21:31:34+0800",
+    "uname": {
+      "system": "Linux",
+      "node": "tegra",
+      "release": "6.8.12-1021-rt-tegra",
+      "version": "#1 SMP PREEMPT_RT Tue Aug 11 17:40:15 CST 2026",
+      "machine": "aarch64",
+      "processor": "aarch64"
+    },
+    "cpus": [
+      12,
+      13
+    ],
+    "load": [
+      9.7109375,
+      9.93017578125,
+      9.208984375
+    ],
+    "ddsz_revision": "ee26e65c8e42d359e5fc6154d6ad0f7ee5d0ecd6",
+    "fastdds_revision": "39303846fb8534ef69fa65f9fa4bcc9e6a7c995a",
+    "fastcdr_revision": "1d6ceb8b570a3c8239c1134e77fe84ad97c833d2",
+    "cyclone_version": "0.10.5 (installed ROS 2 Humble; generated IDL header verified)",
+    "binary_sha256": {
+      "ddsz": "95ea6a8f6e567331bf1b68305dfae276bd0bfa6b571062a0b886cc45d3dcc641",
+      "fastdds": "d680b5290b85d21a1c2d6ad7e261d3724e9e9a11e42184e5710e6a28c68b3096",
+      "cyclone": "457a5c5ee820419af6cadff81f43d80ca93fbf6b21415f31a4da1ce018ba1131"
+    },
+    "source_sha256": {
+      "bench/protocol/CMakeLists.txt": "11e0b644d5c7b4a6573dc92b6972206d409156d8dbf49d878e3fe588972dafa2",
+      "bench/protocol/Frame.idl": "e6eed45d43f2b903a48bf66eea13ecbc506f76446098fcbb64ca0fcde817f650",
+      "bench/protocol/benchmark.py": "12ca8c922f8feb78e7b91c8836ac380a999b2197da33a41b29ae9e27a6a0e85a",
+      "bench/protocol/check_recovery.py": "0ec037c0ae5f6876f5442fa4cf854fa87e8b4d58b945c8907740c8f9e2f0648f",
+      "bench/protocol/common.hpp": "4ba1dd6c49114f0886351827e9431f9ac7ff57fa16bf53a23494c57a5aa048c3",
+      "bench/protocol/compare_ddsz.py": "d9c4e05f9cc32b8565756829ad9f8d2f585327602aa85df79ff11f583d013a0b",
+      "bench/protocol/cyclone.cpp": "0eeff4d3cc7c37fd5791c1eb70eabad5aeaf93b47643a88c1917fe6ee753d657",
+      "bench/protocol/ddsz.zig": "5b65ee08215e354fd3697c0c1fb90acbe9ad59529134cee73697c2fb675179a3",
+      "bench/protocol/fastdds.cpp": "10be1f61b3bde2f11c3f5f9045c5132430104153483912c344cc5155dd29a469",
+      "bench/protocol/main.cpp": "cacb763870203c37c1a3e2fb63014e5d692eac8b3dbcce743f23ca866208073a"
+    },
+    "ddsz_build": {
+      "adapter_mode": "ReleaseFast",
+      "library_mode": "ReleaseFast",
+      "zig_version": "0.16.0"
+    },
+    "shared_library_sha256": {
+      "/opt/ros/humble/lib/libddsc.so.0.10.5": "1183d97b530931cce9408bc0768a3ad2b43be9f41b22335d18e2f170db4553e3",
+      "/opt/ros/humble/lib/libiceoryx_binding_c.so": "b40051c7bb1d45892237a2ef2ecda74b24792c4eceec5f5bf8b435490ab302cd",
+      "/opt/ros/humble/lib/libiceoryx_hoofs.so": "a4110c659fd91b04883184dd6f7e9a8450a81020160014ae53bf83e6fffaf59d",
+      "/opt/ros/humble/lib/libiceoryx_platform.so": "a797d88411c4061740a4cdcea768433f0481b9ee02a7be827f5c556b0d64093c",
+      "/opt/ros/humble/lib/libiceoryx_posh.so": "27e2befe9545cb389e8149631041ebbcef2a1c2f28bdd3747f217cc42c92237c",
+      "/tmp/ddsz-fastdds-reference/install/lib/libfastdds.so.3.6.2.0": "65e72256c8c2a95fdf9fd4124544ec58e2ec15984a17d700e0b9787b68d70a97",
+      "/usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1": "390027e5f45f236bd1838bc54bf464c5ff01d260ab9f8b415ea8276641bce505",
+      "/usr/lib/aarch64-linux-gnu/libacl.so.1.1.2302": "c2620a549ea1cb2137e3a77a453f2ec4916c8caa65d108d408fa140facb34104",
+      "/usr/lib/aarch64-linux-gnu/libc.so.6": "0f1905dc27dbc6715875c70527bc8da846a10084c9c483e9d8ff76dce8d69d0e",
+      "/usr/lib/aarch64-linux-gnu/libcrypto.so.3": "b27a2396652ee28629c94d59d667c417dbffdf2dee84e5bf140bd17d3eedb7d9",
+      "/usr/lib/aarch64-linux-gnu/libgcc_s.so.1": "f2d3ad2bf0b61f6bc944cc37d7b6ab7f88d2582b41ff989ca164803f56cc5f20",
+      "/usr/lib/aarch64-linux-gnu/libm.so.6": "5e0391562de36de323fb9cb0f2c1b6bd6d034c840b1dac018499f5fe4ded1b4a",
+      "/usr/lib/aarch64-linux-gnu/libssl.so.3": "cd89f6e6eea72583e1f1f98f8ea6b0f5e9281d7a0e4262a2e36f648be789d565",
+      "/usr/lib/aarch64-linux-gnu/libstdc++.so.6.0.33": "6e3112d35cfc86db7ee85b27e1746f67408e2837ff8628b46386c3eabd5682a4"
+    },
+    "build_source_sha256": {
+      "build.zig": "b5cf546052af60f220784443a368a4db21d3a21c39d8b19c65b6bf0e1e8d5247",
+      "build.zig.zon": "f7b53b31addbcc9386d90247fd6c0a963dd15adbbde1271219c8e140267729e0"
+    },
+    "cpu_governors": {
+      "12": "performance",
+      "13": "performance"
+    },
+    "library_sha256": {
+      "src/cdr/collection_profile.zig": "0cc0f94541aaea686a347a2d52763e0ad57948cf561063955d9904ce1c1660eb",
+      "src/cdr/collections_tests.zig": "8c69e187a5c0a5288a45e7a9702a54fda7bfc2b0e3df715a13581fcfc5f24451",
+      "src/cdr/framing.zig": "9f1d90ea4b73cb3d255149f88c2536f89e7017868d83471b4ac341305956bc25",
+      "src/cdr.zig": "ff4d8552396f9b391c6445083e2bf7981eb32bfd22e7da9e7ad9957b20cdd0a2",
+      "src/dds/builtin.zig": "e66dac0bf506d27e1b8b5f09dbdfa7409edfdd4de057f58ffda5718abb11dfdd",
+      "src/dds/coherent.zig": "d5fc348c79f3672d31444c237e8fbbdf0972f52c387a6d2f2f438423da496796",
+      "src/dds/content_filter.zig": "123189a7921ac4312d3eb05a5ebae01744decfc05070f3691544a6f5846b68fe",
+      "src/dds/content_filtered_topic.zig": "6c17b675ae08462ed014db0f85db7599aa5edd0d9b2e3ffbc5b07ae452156121",
+      "src/dds/data_tags.zig": "40c086497471e9a11b935c4d3b5220a16decf0facc0b0966f8c54b13853252b8",
+      "src/dds/discovery_server.zig": "8e0a00045a61bd6f9976b7ba9340fe41ae9ebb4615b58db48802d173ac7e31dc",
+      "src/dds/dynamic_data.zig": "9f670178732196c443e8381b14f866edbf64bb3b6ab6923577747a52140dc9e5",
+      "src/dds/endpoint_info.zig": "66ca9d96d8ffe00407f4421d461f02818751292cc08f47a0a07595c3092b1df6",
+      "src/dds/endpoint_record.zig": "d59079a66d18a7f9f0412a75be4128e5d74847f5e50e0cb0be40e2ac5d1876d5",
+      "src/dds/filter.zig": "4ef25f74670287a319834e5007cc3fec5deeda9f6116790e6318c4fbe7c69958",
+      "src/dds/fragment.zig": "e361796ee36cc700a062769a27d18c9f62a79d43117ef1e2965bf91f337f2ef4",
+      "src/dds/key.zig": "e354e0f3c7d7cf4187abd7ed5ac226a14106141b367af4afd098ee2c87dfa212",
+      "src/dds/multi_topic.zig": "66a30c8c27b30ef5d49ff465328cd8a7df887b7d6649ec3eede4395413cd3e6c",
+      "src/dds/ordered.zig": "d771a7d9beccec028609b133146d7cacf09d6ab5d66ff360af5e2eb2bace6b40",
+      "src/dds/participant.zig": "e531142cd78d6ac02140d87d789fac77c90cfce6f2a436b7ecd006ec825845aa",
+      "src/dds/persistence.zig": "7af1d8d22e10436c74fb712b756402d71816bf3c8e61668f9143a6100496a024",
+      "src/dds/property.zig": "1fb505f600f8dc0bd798ee8cbceec5f460a8e63726d55f7510458025ae91bb61",
+      "src/dds/pubsub.zig": "d4755b08d99e7276456d35f68275271f9f98c85fa6c409ef1143a2e6cca85bae",
+      "src/dds/qos.zig": "48d7579acd43b76c2104761615864a3682fb533eab91852fc78a4a8a6d666a33",
+      "src/dds/qos_profiles.zig": "357992fb031abb0c893e9a1ab8ca5b136bd098f1c21ede0e03fd0c4451c4da1a",
+      "src/dds/reader/compaction.zig": "1c50974ebc9bacb93d693505578f76681cf5342a74c35b34350f64e5fe5b9495",
+      "src/dds/reader/ranks.zig": "b6fa60550584ca3ff9d5c95856ebc3f5521aed5188d5eeea2a144d4db9694c0d",
+      "src/dds/reader.zig": "88c471c9c65372a12845ed42cf509e3eade7ceb216e9c376ef2db194a4684d13",
+      "src/dds/reliable.zig": "303babec41d4f4aea31d5f5d890349e238abeb7d5d9e7dbaec250a226a98e5ed",
+      "src/dds/rpc.zig": "a293cd481b3952b446ffef891703d3f5a750c8eb29b52d8c989e24fc7d3c532a",
+      "src/dds/sample.zig": "a1e8bab6627765973b7bf2b32befe84a05917da110d908aa75617a16b87a1b65",
+      "src/dds/security.zig": "f5ea9ed21e64405cc6290de7096b542c9bbbd1b0b701b23b4477e56835ddd1fd",
+      "src/dds/security_auth.zig": "acd5cc93619b7a08b811eb669ccbe5c1ff0df2ad872872df3a36b1c35025eb25",
+      "src/dds/security_cert.zig": "a5a1930812b0f907442f45a4ddb0e0e73d9dd12dbff85fec6fcc40753b7cedeb",
+      "src/dds/security_endpoint.zig": "762041e0a86279f218f2e753cb370b1014e64455362f541aa1aa6c4f2339a511",
+      "src/dds/security_exchange.zig": "d6d7896f76af6955a4194c2c4264b143551a2779b2470d9fe503f92cebdeae9f",
+      "src/dds/security_governance.zig": "d03069b1198fb260e9d83c4405a43a8c3fcfc848fb4d06bfebc09fa8ebbd9ae7",
+      "src/dds/security_handshake.zig": "8288090e517d17e57fd9ebcd563b2b30b7912c2d1e1674ae53464964fac1cf16",
+      "src/dds/security_kex.zig": "7b1175622ca4c1eaad5f0e880fbffd0156c8febd59c17e84facb3949e8c1a10a",
+      "src/dds/security_keyexchange.zig": "8d500dc42446de37e7951aba2f47c1963d565cf6e0eb7951a7e3b505c15fca65",
+      "src/dds/security_log.zig": "1a8f26694fce178b5abdf86be0fa952e63b7277b7c312157dc5373c97a9a2c57",
+      "src/dds/security_participant.zig": "bb795b816e05d75203730436288695e716e3c52bb736b2a71bb986188670f537",
+      "src/dds/security_permissions.zig": "e4eec5d6b153b8828c92c7c7d29f8026d1ea7c3958fa8cc3fe52e9bff163edd3",
+      "src/dds/security_signed_document.zig": "136b1360304b195502a53a6c1f88889a1ece5384618d99d64c3cadaa42cb47f0",
+      "src/dds/status.zig": "c97f15c830c736f7cb66e7aecb01720997bc038de8791b72ef552753cf15fe83",
+      "src/dds/topic.zig": "d9e5fd41df8c807ca8078b5fcf8ce714d95319d6c49b72413f3be517c6f66dbd",
+      "src/dds/typed.zig": "6b0c64d74a962d180685e0d79efc2a0e317a0218fe0efa553874062741375eec",
+      "src/dds/waitset.zig": "fe74304625f76b4300f1f8775e164e6e555803f03406818355f8c8b34f590b31",
+      "src/dds/writer/fragment_repair_tests.zig": "98d86ed386dd54e0d1af0a5be45e6b30523e434f94b3d3a14c01eb0d0c2528f4",
+      "src/dds/writer/heartbeat.zig": "abefda42c45b780963253a69892ef61e802ad34d7f6271cf89a097bd56fc4c94",
+      "src/dds/writer/heartbeat_tests.zig": "09a2285f820a2464db9b34ac30357a039cf6e210459d6874364f0da0947afc41",
+      "src/dds/writer/initial_heartbeat_tests.zig": "b3b2d238d51bd74baf56b966dea30e6837cd9cea6ade9c1395dee62ae8770224",
+      "src/dds/writer.zig": "64d1e596669b704cf39fbf7871500181014e3d26cdbcfc7ac319d7015b117687",
+      "src/dds/xtypes/annotations.zig": "1c0d2713f0b04fbc2e6c75d26157155f2191f9d104034af7ea8e2910f3f5e69e",
+      "src/dds/xtypes/annotations_tests.zig": "e3d2eb3ad9d2d3a6c750c5d530d9429575d9b1c8d06f43c9a7e599bacdac7086",
+      "src/dds/xtypes/autoid_tests.zig": "63c7b5688fd00f873a2d7da127511c9fb07801eafe0c7fd21c6cd8d16e1dddbb",
+      "src/dds/xtypes/complete_to_minimal.zig": "84e622b968eb749190a3fb2881582c40e2b769f10425a8eda6c8c863e4d5a95c",
+      "src/dds/xtypes/complete_to_minimal_tests.zig": "7c90f691cf76fc30bde52c29ef0e9317fb4c2dcadf84c8c018e8c39d03f5f5a3",
+      "src/dds/xtypes/member_ids.zig": "5936405cdf86854ac09a5a54a5846b5cffcc245af401b0b56dca9666fa4d6070",
+      "src/dds/xtypes/scc.zig": "de833067ff4a2588fffb3d60881af7c824bd9c08d4d9366be12e9bbf07263c62",
+      "src/dds/xtypes/scc_tests.zig": "9a8639ee5effe1ec190fc7c0b1306c8527e6a23b635f1db25f077f67366a84da",
+      "src/dds/xtypes/scc_wire_tests.zig": "96412d3cf2f0b37562e33e2cca6aa3b743241e682a9ededadddf43d0ef242d7a",
+      "src/dds/xtypes/type_lookup_client.zig": "d8eac9751e9a99b008ab6483344003e1d67b9883cb72ede2af243adfc15ae4d8",
+      "src/dds/xtypes/wire.zig": "e10a9bcc28b9da6e41eddbe40017a10e5fec6cd2bef28b1c1ffcbb2694f8a086",
+      "src/dds/xtypes.zig": "e4ed8e7140f0e065010442369038ab1bf268fb9c6c122996f66f8d8911967134",
+      "src/ddsz.zig": "39db0c26254431813f1695da03d4bd0e87d7972ebe9c68101fe633d8ce13c3ba",
+      "src/discovery/participant_message.zig": "fbc18a1df0e909a9c83ee423e1820d78be91f567fb0edbd9211f88ac46467925",
+      "src/discovery/sedp.zig": "a44a0fc8abea11374658226bd32c8d69ec2ae5c09a7d108059b3180cd16ad519",
+      "src/discovery/spdp.zig": "de0d9458cb27f29ae6f5c531be105f0dfb3bdb6c3abdc9b6b71d66c83a37d154",
+      "src/idl/ast.zig": "014a278a9be23bdd7c78c27983876550031ae0668a2f9c3e951e880e7bf1c720",
+      "src/idl/codegen.zig": "75f0cafb33eaf8311d15e18c0b34c473d7f2d9eec6a0b4106b22a07c236c9be6",
+      "src/idl/lexer.zig": "c204d6e15551fc14940b422ec6654878a35408c1b18e9a935229d6e9d37b8f2c",
+      "src/idl/member_ids.zig": "f2f4b6908d4c98a41ec410f354f173975dbe8a9221b9b33bcc9831640585d4ab",
+      "src/idl/parser.zig": "1bbb72e25c4e1990a8f2aaa6ebee427d83cb1f8284d7ebee32f7eb7fe5fbebd2",
+      "src/idl/sema.zig": "f7e3a8e2c066f2ba1c7e73369390922f4a62eecdef556ec0e00cf2343c39073c",
+      "src/idl.zig": "664de1936dbd0e2d455a67be9cf572fd7ccc24d995aac4a3cb28f670300da7a1",
+      "src/rtps/count.zig": "dd602a2bf026041dcfc765da2b527644756a08c3f9c256b33ecb6af3683f20e9",
+      "src/rtps/parameter.zig": "9ba6a9af0693aaae5e663dc2cd610acde315df76862568190c2dfefd6cc4242e",
+      "src/rtps/types.zig": "1a348ab8207f9795937335a8e7946a67c5513b5daad38ab513bce4214a40f610",
+      "src/rtps/wire.zig": "9672bd9e54477595ef87239f709465429a4fb02a733372216d406821bee249b3",
+      "src/sync.zig": "a65bc0d1076ede2a3c5be4f3505ae8fbbd81b44eda9ae518c7de620fcddf8829",
+      "src/transport/rtcp.zig": "c682627c1a4fb5dd1bc5a29c18be7b900ea2b2e8a2c9408fe275dd870b5a5095",
+      "src/transport/socket.zig": "39154cf87efc0f2ceed3ed141d9fc157195f9a1b74f29e2f001874b03b8ebea7",
+      "src/transport/tcp.zig": "e750d0b8535a87b9f53dd4ce3369b4877a575f8494771ac373b9d60159bb8177",
+      "src/transport/tls.zig": "255544110b8fce8aaed13fa303dd09b469abfc2b54acd9d557211348baf4fc34"
+    },
+    "transport": "UDPv4 loopback; shared memory and data sharing disabled",
+    "max_datagram": 32768,
+    "fragment_size": 31000,
+    "history": "KEEP_ALL, max_samples=32768",
+    "clock": "CLOCK_MONOTONIC; same host",
+    "count": 100000,
+    "latency_count": 5000,
+    "warmup": 500,
+    "repeats": 3
+  },
+  "runs": [
+    {
+      "tx": "ddsz",
+      "rx": "ddsz",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 350722.0138738614,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 1000,
+        "bytes": 256,
+        "write_ns": 2490237,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 1000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 2851261,
+        "bytes": 256
+      },
+      "logs": "197-ddsz-ddsz-pub-256-1-0"
+    },
+    {
+      "tx": "ddsz",
+      "rx": "ddsz",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 620240,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 50,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 620240,
+        "p99_ns": 5271310,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 550,
+        "wrong": 0
+      },
+      "logs": "197-ddsz-ddsz-ping-256-1-0"
+    },
+    {
+      "tx": "ddsz",
+      "rx": "fastdds",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 129535.6922646466,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 1000,
+        "bytes": 256,
+        "write_ns": 2524247,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "sub",
+        "received": 1000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 7719880,
+        "bytes": 256
+      },
+      "logs": "197-ddsz-fastdds-pub-256-1-0"
+    },
+    {
+      "tx": "ddsz",
+      "rx": "fastdds",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 230013,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 50,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 230013,
+        "p99_ns": 1077033,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "pong",
+        "received": 550,
+        "wrong": 0
+      },
+      "logs": "197-ddsz-fastdds-ping-256-1-0"
+    },
+    {
+      "tx": "ddsz",
+      "rx": "cyclone",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 183807.07462401805,
+      "sender": {
+        "engine": "ddsz",
+        "role": "pub",
+        "written": 1000,
+        "bytes": 256,
+        "write_ns": 2399466,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "sub",
+        "received": 1000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 5440487,
+        "bytes": 256
+      },
+      "logs": "197-ddsz-cyclone-pub-256-1-0"
+    },
+    {
+      "tx": "ddsz",
+      "rx": "cyclone",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 226308,
+      "sender": {
+        "engine": "ddsz",
+        "role": "ping",
+        "count": 50,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 226308,
+        "p99_ns": 3740688,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pong",
+        "received": 550,
+        "wrong": 0
+      },
+      "logs": "197-ddsz-cyclone-ping-256-1-0"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "ddsz",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 165512.76682726922,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 1000,
+        "bytes": 256,
+        "write_ns": 5046057,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 1000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 6041830,
+        "bytes": 256
+      },
+      "logs": "197-fastdds-ddsz-pub-256-1-0"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "ddsz",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 228956,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "ping",
+        "count": 50,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 228956,
+        "p99_ns": 1097143,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 550,
+        "wrong": 0
+      },
+      "logs": "197-fastdds-ddsz-ping-256-1-0"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "fastdds",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 130486.33038251546,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 1000,
+        "bytes": 256,
+        "write_ns": 4079026,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "sub",
+        "received": 1000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 7663638,
+        "bytes": 256
+      },
+      "logs": "197-fastdds-fastdds-pub-256-1-0"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "fastdds",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 35389,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "ping",
+        "count": 50,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 35389,
+        "p99_ns": 2264401,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "pong",
+        "received": 550,
+        "wrong": 0
+      },
+      "logs": "197-fastdds-fastdds-ping-256-1-0"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "cyclone",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 145507.28787802067,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "pub",
+        "written": 1000,
+        "bytes": 256,
+        "write_ns": 6224878,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "sub",
+        "received": 1000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 6872508,
+        "bytes": 256
+      },
+      "logs": "197-fastdds-cyclone-pub-256-1-0"
+    },
+    {
+      "tx": "fastdds",
+      "rx": "cyclone",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 25806,
+      "sender": {
+        "engine": "fastdds-3.6.2",
+        "role": "ping",
+        "count": 50,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 25806,
+        "p99_ns": 1975350,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pong",
+        "received": 550,
+        "wrong": 0
+      },
+      "logs": "197-fastdds-cyclone-ping-256-1-0"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "ddsz",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 87485.28278830294,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 1000,
+        "bytes": 256,
+        "write_ns": 11214111,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "sub",
+        "received": 1000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 11430494,
+        "bytes": 256
+      },
+      "logs": "197-cyclone-ddsz-pub-256-1-0"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "ddsz",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 228438,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "ping",
+        "count": 50,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 228438,
+        "p99_ns": 3676318,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "ddsz",
+        "role": "pong",
+        "received": 550,
+        "wrong": 0
+      },
+      "logs": "197-cyclone-ddsz-ping-256-1-0"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "fastdds",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 31522.63831369268,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 1000,
+        "bytes": 256,
+        "write_ns": 31638047,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "sub",
+        "received": 1000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 31723233,
+        "bytes": 256
+      },
+      "logs": "197-cyclone-fastdds-pub-256-1-0"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "fastdds",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 25880,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "ping",
+        "count": 50,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 25880,
+        "p99_ns": 28371,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "fastdds-3.6.2",
+        "role": "pong",
+        "received": 550,
+        "wrong": 0
+      },
+      "logs": "197-cyclone-fastdds-ping-256-1-0"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "cyclone",
+      "workload": "pub",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "delivered_per_second": 78689.43687163533,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pub",
+        "written": 1000,
+        "bytes": 256,
+        "write_ns": 12703797,
+        "acked": true,
+        "errors": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "sub",
+        "received": 1000,
+        "lost": 0,
+        "duplicates": 0,
+        "late": 0,
+        "wrong": 0,
+        "elapsed_ns": 12708186,
+        "bytes": 256
+      },
+      "logs": "197-cyclone-cyclone-pub-256-1-0"
+    },
+    {
+      "tx": "cyclone",
+      "rx": "cyclone",
+      "workload": "ping",
+      "payload": 256,
+      "reliable": true,
+      "batched": false,
+      "p50_ns": 17168,
+      "sender": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "ping",
+        "count": 50,
+        "bytes": 256,
+        "reliable": true,
+        "p50_ns": 17168,
+        "p99_ns": 1324360,
+        "wrong": 0
+      },
+      "receiver": {
+        "engine": "cyclonedds-0.10.5",
+        "role": "pong",
+        "received": 550,
+        "wrong": 0
+      },
+      "logs": "197-cyclone-cyclone-ping-256-1-0"
+    }
+  ],
+  "failures": []
+}

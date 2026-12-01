@@ -1,0 +1,71 @@
+{
+  "checks": [
+    {
+      "check": "sdk-no-loss",
+      "app_poll_requested": true,
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/fragment_relay.py",
+        "--wait-ready",
+        "--count",
+        "64",
+        "--drops",
+        "0",
+        "--repeats",
+        "3",
+        "--domain",
+        "70",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/reactor-final-sdk-no-loss.json"
+      ],
+      "exit_code": 0,
+      "elapsed_ns": 12572833799,
+      "output": "bench/protocol/evidence/reactor-final-sdk-no-loss.json",
+      "log": "bench/protocol/evidence/reactor-final-sdk-no-loss.stdout.log"
+    },
+    {
+      "check": "validation",
+      "app_poll_requested": true,
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/benchmark.py",
+        "--skip-build",
+        "--validate-only",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/reactor-final-validation.json"
+      ],
+      "exit_code": 0,
+      "elapsed_ns": 7794987181,
+      "output": "bench/protocol/evidence/reactor-final-validation.json",
+      "log": "bench/protocol/evidence/reactor-final-validation.stdout.log"
+    },
+    {
+      "check": "three-engine",
+      "app_poll_requested": true,
+      "command": [
+        "python3",
+        "-B",
+        "bench/protocol/benchmark.py",
+        "--skip-build",
+        "--repeats",
+        "3",
+        "--count",
+        "20000",
+        "--latency-count",
+        "500",
+        "--payloads",
+        "256",
+        "--domain",
+        "205",
+        "--output",
+        "/nav_env/project-z/ddsz/bench/protocol/evidence/reactor-final-three-engine.json"
+      ],
+      "exit_code": 1,
+      "elapsed_ns": 145302227678,
+      "output": "bench/protocol/evidence/reactor-final-three-engine.json",
+      "log": "bench/protocol/evidence/reactor-final-three-engine.stdout.log"
+    }
+  ]
+}

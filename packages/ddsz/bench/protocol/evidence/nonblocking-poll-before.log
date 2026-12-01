@@ -1,0 +1,110 @@
+test-application-polling
++- run test 5 pass, 6 fail (11 total)
+error: 'dds.participant.test.application polling nonblocking take receives without the event thread' failed:
+       /nav_env/project-z/ddsz/src/dds/reader/application_poll_tests.zig:172:66: 0x2755097 in verify__anon_11036397 (test)
+               const sample = reader.take(std.testing.allocator) orelse return error.NonblockingReceiveMissing;
+                                                                        ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:908:5: 0x2755293 in test.application polling nonblocking take receives without the event thread (test)
+           try @import("reader/application_poll_tests.zig").verify(Participant, Participant.handleSedpData, .take);
+           ^
+error: 'dds.participant.test.application polling nonblocking takeInto receives without the event thread' failed:
+       /nav_env/project-z/ddsz/src/dds/reader/application_poll_tests.zig:176:56: 0x27544cb in verify__anon_11036389 (test)
+               const sample = reader.takeInto(&buffer) orelse return error.NonblockingReceiveMissing;
+                                                              ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:911:5: 0x275468f in test.application polling nonblocking takeInto receives without the event thread (test)
+           try @import("reader/application_poll_tests.zig").verify(Participant, Participant.handleSedpData, .into);
+           ^
+error: 'dds.participant.test.application polling short take buffer preserves the received sample' failed:
+       expected 1, found 0
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x192efdb in expectEqualInner__anon_45224 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x275375b in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/reader/application_poll_tests.zig:169:9: 0x27537fb in verify__anon_11036380 (test)
+               try std.testing.expectEqual(@as(u64, 1), participant.appPolledDatagrams());
+               ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:914:5: 0x2753abb in test.application polling short take buffer preserves the received sample (test)
+           try @import("reader/application_poll_tests.zig").verify(Participant, Participant.handleSedpData, .small_buffer);
+           ^
+error: 'dds.participant.test.application polling concurrent receivers preserve datagram buffers' failed:
+       slices differ. first difference occurs at index 0 (0x0)
+       
+       ============ expected this output: =============  len: 16 (0x10)
+       
+       01 01 01 01 01 01 01 01  01 01 01 01 01 01 01 01  ................
+       
+       ============= instead found this: ==============  len: 16 (0x10)
+       
+       02 02 02 02 02 02 02 02  02 02 02 02 02 02 02 02  ................
+       
+       ================================================
+       
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:379:5: 0x192ef4b in expectEqualSlices__anon_45027 (test)
+           return error.TestExpectedEqual;
+           ^
+       /nav_env/project-z/ddsz/src/dds/reader/application_poll_tests.zig:157:13: 0x20552e3 in verify__anon_10700081 (test)
+                   try std.testing.expectEqualSlices(u8, &expected, sample.payload);
+                   ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:920:5: 0x2055627 in test.application polling concurrent receivers preserve datagram buffers (test)
+           try @import("reader/application_poll_tests.zig").verify(Participant, Participant.handleSedpData, .concurrent);
+           ^
+error: 'dds.participant.test.application polling batches stay bounded and reset after idle' failed:
+       expected 2, found 1
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x192efdb in expectEqualInner__anon_45224 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x1f21537 in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/ddsz/src/dds/reader/application_poll_tests.zig:85:13: 0x1f215ab in verify__anon_10668034 (test)
+                   try std.testing.expectEqual(expected, participant.appPolledDatagrams() - prior);
+                   ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:923:5: 0x1f21f8b in test.application polling batches stay bounded and reset after idle (test)
+           try @import("reader/application_poll_tests.zig").verify(Participant, Participant.handleSedpData, .adaptive);
+           ^
+error: 'dds.participant.test.application polling nonblocking take receives IPv6 user datagrams' failed:
+       /nav_env/project-z/ddsz/src/dds/reader/application_poll_tests.zig:176:56: 0x192f9ff in verify__anon_43690 (test)
+               const sample = reader.takeInto(&buffer) orelse return error.NonblockingReceiveMissing;
+                                                              ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:926:5: 0x192fbc3 in test.application polling nonblocking take receives IPv6 user datagrams (test)
+           try @import("reader/application_poll_tests.zig").verify(Participant, Participant.handleSedpData, .ipv6);
+           ^
+failed command: ./.zig-cache/o/1bce6f0ea0036bd59bd9e8dcd252b33a/test --cache-dir=./.zig-cache --seed=0x94cf8a7d --listen=-
+
+test-application-polling
++- run test 3 pass, 1 fail (4 total)
+error: 'integration.test.application polling nonblocking take keeps callbacks on the event thread' failed:
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x192e5b7 in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/ddsz/tests/reader/application_poll.zig:92:9: 0x192f397 in callbacks__anon_42493 (test)
+               try std.testing.expect(received);
+               ^
+       /nav_env/project-z/ddsz/tests/integration.zig:11004:5: 0x192fb2f in test.application polling nonblocking take keeps callbacks on the event thread (test)
+           try @import("reader/application_poll.zig").callbacks(makePayload, .nonblocking);
+           ^
+failed command: ./.zig-cache/o/ff3d40f8512a78678c3d69913a3b3306/test --cache-dir=./.zig-cache --seed=0x94cf8a7d --listen=-
+
+Build Summary: 6/9 steps succeeded (2 failed); 8/15 tests passed (7 failed)
+test-application-polling transitive failure
++- run test 5 pass, 6 fail (11 total)
+|  +- compile test Debug native success 1m MaxRSS:3G
+|     +- WriteFile cached
+|     +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:33M
+|     +- WriteFile cached
+|     +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:33M
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test 3 pass, 1 fail (4 total)
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/0ef4db6cf70eab55131d53d2941bae17/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x94cf8a7d -Ze095da3201f8482d test-application-polling --summary all

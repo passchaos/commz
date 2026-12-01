@@ -1,0 +1,37 @@
+test-fragment-repair
++- run test 4 pass, 2 fail (6 total)
+error: 'dds.participant.test.NACK_FRAG repair uses the discovered reader locator instead of the control source port' failed:
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x14f0d93 in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/ddsz/src/dds/writer/fragment_repair_tests.zig:114:5: 0x14f52e7 in verify__anon_43689 (test)
+           try std.testing.expect(correct.data and correct.heartbeat and correct.range_heartbeat);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:754:5: 0x1abf70b in test.NACK_FRAG repair uses the discovered reader locator instead of the control source port (test)
+           try @import("writer/fragment_repair_tests.zig").verify(Participant, Participant.handleNackFrag, 32000, true);
+           ^
+error: 'dds.participant.test.NACK_FRAG repair separates heartbeat when the datagram budget is tight' failed:
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x14f0d93 in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/ddsz/src/dds/writer/fragment_repair_tests.zig:114:5: 0x14f52e7 in verify__anon_43689 (test)
+           try std.testing.expect(correct.data and correct.heartbeat and correct.range_heartbeat);
+           ^
+       /nav_env/project-z/ddsz/src/dds/participant.zig:758:5: 0x14f5533 in test.NACK_FRAG repair separates heartbeat when the datagram budget is tight (test)
+           try @import("writer/fragment_repair_tests.zig").verify(Participant, Participant.handleNackFrag, 1120, false);
+           ^
+failed command: ./.zig-cache/o/a558aafe7da11acee977a1f28c5a7e31/test --cache-dir=./.zig-cache --seed=0x3039e7f --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 4/6 tests passed (2 failed)
+test-fragment-repair transitive failure
++- run test 4 pass, 2 fail (6 total)
+   +- compile test Debug native success 56s MaxRSS:2G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 6ms MaxRSS:33M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:33M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/5700455b5c30a56a9d1dd7111b84adc0/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x3039e7f -Z38bca267aef1a975 test-fragment-repair --summary all

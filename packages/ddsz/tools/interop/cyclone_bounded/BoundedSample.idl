@@ -1,0 +1,4 @@
+struct BoundedSample {
+  unsigned long key;
+  string<10> name;
+};

@@ -1,0 +1,2 @@
+{"ready":true,"engine":"cyclonedds-0.10.5","role":"pong"}
+{"engine":"cyclonedds-0.10.5","role":"pong","received":1000,"wrong":0}

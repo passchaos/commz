@@ -1,0 +1,676 @@
+diff --git a/bench/protocol/ddsz.zig b/bench/protocol/ddsz.zig
+index 458c0cb..79f1748 100644
+--- a/bench/protocol/ddsz.zig
++++ b/bench/protocol/ddsz.zig
+@@ -36,12 +36,14 @@ pub fn main(init: std.process.Init) !void {
+     const timeout = (try std.fmt.parseInt(u64, args.next() orelse return error.Arguments, 10)) * std.time.ns_per_s;
+     const drop_every_n = try std.fmt.parseInt(u32, args.next() orelse "0", 10);
+     const debug_packets = std.mem.eql(u8, args.next() orelse "0", "1");
++    const relay_port = try std.fmt.parseInt(u16, args.next() orelse "0", 10);
+     if (count == 0 or size == 0 or size > 1024 * 1024) return error.Arguments;
+     const ping = std.mem.eql(u8, role, "ping");
+     const pong = std.mem.eql(u8, role, "pong");
+     const pub_role = std.mem.eql(u8, role, "pub");
+     const sub = std.mem.eql(u8, role, "sub");
+     if (!ping and !pong and !pub_role and !sub) return error.Arguments;
++    if (relay_port != 0 and !sub) return error.Arguments;
+     const allocator = std.heap.smp_allocator;
+     var participant = try d.Participant.init(allocator, .{
+         .domain_id = domain,
+@@ -55,6 +57,9 @@ pub fn main(init: std.process.Init) !void {
+         .debug_packets = debug_packets,
+     });
+     defer participant.deinit();
++    // Benchmark-only routing: sockets are already bound. Advertise the relay
++    // while retaining the actual receive port; production config is unchanged.
++    if (relay_port != 0) participant.ports.unicast_user = relay_port;
+     try participant.start();
+     defer participant.stop();
+     const reliability: d.dds.qos.ReliabilityKind = if (reliable) .reliable else .best_effort;
+@@ -98,6 +103,17 @@ pub fn main(init: std.process.Init) !void {
+         if (now() > setup_deadline) return error.MatchTimeout;
+         d.transport.sleepMs(1);
+     }
++    if (relay_port != 0) {
++        participant.mutex.lock();
++        defer participant.mutex.unlock();
++        // Send feedback through the same relay so it can record real wire
++        // serials. The SDK adapter listens at its standard participant-0 port.
++        var endpoints = participant.remote_endpoints.valueIterator();
++        while (endpoints.next()) |endpoint| {
++            if (endpoint.kind == .writer and std.mem.eql(u8, endpoint.topic_name, in_topic))
++                endpoint.unicast = clock.Locator.udpV4(.{ 127, 0, 0, 1 }, relay_port);
++        }
++    }
+     if (ping) {
+         const rtts = try allocator.alloc(u64, @intCast(count));
+         defer allocator.free(rtts);
+diff --git a/build.zig b/build.zig
+index d09d42d..aab7bbb 100644
+--- a/build.zig
++++ b/build.zig
+@@ -49,6 +49,11 @@ pub fn build(b: *std.Build) void {
+     const recovery_step = b.step("test-recovery", "Verify sample and fragment repair scheduling and packet lifecycles");
+     recovery_step.dependOn(&run_recovery_tests.step);
+ 
++    const fragment_feedback_tests = b.addTest(.{ .root_module = root_mod, .filters = &.{"fragment feedback"} });
++    const run_fragment_feedback_tests = b.addRunArtifact(fragment_feedback_tests);
++    const fragment_feedback_step = b.step("test-fragment-feedback", "Verify fragment receive feedback counts and sample windows");
++    fragment_feedback_step.dependOn(&run_fragment_feedback_tests.step);
++
+     // Integration test suite (separate root so unit tests stay fast).
+     const integration_mod = b.createModule(.{
+         .root_source_file = b.path("tests/integration.zig"),
+diff --git a/src/dds/endpoint_record.zig b/src/dds/endpoint_record.zig
+index 0b1b9ba..c86e397 100644
+--- a/src/dds/endpoint_record.zig
++++ b/src/dds/endpoint_record.zig
+@@ -39,6 +39,8 @@ pub const EndpointRecord = struct {
+     destination_order: qos.DestinationOrderKind = .reception,
+     liveliness: qos.Liveliness = .{},
+     rx: ReliableRxState = .{},
++    /// Independent NACK_FRAG transmission serial for this writer proxy.
++    nack_frag_count: i32 = 0,
+     /// Serialized XTypes TypeInformation (PID_TYPE_INFORMATION).
+     type_information: []u8 = &.{},
+     /// Minimal type id parsed from `type_information`.
+diff --git a/src/dds/participant.zig b/src/dds/participant.zig
+index 3f66386..93a367f 100644
+--- a/src/dds/participant.zig
++++ b/src/dds/participant.zig
+@@ -806,6 +806,55 @@ test "ACKNACK repair ignores an unmatched reader identity" {
+     try @import("writer/sample_repair_tests.zig").verifyUnmatched(Participant, Participant.handleUserAckNack);
+ }
+ 
++test "fragment feedback repeated NACK_FRAG advances its transmission count" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .nack_counts);
++}
++test "fragment feedback missing sample ACKNACK advances its transmission count" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .ack_counts);
++}
++test "fragment feedback whole-sample loss preserves earlier missing sequences" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .missing_prefix);
++}
++test "fragment feedback completed sample reports ACK instead of requesting it again" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .complete_sample);
++}
++test "fragment feedback NACK_FRAG requests only advertised fragments" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .advertised_limit);
++}
++test "fragment feedback waits when every advertised fragment has arrived" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .advertised_complete);
++}
++test "fragment feedback selects the addressed reliable reader" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .directed_reader);
++}
++test "fragment feedback NACK_FRAG wraps independently of ACKNACK serials" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .nack_wrap);
++}
++test "fragment feedback limits a large missing fragment set to 256 bits" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .bitmap_limit);
++}
++test "fragment feedback suppresses disabled positive acknowledgments" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .no_positive_ack);
++}
++test "fragment feedback keeps missing-data requests with positive ACKs disabled" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .negative_ack);
++}
++test "fragment feedback ignores a disabled reliable reader" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .disabled_reader);
++}
++test "fragment feedback ordinary HEARTBEAT requests missing fragments and preserves earlier samples" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleUserHeartbeat, .ordinary_partial);
++}
++test "fragment feedback ordinary HEARTBEAT cannot acknowledge a partial first sample" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleUserHeartbeat, .ordinary_prefix);
++}
++test "fragment feedback protects repeated NACK_FRAG from HEARTBEAT_FRAG" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleHeartbeatFrag, .protected_fragment);
++}
++test "fragment feedback protects both fragment and sample feedback from ordinary HEARTBEAT" {
++    try @import("reader/fragment_feedback_tests.zig").verify(Participant, Participant.handleUserHeartbeat, .protected_ordinary);
++}
++
+ test "heartbeat emission initial volatile-reader baseline precedes live sequence range" {
+     try @import("writer/initial_heartbeat_tests.zig").verify(Participant, Participant.addMatchedReaderLocked, Participant.sendUserHeartbeat, Participant.handleUserAckNack, 1, false);
+ }
+@@ -7146,6 +7195,11 @@ pub const Participant = struct {
+         protect_key: ?security_endpoint.KeyMaterial,
+         rtps_protect: bool,
+     ) Error!void {
++        const feedback = @import("reader/fragment_feedback.zig").splitSampleNack(self, types.Guid.init(prefix, writer_id), set);
++        if (feedback.repair) |repair| {
++            try self.sendNackFragWithKey(dest, prefix, reader_id, writer_id, repair.sn, &repair.fragments, repair.count, protect_key);
++        }
++        const ack = &feedback.ack;
+         self.send_lock.lock();
+         defer self.send_lock.unlock();
+         self.tx_buf.clearRetainingCapacity();
+@@ -7155,7 +7209,7 @@ pub const Participant = struct {
+             var sub_buf: std.ArrayList(u8) = .empty;
+             defer sub_buf.deinit(self.gpa);
+             var sub = try wire.Builder.initSubmessages(self.gpa, &sub_buf, .little);
+-            try sub.addAckNack(reader_id, writer_id, set, count, final);
++            try sub.addAckNack(reader_id, writer_id, ack, count, final);
+             var prng = osRandom();
+             const protected = try security_endpoint.protectWithKeyMaterial(
+                 self.gpa,
+@@ -7166,12 +7220,12 @@ pub const Participant = struct {
+             defer self.gpa.free(protected);
+             try builder.buf.appendSlice(self.gpa, protected);
+         } else {
+-            try builder.addAckNack(reader_id, writer_id, set, count, final);
++            try builder.addAckNack(reader_id, writer_id, ack, count, final);
+         }
+         try self.transmit(socket, dest, prefix, self.tx_buf.items, rtps_protect);
+         if (self.config.debug_packets) {
+             std.debug.print("tx acknack to {f} reader={x} writer={x} base={d} bits={d} bytes=", .{
+-                dest, reader_id.toU32(), writer_id.toU32(), set.base.toI64(), set.num_bits,
++                dest, reader_id.toU32(), writer_id.toU32(), ack.base.toI64(), ack.num_bits,
+             });
+             for (self.tx_buf.items) |byte| std.debug.print("{x:0>2}", .{byte});
+             std.debug.print("\n", .{});
+@@ -10652,80 +10706,15 @@ pub const Participant = struct {
+         }
+     }
+ 
+-    fn handleHeartbeatFrag(self: *Participant, view: wire.HeartbeatFragView, src: transport.Address, prefix: types.GuidPrefix) void {
+-        const writer_guid = types.Guid.init(prefix, view.writer_id);
+-        const key = FragKey{ .writer = writer_guid, .sn = view.sn.toI64() };
+-        var nack_set: types.FragmentNumberSet = .{ .base = 1 };
+-        var have_nack = false;
+-        var ack_reader: ?types.EntityId = null;
+-        var nack_reader: ?types.EntityId = null;
+-        var reader_key: ?security_endpoint.KeyMaterial = null;
+-
+-        self.mutex.lock();
+-        const endpoint = self.remote_endpoints.get(writer_guid);
+-        if (endpoint == null or endpoint.?.kind != .writer) {
+-            self.mutex.unlock();
+-            return;
+-        }
+-        const writer_qos = qos.WriterQos{
+-            .reliability = .{ .kind = endpoint.?.reliability },
+-            .durability = .{ .kind = endpoint.?.durability },
+-            .partition = endpoint.?.partition,
+-            .deadline = endpoint.?.deadline,
+-            .ownership = endpoint.?.ownership,
+-            .destination_order = endpoint.?.destination_order,
+-            .presentation = endpoint.?.presentation,
+-            .disable_positive_acks = endpoint.?.disable_positive_acks,
+-        };
+-        const writer_protected = endpoint.?.has_security_info and endpoint.?.security_info.hasProtection();
+-        for (self.readers.items) |reader| {
+-            if (!reader.qos.isReliable()) continue;
+-            if (!std.mem.eql(u8, reader.topic_name, endpoint.?.topic_name)) continue;
+-            if (!std.mem.eql(u8, reader.type_name, endpoint.?.type_name)) continue;
+-            if (!qos.writersMatch(writer_qos, reader.qos)) continue;
+-            ack_reader = reader.guid.entity;
+-            if (writer_protected) {
+-                if (reader.security) |*state| reader_key = state.material;
+-            }
+-            break;
+-        }
+-        if (self.fragments.get(key)) |*assembly| {
+-            var first: u32 = 0;
+-            while (first < assembly.total_fragments and assembly.isReceived(first)) first += 1;
+-            if (first < assembly.total_fragments) {
+-                nack_set = .{ .base = first + 1 };
+-                var i = first;
+-                const limit = @min(assembly.total_fragments, first + 256);
+-                while (i < limit) : (i += 1) {
+-                    if (!assembly.isReceived(i)) nack_set.add(i + 1);
+-                }
+-                have_nack = true;
+-                nack_reader = ack_reader;
+-            }
+-        }
+-        self.mutex.unlock();
++    const FragmentFeedbackOps = struct {
++        pub const destination = Participant.userDestForWriter;
++        pub const socket = Participant.userSocketFor;
++        pub const nack = Participant.sendNackFragWithKey;
++        pub const ack = Participant.sendAckNackWithKey;
++    };
+ 
+-        const dest = self.userDestForWriter(writer_guid, src);
+-        if (have_nack) {
+-            if (nack_reader) |reader_id| {
+-                self.sendNackFragWithKey(dest, prefix, reader_id, view.writer_id, view.sn, &nack_set, 1, reader_key) catch {};
+-            }
+-        } else if (ack_reader) |reader_id| {
+-            var ack_set = types.SequenceNumberSet.init(view.sn);
+-            ack_set.add(view.sn);
+-            self.sendAckNackWithKey(
+-                self.userSocketFor(dest).*,
+-                dest,
+-                prefix,
+-                reader_id,
+-                view.writer_id,
+-                &ack_set,
+-                1,
+-                false,
+-                reader_key,
+-                true,
+-            ) catch {};
+-        }
++    fn handleHeartbeatFrag(self: *Participant, view: wire.HeartbeatFragView, src: transport.Address, prefix: types.GuidPrefix) void {
++        @import("reader/fragment_feedback.zig").handle(self, view, src, prefix, FragmentFeedbackOps);
+     }
+ 
+     const FragmentRepairOps = struct {
+diff --git a/src/dds/reliable.zig b/src/dds/reliable.zig
+index 0ec8fe9..202732f 100644
+--- a/src/dds/reliable.zig
++++ b/src/dds/reliable.zig
+@@ -150,12 +150,18 @@ pub const ReliableRxState = struct {
+     }
+ 
+     pub fn nextCount(self: *ReliableRxState) i32 {
+-        const value = self.count;
+-        self.count +%= 1;
+-        return value;
++        return @import("../rtps/count.zig").advance(&self.count);
+     }
+ };
+ 
++test "reliable receive ACK transmission serial starts at one and wraps" {
++    var state: ReliableRxState = .{};
++    try std.testing.expectEqual(@as(i32, 1), state.nextCount());
++    try std.testing.expectEqual(@as(i32, 2), state.nextCount());
++    state.count = std.math.maxInt(i32);
++    try std.testing.expectEqual(std.math.minInt(i32), state.nextCount());
++}
++
+ test "reliable receive window tracks gaps and advances" {
+     var state = ReliableRxState{};
+     try std.testing.expect(state.note(1));
+--- /dev/null
++++ b/src/dds/reader/fragment_feedback.zig
+@@ -0,0 +1,136 @@
++//! HEARTBEAT_FRAG response selection and receive-window-safe feedback.
++const std = @import("std");
++const types = @import("../../rtps/types.zig");
++const wire = @import("../../rtps/wire.zig");
++const transport = @import("../../transport/socket.zig");
++const qos = @import("../qos.zig");
++const endpoint_security = @import("../security_endpoint.zig");
++const counts = @import("../../rtps/count.zig");
++const FragmentAssembly = @import("../fragment.zig").FragmentAssembly;
++
++fn missingFragments(assembly: FragmentAssembly, advertised: u32) ?types.FragmentNumberSet {
++    const available = @min(assembly.total_fragments, advertised);
++    var first: u32 = 0;
++    while (first < available and assembly.isReceived(first)) first += 1;
++    if (first == available) return null;
++    var set: types.FragmentNumberSet = .{ .base = first + 1 };
++    const limit = @min(available, first + 256);
++    var fragment = first;
++    while (fragment < limit) : (fragment += 1) {
++        if (!assembly.isReceived(fragment)) set.add(fragment + 1);
++    }
++    return set;
++}
++
++pub const SampleFeedback = struct {
++    ack: types.SequenceNumberSet,
++    repair: ?struct { sn: types.SequenceNumber, fragments: types.FragmentNumberSet, count: i32 } = null,
++};
++
++/// Stop whole-sample requests at the first partial assembly and request its
++/// missing fragments instead. The unchanged ACK base still acknowledges only
++/// completed earlier samples. One bounded fragment request per ACK matches
++/// CycloneDDS's bitmap construction and prevents repeated sample requests
++/// from continually restarting a fragmented writer repair at fragment one.
++pub fn splitSampleNack(participant: anytype, writer: types.Guid, set: *const types.SequenceNumberSet) SampleFeedback {
++    var result: SampleFeedback = .{ .ack = set.* };
++    if (writer.entity.isBuiltin() or set.num_bits == 0) return result;
++    participant.mutex.lock();
++    defer participant.mutex.unlock();
++    const endpoint = participant.remote_endpoints.getPtr(writer) orelse return result;
++    var bit: u32 = 0;
++    while (bit < @min(set.num_bits, 256)) : (bit += 1) {
++        const value = std.math.add(i64, set.base.toI64(), bit) catch return result;
++        const sn = types.SequenceNumber.fromI64(value);
++        if (!set.contains(sn)) continue;
++        const assembly = participant.fragments.get(.{ .writer = writer, .sn = value }) orelse continue;
++        result.ack = types.SequenceNumberSet.init(set.base);
++        var earlier: u32 = 0;
++        while (earlier < bit) : (earlier += 1) {
++            const prior = types.SequenceNumber.fromI64(set.base.toI64() + earlier);
++            if (set.contains(prior)) result.ack.add(prior);
++        }
++        result.ack.num_bits = bit;
++        result.ack.word_count = (bit + 31) / 32;
++        if (missingFragments(assembly, assembly.total_fragments)) |fragments| {
++            result.repair = .{ .sn = sn, .fragments = fragments, .count = counts.advance(&endpoint.nack_frag_count) };
++        }
++        return result;
++    }
++    return result;
++}
++
++pub fn handle(participant: anytype, view: wire.HeartbeatFragView, src: transport.Address, prefix: types.GuidPrefix, comptime Ops: type) void {
++    if (view.sn.toI64() <= 0 or view.last_fragment_num == 0) return;
++    const writer_guid = types.Guid.init(prefix, view.writer_id);
++    var reader_id: ?types.EntityId = null;
++    var reader_key: ?endpoint_security.KeyMaterial = null;
++    var nack: types.FragmentNumberSet = .{ .base = 1 };
++    var ack: types.SequenceNumberSet = undefined;
++    var nack_count: i32 = 0;
++    var ack_count: i32 = 0;
++    var reply_nack = false;
++    var reply_ack = false;
++
++    participant.mutex.lock();
++    const endpoint = participant.remote_endpoints.getPtr(writer_guid) orelse {
++        participant.mutex.unlock();
++        return;
++    };
++    if (endpoint.kind != .writer or endpoint.reliability != .reliable) {
++        participant.mutex.unlock();
++        return;
++    }
++    const writer_qos: qos.WriterQos = .{
++        .reliability = .{ .kind = endpoint.reliability },
++        .durability = .{ .kind = endpoint.durability },
++        .partition = endpoint.partition,
++        .deadline = endpoint.deadline,
++        .latency_budget = endpoint.latency_budget,
++        .liveliness = endpoint.liveliness,
++        .ownership = endpoint.ownership,
++        .destination_order = endpoint.destination_order,
++        .presentation = endpoint.presentation,
++        .disable_positive_acks = endpoint.disable_positive_acks,
++    };
++    var positive_ack = false;
++    for (participant.readers.items) |reader| {
++        if (!reader.isEnabled() or !reader.qos.isReliable()) continue;
++        if (!view.reader_id.eql(.unknown) and !view.reader_id.eql(reader.guid.entity)) continue;
++        if (!std.mem.eql(u8, reader.topic_name, endpoint.topic_name) or !std.mem.eql(u8, reader.type_name, endpoint.type_name)) continue;
++        if (!qos.writersMatch(writer_qos, reader.qos)) continue;
++        reader_id = reader.guid.entity;
++        positive_ack = !reader.qos.disable_positive_acks;
++        if (endpoint.has_security_info and endpoint.security_info.hasProtection()) {
++            if (reader.security) |state| reader_key = state.material;
++        }
++        break;
++    }
++    if (reader_id == null) {
++        participant.mutex.unlock();
++        return;
++    }
++    // Advertising one sample cannot acknowledge any earlier missing sample.
++    endpoint.rx.highest = @max(endpoint.rx.highest, view.sn.toI64());
++    if (participant.fragments.get(.{ .writer = writer_guid, .sn = view.sn.toI64() })) |assembly| {
++        if (missingFragments(assembly, view.last_fragment_num)) |fragments| {
++            nack = fragments;
++            nack_count = counts.advance(&endpoint.nack_frag_count);
++            reply_nack = true;
++        }
++        // If only later, unadvertised fragments are missing, wait for the
++        // writer's next advertisement instead of requesting unsent data.
++    } else {
++        ack = endpoint.rx.missingSet();
++        reply_ack = ack.num_bits > 0 or positive_ack;
++        if (reply_ack) ack_count = endpoint.rx.nextCount();
++    }
++    participant.mutex.unlock();
++
++    const dest = Ops.destination(participant, writer_guid, src);
++    if (reply_nack) {
++        Ops.nack(participant, dest, prefix, reader_id.?, view.writer_id, view.sn, &nack, nack_count, reader_key) catch {};
++    } else if (reply_ack) {
++        Ops.ack(participant, Ops.socket(participant, dest).*, dest, prefix, reader_id.?, view.writer_id, &ack, ack_count, ack.num_bits == 0, reader_key, true) catch {};
++    }
++}
+--- /dev/null
++++ b/src/dds/reader/fragment_feedback_tests.zig
+@@ -0,0 +1,247 @@
++//! Packet-level fragment feedback serials, receive windows and reader targets.
++const std = @import("std");
++const types = @import("../../rtps/types.zig");
++const wire = @import("../../rtps/wire.zig");
++const transport = @import("../../transport/socket.zig");
++const FragmentAssembly = @import("../fragment.zig").FragmentAssembly;
++const security = @import("../security_endpoint.zig");
++const sedp = @import("../../discovery/sedp.zig");
++
++pub const Mode = enum {
++    nack_counts,
++    ack_counts,
++    missing_prefix,
++    complete_sample,
++    advertised_limit,
++    advertised_complete,
++    directed_reader,
++    nack_wrap,
++    bitmap_limit,
++    no_positive_ack,
++    negative_ack,
++    disabled_reader,
++    ordinary_partial,
++    ordinary_prefix,
++    protected_fragment,
++    protected_ordinary,
++};
++
++fn address(socket: transport.Socket) !transport.Address {
++    var bound: std.os.linux.sockaddr.in = undefined;
++    var len: std.os.linux.socklen_t = @sizeOf(@TypeOf(bound));
++    try std.testing.expectEqual(std.os.linux.E.SUCCESS, std.os.linux.errno(std.os.linux.getsockname(socket.fd, @ptrCast(&bound), &len)));
++    return transport.Address.v4(.{ 127, 0, 0, 1 }, std.mem.bigToNative(u16, bound.port));
++}
++
++const Reply = union(enum) { ack: wire.AckNackView, nack: wire.NackFragView };
++
++fn receive(socket: transport.Socket, key: ?security.KeyMaterial) !Reply {
++    var buffer: [4096]u8 = undefined;
++    const deadline = types.monotonicNanos() + 100 * std.time.ns_per_ms;
++    while (types.monotonicNanos() < deadline) {
++        if (try socket.recvFrom(&buffer, null)) |n| {
++            var message = try wire.Message.parse(buffer[0..n]);
++            while (try message.next()) |sub| {
++                if (sub.kind == .sec_prefix and key != null) {
++                    const decoded = try security.decodeProtectedSubmessage(std.testing.allocator, &key.?, buffer[sub.offset..n], null);
++                    defer std.testing.allocator.free(decoded.plaintext);
++                    var inner: wire.Message = .{ .header = message.header, .datagram = decoded.plaintext, .pos = 0 };
++                    while (try inner.next()) |plain| {
++                        if (plain.kind == .acknack) return .{ .ack = try wire.AckNackView.parse(plain) };
++                        if (plain.kind == .nack_frag) return .{ .nack = try wire.NackFragView.parse(plain) };
++                    }
++                }
++                if (key != null and (sub.kind == .acknack or sub.kind == .nack_frag)) return error.UnprotectedFeedback;
++                if (sub.kind == .acknack) return .{ .ack = try wire.AckNackView.parse(sub) };
++                if (sub.kind == .nack_frag) return .{ .nack = try wire.NackFragView.parse(sub) };
++            }
++        }
++        std.atomic.spinLoopHint();
++    }
++    return error.MissingFragmentFeedback;
++}
++
++pub fn verify(comptime Participant: type, comptime handle: anytype, comptime mode: Mode) !void {
++    var advertised = try transport.Socket.open(.{ .ip = .{ 127, 0, 0, 1 }, .port = 0 }, .{});
++    defer advertised.close();
++    var control = try transport.Socket.open(.{ .ip = .{ 127, 0, 0, 1 }, .port = 0 }, .{});
++    defer control.close();
++    const dest = try address(advertised);
++    var participant = try Participant.init(std.testing.allocator, .{
++        .domain_id = 229,
++        .participant_id = 0,
++        .interface_ip = .{ 127, 0, 0, 1 },
++        .autoenable_created_entities = mode != .disabled_reader,
++    });
++    defer participant.deinit();
++    const reader = try participant.createReader("ddsz/fragment-feedback", "Raw", .{
++        .qos = .{
++            .reliability = .{ .kind = .reliable },
++            .disable_positive_acks = mode == .no_positive_ack or mode == .negative_ack,
++        },
++    });
++    const protected = mode == .protected_fragment or mode == .protected_ordinary;
++    var reader_key: ?security.KeyMaterial = null;
++    if (protected) {
++        var prng = std.Random.DefaultPrng.init(0x68);
++        reader.security = security.ReaderState.init(prng.random(), 42, true);
++        reader_key = reader.security.?.material;
++    }
++    var selected = reader.guid.entity;
++    if (mode == .directed_reader) {
++        selected = (try participant.createReader("ddsz/fragment-feedback", "Raw", .{
++            .qos = .{ .reliability = .{ .kind = .reliable } },
++        })).guid.entity;
++    }
++    const prefix: types.GuidPrefix = .{ .bytes = [_]u8{0x68} ** 12 };
++    const writer = types.Guid.init(prefix, types.EntityId.fromU32(0x103));
++    try participant.remote_endpoints.put(std.testing.allocator, writer, .{
++        .guid = writer,
++        .participant_guid = types.Guid.init(prefix, types.EntityId.participant),
++        .kind = .writer,
++        .topic_name = try std.testing.allocator.dupe(u8, "ddsz/fragment-feedback"),
++        .type_name = try std.testing.allocator.dupe(u8, "Raw"),
++        .reliability = .reliable,
++        .durability = .volatile_,
++        .history_depth = 1,
++        .disable_positive_acks = mode == .no_positive_ack or mode == .negative_ack,
++        .has_security_info = protected,
++        .security_info = if (protected) .{
++            .security_attributes = sedp.EndpointSecurityInfo.is_valid | sedp.EndpointSecurityInfo.submessage_protected,
++            .plugin_security_attributes = sedp.EndpointSecurityInfo.plugin_is_valid | sedp.EndpointSecurityInfo.plugin_submessage_encrypted,
++        } else .{},
++        .unicast = types.Locator.udpV4(dest.ip, dest.port),
++    });
++    const partial = protected or mode == .ordinary_partial or mode == .ordinary_prefix or mode == .nack_counts or mode == .nack_wrap or mode == .bitmap_limit or
++        mode == .advertised_limit or mode == .advertised_complete or mode == .directed_reader;
++    const sn: i64 = if (mode == .protected_ordinary or mode == .ordinary_prefix or mode == .complete_sample or mode == .no_positive_ack) 1 else 7;
++    const total: u32 = if (mode == .bitmap_limit) 300 else 4;
++    if (partial) {
++        var assembly: FragmentAssembly = .{
++            .data = try std.testing.allocator.alloc(u8, total * 1024),
++            .bitmap = try std.testing.allocator.alloc(u8, (total + 7) / 8),
++            .sample_size = total * 1024,
++            .fragment_size = 1024,
++            .total_fragments = total,
++            .received_count = 0,
++            .last_seen_ns = types.monotonicNanos(),
++        };
++        @memset(assembly.bitmap, 0);
++        _ = assembly.mark(0);
++        assembly.received_count = 1;
++        try participant.fragments.put(std.testing.allocator, .{ .writer = writer, .sn = sn }, assembly);
++    }
++    if (mode == .complete_sample or mode == .no_positive_ack) {
++        const state = &participant.remote_endpoints.getPtr(writer).?.rx;
++        _ = state.note(1);
++    }
++    if (mode == .nack_wrap) {
++        const endpoint = participant.remote_endpoints.getPtr(writer).?;
++        endpoint.nack_frag_count = std.math.maxInt(i32);
++        endpoint.rx.count = 30;
++    }
++    const last: u32 = if (mode == .advertised_limit) 2 else if (mode == .advertised_complete) 1 else total;
++    const heartbeat: wire.HeartbeatFragView = .{
++        .reader_id = if (mode == .directed_reader) selected else .unknown,
++        .writer_id = writer.entity,
++        .sn = types.SequenceNumber.fromI64(sn),
++        .last_fragment_num = last,
++        .count = 1,
++    };
++    if (mode == .protected_ordinary or mode == .ordinary_partial or mode == .ordinary_prefix) {
++        const ordinary: wire.HeartbeatView = .{
++            .reader_id = .unknown,
++            .writer_id = writer.entity,
++            .first_sn = types.SequenceNumber.fromI64(1),
++            .last_sn = types.SequenceNumber.fromI64(sn),
++            .count = 1,
++        };
++        handle(&participant, ordinary, try address(control), prefix);
++        const first = try receive(advertised, reader_key);
++        const ack = try receive(advertised, reader_key);
++        try std.testing.expect(first == .nack and ack == .ack);
++        try std.testing.expectEqual(@as(i32, 1), first.nack.count);
++        try std.testing.expectEqual(sn, first.nack.sn.toI64());
++        try std.testing.expect(first.nack.fragment_set.contains(2));
++        try std.testing.expect(!first.nack.fragment_set.contains(1));
++        try std.testing.expectEqual(@as(i64, 1), ack.ack.sn_set.base.toI64());
++        try std.testing.expectEqual(@as(u32, @intCast(sn - 1)), ack.ack.sn_set.num_bits);
++        if (sn > 1) try std.testing.expect(ack.ack.sn_set.contains(types.SequenceNumber.fromI64(1)));
++        var next = ordinary;
++        next.count = 2;
++        handle(&participant, next, try address(control), prefix);
++        const second = try receive(advertised, reader_key);
++        try std.testing.expect(second == .nack);
++        try std.testing.expectEqual(@as(i32, 2), second.nack.count);
++        return;
++    } else {
++        handle(&participant, heartbeat, try address(control), prefix);
++    }
++    if (mode == .advertised_complete or mode == .no_positive_ack or mode == .disabled_reader) {
++        var buffer: [4096]u8 = undefined;
++        try std.testing.expect(try advertised.recvFrom(&buffer, null) == null);
++        return;
++    }
++    const first = try receive(advertised, reader_key);
++    switch (mode) {
++        .nack_counts, .protected_fragment => {
++            try std.testing.expect(first == .nack);
++            var next = heartbeat;
++            next.count = 2;
++            handle(&participant, next, try address(control), prefix);
++            const second = try receive(advertised, reader_key);
++            try std.testing.expectEqual(@as(i32, 1), first.nack.count);
++            try std.testing.expectEqual(@as(i32, 2), second.nack.count);
++        },
++        .ack_counts => {
++            try std.testing.expect(first == .ack);
++            var next = heartbeat;
++            next.count = 2;
++            handle(&participant, next, try address(control), prefix);
++            const second = try receive(advertised, reader_key);
++            try std.testing.expectEqual(@as(i32, 1), first.ack.count);
++            try std.testing.expectEqual(@as(i32, 2), second.ack.count);
++        },
++        .nack_wrap => {
++            try std.testing.expect(first == .nack);
++            try std.testing.expectEqual(std.math.minInt(i32), first.nack.count);
++            try std.testing.expectEqual(@as(i32, 30), participant.remote_endpoints.getPtr(writer).?.rx.count);
++        },
++        .bitmap_limit => {
++            try std.testing.expect(first == .nack);
++            try std.testing.expectEqual(@as(u32, 2), first.nack.fragment_set.base);
++            try std.testing.expectEqual(@as(u32, 256), first.nack.fragment_set.num_bits);
++            try std.testing.expect(first.nack.fragment_set.contains(257));
++            try std.testing.expect(!first.nack.fragment_set.contains(258));
++        },
++        .missing_prefix => {
++            try std.testing.expect(first == .ack);
++            try std.testing.expectEqual(@as(i64, 1), first.ack.sn_set.base.toI64());
++            try std.testing.expect(first.ack.sn_set.contains(types.SequenceNumber.fromI64(1)));
++            try std.testing.expect(first.ack.sn_set.contains(types.SequenceNumber.fromI64(7)));
++        },
++        .complete_sample => {
++            try std.testing.expect(first == .ack);
++            try std.testing.expectEqual(@as(i64, 2), first.ack.sn_set.base.toI64());
++            try std.testing.expectEqual(@as(u32, 0), first.ack.sn_set.num_bits);
++        },
++        .advertised_limit => {
++            try std.testing.expect(first == .nack);
++            try std.testing.expect(first.nack.fragment_set.contains(2));
++            try std.testing.expect(!first.nack.fragment_set.contains(3) and !first.nack.fragment_set.contains(4));
++        },
++        .directed_reader => {
++            try std.testing.expect(first == .nack);
++            try std.testing.expectEqual(selected, first.nack.reader_id);
++        },
++        .negative_ack => {
++            try std.testing.expect(first == .ack);
++            try std.testing.expect(first.ack.sn_set.contains(types.SequenceNumber.fromI64(1)));
++            try std.testing.expect(first.ack.sn_set.num_bits > 0);
++        },
++        .advertised_complete, .no_positive_ack, .disabled_reader => unreachable,
++        .ordinary_partial, .ordinary_prefix, .protected_ordinary => unreachable,
++    }
++    var buffer: [4096]u8 = undefined;
++    try std.testing.expect(try control.recvFrom(&buffer, null) == null);
++}
