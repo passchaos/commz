@@ -47,6 +47,30 @@ pub const rosgraph_msgs = struct {
     };
 };
 
+pub const rmw_dds_common = struct {
+    pub const msg = struct {
+        /// Humble uses a 24-byte ROS GID (16-byte DDS GUID plus padding).
+        pub const Gid = struct {
+            data: [24]u8 = [_]u8{0} ** 24,
+        };
+        pub const GidTypeName = "rmw_dds_common::msg::dds_::Gid_";
+
+        pub const NodeEntitiesInfo = struct {
+            node_namespace: ddsz.cdr.Str = .{ .value = "" },
+            node_name: ddsz.cdr.Str = .{ .value = "" },
+            reader_gid_seq: []const Gid = &.{},
+            writer_gid_seq: []const Gid = &.{},
+        };
+        pub const NodeEntitiesInfoTypeName = "rmw_dds_common::msg::dds_::NodeEntitiesInfo_";
+
+        pub const ParticipantEntitiesInfo = struct {
+            gid: Gid = .{},
+            node_entities_info_seq: []const NodeEntitiesInfo = &.{},
+        };
+        pub const ParticipantEntitiesInfoTypeName = "rmw_dds_common::msg::dds_::ParticipantEntitiesInfo_";
+    };
+};
+
 pub const rcl_interfaces = struct {
     pub const msg = struct {
         /// Log level values used by `rcl_interfaces/msg/Log`.

@@ -199,3 +199,35 @@ test "registry tracks nodes and endpoint counts" {
     try std.testing.expectEqual(@as(usize, 1), remaining.len);
     try std.testing.expectEqualStrings("/listener", remaining[0]);
 }
+
+/// GID lists published for one node on `ros_discovery_info`.
+pub const NodeDiscovery = struct {
+    fqn: []u8,
+    readers: std.ArrayListUnmanaged([24]u8) = .empty,
+    writers: std.ArrayListUnmanaged([24]u8) = .empty,
+
+    pub fn init(allocator: std.mem.Allocator, fqn: []const u8) !NodeDiscovery {
+        return .{ .fqn = try allocator.dupe(u8, fqn) };
+    }
+
+    pub fn deinit(self: *NodeDiscovery, allocator: std.mem.Allocator) void {
+        allocator.free(self.fqn);
+        self.readers.deinit(allocator);
+        self.writers.deinit(allocator);
+        self.* = undefined;
+    }
+
+    fn gid(guid: [16]u8) [24]u8 {
+        var out = [_]u8{0} ** 24;
+        @memcpy(out[0..16], &guid);
+        return out;
+    }
+
+    pub fn addReader(self: *NodeDiscovery, allocator: std.mem.Allocator, guid: [16]u8) !void {
+        try self.readers.append(allocator, gid(guid));
+    }
+
+    pub fn addWriter(self: *NodeDiscovery, allocator: std.mem.Allocator, guid: [16]u8) !void {
+        try self.writers.append(allocator, gid(guid));
+    }
+};

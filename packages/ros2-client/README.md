@@ -19,6 +19,9 @@ Implemented:
 - local graph introspection: `Context.nodeNames`, `Context.topics`,
   `Node.publisherCount` / `subscriptionCount`, merging local endpoints with
   remote SEDP discoveries;
+- `ros_discovery_info` publishing and subscription: local node/endpoint GIDs
+  are advertised so `ros2 node list`, `ros2 node info` and `ros2 param` see
+  Zig nodes, and remote node names are merged into `Context.nodeNames`;
 - ROS 2 parameters: an owned per-node store (`declareParameter`,
   `setParameter`, `getParameter`, `undeclareParameter`, `listParameters`),
   `/parameter_events` publishing and the six standard parameter services
@@ -63,10 +66,13 @@ Verified against ROS 2 Humble:
   both `rmw_cyclonedds_cpp` and `rmw_fastrtps_cpp`;
 - `ros2 topic pub /clock rosgraph_msgs/msg/Clock` against
   `examples/sim_time_listener.zig`, which reports simulated time through
-  `Node.timeNow`.
+  `Node.timeNow`;
+- `ros2 node list`, `ros2 node info /parameter_node`, and
+  `ros2 param list/get/set /parameter_node` against
+  `examples/parameter_node.zig` with `rmw_cyclonedds_cpp`.
 
-Next: `ros_discovery_info` based remote node names / `ros2 param` node
-lookup.
+Next: graph event streams, `/rosout` subscription, user-created endpoint GIDs
+in `ros2 node info`, Iron+ 16-byte GIDs and lease-based remote node expiry.
 
 ## Pub/sub example
 

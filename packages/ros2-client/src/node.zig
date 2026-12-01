@@ -1,6 +1,7 @@
 //! A ROS 2 node: a name/namespace on a shared context, plus typed endpoints.
 const std = @import("std");
 const ddsz = @import("ddsz");
+const graph = @import("graph.zig");
 const names = @import("names.zig");
 const qos = @import("qos.zig");
 const msg = @import("msg.zig");
@@ -40,6 +41,8 @@ pub const Node = struct {
     clock: ?pubsub.Subscription(msg.rosgraph_msgs.msg.Clock, msg.rosgraph_msgs.msg.ClockTypeName) = null,
     /// Latest `/clock` value. Only used when `use_sim_time` is true.
     sim_time: time.Time = .{},
+    /// Endpoint GIDs advertised on `ros_discovery_info`.
+    discovery: *graph.NodeDiscovery,
 
     pub fn init(
         context: *context_mod.Context,
@@ -69,6 +72,12 @@ pub const Node = struct {
             return err;
         };
 
+        const discovery = try allocator.create(graph.NodeDiscovery);
+        discovery.* = graph.NodeDiscovery.init(allocator, fqn) catch |err| {
+            allocator.destroy(discovery);
+            return err;
+        };
+
         var node = Node{
             .context = context,
             .namespace = namespace,
@@ -76,10 +85,12 @@ pub const Node = struct {
             .fully_qualified_name = fqn,
             .options = options,
             .parameter_state = parameter_state,
+            .discovery = discovery,
         };
         errdefer node.deinit();
         try context.local_graph.registerNode(fqn);
         node.registered = true;
+        context.registerNodeDiscovery(discovery);
         if (options.start_parameter_services) {
             const services = try allocator.create(parameters.Services);
             services.* = parameters.Services.init(context.participant, parameter_state) catch |err| {
@@ -104,6 +115,8 @@ pub const Node = struct {
                 qos.subscription_default,
             );
         }
+        node.collectBuiltinGids();
+        context.publishDiscovery();
         return node;
     }
 
@@ -116,11 +129,50 @@ pub const Node = struct {
         self.parameter_state.deinit();
         self.context.allocator.destroy(self.parameter_state);
         if (self.rosout) |*publisher| publisher.deinit();
-        if (self.registered) self.context.local_graph.unregisterNode(self.fully_qualified_name);
+        if (self.registered) {
+            self.context.unregisterNodeDiscovery(self.fully_qualified_name);
+            self.context.local_graph.unregisterNode(self.fully_qualified_name);
+        }
+        self.discovery.deinit(self.context.allocator);
+        self.context.allocator.destroy(self.discovery);
         self.context.allocator.free(self.namespace);
         self.context.allocator.free(self.base_name);
         self.context.allocator.free(self.fully_qualified_name);
         self.* = undefined;
+    }
+
+    fn collectBuiltinGids(self: *Node) void {
+        if (self.parameter_state.events) |*events| {
+            self.addDiscoveryWriter(events.writer.local.guid.toBytes());
+        }
+        if (self.parameter_services) |services| {
+            self.addDiscoveryReader(services.get_parameters.request_reader.guid.toBytes());
+            self.addDiscoveryWriter(services.get_parameters.reply_writer.guid.toBytes());
+            self.addDiscoveryReader(services.get_parameter_types.request_reader.guid.toBytes());
+            self.addDiscoveryWriter(services.get_parameter_types.reply_writer.guid.toBytes());
+            self.addDiscoveryReader(services.set_parameters.request_reader.guid.toBytes());
+            self.addDiscoveryWriter(services.set_parameters.reply_writer.guid.toBytes());
+            self.addDiscoveryReader(services.set_parameters_atomically.request_reader.guid.toBytes());
+            self.addDiscoveryWriter(services.set_parameters_atomically.reply_writer.guid.toBytes());
+            self.addDiscoveryReader(services.list_parameters.request_reader.guid.toBytes());
+            self.addDiscoveryWriter(services.list_parameters.reply_writer.guid.toBytes());
+            self.addDiscoveryReader(services.describe_parameters.request_reader.guid.toBytes());
+            self.addDiscoveryWriter(services.describe_parameters.reply_writer.guid.toBytes());
+        }
+        if (self.rosout) |*publisher| {
+            self.addDiscoveryWriter(publisher.writer.local.guid.toBytes());
+        }
+        if (self.clock) |*subscription| {
+            self.addDiscoveryReader(subscription.reader.local.guid.toBytes());
+        }
+    }
+
+    fn addDiscoveryReader(self: *Node, guid: [16]u8) void {
+        self.discovery.addReader(self.context.allocator, guid) catch {};
+    }
+
+    fn addDiscoveryWriter(self: *Node, guid: [16]u8) void {
+        self.discovery.addWriter(self.context.allocator, guid) catch {};
     }
 
     pub fn nodeName(self: Node) names.NodeName {

@@ -2,8 +2,20 @@
 const std = @import("std");
 const ddsz = @import("ddsz");
 const graph = @import("graph.zig");
+const msg = @import("msg.zig");
 const names = @import("names.zig");
 const node_mod = @import("node.zig");
+const pubsub = @import("pubsub.zig");
+const qos = @import("qos.zig");
+
+const DiscoveryPublisher = pubsub.Publisher(
+    msg.rmw_dds_common.msg.ParticipantEntitiesInfo,
+    msg.rmw_dds_common.msg.ParticipantEntitiesInfoTypeName,
+);
+const DiscoverySubscription = pubsub.Subscription(
+    msg.rmw_dds_common.msg.ParticipantEntitiesInfo,
+    msg.rmw_dds_common.msg.ParticipantEntitiesInfoTypeName,
+);
 
 pub const ContextOptions = struct {
     /// ROS domain id. `null` uses 0; use `domainFromEnvironment` to honor
@@ -21,6 +33,8 @@ pub const ContextOptions = struct {
     announce_interval_ms: u64 = 1000,
     /// Participant lease duration.
     lease_duration_ms: u64 = 10_000,
+    /// Publish/subscribe `ros_discovery_info` for ROS node graph visibility.
+    enable_ros_discovery: bool = true,
 
     pub fn domainFromEnvironment(environ: std.process.Environ) ?u32 {
         const text = environ.getPosix("ROS_DOMAIN_ID") orelse return null;
@@ -43,6 +57,16 @@ pub const Context = struct {
     domain_id: u32,
     started: bool = false,
     local_graph: graph.LocalRegistry,
+    /// ROS GID of this participant (Humble 24-byte form).
+    discovery_gid: [24]u8 = [_]u8{0} ** 24,
+    discovery_pub: ?DiscoveryPublisher = null,
+    discovery_sub: ?DiscoverySubscription = null,
+    /// Remote nodes seen on `ros_discovery_info`, keyed by FQN and tagged
+    /// with the owning participant GID.
+    remote_nodes: std.StringHashMapUnmanaged([24]u8) = .empty,
+    /// Local nodes and their advertised endpoint GIDs. Keys borrow each
+    /// entry's `fqn`.
+    discovery_nodes: std.StringHashMapUnmanaged(*graph.NodeDiscovery) = .empty,
 
     pub fn init(allocator: std.mem.Allocator, options: ContextOptions) !Context {
         const domain = options.domain_id orelse 0;
@@ -59,17 +83,35 @@ pub const Context = struct {
         });
         errdefer participant.deinit();
         if (options.start_reactor) try participant.start();
+
+        var discovery_pub: ?DiscoveryPublisher = null;
+        var discovery_sub: ?DiscoverySubscription = null;
+        if (options.enable_ros_discovery) {
+            discovery_pub = try DiscoveryPublisher.init(participant, "ros_discovery_info", qos.ros_discovery_writer);
+            errdefer if (discovery_pub) |*publisher| publisher.deinit();
+            discovery_sub = try DiscoverySubscription.init(participant, "ros_discovery_info", qos.ros_discovery_reader);
+            errdefer if (discovery_sub) |*subscription| subscription.deinit();
+        }
         return .{
             .allocator = allocator,
             .participant = participant,
             .domain_id = domain,
             .started = options.start_reactor,
             .local_graph = graph.LocalRegistry.init(allocator),
+            .discovery_gid = participantGid(participant),
+            .discovery_pub = discovery_pub,
+            .discovery_sub = discovery_sub,
         };
     }
 
     pub fn deinit(self: *Context) void {
         if (self.started) self.participant.stop();
+        if (self.discovery_sub) |*subscription| subscription.deinit();
+        if (self.discovery_pub) |*publisher| publisher.deinit();
+        var it = self.remote_nodes.keyIterator();
+        while (it.next()) |key| self.allocator.free(key.*);
+        self.remote_nodes.deinit(self.allocator);
+        self.discovery_nodes.deinit(self.allocator);
         self.local_graph.deinit();
         self.participant.deinit();
         self.allocator.destroy(self.participant);
@@ -88,6 +130,7 @@ pub const Context = struct {
     pub fn step(self: *Context, timeout_ms: i32) !void {
         if (self.participant.reactorRunning()) {
             _ = self.participant.pollUserData();
+            self.pollDiscovery();
             const sleep_ms: u64 = if (timeout_ms == 0)
                 0
             else if (timeout_ms < 0)
@@ -98,15 +141,122 @@ pub const Context = struct {
             return;
         }
         try self.participant.step(timeout_ms);
+        self.pollDiscovery();
     }
 
     pub fn domainId(self: *const Context) u32 {
         return self.domain_id;
     }
 
-    /// Fully-qualified names of nodes created in this process.
+    /// Fully-qualified names of local and remotely discovered ROS nodes.
     pub fn nodeNames(self: *Context, allocator: std.mem.Allocator) ![][]u8 {
-        return self.local_graph.nodeNames(allocator);
+        self.pollDiscovery();
+        var list: std.ArrayListUnmanaged([]u8) = .empty;
+        errdefer {
+            for (list.items) |name| allocator.free(name);
+            list.deinit(allocator);
+        }
+        const local = try self.local_graph.nodeNames(allocator);
+        defer graph.LocalRegistry.freeNodeNames(allocator, local);
+        for (local) |name| try appendOwnedName(allocator, &list, name);
+        var it = self.remote_nodes.keyIterator();
+        while (it.next()) |name| {
+            var duplicate = false;
+            for (list.items) |existing| {
+                if (std.mem.eql(u8, existing, name.*)) {
+                    duplicate = true;
+                    break;
+                }
+            }
+            if (!duplicate) try appendOwnedName(allocator, &list, name.*);
+        }
+        return list.toOwnedSlice(allocator);
+    }
+
+    /// Register a node's endpoint GID table for `ros_discovery_info`.
+    pub fn registerNodeDiscovery(self: *Context, entry: *graph.NodeDiscovery) void {
+        self.discovery_nodes.put(self.allocator, entry.fqn, entry) catch return;
+        self.publishDiscovery();
+    }
+
+    pub fn unregisterNodeDiscovery(self: *Context, fqn: []const u8) void {
+        _ = self.discovery_nodes.remove(fqn);
+        self.publishDiscovery();
+    }
+
+    /// Publish this participant's local node table on `ros_discovery_info`.
+    /// Called when nodes or their advertised endpoints change.
+    pub fn publishDiscovery(self: *Context) void {
+        const publisher = if (self.discovery_pub) |*value| value else return;
+        const allocator = self.allocator;
+        var arena = std.heap.ArenaAllocator.init(allocator);
+        defer arena.deinit();
+        const tmp = arena.allocator();
+
+        const infos = tmp.alloc(msg.rmw_dds_common.msg.NodeEntitiesInfo, self.discovery_nodes.count()) catch return;
+        var index: usize = 0;
+        var it = self.discovery_nodes.valueIterator();
+        while (it.next()) |entry_ptr| : (index += 1) {
+            const entry = entry_ptr.*;
+            const parts = splitNodeName(entry.fqn);
+            const readers = tmp.alloc(msg.rmw_dds_common.msg.Gid, entry.readers.items.len) catch return;
+            for (entry.readers.items, 0..) |gid, i| readers[i] = .{ .data = gid };
+            const writers = tmp.alloc(msg.rmw_dds_common.msg.Gid, entry.writers.items.len) catch return;
+            for (entry.writers.items, 0..) |gid, i| writers[i] = .{ .data = gid };
+            infos[index] = .{
+                .node_namespace = .{ .value = parts.namespace },
+                .node_name = .{ .value = parts.name },
+                .reader_gid_seq = readers,
+                .writer_gid_seq = writers,
+            };
+        }
+        publisher.publish(.{
+            .gid = .{ .data = self.discovery_gid },
+            .node_entities_info_seq = infos,
+        }) catch {};
+    }
+
+    /// Drain queued `ros_discovery_info` messages and update the remote node
+    /// table.
+    pub fn pollDiscovery(self: *Context) void {
+        const subscription = if (self.discovery_sub) |*value| value else return;
+        const allocator = self.allocator;
+        while (subscription.takeAllocWithInfo(allocator) catch null) |sample_value| {
+            var sample = sample_value;
+            defer sample.deinit(allocator);
+            if (std.mem.eql(u8, &sample.value.gid.data, &self.discovery_gid)) continue;
+            self.applyRemoteDiscovery(sample.value);
+        }
+    }
+
+    fn applyRemoteDiscovery(self: *Context, info: msg.rmw_dds_common.msg.ParticipantEntitiesInfo) void {
+        const allocator = self.allocator;
+        const gid = info.gid.data;
+
+        // A participant republishes its complete node list, so replace its
+        // previous entries.
+        var stale: std.ArrayListUnmanaged([]const u8) = .empty;
+        defer stale.deinit(allocator);
+        var it = self.remote_nodes.iterator();
+        while (it.next()) |entry| {
+            if (std.mem.eql(u8, &entry.value_ptr.*, &gid)) {
+                stale.append(allocator, entry.key_ptr.*) catch {};
+            }
+        }
+        for (stale.items) |key| {
+            if (self.remote_nodes.fetchRemove(key)) |removed| allocator.free(removed.key);
+        }
+
+        for (info.node_entities_info_seq) |node| {
+            const fqn = formatNodeName(allocator, node.node_namespace.value, node.node_name.value) catch continue;
+            if (self.remote_nodes.contains(fqn)) {
+                allocator.free(fqn);
+                continue;
+            }
+            self.remote_nodes.put(allocator, fqn, gid) catch {
+                allocator.free(fqn);
+            };
+        }
     }
 
     pub fn freeNodeNames(allocator: std.mem.Allocator, node_names: [][]u8) void {
@@ -164,6 +314,41 @@ pub const Context = struct {
         return 0;
     }
 };
+
+fn participantGid(participant: *ddsz.Participant) [24]u8 {
+    var gid = [_]u8{0} ** 24;
+    const guid = ddsz.rtps.types.Guid.init(participant.guidPrefix(), ddsz.rtps.types.EntityId.participant);
+    const bytes = guid.toBytes();
+    @memcpy(gid[0..16], &bytes);
+    return gid;
+}
+
+fn splitNodeName(fqn: []const u8) struct { namespace: []const u8, name: []const u8 } {
+    const slash = std.mem.lastIndexOfScalar(u8, fqn, '/') orelse
+        return .{ .namespace = "/", .name = fqn };
+    if (slash == 0) return .{ .namespace = "/", .name = fqn[1..] };
+    return .{ .namespace = fqn[0..slash], .name = fqn[slash + 1 ..] };
+}
+
+fn formatNodeName(allocator: std.mem.Allocator, namespace: []const u8, name: []const u8) ![]u8 {
+    if (namespace.len == 0 or std.mem.eql(u8, namespace, "/")) {
+        return std.fmt.allocPrint(allocator, "/{s}", .{name});
+    }
+    if (namespace[namespace.len - 1] == '/') {
+        return std.fmt.allocPrint(allocator, "{s}{s}", .{ namespace, name });
+    }
+    return std.fmt.allocPrint(allocator, "{s}/{s}", .{ namespace, name });
+}
+
+fn appendOwnedName(
+    allocator: std.mem.Allocator,
+    list: *std.ArrayListUnmanaged([]u8),
+    name: []const u8,
+) !void {
+    const copy = try allocator.dupe(u8, name);
+    errdefer allocator.free(copy);
+    try list.append(allocator, copy);
+}
 
 /// `rt/chatter` -> `/chatter`. Other DDS prefixes are returned unchanged.
 fn rosTopicName(allocator: std.mem.Allocator, dds_name: []const u8) ![]u8 {

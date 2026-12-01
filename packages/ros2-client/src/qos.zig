@@ -133,6 +133,13 @@ pub const parameter_events: QosProfile = .{
 /// ROS 2 action status topics: reliable transient-local, keep-last 1.
 pub const action_status: QosProfile = parameter_events;
 
+/// `ros_discovery_info` writer: reliable transient-local, keep-last 1.
+pub const ros_discovery_writer: QosProfile = parameter_events;
+
+/// `ros_discovery_info` reader: transient-local so late joiners receive the
+/// current node/entity table.
+pub const ros_discovery_reader: QosProfile = parameter_events;
+
 test "profiles map onto ddsz QoS" {
     const writer = subscription_default.toWriterQos();
     try std.testing.expectEqual(ddsz.dds.qos.ReliabilityKind.best_effort, writer.reliability.kind);

@@ -649,3 +649,49 @@ test "/clock updates simulation time when use_sim_time is set" {
     try std.testing.expectEqual(@as(u32, 5678), now.nanosec);
     try std.testing.expect(listener_node.timeNowNotSimulated().sec > 1_600_000_000);
 }
+
+test "ros_discovery_info shares node names between contexts" {
+    const gpa = std.testing.allocator;
+    var context_a = try ros2.Context.init(gpa, .{
+        .domain_id = 186,
+        .name = "discovery_a",
+        .start_reactor = false,
+    });
+    defer context_a.deinit();
+    var context_b = try ros2.Context.init(gpa, .{
+        .domain_id = 186,
+        .name = "discovery_b",
+        .start_reactor = false,
+    });
+    defer context_b.deinit();
+
+    var node_a = try context_a.newNode(try ros2.NodeName.init("/", "alpha"), .{
+        .enable_rosout = false,
+        .start_parameter_services = false,
+        .enable_clock = false,
+    });
+    defer node_a.deinit();
+    var node_b = try context_b.newNode(try ros2.NodeName.init("/robot", "beta"), .{
+        .enable_rosout = false,
+        .start_parameter_services = false,
+        .enable_clock = false,
+    });
+    defer node_b.deinit();
+
+    const deadline = ddsz.rtps.types.monotonicNanos() + 10 * std.time.ns_per_s;
+    var seen_both = false;
+    while (ddsz.rtps.types.monotonicNanos() < deadline and !seen_both) {
+        try context_a.step(5);
+        try context_b.step(5);
+        const names = try context_a.nodeNames(gpa);
+        defer ros2.Context.freeNodeNames(gpa, names);
+        var has_alpha = false;
+        var has_beta = false;
+        for (names) |name| {
+            if (std.mem.eql(u8, name, "/alpha")) has_alpha = true;
+            if (std.mem.eql(u8, name, "/robot/beta")) has_beta = true;
+        }
+        seen_both = has_alpha and has_beta;
+    }
+    try std.testing.expect(seen_both);
+}
