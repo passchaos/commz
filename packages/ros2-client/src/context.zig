@@ -33,6 +33,11 @@ pub const ContextOptions = struct {
     announce_interval_ms: u64 = 1000,
     /// Participant lease duration.
     lease_duration_ms: u64 = 10_000,
+    /// Enable the ddsz same-host shared-memory user-data fast path. Only use
+    /// when every same-host peer also enables it.
+    local_ipc: bool = false,
+    /// Local IPC registry directory; null uses the ddsz default.
+    local_ipc_registry_dir: ?[]const u8 = null,
     /// Publish/subscribe `ros_discovery_info` for ROS node graph visibility.
     enable_ros_discovery: bool = true,
 
@@ -80,6 +85,8 @@ pub const Context = struct {
             .app_thread_data_poll = options.app_thread_data_poll,
             .announce_interval_ms = options.announce_interval_ms,
             .lease_duration_ms = options.lease_duration_ms,
+            .local_ipc = options.local_ipc,
+            .local_ipc_registry_dir = options.local_ipc_registry_dir,
         });
         errdefer participant.deinit();
         if (options.start_reactor) try participant.start();

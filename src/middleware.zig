@@ -34,6 +34,9 @@ pub const Options = struct {
     node_name: []const u8 = "commz",
     /// Enable the DDS local shared-memory fast path.
     dds_local_ipc: bool = true,
+    /// Enable the same fast path for the ROS 2 backend. Off by default so
+    /// external ROS 2 peers that do not use it still receive UDP/TCP data.
+    ros2_local_ipc: bool = false,
 };
 
 pub const TopicSpec = struct {
@@ -360,6 +363,7 @@ const Ros2Backend = struct {
             .name = options.node_name,
             .interface_ip = options.interface_ip,
             .receive_buffer_bytes = options.receive_buffer_bytes,
+            .local_ipc = options.ros2_local_ipc,
         });
         errdefer context.deinit();
         const node = try allocator.create(ros2.Node);
