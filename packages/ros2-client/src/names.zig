@@ -139,6 +139,29 @@ pub const ServiceTypeName = struct {
     }
 };
 
+/// A ROS 2 action type, split into package and type name.
+pub const ActionTypeName = struct {
+    package: []const u8,
+    name: []const u8,
+};
+
+/// Compile-time DDS type name for one action-generated service, for example
+/// `example_interfaces::action::dds_::Fibonacci_SendGoal_Request_`.
+/// `stem` is `"SendGoal"`, `"GetResult"`, etc.
+pub fn actionServiceTypeName(
+    comptime package: []const u8,
+    comptime name: []const u8,
+    comptime stem: []const u8,
+    comptime suffix: []const u8,
+) []const u8 {
+    return std.fmt.comptimePrint("{s}::action::dds_::{s}_{s}_{s}", .{ package, name, stem, suffix });
+}
+
+/// Compile-time DDS type name for an action feedback message.
+pub fn actionFeedbackTypeName(comptime package: []const u8, comptime name: []const u8) []const u8 {
+    return std.fmt.comptimePrint("{s}::action::dds_::{s}_FeedbackMessage_", .{ package, name });
+}
+
 test "node names validate and format" {
     const node = try NodeName.init("/robot", "sensors");
     const fqn = try node.fullyQualifiedName(std.testing.allocator);

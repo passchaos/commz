@@ -25,15 +25,20 @@ Implemented:
   (`get_parameters`, `get_parameter_types`, `set_parameters`,
   `set_parameters_atomically`, `list_parameters`, `describe_parameters`)
   served through `Node.spinOnce`;
+- ROS 2 actions: `action.Client` / `action.Server` with generated action
+  service types (`SendGoal`, `GetResult`), `action_msgs/CancelGoal`,
+  feedback and transient-local goal status topics, and goal/cancel/result
+  operations;
 - single-threaded context mode (`ContextOptions.start_reactor = false`) for
   event loops that drive `Context.step` themselves;
 - ROS 2 QoS profiles (default, sensor data, services, rosout, parameter
-  events) mapped to ddsz QoS;
+  events, action status) mapped to ddsz QoS;
 - ROS 2 topic/service name mangling (`rt/`, `rq/`, `rr/`) and type-name
   mangling (`pkg::msg::dds_::Name_`);
 - ROS time types and `/rosout` logging;
 - builtin `builtin_interfaces`, `std_msgs/Header`, `std_msgs/String`,
-  `rcl_interfaces/Log` and the `rcl_interfaces` parameter messages.
+  `rcl_interfaces/Log`, the `rcl_interfaces` parameter messages and the
+  `action_msgs` / `unique_identifier_msgs` action messages.
 
 Verified against ROS 2 Humble:
 
@@ -47,10 +52,16 @@ Verified against ROS 2 Humble:
 - `ros2 service call /parameter_node/{get,set,list,describe}_parameters`
   against `examples/parameter_node.zig` with both `rmw_cyclonedds_cpp` and
   `rmw_fastrtps_cpp`. `ros2 param` itself additionally needs
-  `ros_discovery_info` graph announcements, which are not implemented yet.
+  `ros_discovery_info` graph announcements, which are not implemented yet;
+- `ros2 action list`, `ros2 action send_goal` and
+  `ros2 action send_goal --feedback /fibonacci example_interfaces/action/Fibonacci`
+  against `examples/fibonacci_action_server.zig`;
+- `examples/fibonacci_action_client.zig` against an `rclpy` Fibonacci action
+  server, and an `rclpy` action client against the Zig action server, with
+  both `rmw_cyclonedds_cpp` and `rmw_fastrtps_cpp`.
 
-Next: actions, `/clock` simulation and `ros_discovery_info` based remote node
-names / `ros2 param` node lookup.
+Next: `/clock` simulation and `ros_discovery_info` based remote node names /
+`ros2 param` node lookup.
 
 ## Pub/sub example
 
@@ -123,6 +134,26 @@ try node.declareParameter("label", .{ .string = "zig" });
 
 while (true) {
     try node.spinOnce(1000); // serves the six parameter services
+}
+```
+
+## Action example
+
+```zig
+const FibonacciGoal = struct { order: i32 = 0 };
+const FibonacciResult = struct { sequence: []const i32 = &.{} };
+const FibonacciFeedback = struct { sequence: []const i32 = &.{} };
+const Fibonacci = ros2.ActionTypeName{ .package = "example_interfaces", .name = "Fibonacci" };
+
+var server = try ros2.action.Server(FibonacciGoal, FibonacciResult, FibonacciFeedback, Fibonacci)
+    .init(&node, "/fibonacci", .{});
+defer server.deinit();
+
+if (try server.receiveGoal()) |goal| {
+    try server.sendGoalResponse(goal.request_id, true);
+    try server.publishFeedback(goal.goal_id, .{ .sequence = &.{ 0, 1, 1 } });
+    // Wait for the client's result request, then:
+    // try server.sendResult(request.request_id, ros2.action.GoalStatusEnum.succeeded, result);
 }
 ```
 

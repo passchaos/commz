@@ -130,6 +130,9 @@ pub const parameter_events: QosProfile = .{
     .history = .{ .kind = .keep_last, .depth = 1 },
 };
 
+/// ROS 2 action status topics: reliable transient-local, keep-last 1.
+pub const action_status: QosProfile = parameter_events;
+
 test "profiles map onto ddsz QoS" {
     const writer = subscription_default.toWriterQos();
     try std.testing.expectEqual(ddsz.dds.qos.ReliabilityKind.best_effort, writer.reliability.kind);

@@ -18,6 +18,7 @@
 const std = @import("std");
 pub const ddsz = @import("ddsz");
 
+pub const action = @import("action.zig");
 pub const names = @import("names.zig");
 pub const qos = @import("qos.zig");
 pub const time = @import("time.zig");
@@ -46,6 +47,10 @@ pub const Gid = message_info.Gid;
 pub const RequestId = service.RequestId;
 pub const RmwRequestId = service.RmwRequestId;
 pub const ServiceMapping = service.ServiceMapping;
+pub const ActionTypeName = names.ActionTypeName;
+pub const GoalId = action.GoalId;
+pub const GoalStatus = action.GoalStatus;
+pub const GoalStatusArray = action.GoalStatusArray;
 pub const ParameterValue = parameters.Value;
 
 pub const DEFAULT_PUBLISHER_QOS: QosProfile = qos.publisher_default;

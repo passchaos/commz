@@ -4,6 +4,7 @@
 //! the ROS 2 IDL definitions, so these types interoperate with real ROS 2
 //! nodes and with ddsz's generated messages.
 const ddsz = @import("ddsz");
+const std = @import("std");
 const time = @import("time.zig");
 
 pub const builtin_interfaces = struct {
@@ -197,6 +198,87 @@ pub const LogLevel = enum(u8) {
     warn = 30,
     err = 40,
     fatal = 50,
+};
+
+pub const unique_identifier_msgs = struct {
+    pub const msg = struct {
+        /// `unique_identifier_msgs/msg/UUID`: a fixed 16-byte identifier.
+        pub const UUID = struct {
+            uuid: [16]u8 = [_]u8{0} ** 16,
+
+            pub const ZERO = UUID{};
+
+            pub fn newRandom() UUID {
+                var id = UUID{};
+                _ = std.os.linux.getrandom(&id.uuid, id.uuid.len, 0);
+                return id;
+            }
+
+            pub fn eql(a: UUID, b: UUID) bool {
+                return std.mem.eql(u8, &a.uuid, &b.uuid);
+            }
+
+            pub fn isZero(self: UUID) bool {
+                return self.eql(ZERO);
+            }
+        };
+        pub const UUIDTypeName = "unique_identifier_msgs::msg::dds_::UUID_";
+    };
+};
+
+pub const action_msgs = struct {
+    pub const msg = struct {
+        pub const GoalInfo = struct {
+            goal_id: unique_identifier_msgs.msg.UUID = .{},
+            stamp: builtin_interfaces.msg.Time = .{},
+        };
+        pub const GoalInfoTypeName = "action_msgs::msg::dds_::GoalInfo_";
+
+        /// `action_msgs/msg/GoalStatus.status` values.
+        pub const GoalStatusEnum = struct {
+            pub const unknown: i8 = 0;
+            pub const accepted: i8 = 1;
+            pub const executing: i8 = 2;
+            pub const canceling: i8 = 3;
+            pub const succeeded: i8 = 4;
+            pub const canceled: i8 = 5;
+            pub const aborted: i8 = 6;
+
+            pub fn isTerminal(status: i8) bool {
+                return status == succeeded or status == canceled or status == aborted;
+            }
+        };
+
+        pub const GoalStatus = struct {
+            goal_info: GoalInfo = .{},
+            status: i8 = GoalStatusEnum.unknown,
+        };
+        pub const GoalStatusTypeName = "action_msgs::msg::dds_::GoalStatus_";
+
+        pub const GoalStatusArray = struct {
+            status_list: []const GoalStatus = &.{},
+        };
+        pub const GoalStatusArrayTypeName = "action_msgs::msg::dds_::GoalStatusArray_";
+    };
+
+    pub const srv = struct {
+        pub const CancelGoal = struct {
+            pub const Request = struct {
+                goal_info: msg.GoalInfo = .{},
+            };
+            pub const Response = struct {
+                return_code: i8 = ReturnCode.none,
+                goals_canceling: []const msg.GoalInfo = &.{},
+            };
+            /// `action_msgs/srv/CancelGoal` return codes.
+            pub const ReturnCode = struct {
+                pub const none: i8 = 0;
+                pub const rejected: i8 = 1;
+                pub const unknown_goal: i8 = 2;
+                pub const goal_terminated: i8 = 3;
+            };
+        };
+    };
 };
 
 test "builtin message type names" {

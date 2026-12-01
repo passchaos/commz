@@ -396,3 +396,198 @@ test "parameter services answer get, set, list, types and describe" {
         try std.testing.expectEqual(rcl.msg.ParameterType.not_set, response.descriptors[1].type);
     }
 }
+
+const FibonacciGoal = struct {
+    order: i32 = 0,
+};
+const FibonacciResult = struct {
+    sequence: []const i32 = &.{},
+};
+const FibonacciFeedback = struct {
+    sequence: []const i32 = &.{},
+};
+const fibonacci_action = ros2.ActionTypeName{
+    .package = "example_interfaces",
+    .name = "Fibonacci",
+};
+const FibonacciActionServer = ros2.action.Server(FibonacciGoal, FibonacciResult, FibonacciFeedback, fibonacci_action);
+const FibonacciActionClient = ros2.action.Client(FibonacciGoal, FibonacciResult, FibonacciFeedback, fibonacci_action);
+
+fn fibonacci(order: i32, buffer: []i32) []const i32 {
+    const n: usize = if (order <= 0) 0 else @min(@as(usize, @intCast(order)), buffer.len);
+    if (n == 0) return buffer[0..0];
+    buffer[0] = 0;
+    if (n > 1) buffer[1] = 1;
+    var i: usize = 2;
+    while (i < n) : (i += 1) buffer[i] = buffer[i - 1] + buffer[i - 2];
+    return buffer[0..n];
+}
+
+const FibonacciRunner = struct {
+    server: *FibonacciActionServer,
+    node: *ros2.Node,
+    stop: *std.atomic.Value(bool),
+    current: ?ros2.GoalId = null,
+    sequence: [64]i32 = undefined,
+    sequence_len: usize = 0,
+    canceled: bool = false,
+    last_feedback_ns: i64 = 0,
+
+    fn run(self: *FibonacciRunner) void {
+        while (!self.stop.load(.acquire)) {
+            self.serveOnce() catch return;
+            self.node.spinOnce(5) catch return;
+        }
+    }
+
+    fn serveOnce(self: *FibonacciRunner) !void {
+        if (try self.server.receiveGoal()) |goal| {
+            var new_goal = goal;
+            defer new_goal.deinit(self.node.context.allocator);
+            if (self.current) |current| {
+                // Duplicate goal id: repeat the acceptance without restarting.
+                try self.server.sendGoalResponse(new_goal.request_id, current.eql(new_goal.goal_id));
+                return;
+            }
+            try self.server.sendGoalResponse(new_goal.request_id, true);
+            self.current = new_goal.goal_id;
+            self.canceled = false;
+            self.last_feedback_ns = 0;
+            const sequence = fibonacci(new_goal.goal.order, &self.sequence);
+            self.sequence_len = sequence.len;
+            try self.server.publishStatus(.{ .status_list = &.{.{
+                .goal_info = .{ .goal_id = new_goal.goal_id },
+                .status = ros2.action.GoalStatusEnum.executing,
+            }} });
+            try self.server.publishFeedback(new_goal.goal_id, .{ .sequence = sequence });
+        }
+
+        // Repeat feedback so a client that subscribes slightly after the goal
+        // still observes progress.
+        if (self.current) |goal_id| {
+            if (!self.canceled) {
+                const now = ddsz.rtps.types.monotonicNanos();
+                if (now - self.last_feedback_ns >= 20 * std.time.ns_per_ms) {
+                    self.last_feedback_ns = now;
+                    try self.server.publishFeedback(goal_id, .{ .sequence = self.sequence[0..self.sequence_len] });
+                }
+            }
+        }
+
+        if (try self.server.receiveCancelRequest()) |cancel| {
+            var goal_infos: [1]ros2.action.GoalInfo = undefined;
+            var count: usize = 0;
+            if (self.current) |goal_id| {
+                if (cancel.goal_info.goal_id.isZero() or cancel.goal_info.goal_id.eql(goal_id)) {
+                    goal_infos[0] = .{ .goal_id = goal_id };
+                    count = 1;
+                    self.canceled = true;
+                    try self.server.publishStatus(.{ .status_list = &.{.{
+                        .goal_info = .{ .goal_id = goal_id },
+                        .status = ros2.action.GoalStatusEnum.canceling,
+                    }} });
+                }
+            }
+            try self.server.sendCancelResponse(cancel.request_id, .{
+                .return_code = if (count > 0) ros2.action.CancelReturnCode.none else ros2.action.CancelReturnCode.rejected,
+                .goals_canceling = goal_infos[0..count],
+            });
+        }
+
+        if (try self.server.receiveResultRequest()) |request| {
+            if (self.current) |goal_id| {
+                if (request.goal_id.eql(goal_id)) {
+                    const status: i8 = if (self.canceled)
+                        ros2.action.GoalStatusEnum.canceled
+                    else
+                        ros2.action.GoalStatusEnum.succeeded;
+                    try self.server.sendResult(request.request_id, status, .{
+                        .sequence = self.sequence[0..self.sequence_len],
+                    });
+                    try self.server.publishStatus(.{ .status_list = &.{.{
+                        .goal_info = .{ .goal_id = goal_id },
+                        .status = status,
+                    }} });
+                    self.current = null;
+                }
+            }
+        }
+    }
+};
+
+test "action client and server exchange goal, feedback, result and cancel" {
+    const gpa = std.testing.allocator;
+    var server_context = try ros2.Context.init(gpa, .{
+        .domain_id = 196,
+        .name = "action_server",
+        .start_reactor = false,
+    });
+    defer server_context.deinit();
+    var client_context = try ros2.Context.init(gpa, .{
+        .domain_id = 196,
+        .name = "action_client",
+        .start_reactor = false,
+    });
+    defer client_context.deinit();
+    try waitForDiscovery(&server_context, &client_context, 10000);
+
+    var server_node = try server_context.newNode(try ros2.NodeName.init("/", "fibonacci_server"), .{
+        .enable_rosout = false,
+        .start_parameter_services = false,
+    });
+    defer server_node.deinit();
+    var client_node = try client_context.newNode(try ros2.NodeName.init("/", "fibonacci_client"), .{
+        .enable_rosout = false,
+        .start_parameter_services = false,
+    });
+    defer client_node.deinit();
+
+    var server = try FibonacciActionServer.init(&server_node, "/fibonacci", .{});
+    defer server.deinit();
+    var client = try FibonacciActionClient.init(&client_node, "/fibonacci", .{ .mapping = .enhanced });
+    defer client.deinit();
+
+    var stop = std.atomic.Value(bool).init(false);
+    var runner = FibonacciRunner{
+        .server = &server,
+        .node = &server_node,
+        .stop = &stop,
+    };
+    const server_thread = try std.Thread.spawn(.{}, FibonacciRunner.run, .{&runner});
+    defer {
+        stop.store(true, .release);
+        server_thread.join();
+    }
+
+    // Goal, result and feedback.
+    const goal = try client.sendGoal(.{ .order = 5 }, 10000);
+    try std.testing.expect(goal.accepted);
+    const result = try client.requestResult(goal.goal_id, 10000);
+    defer ddsz.cdr.freeDecoded(@TypeOf(result), &result, gpa);
+    try std.testing.expectEqual(ros2.action.GoalStatusEnum.succeeded, result.status);
+    try std.testing.expectEqualSlices(i32, &.{ 0, 1, 1, 2, 3 }, result.result.sequence);
+
+    var feedback: ?FibonacciFeedback = null;
+    const feedback_deadline = ddsz.rtps.types.monotonicNanos() + 5 * std.time.ns_per_s;
+    while (feedback == null and ddsz.rtps.types.monotonicNanos() < feedback_deadline) {
+        feedback = try client.takeFeedback(goal.goal_id);
+        try client_node.spinOnce(5);
+    }
+    try std.testing.expect(feedback != null);
+    var feedback_value = feedback.?;
+    defer ddsz.cdr.freeDecoded(FibonacciFeedback, &feedback_value, gpa);
+    try std.testing.expectEqualSlices(i32, &.{ 0, 1, 1, 2, 3 }, feedback_value.sequence);
+
+    // Cancel the next goal before it produces a result.
+    const goal2 = try client.sendGoal(.{ .order = 20 }, 10000);
+    try std.testing.expect(goal2.accepted);
+    const cancel = try client.cancelGoal(goal2.goal_id, 10000);
+    defer ddsz.cdr.freeDecoded(@TypeOf(cancel), &cancel, gpa);
+    try std.testing.expectEqual(ros2.action.CancelReturnCode.none, cancel.return_code);
+    try std.testing.expectEqual(@as(usize, 1), cancel.goals_canceling.len);
+    try std.testing.expect(cancel.goals_canceling[0].goal_id.eql(goal2.goal_id));
+
+    const result2 = try client.requestResult(goal2.goal_id, 10000);
+    defer ddsz.cdr.freeDecoded(@TypeOf(result2), &result2, gpa);
+    try std.testing.expectEqual(ros2.action.GoalStatusEnum.canceled, result2.status);
+}

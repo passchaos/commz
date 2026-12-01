@@ -169,16 +169,32 @@ pub const Node = struct {
         options: service.ClientOptions,
     ) !service.Client(Req, Resp) {
         const allocator = self.context.allocator;
+        const request_type = try service_type.requestTypeName(allocator);
+        defer allocator.free(request_type);
+        const reply_type = try service_type.responseTypeName(allocator);
+        defer allocator.free(reply_type);
+        return self.createClientTyped(Req, Resp, service_name, request_type, reply_type, options);
+    }
+
+    /// Create a service client with explicit DDS request/reply type names.
+    /// Used by actions, whose generated service types do not follow the
+    /// `pkg::srv::dds_::Name_Request_` pattern.
+    pub fn createClientTyped(
+        self: *Node,
+        comptime Req: type,
+        comptime Resp: type,
+        service_name: []const u8,
+        request_type: []const u8,
+        reply_type: []const u8,
+        options: service.ClientOptions,
+    ) !service.Client(Req, Resp) {
+        const allocator = self.context.allocator;
         var name = try names.Name.parse(allocator, service_name);
         defer name.deinit();
         const request_topic = try name.toDdsName(allocator, "rq", self.nodeName(), "Request");
         defer allocator.free(request_topic);
         const reply_topic = try name.toDdsName(allocator, "rr", self.nodeName(), "Reply");
         defer allocator.free(reply_topic);
-        const request_type = try service_type.requestTypeName(allocator);
-        defer allocator.free(request_type);
-        const reply_type = try service_type.responseTypeName(allocator);
-        defer allocator.free(reply_type);
         return service.Client(Req, Resp).init(
             self.context.participant,
             request_topic,
@@ -199,16 +215,30 @@ pub const Node = struct {
         options: service.ServerOptions,
     ) !service.Server(Req, Resp) {
         const allocator = self.context.allocator;
+        const request_type = try service_type.requestTypeName(allocator);
+        defer allocator.free(request_type);
+        const reply_type = try service_type.responseTypeName(allocator);
+        defer allocator.free(reply_type);
+        return self.createServerTyped(Req, Resp, service_name, request_type, reply_type, options);
+    }
+
+    /// Create a service server with explicit DDS request/reply type names.
+    pub fn createServerTyped(
+        self: *Node,
+        comptime Req: type,
+        comptime Resp: type,
+        service_name: []const u8,
+        request_type: []const u8,
+        reply_type: []const u8,
+        options: service.ServerOptions,
+    ) !service.Server(Req, Resp) {
+        const allocator = self.context.allocator;
         var name = try names.Name.parse(allocator, service_name);
         defer name.deinit();
         const request_topic = try name.toDdsName(allocator, "rq", self.nodeName(), "Request");
         defer allocator.free(request_topic);
         const reply_topic = try name.toDdsName(allocator, "rr", self.nodeName(), "Reply");
         defer allocator.free(reply_topic);
-        const request_type = try service_type.requestTypeName(allocator);
-        defer allocator.free(request_type);
-        const reply_type = try service_type.responseTypeName(allocator);
-        defer allocator.free(reply_type);
         return service.Server(Req, Resp).init(
             self.context.participant,
             request_topic,
