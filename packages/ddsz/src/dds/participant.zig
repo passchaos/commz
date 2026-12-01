@@ -160,6 +160,7 @@ pub const FragmentAssembly = fragment_mod.FragmentAssembly;
 const xtypes = @import("xtypes.zig");
 const coercion = @import("xtypes/coercion.zig");
 const transport = @import("../transport/socket.zig");
+const local_bus_mod = @import("../local_bus.zig");
 const tcp_transport = @import("../transport/tcp.zig");
 
 pub const Error = error{
@@ -291,6 +292,13 @@ pub const ParticipantListener = struct {
 
 pub const Config = struct {
     domain_id: u32 = 0,
+    /// Enable same-host shared-memory delivery for user data. Both peers must
+    /// enable this; local readers then receive samples through `packages/ipc`
+    /// instead of UDP/TCP.
+    local_ipc: bool = false,
+    /// Local IPC registry directory. Null uses
+    /// `/tmp/commz-ddsz-<uid>-<domain>`.
+    local_ipc_registry_dir: ?[]const u8 = null,
     /// DDSI domain tag. Participants only discover each other when their tags
     /// are identical; the empty tag only matches other untagged participants.
     /// The slice must outlive the participant.
@@ -1666,6 +1674,8 @@ pub const Participant = struct {
     /// Highest TypeLookup reply sequence number received from peers.
     tl_reply_reader_sn: i64 = 0,
     writers: std.ArrayListUnmanaged(*LocalWriter),
+    /// Same-host shared-memory fast path, when `Config.local_ipc` is set.
+    local_bus: ?*local_bus_mod.Bus = null,
     /// True when a local writer keeps history for late joiners. Lets the
     /// discovery path skip the history replay scan for volatile-only
     /// participants, which is the common case and otherwise costs one pass
@@ -2277,6 +2287,10 @@ pub const Participant = struct {
             try server.setSelfPayload(self.payload_buf.items);
         }
 
+        if (config.local_ipc) {
+            self.local_bus = local_bus_mod.Bus.create(gpa, config.domain_id, config.local_ipc_registry_dir) catch null;
+        }
+
         // Announce immediately; the first step also refreshes this.
         try self.announce();
         return self;
@@ -2372,6 +2386,10 @@ pub const Participant = struct {
         self.writers.deinit(self.gpa);
         for (self.readers.items) |reader| reader.deinit(self.gpa);
         self.readers.deinit(self.gpa);
+        if (self.local_bus) |bus| {
+            bus.deinit();
+            self.local_bus = null;
+        }
         for (self.publishers.items) |publisher| publisher.deinit(self.gpa);
         self.publishers.deinit(self.gpa);
         for (self.subscribers.items) |subscriber| subscriber.deinit(self.gpa);
@@ -3243,6 +3261,7 @@ pub const Participant = struct {
     /// to block when no work is pending.
     pub fn step(self: *Participant, timeout_ms: i32) Error!void {
         self.bindDiscoveryServerTransport();
+        if (self.local_bus) |bus| bus.poll();
         if (self.tcp_connect_pending.load(.acquire)) self.connectPendingTcpPeers();
         defer if (self.pending_free_count.load(.acquire) != 0) self.reapPendingEntities();
         // Latency fast path: a non-blocking caller polls the user sockets
@@ -5082,6 +5101,7 @@ pub const Participant = struct {
         if (writer.isEnabled()) {
             self.announceEndpoint(.writer, writer.guid, topic_name, type_name, options.qos, options.entity_name, writer.type_information, .{}, options.qos.disable_positive_acks, null, options.qos.data_tags, writer.type_max_size) catch {};
         }
+        if (self.local_bus) |bus| bus.registerWriter(writer);
         return writer;
     }
 
@@ -5190,6 +5210,7 @@ pub const Participant = struct {
                 reader.type_max_size,
             ) catch {};
         }
+        if (self.local_bus) |bus| bus.registerReader(reader);
         return reader;
     }
 
@@ -5927,6 +5948,7 @@ pub const Participant = struct {
     /// Delete a local reader: remove it, announce the SEDP dispose and free
     /// its storage. The caller must not use the reader afterwards.
     pub fn destroyReader(self: *Participant, reader: *LocalReader) void {
+        if (self.local_bus) |bus| bus.unregisterReader(reader);
         var found = false;
         self.mutex.lock();
         for (self.readers.items, 0..) |candidate, i| {
@@ -9151,9 +9173,15 @@ pub const Participant = struct {
         const matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
         self.mutex.unlock();
 
+        const local_published = if (self.local_bus) |bus|
+            bus.publish(writer, payload, sn, timestamp, effective_qos)
+        else
+            false;
+
         for (matched) |reader| {
             const locator = reader.locator orelse continue;
             const dest = self.addressForLocator(locator) orelse continue;
+            if (local_published and self.isLocalLocator(locator)) continue;
             self.sendUserInlineData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, effective_qos, payload, key, timestamp, reader.protected) catch {};
             if (reader.reliable) {
                 self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now);
@@ -9905,9 +9933,15 @@ pub const Participant = struct {
         const matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
         self.mutex.unlock();
 
+        const local_published = if (self.local_bus) |bus|
+            bus.publish(writer, payload, sn, timestamp, if (inline_qos) |qos_bytes| qos_bytes else &.{})
+        else
+            false;
+
         for (matched) |reader| {
             const locator = reader.locator orelse continue;
             const dest = self.addressForLocator(locator) orelse continue;
+            if (local_published and self.isLocalLocator(locator)) continue;
             self.sendUserData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, inline_qos, payload, timestamp, reader.protected, write_now, true) catch {};
             if (reader.reliable) {
                 self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now);
@@ -13598,6 +13632,35 @@ pub const Participant = struct {
 
     /// Deduplicated extra IPv4 interfaces from the configuration, excluding
     /// 0.0.0.0 and the primary `local_ip`. The result points into `out`.
+    /// True when a matched reader's locator is on this host. Such readers
+    /// receive user data through the local IPC fast path instead of UDP/TCP.
+    fn isLocalLocator(self: *Participant, locator: types.Locator) bool {
+        switch (locator.kind) {
+            types.Locator.kind_udp_v4, types.Locator.kind_tcp_v4 => {
+                const ip = [4]u8{
+                    locator.address[12],
+                    locator.address[13],
+                    locator.address[14],
+                    locator.address[15],
+                };
+                if (ip[0] == 127) return true;
+                if (std.mem.eql(u8, &ip, &self.local_ip)) return true;
+                var extra_buf: [spdp.max_extra_locators][4]u8 = undefined;
+                for (self.extraInterfaceIps(&extra_buf)) |extra| {
+                    if (std.mem.eql(u8, &ip, &extra)) return true;
+                }
+            },
+            types.Locator.kind_udp_v6, types.Locator.kind_tcp_v6 => {
+                if (std.mem.eql(u8, &locator.address, &self.local_ip6)) return true;
+                var loopback = [_]u8{0} ** 16;
+                loopback[15] = 1;
+                if (std.mem.eql(u8, &locator.address, &loopback)) return true;
+            },
+            else => {},
+        }
+        return false;
+    }
+
     fn extraInterfaceIps(self: *const Participant, out: *[spdp.max_extra_locators][4]u8) []const [4]u8 {
         var count: usize = 0;
         for (self.config.interface_ips) |ip| {

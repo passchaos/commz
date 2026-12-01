@@ -12,12 +12,13 @@
 
 const std = @import("std");
 const builtin = @import("builtin");
+const ipc = @import("ipc");
 const posix = std.posix;
-const abi = @import("../abi.zig");
-const qos_mod = @import("../core/qos.zig");
-const platform = @import("../platform.zig");
-const Topic = @import("../shm/topic.zig").Topic;
-const topic_mod = @import("../shm/topic.zig");
+const abi = ipc.abi;
+const qos_mod = ipc.core.qos;
+const platform = ipc.platform;
+const Topic = ipc.shm.topic.Topic;
+const topic_mod = ipc.shm.topic;
 
 pub const magic: u64 = 0x434D_5A46_5352_4547; // "CMZFSREG"
 pub const version: u32 = 1;

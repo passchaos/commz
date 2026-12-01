@@ -2,33 +2,50 @@
 
 ## 项目定位
 
-`commz` 是 Project-Z 的**单机进程间通信层**，目标是提供类似 iceoryx2 的本地 IPC/RPC 能力，并在同一套 endpoint/topic/service 语义下支持共享内存 zero-copy 与本地设备内存共享。
+`commz` 是 Project-Z 的**统一单机通信中间件**。通用能力拆到 `packages/` 下的独立包（单机 IPC、单机服务发现、特殊硬件内存、DDS、ROS 2）；根目录 `src/` 是最终的统一中间件，基于这些包提供可切换 backend 的通用 API。
 
 当前范围明确收敛为：
 
-- **本地 IPC**：shm arena + UDS + `SCM_RIGHTS` + loan/publish/take/release + lock-free ring + stale reclaim。
-- **最小本地 RPC**：基于 IPC topic 的 request/reply、调用超时/deadline、raw/Cap'n Proto/FlatBuffers payload 校验；不包含 streaming、cancel、capability。
-- **本地发现**：进程内 registry、UDS broker（含 fd 传递）、TTL purge、本地元数据快照。
-- **设备内存**：DMA-BUF、CUDA alloc/copy/IPC、合成设备拓扑、NVML 本地探测。
-- **QoS**：reliability、history、durability、deadline、lifespan、liveliness。
+- **`packages/ipc`**：shm arena + UDS + `SCM_RIGHTS` + loan/publish/take/release + lock-free ring + stale reclaim + QoS/types/service 描述符。
+- **`packages/discovery`**：本地 registry、UDS broker（含 fd 传递）、TTL purge、元数据持久化、daemonless filesystem registry。
+- **`packages/device`**：DMA-BUF、CUDA alloc/copy/IPC、合成设备拓扑、NVML 本地探测。
+- **`packages/ddsz`**：DDS/RTPS 协议库；同机 user data 可走 `packages/ipc` 共享内存 fast path。
+- **`packages/ros2-client`**：ROS 2 客户端与 `.msg/.srv/.action` → Zig 代码生成。
+- **`src`**：统一 `Middleware`（local IPC / DDS / ROS 2 backend）、本地 participant、本地 RPC、状态表。
 
-**当前不做跨机通信。** TCP/QUIC/HTTP2/3/WebTransport、gRPC、RDMA/DPDK、mDNS/SSDP/gossip、ROS2/Zenoh/MCAP 适配均标记为 deferred：源码可以保留在仓库中，但不进入默认构建、默认导出和主线测试。状态以 `src/status.zig` 与 `README.md` 为准，不得声称 deferred 模块已完成。
+**当前不做跨机通信。** TCP/QUIC/HTTP2/3/WebTransport、gRPC、RDMA/DPDK、mDNS/SSDP/gossip、Zenoh/MCAP 适配均标记为 deferred：源码可以保留在仓库中，但不进入默认构建、默认导出和主线测试。DDS 与 ROS 2 是 `packages/` 下的一等包，由统一中间件显式依赖。状态以 `src/status.zig` 与 `README.md` 为准，不得声称 deferred 模块已完成。
 
 ## Monorepo 包
 
-本仓库是 monorepo。commz 主线仍在仓库根目录；`packages/` 下是独立 package，各自保留 `build.zig`/`build.zig.zon`：
+本仓库是 monorepo。通用能力在 `packages/` 下，各自保留 `build.zig`/`build.zig.zon`；根目录 `src/` 是统一中间件：
 
-- `packages/ddsz`：DDS/RTPS 协议库与 checked benchmark（UDP/IPv6/TCP/TLS、发现、XTypes/IDL、DDS-Security、RPC、持久化）。
-- `packages/ros2-client`：基于 ddsz 的 ROS 2 客户端（context/node/typed pub-sub、service、action、parameter、graph discovery、`/clock`），并提供 `ros2-msg-gen` 将 `.msg/.srv/.action` 生成为 Zig 类型。
+- `packages/ipc`：通用单机 IPC（共享内存、UDS、fd passing、wakeup/event、QoS/types/service 描述符）。
+- `packages/discovery`：单机服务发现（registry、UDS broker、metadata persistence、filesystem registry）。
+- `packages/device`：特殊硬件内存（DMA-BUF、CUDA IPC、topology、NVML）。
+- `packages/ddsz`：DDS/RTPS 协议库与 checked benchmark；同机 user data 使用 `packages/ipc` fast path。
+- `packages/ros2-client`：基于 ddsz 的 ROS 2 客户端（context/node/typed pub-sub、service、action、parameter、graph discovery、`/clock`），并提供 `ros2-msg-gen`。
 
-`vail`/`vort` 不放入本 monorepo；ddsz 通过 `../../../vail` 引用 Project-Z 的同级 checkout，vail 自己的 `../vort` 再解析到同级 `vort`。包依赖：`ros2-client -> ddsz -> ../../../vail -> ../vort`。包内验证：
+`vail`/`vort` 不放入本 monorepo；ddsz 通过 `../../../vail` 引用 Project-Z 的同级 checkout，vail 自己的 `../vort` 再解析到同级 `vort`。包依赖：
+
+```text
+src/commz -> ipc, discovery, device, ddsz, ros2-client
+discovery -> ipc
+device -> ipc
+ddsz -> ipc, discovery, vail -> vort
+ros2-client -> ddsz
+```
+
+包内验证：
 
 ```sh
+cd packages/ipc && zig build test
+cd packages/discovery && zig build test
+cd packages/device && zig build test
 cd packages/ddsz && zig build test -Doptimize=ReleaseFast
 cd packages/ros2-client && zig build test
 ```
 
-包代码不进入 commz 主线的默认导出、默认构建和 `zig build test` 图；只有显式执行对应 package 命令才会构建/测试。
+根目录 `zig build test` 只跑统一中间件、`src/local` 和 `src/rpc`；各 package 的测试由上面的命令独立执行。
 
 ## 目标能力
 
@@ -45,9 +62,9 @@ cd packages/ros2-client && zig build test
 - 跨机 transport：TCP/QUIC/HTTP2/3/WebTransport、RDMA、DPDK。
 - 跨机 RPC：gRPC、protobuf/Parquet/Arrow RPC codec、streaming/cancel/capability/pipelining。
 - 网络发现：mDNS、SSDP、UDP gossip。
-- 兼容层：ROS2 `r2z` bridge、Zenoh wire protocol、MCAP 录制。
+- 兼容层：旧 `r2z` bridge、Zenoh wire protocol、MCAP 录制。
 - 多机设备通信：NCCL、NVSHMEM、GPUDirect RDMA（保留 adapter 源码，默认不构建）。
-- 媒体编解码/容器、HTTP/QUIC/TLS codec、RTP/RTCP/ICE；DDS/RTPS 不在 commz 主线，由 `packages/ddsz` 独立提供。
+- 媒体编解码/容器、HTTP/QUIC/TLS codec、RTP/RTCP/ICE；DDS/RTPS 由 `packages/ddsz` 提供，ROS 2 由 `packages/ros2-client` 提供，不在 `src/` 内重复实现。
 - 不承诺跨机 zero-copy；本阶段只处理同机共享内存与本地设备内存。
 
 上述 deferred 代码可以保留，但必须满足：
@@ -59,31 +76,39 @@ cd packages/ros2-client && zig build test
 
 ## 依赖方向
 
-主线只依赖：
+统一中间件依赖：
 
 ```text
-commz -> cpz   (Cap'n Proto payload 校验)
-      -> fbz   (FlatBuffers payload 校验)
+src/commz -> packages/ipc, packages/discovery, packages/device
+          -> packages/ddsz (-> ipc, discovery, vail, vort)
+          -> packages/ros2-client (-> ddsz)
+          -> cpz (Cap'n Proto payload 校验)
 ```
 
-deferred 模块的依赖（`zio`、`netz`、`vail`、`vort`、`pbz`、`boltha`、`mcap`、`r2z`）不进入 `build.zig.zon` 的主线依赖集；重新启用对应模块时再恢复。
+FlatBuffers (`fbz`) 校验当前 deferred；`zio`、`netz`、`pbz`、`boltha`、`mcap`、`r2z` 同样不进入主线依赖集；重新启用对应模块时再恢复。
 
 不得反向依赖：任何相邻库都不应依赖 `commz` 的 IPC/RPC 语义。
 
 ## 规划模块
 
 ```text
+packages/
+  ipc/            abi, platform, core/{qos,types,endpoint,service}
+                  shm/{segment,allocator,ring,topic}
+                  ipc/{control,wakeup,event,waitword}
+  discovery/      registry, broker, persist, fs_registry
+  device/         dmabuf, cuda_ipc, topology, nvml
+  ddsz/           DDS/RTPS + local_bus (packages/ipc fast path)
+  ros2-client/    ROS 2 client + ros2-msg-gen
 src/
-  core/        participant, endpoint, topic, service, action, qos, types
-  shm/         memfd/shm_open, mmap arena, block allocator, ring, loan, refcount
-  ipc/         unix domain socket, SCM_RIGHTS, eventfd/futex wakeup
-  rpc/         request/reply, deadline, payload codec validation
-  discovery/   local registry, UDS broker, metadata persistence
-  device/      dma_buf, cuda_ipc, topology, nvml
-  root.zig
+  middleware.zig  unified backend-selecting facade
+  local/          local participant
+  rpc/            local request/reply
+  status.zig
+  deferred/       transport, ros, zenoh, record
 ```
 
-以下目录保留但默认不构建：`transport/`、`ros/`、`zenoh/`、`record/`。
+以下目录保留但默认不构建：`src/deferred/transport/`、`src/deferred/ros/`、`src/deferred/zenoh/`、`src/deferred/record/`。
 
 ## 单机 zero-copy 设计约束
 
@@ -101,7 +126,7 @@ src/
 
 - 只做本地 request/reply，不引入跨机 transport。
 - 大 payload 走 shared memory loan，控制消息只传 handle/header。
-- payload 校验支持 `raw`、Cap'n Proto（`cpz`）、FlatBuffers（`fbz`）。
+- payload 校验支持 `raw`、Cap'n Proto（`cpz`）；FlatBuffers（`fbz`）当前 deferred。
 - deadline 用绝对时间或调用超时表达；过期请求在 server 侧拒绝，client 返回 `DeadlineExceeded`。
 - 不实现 streaming、cancel、capability、pipelining；这些能力保留在 deferred 设计中。
 - RPC 语义与 QoS 解耦；service/topic 复用本地 IPC。
@@ -117,7 +142,7 @@ src/
 
 ## 与相邻库的关系
 
-- `cpz`/`fbz`：主线 payload 校验。
+- `cpz`：主线 payload 校验；`fbz` deferred。
 - `zio`：deferred；当前 IPC 使用 futex wakeup，不依赖事件循环。
 - `vail`/`vort`：不在 monorepo 内；ddsz 通过外部同级路径依赖它们，commz 主线不依赖。
 - `netz`/`pbz`/`boltha`/`mcap`/`r2z`：deferred，仅在重新启用 transport/RPC codec/record/ROS 时恢复。
@@ -126,7 +151,7 @@ src/
 ## 里程碑
 
 1. `commz.ipc` MVP：shm arena + UDS + fd passing + loan/publish/take/release + lock-free ring。
-2. `commz.rpc`：最小本地 request/reply + deadline + raw/capnp/flatbuffers payload 校验。
+2. `commz.rpc`：最小本地 request/reply + deadline + raw/capnp payload 校验。
 3. `commz.discovery`：本地 registry + UDS broker + TTL purge + 元数据快照。
 4. `commz.device`：DMA-BUF、CUDA IPC、拓扑模型、NVML。
 5. `commz.qos`：QoS 值、overflow/history/durability/deadline/lifespan/liveliness。

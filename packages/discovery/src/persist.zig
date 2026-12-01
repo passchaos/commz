@@ -4,8 +4,9 @@
 //! must be re-registered by a live owner before descriptors can be looked up.
 
 const std = @import("std");
+const ipc = @import("ipc");
 const registry = @import("registry.zig");
-const qos_mod = @import("../core/qos.zig");
+const qos_mod = ipc.core.qos;
 
 pub const magic: u32 = 0x4352_4547; // "CREG"
 pub const version: u16 = 2;

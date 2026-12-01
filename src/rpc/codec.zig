@@ -1,13 +1,12 @@
 //! Payload codec validation for the minimal local RPC. The transport stays
-//! schema-agnostic; this layer verifies that a Cap'n Proto or FlatBuffers
-//! payload is structurally sound before a handler sees it.
+//! schema-agnostic; this layer verifies that a Cap'n Proto payload is
+//! structurally sound before a handler sees it.
 //!
-//! protobuf, Parquet and Arrow are deferred; they are rejected explicitly
-//! instead of being passed through unchecked.
+//! FlatBuffers, protobuf, Parquet and Arrow are deferred; they are rejected
+//! explicitly instead of being passed through unchecked.
 
 const std = @import("std");
 const cpz = @import("cpz");
-const fbz = @import("fbz");
 const wire = @import("wire.zig");
 
 pub const Error = error{
@@ -27,22 +26,18 @@ pub fn validate(codec: wire.Codec, bytes: []const u8) Error!void {
             defer owned.deinit(std.heap.page_allocator);
             _ = owned.validate() catch return error.InvalidPayload;
         },
-        .flatbuffers => {
-            var verifier = fbz.Verifier.init(bytes, .{});
-            _ = verifier.verifyRoot() catch return error.InvalidPayload;
-        },
-        .protobuf, .parquet, .arrow => return error.UnsupportedCodec,
+        .flatbuffers, .protobuf, .parquet, .arrow => return error.UnsupportedCodec,
     }
 }
 
 test "codec: raw payloads pass and malformed structured payloads fail" {
     try validate(.raw, "anything");
     try std.testing.expectError(error.InvalidPayload, validate(.capnp, "not capnp"));
-    try std.testing.expectError(error.InvalidPayload, validate(.flatbuffers, "not flatbuffers"));
     try std.testing.expectError(error.InvalidPayload, validate(.capnp, ""));
 }
 
 test "codec: deferred codecs are rejected" {
+    try std.testing.expectError(error.UnsupportedCodec, validate(.flatbuffers, "x"));
     try std.testing.expectError(error.UnsupportedCodec, validate(.protobuf, "x"));
     try std.testing.expectError(error.UnsupportedCodec, validate(.parquet, "x"));
     try std.testing.expectError(error.UnsupportedCodec, validate(.arrow, "x"));

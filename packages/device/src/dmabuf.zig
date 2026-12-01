@@ -219,7 +219,8 @@ test "dmabuf: non-page-aligned requests are rejected" {
 }
 
 test "dmabuf: descriptor received over SCM_RIGHTS is adopted" {
-    const control = @import("../ipc/control.zig");
+    const ipc = @import("ipc");
+    const control = ipc.ipc.control;
     var pair = try control.socketPair();
     defer {
         pair[0].close();

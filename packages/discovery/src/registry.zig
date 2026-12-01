@@ -2,8 +2,9 @@
 //! mDNS/SSDP/broker discovery layers are not implemented in the IPC milestone.
 
 const std = @import("std");
-const types = @import("../core/types.zig");
-const qos_mod = @import("../core/qos.zig");
+const ipc = @import("ipc");
+const types = ipc.core.types;
+const qos_mod = ipc.core.qos;
 
 pub const max_entries: usize = 1024;
 

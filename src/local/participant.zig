@@ -3,12 +3,14 @@
 //! can adopt a segment descriptor received through `ipc.control`.
 
 const std = @import("std");
-const types = @import("types.zig");
-const qos_mod = @import("qos.zig");
-const Topic = @import("../shm/topic.zig").Topic;
-const topic_mod = @import("../shm/topic.zig");
-const broker_mod = @import("../discovery/broker.zig");
-const fs_registry = @import("../discovery/fs_registry.zig");
+const ipc = @import("ipc");
+const discovery = @import("discovery");
+const types = ipc.core.types;
+const qos_mod = ipc.core.qos;
+const Topic = ipc.shm.topic.Topic;
+const topic_mod = ipc.shm.topic;
+const broker_mod = discovery.broker;
+const fs_registry = discovery.fs_registry;
 
 pub const Options = struct {
     name: []const u8 = "commz",
@@ -48,7 +50,7 @@ pub const Participant = struct {
 
     pub fn init(allocator: std.mem.Allocator, options: Options) !Participant {
         if (!types.validName(options.name, types.Limits.max_name_len)) return error.InvalidName;
-        const id = if (options.id != 0) options.id else @as(u32, @truncate(@import("../platform.zig").epochNanos()));
+        const id = if (options.id != 0) options.id else @as(u32, @truncate(ipc.platform.epochNanos()));
         return .{
             .allocator = allocator,
             .id = id,
@@ -167,7 +169,7 @@ pub const Participant = struct {
                         try self.topics.append(self.allocator, existing);
                         return existing;
                     }
-                    @import("../platform.zig").sleepNanos(1_000_000);
+                    ipc.platform.sleepNanos(1_000_000);
                 }
                 return error.TopicNotFound;
             },

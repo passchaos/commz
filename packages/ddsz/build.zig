@@ -5,13 +5,20 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
 
     const vail_dep = b.dependency("vail", .{ .target = target, .optimize = optimize });
+    const ipc_dep = b.dependency("ipc", .{ .target = target, .optimize = optimize });
+    const discovery_dep = b.dependency("discovery", .{ .target = target, .optimize = optimize });
     // Exported as a package module so sibling packages (e.g. ros2-client) can
     // import the library through a path dependency.
     const root_mod = b.addModule("ddsz", .{
         .root_source_file = b.path("src/ddsz.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "vail", .module = vail_dep.module("vail") }},
+        .link_libc = true,
+        .imports = &.{
+            .{ .name = "vail", .module = vail_dep.module("vail") },
+            .{ .name = "ipc", .module = ipc_dep.module("ipc") },
+            .{ .name = "discovery", .module = discovery_dep.module("discovery") },
+        },
     });
 
     const lib = b.addLibrary(.{

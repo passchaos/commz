@@ -5,13 +5,14 @@
 //! for local discovery; mDNS/SSDP/gossip are not implemented.
 
 const std = @import("std");
+const ipc = @import("ipc");
 const posix = std.posix;
-const abi = @import("../abi.zig");
-const control = @import("../ipc/control.zig");
-const platform = @import("../platform.zig");
-const topic_mod = @import("../shm/topic.zig");
+const abi = ipc.abi;
+const control = ipc.ipc.control;
+const platform = ipc.platform;
+const topic_mod = ipc.shm.topic;
 const Topic = topic_mod.Topic;
-const qos_mod = @import("../core/qos.zig");
+const qos_mod = ipc.core.qos;
 
 pub const max_entries: usize = 1024;
 

@@ -5,9 +5,21 @@ implementation available: full wire-level interoperability with FastDDS,
 CycloneDDS and other OMG DDS implementations, with a zero-copy receive path and
 a low-allocation send path.
 
-Shared-memory transports are intentionally out of scope. The focus is the DDS
-protocol itself: RTPS 2.5 framing, CDR serialization, SPDP/SEDP discovery,
-reliable and best-effort data delivery over UDP and TCP.
+The DDS protocol itself remains the focus: RTPS 2.5 framing, CDR
+serialization, SPDP/SEDP discovery, reliable and best-effort data delivery over
+UDP and TCP. Same-host user data can additionally take a shared-memory fast
+path through the sibling `packages/ipc` and `packages/discovery` packages.
+
+## Same-host IPC acceleration
+
+Set `Config.local_ipc = true` on both peers (and optionally
+`local_ipc_registry_dir`) to publish user data into a per-topic shared-memory
+IPC topic. Matched readers whose locator is on this host receive the sample
+through `packages/ipc` and skip the UDP/TCP data path; remote peers keep normal
+RTPS. The fast path covers single writes (`writeUserSample` /
+`writeUserInline`, including related-sample-identity inline QoS); batch writes
+still use the RTPS path. Both ends must enable the option and share the IPC
+registry directory (default `/tmp/commz-ddsz-<uid>-<domain>`).
 
 ## Status
 

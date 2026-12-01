@@ -1,105 +1,55 @@
-//! commz: Project-Z single-host communication layer.
+//! commz: unified single-host communication middleware.
 //!
-//! Current implementation status is tracked in `status.zig`. The mainline
-//! covers local shared-memory IPC: a versioned ABI, memfd segments, a bounded
-//! block arena, a lock-free ring, loan/publish/take/release, and a Unix-domain
-//! control plane with `SCM_RIGHTS` fd passing.
+//! The implementation is split into packages:
 //!
-//! `commz.rpc` is a minimal local request/reply layer over IPC topics with
-//! deadline handling and raw/Cap'n Proto/FlatBuffers payload validation.
-//! `commz.discovery` keeps the local registry and UDS broker; `commz.device`
-//! keeps DMA-BUF, CUDA IPC, topology and NVML.
+//! * `packages/ipc` — shared-memory topics, UDS control, fd passing, wakeups,
+//!   QoS/types/service descriptors.
+//! * `packages/discovery` — local registry, UDS broker and filesystem registry.
+//! * `packages/device` — DMA-BUF, CUDA IPC, topology and NVML.
+//! * `packages/ddsz` — DDS/RTPS.
+//! * `packages/ros2-client` — ROS 2 client and `.msg` code generation.
 //!
-//! Cross-machine transport, gRPC, ROS2, Zenoh, MCAP and the multi-node device
-//! adapters are deferred: their source stays in the tree but they are not
-//! exported or built by default.
-
+//! `Middleware` selects a backend (`local`, `dds`, `ros2`) and exposes the same
+//! raw/typed topic API over each. `local`/`rpc` retain the original IPC
+//! participant and local request/reply layer built on those packages.
 const std = @import("std");
 
-pub const abi = @import("abi.zig");
+pub const ipc_pkg = @import("ipc");
+pub const ipc = ipc_pkg.ipc;
+pub const discovery = @import("discovery");
+pub const device = @import("device");
+pub const dds = @import("ddsz");
+pub const ros2 = @import("ros2_client");
+pub const middleware = @import("middleware.zig");
 pub const status = @import("status.zig");
-pub const platform = @import("platform.zig");
-
-pub const core = struct {
-    pub const qos = @import("core/qos.zig");
-    pub const types = @import("core/types.zig");
-    pub const endpoint = @import("core/endpoint.zig");
-    pub const participant = @import("core/participant.zig");
-    pub const service = @import("core/service.zig");
-};
-
-pub const shm = struct {
-    pub const segment = @import("shm/segment.zig");
-    pub const allocator = @import("shm/allocator.zig");
-    pub const ring = @import("shm/ring.zig");
-    pub const topic = @import("shm/topic.zig");
-
-    pub const Segment = segment.Segment;
-    pub const Arena = allocator.Arena;
-    pub const Ring = ring.Ring;
-    pub const Topic = topic.Topic;
-    pub const Publisher = topic.Publisher;
-    pub const Subscriber = topic.Subscriber;
-    pub const Loan = topic.Loan;
-    pub const Received = topic.Received;
-    pub const PublishResult = topic.PublishResult;
-};
-
-pub const ipc = struct {
-    pub const control = @import("ipc/control.zig");
-    pub const wakeup = @import("ipc/wakeup.zig");
-    pub const event = @import("ipc/event.zig");
-
-    pub const Server = control.Server;
-    pub const Connection = control.Connection;
-    pub const Offer = control.Offer;
-    pub const ControlMessage = control.ControlMessage;
-    pub const EventFd = wakeup.EventFd;
-    pub const Event = event.Event;
-    pub const Notifier = event.Notifier;
-    pub const Listener = event.Listener;
-    pub const WaitSet = event.WaitSet;
-};
-
-pub const discovery = struct {
-    pub const registry = @import("discovery/registry.zig");
-    pub const broker = @import("discovery/broker.zig");
-    pub const persist = @import("discovery/persist.zig");
-    pub const fs_registry = @import("discovery/fs_registry.zig");
-    pub const Registry = registry.Registry;
-    pub const Broker = broker.Broker;
-    pub const BrokerClient = broker.Client;
-};
-
 pub const rpc = @import("rpc/root.zig");
-pub const device = @import("device/root.zig");
 
-pub const Qos = core.qos.Qos;
-pub const Participant = core.participant.Participant;
+pub const abi = ipc_pkg.abi;
+pub const platform = ipc_pkg.platform;
+pub const core = ipc_pkg.core;
+pub const shm = ipc_pkg.shm;
+
+pub const local = struct {
+    pub const Participant = @import("local/participant.zig").Participant;
+    pub const Options = @import("local/participant.zig").Options;
+    pub const Error = @import("local/participant.zig").Error;
+};
+
+pub const Qos = ipc_pkg.core.qos.Qos;
+pub const Participant = local.Participant;
 pub const Registry = discovery.Registry;
+pub const Middleware = middleware.Middleware;
+pub const BackendKind = middleware.BackendKind;
+pub const TopicSpec = middleware.TopicSpec;
 
 comptime {
-    _ = abi;
-    _ = status;
-    _ = platform;
-    _ = core.qos;
-    _ = core.types;
-    _ = core.endpoint;
-    _ = core.participant;
-    _ = core.service;
-    _ = shm.segment;
-    _ = shm.allocator;
-    _ = shm.ring;
-    _ = shm.topic;
-    _ = ipc.control;
-    _ = ipc.wakeup;
-    _ = ipc.event;
-    _ = discovery.registry;
-    _ = discovery.broker;
-    _ = discovery.persist;
-    _ = discovery.fs_registry;
-    _ = rpc;
+    _ = ipc_pkg;
+    _ = discovery;
     _ = device;
+    _ = dds;
+    _ = ros2;
+    _ = middleware;
+    _ = rpc;
 }
 
 test {

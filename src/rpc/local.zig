@@ -14,20 +14,22 @@
 //! Streaming, cancel and capability are deferred and intentionally absent.
 
 const std = @import("std");
-const platform = @import("../platform.zig");
-const abi = @import("../abi.zig");
-const control = @import("../ipc/control.zig");
+const ipc = @import("ipc");
+const discovery = @import("discovery");
+const platform = ipc.platform;
+const abi = ipc.abi;
+const control = ipc.ipc.control;
 const posix = std.posix;
-const topic_mod = @import("../shm/topic.zig");
+const topic_mod = ipc.shm.topic;
 const Topic = topic_mod.Topic;
 const Publisher = topic_mod.Publisher;
 const Subscriber = topic_mod.Subscriber;
 const service_mod = @import("service.zig");
-const qos_mod = @import("../core/qos.zig");
+const qos_mod = ipc.core.qos;
 const wire = @import("wire.zig");
 const codec = @import("codec.zig");
-const broker_mod = @import("../discovery/broker.zig");
-const fs_registry = @import("../discovery/fs_registry.zig");
+const broker_mod = discovery.broker;
+const fs_registry = discovery.fs_registry;
 
 pub const Error = error{
     InvalidState,

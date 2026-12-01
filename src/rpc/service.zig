@@ -3,6 +3,6 @@
 //! Kept as a compatibility import for `commz.rpc` and existing callers; new
 //! code should prefer `commz.core.service`.
 
-pub const Method = @import("../core/service.zig").Method;
-pub const Service = @import("../core/service.zig").Service;
-pub const Config = @import("../core/service.zig").Config;
+pub const Method = @import("ipc").core.service.Method;
+pub const Service = @import("ipc").core.service.Service;
+pub const Config = @import("ipc").core.service.Config;

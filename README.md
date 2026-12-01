@@ -1,7 +1,8 @@
 # commz
 
-`commz` is Project-Z's **single-host communication layer**. The mainline targets
-iceoryx2-like local IPC and a minimal local RPC surface:
+`commz` is Project-Z's **unified single-host communication middleware**. The
+repository is split into focused packages under `packages/`; `src/` composes
+them behind one backend-selecting API:
 
 - shared-memory topics with loan/publish/take/release, n:m fan-out subscriber slots, late-joiner history, user headers and payload alignment;
 - Unix-domain control plane with `SCM_RIGHTS` fd passing, generic descriptor offers (DMA-BUF/CUDA/eventfd) and peer credentials;
@@ -16,11 +17,11 @@ plane. The mainline unit tests and integration tests run natively on macOS;
 Windows needs a handle-based shared-memory and named-pipe control-plane backend
 and is not enabled yet.
 
-Cross-machine transport, gRPC, Zenoh, MCAP and multi-node device adapters are
-**deferred**. Their source remains in the tree, but they are not exported, not
-built by default and not part of the mainline test graph. The DDS/RTPS stack
-and a ROS 2 client are separate in-tree packages (see below); they do not add
-dependencies to the commz mainline.
+Cross-machine transport, gRPC, Zenoh, MCAP, FlatBuffers RPC validation and
+multi-node device adapters are **deferred**. Their source remains in the tree,
+but they are not exported, not built by default and not part of the mainline
+test graph. DDS and ROS 2 are first-class packages; the unified middleware
+depends on them explicitly.
 
 This repository is under active construction. **Do not assume any module is
 complete unless the status table says so.** The source of truth is
@@ -28,24 +29,42 @@ complete unless the status table says so.** The source of truth is
 
 ## Monorepo packages
 
-`commz` is a monorepo. The mainline library stays at the repository root;
-additional Zig packages keep their own `build.zig`/`build.zig.zon` under
-`packages/`:
+`commz` is a monorepo. Generic building blocks live in packages under
+`packages/`; the root `src/` is the final unified middleware that composes
+them:
 
 | Package | Contents |
 | --- | --- |
-| `packages/ddsz` | DDS/RTPS protocol library (UDP/IPv6/TCP/TLS, discovery, XTypes/IDL, DDS-Security, RPC, persistence) with its checked UDP benchmark harness and ROS 2 interop tools |
+| `packages/ipc` | Generic single-host IPC: shared-memory segments/arena/ring/topics, UDS control with `SCM_RIGHTS`, wakeups/events, QoS/types/service descriptors |
+| `packages/discovery` | Local service discovery: registry, UDS broker, metadata persistence, daemonless filesystem registry; network discovery is deferred |
+| `packages/device` | Special hardware memory: DMA-BUF, CUDA IPC, topology, NVML; NCCL/NVSHMEM/GPUDirect are deferred |
+| `packages/ddsz` | DDS/RTPS protocol library (UDP/IPv6/TCP/TLS, discovery, XTypes/IDL, DDS-Security, RPC, persistence) with a same-host `packages/ipc` fast path |
 | `packages/ros2-client` | ROS 2 client library built on ddsz (context, node, typed pub/sub, services, actions, parameters, graph discovery, `/clock`) plus `ros2-msg-gen` for `.msg/.srv/.action` → Zig code generation |
 
-The package dependency graph is `ros2-client -> ddsz -> vail -> vort`. `vail`
-and `vort` are Project-Z sibling checkouts outside this monorepo (by default
-`/nav_env/project-z/vail` and `/nav_env/project-z/vort`); the ddsz package
-points at them with `../../../vail`, and vail's own `../vort` dependency then
-resolves to the sibling checkout. Each package is built and tested from its
-own directory, independently of the commz mainline graph:
+`src/` contains the unified `Middleware` facade (backend selection over
+`local` IPC, DDS and ROS 2, with raw and ddsz-CDR typed topics), the local
+participant, the local RPC layer and the repository status table.
+
+The package dependency graph is:
+
+```text
+src/commz -> ipc, discovery, device, ddsz, ros2-client
+discovery -> ipc
+device    -> ipc
+ddsz      -> ipc, discovery, vail -> vort
+ros2-client -> ddsz
+```
+
+`vail` and `vort` are Project-Z sibling checkouts outside this monorepo (by
+default `/nav_env/project-z/vail` and `/nav_env/project-z/vort`); ddsz points
+at them with `../../../vail`, and vail's own `../vort` dependency resolves to
+the sibling checkout. Each package is built and tested from its own directory:
 
 ```sh
-zig build -Doptimize=ReleaseFast                    # commz mainline
+zig build -Doptimize=ReleaseFast                    # unified middleware
+cd packages/ipc && zig build test
+cd packages/discovery && zig build test
+cd packages/device && zig build test
 cd packages/ddsz && zig build test -Doptimize=ReleaseFast
 cd packages/ros2-client && zig build test
 ```
@@ -54,18 +73,20 @@ cd packages/ros2-client && zig build test
 
 Mainline:
 
-- `shm`: segment, arena, ring, topic.
-- `ipc`: Unix-domain control plane and fd passing.
-- `rpc`: local request/reply, deadline, raw/Cap'n Proto/FlatBuffers validation.
-- `discovery`: local registry, UDS broker, metadata persistence.
-- `device`: DMA-BUF, CUDA IPC, topology, NVML.
-- `core`: participant, endpoint, service, QoS, types.
+- `packages/ipc`: segment, arena, ring, topic, UDS control, wakeups/events,
+  QoS/types/service descriptors.
+- `packages/discovery`: local registry, UDS broker, metadata persistence,
+  daemonless filesystem registry.
+- `packages/device`: DMA-BUF, CUDA IPC, topology, NVML.
+- `packages/ddsz`: DDS/RTPS with a same-host shared-memory fast path.
+- `packages/ros2-client`: ROS 2 client and `.msg` code generation.
+- `src`: unified middleware, local participant and local RPC.
 
 Deferred:
 
 - `transport`: TCP/TLS/HTTP2/3/WebTransport.
 - `rpc` advanced: streaming, cancel, capability, pipelining, gRPC,
-  protobuf/Parquet/Arrow codecs.
+  FlatBuffers/protobuf/Parquet/Arrow codecs.
 - `discovery` network: mDNS, SSDP, UDP gossip.
 - `ros`: r2z bridge.
 - `zenoh`: local key-expression adapter.
@@ -76,21 +97,24 @@ Deferred:
 
 | Module | Status | Notes |
 | --- | --- | --- |
-| `shm/abi` | implemented | Versioned fixed-layout segment/block/ring/handle ABI with bounds validation |
-| `shm/segment` | implemented | `memfd_create` + `mmap(MAP_SHARED)` on Linux, `shm_open` on macOS, attach-by-fd, pidfd/`kill(pid,0)` owner liveness, stale reclaim preserving shared state, exact layout revalidation |
-| `shm/allocator` | implemented | Bounded allocator with a compact flat free list for volatile topics (8-byte SPSC entries, 16-byte MPMC sequence ring, no block-header write on publish), a contiguous flat SPSC generation array (MPMC keeps per-block headers to avoid false sharing), direct single-block handoff without a claim store, batch alloc/release, refcount + generation use-after-free guard, optional statistics counters |
-| `shm/ring` | implemented | Bounded Vyukov MPMC ring with 64-byte slots, inline payloads up to 32 B, reservation-based batch push/pop, a CAS-free SPSC fast path, and a compact cached SPSC mode that packs two handles per slot |
-| `shm/topic` | partial | loan/publish/take/release, direct single-block handoff (`spsc` + one block), compact cached SPSC ring (two handles per slot when no timestamp is consumed), inline small-message path, batch publish/take/release, overflow policies, keep-last depth, best-effort degradation, timeout/deadline take with Linux futex and macOS ulock cross-process wakeup, local eventfd/pipe wakeup, waiter-counted wake syscalls, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting, fan-out membership epochs, in-flight detach guards and persisted per-subscriber overflow; cross-process eventfd passing and zio adapter deferred |
+| `ipc/shm/abi` | implemented | Versioned fixed-layout segment/block/ring/handle ABI with bounds validation |
+| `ipc/shm/segment` | implemented | `memfd_create` + `mmap(MAP_SHARED)` on Linux, `shm_open` on macOS, attach-by-fd, pidfd/`kill(pid,0)` owner liveness, stale reclaim preserving shared state, exact layout revalidation |
+| `ipc/shm/allocator` | implemented | Bounded allocator with a compact flat free list for volatile topics (8-byte SPSC entries, 16-byte MPMC sequence ring, no block-header write on publish), a contiguous flat SPSC generation array (MPMC keeps per-block headers to avoid false sharing), direct single-block handoff without a claim store, batch alloc/release, refcount + generation use-after-free guard, optional statistics counters |
+| `ipc/shm/ring` | implemented | Bounded Vyukov MPMC ring with 64-byte slots, inline payloads up to 32 B, reservation-based batch push/pop, a CAS-free SPSC fast path, and a compact cached SPSC mode that packs two handles per slot |
+| `ipc/shm/topic` | partial | loan/publish/take/release, direct single-block handoff (`spsc` + one block), compact cached SPSC ring (two handles per slot when no timestamp is consumed), inline small-message path, batch publish/take/release, overflow policies, keep-last depth, best-effort degradation, timeout/deadline take with Linux futex and macOS ulock cross-process wakeup, local eventfd/pipe wakeup, waiter-counted wake syscalls, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting, fan-out membership epochs, in-flight detach guards and persisted per-subscriber overflow; cross-process eventfd passing and zio adapter deferred |
 | `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, split-record reassembly, socket timeouts, QoS propagation and descriptor-leak resistance |
 | `ipc/wakeup` | implemented | eventfd/pipe adapter with signal/drain/poll for same-process event loops; cross-process fd passing deferred |
 | `ipc/event` | partial | Event IDs, notifier/listener and wait-set with Linux futex and macOS Darwin ulock cross-process wakeups; same-process wait-sets poll eventfd/pipe, shared wait-sets use bounded wait slices; cross-process eventfd passing deferred |
-| `core/participant` | partial | Local topic ownership, broker/filesystem-registry `createOrOpenTopic`, heartbeat and deinit/destroy unregister; no cross-process participant registry |
-| `core/endpoint` | scaffolded | Endpoint descriptor and reader/writer classification only; not wired into the participant lifecycle |
-| `core/service` | partial | Canonical service/method/config descriptors shared by `commz.rpc`; local transport lives in `rpc/local.zig` |
-| `core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, automatic publish liveliness + manual heartbeat/lease expiry; no background liveliness timers |
+| `local/participant` | partial | Local topic ownership, broker/filesystem-registry `createOrOpenTopic`, heartbeat and deinit/destroy unregister; no cross-process participant registry |
+| `ipc/core/endpoint` | scaffolded | Endpoint descriptor and reader/writer classification only; not wired into the participant lifecycle |
+| `ipc/core/service` | partial | Canonical service/method/config descriptors shared by `commz.rpc`; local transport lives in `rpc/local.zig` |
+| `ipc/core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, automatic publish liveliness + manual heartbeat/lease expiry; no background liveliness timers |
 | `discovery/local` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, durable metadata snapshots, daemonless filesystem registry listing; broker descriptor persistence absent |
-| `rpc` | partial | Local request/reply, deadline, spin-wait, zero-copy request loan and reply view, direct reply loan (`loanFinal`), fan-out reply topic for multiple clients, raw/Cap'n Proto/FlatBuffers payload validation; streaming/cancel/capability and protobuf/Parquet/Arrow/gRPC deferred |
+| `rpc` | partial | Local request/reply, deadline, spin-wait, zero-copy request loan and reply view, direct reply loan (`loanFinal`), fan-out reply topic for multiple clients, raw/Cap'n Proto payload validation; FlatBuffers and streaming/cancel/capability/protobuf/Parquet/Arrow/gRPC deferred |
 | `device` | partial | DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, NVML GPU probe; NCCL/NVSHMEM/GPUDirect deferred |
+| `dds` | partial | `packages/ddsz` RTPS/DDS with ROS 2 interop; same-host user data can use a `packages/ipc` shared-memory fast path |
+| `ros2` | implemented | `packages/ros2-client`: context/node, typed pub/sub, services, actions, parameters, graph discovery, `/clock`, rosout, `.msg` codegen |
+| `middleware` | partial | Backend-selecting `Middleware` facade over local IPC, DDS and ROS 2 with raw and ddsz-CDR typed topics |
 
 ### Deferred modules
 
@@ -100,7 +124,7 @@ These modules are retained for later work but are not in `src/root.zig`, not in
 | Module | Status | Notes |
 | --- | --- | --- |
 | `transport` | deferred | TCP, TLS, HTTP/2 h2c, HTTP/3 over QUIC, WebTransport adapters over `netz` + `vort` + `vail` |
-| `rpc/advanced` | deferred | streaming, cancel, capability, pipelining, gRPC, protobuf/Parquet/Arrow codecs |
+| `rpc/advanced` | deferred | streaming, cancel, capability, pipelining, gRPC, FlatBuffers/protobuf/Parquet/Arrow codecs |
 | `discovery/network` | deferred | mDNS, SSDP, UDP gossip |
 | `ros` | deferred | Optional `r2z` ByteMultiArray, Trigger-service and Fibonacci-action bridges |
 | `zenoh` | deferred | Local key-expression adapter subset |

@@ -11,6 +11,8 @@
         .vail = .{
             .path = "../../../vail",
         },
+        .ipc = .{ .path = "../ipc" },
+        .discovery = .{ .path = "../discovery" },
     },
     .paths = .{
         "build.zig",

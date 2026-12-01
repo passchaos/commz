@@ -345,6 +345,42 @@ pub const LocalReader = struct {
         return @import("reader/ranks.zig").calculate(self.queue.items, self.queue_head, index, self.unkeyed_queued, &self.instance_generation);
     }
 
+    /// Enqueue a sample delivered through the same-host IPC fast path.
+    /// `payload` is copied into the reader arena.
+    pub fn enqueueLocal(
+        self: *LocalReader,
+        payload: []const u8,
+        sn: types.SequenceNumber,
+        writer_guid: types.Guid,
+        timestamp: types.Timestamp,
+        related_identity: ?types.SampleIdentity,
+    ) !void {
+        const participant = self.participant;
+        participant.mutex.lock();
+        defer participant.mutex.unlock();
+        if (!self.isEnabled()) return;
+        self.maybePurgeExpiredLocked(null);
+        const offset = self.arena.items.len;
+        try self.arena.appendSlice(participant.gpa, payload);
+        errdefer self.arena.items.len = offset;
+        const view_new = !self.unkeyed_seen;
+        self.unkeyed_seen = true;
+        try self.queue.append(participant.gpa, .{
+            .offset = offset,
+            .len = payload.len,
+            .sn = sn,
+            .writer_guid = writer_guid,
+            .timestamp = timestamp,
+            .view_new = view_new,
+            .related_identity = related_identity,
+        });
+        self.noteQueued(null);
+        self.publishQueueStateLocked();
+        if (self.data_fd >= 0 and self.waiters > self.spinning_waiters.load(.acquire)) {
+            self.wake_pending = true;
+        }
+    }
+
     pub fn noteQueued(self: *LocalReader, key: ?[16]u8) void {
         if (key) |k| {
             const gop = self.instance_counts.getOrPut(self.participant.gpa, k) catch return;

@@ -14935,3 +14935,58 @@ test "FastDDS participant profiles configure discovery and data exchange" {
     // payload aligned; a 7-byte payload would arrive with its padding byte.
     try std.testing.expectEqualStrings("profile!", got.payload);
 }
+
+test "local IPC accelerates same-host user data" {
+    const allocator = std.testing.allocator;
+    const dir = try std.fmt.allocPrint(allocator, "/tmp/ddsz-local-{d}", .{std.os.linux.getpid()});
+    defer allocator.free(dir);
+
+    var p1 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 148,
+        .name = "local-ipc-writer",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+    });
+    defer p1.deinit();
+    var p2 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 148,
+        .name = "local-ipc-reader",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+    });
+    defer p2.deinit();
+
+    try pumpUntilDiscovered(&p1, &p2, 3000);
+
+    const writer = try p1.createWriter("ddsz/local-ipc", "TestSample", .{
+        .qos = .{ .reliability = .{ .kind = .reliable } },
+    });
+    const reader = try p2.createReader("ddsz/local-ipc", "TestSample", .{
+        .qos = .{ .reliability = .{ .kind = .reliable } },
+    });
+    try pumpUntilMatched(writer, reader, &p1, &p2, 3000);
+
+    const payload = try makePayload(allocator, 0x5A5A1234);
+    defer allocator.free(payload);
+    try writer.write(payload);
+
+    const deadline = types.monotonicNanos() + 3 * std.time.ns_per_s;
+    var received: ?ddsz.dds.participant.ReceivedSample = null;
+    while (types.monotonicNanos() < deadline and received == null) {
+        try p1.step(5);
+        try p2.step(5);
+        received = reader.take(allocator);
+    }
+    try std.testing.expect(received != null);
+    defer allocator.free(received.?.payload);
+    try std.testing.expectEqual(@as(u32, 0x5A5A1234), try decodePayload(allocator, received.?.payload));
+
+    try std.testing.expect(p1.local_bus != null);
+    try std.testing.expect(p2.local_bus != null);
+    try std.testing.expect(p1.local_bus.?.published > 0);
+    try std.testing.expect(p2.local_bus.?.received > 0);
+}

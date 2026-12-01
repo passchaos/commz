@@ -3,7 +3,7 @@
 //! handle in a freshly initialized CUDA context, and verifies the bytes.
 
 const std = @import("std");
-const commz = @import("commz");
+const device = @import("device");
 
 pub fn main() !void {
     const handle_hex_ptr = std.c.getenv("COMMZ_CUDA_HANDLE_HEX") orelse return error.MissingHandle;
@@ -12,7 +12,7 @@ pub fn main() !void {
     const expected_hex = std.mem.span(expected_hex_ptr);
     if (handle_hex.len != 128 or expected_hex.len != 8) return error.InvalidEnvironment;
 
-    var handle: commz.device.cuda_ipc.Handle = undefined;
+    var handle: device.cuda_ipc.Handle = undefined;
     for (0..64) |index| {
         handle.bytes[index] = try std.fmt.parseInt(u8, handle_hex[2 * index .. 2 * index + 2], 16);
     }
@@ -22,7 +22,7 @@ pub fn main() !void {
         expected[index] = try std.fmt.parseInt(u8, expected_hex[2 * index .. 2 * index + 2], 16);
     }
 
-    var cuda = commz.device.cuda_ipc.Cuda.init() catch return error.CudaUnavailable;
+    var cuda = device.cuda_ipc.Cuda.init() catch return error.CudaUnavailable;
     defer cuda.deinit();
     try cuda.selectDevice(0);
 

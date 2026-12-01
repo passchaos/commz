@@ -1,0 +1,15 @@
+.{
+    .name = .discovery,
+    .version = "0.1.0",
+    .minimum_zig_version = "0.16.0",
+    .fingerprint = 0x54380c2fa1465878,
+    .dependencies = .{
+        .ipc = .{ .path = "../ipc" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "README.md",
+    },
+}

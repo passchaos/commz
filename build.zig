@@ -22,10 +22,11 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
-    const fbz_dep = b.dependency("fbz", .{
-        .target = target,
-        .optimize = optimize,
-    });
+    const ipc_dep = b.dependency("ipc", .{ .target = target, .optimize = optimize });
+    const discovery_dep = b.dependency("discovery", .{ .target = target, .optimize = optimize });
+    const device_dep = b.dependency("device", .{ .target = target, .optimize = optimize });
+    const ddsz_dep = b.dependency("ddsz", .{ .target = target, .optimize = optimize });
+    const ros2_dep = b.dependency("ros2_client", .{ .target = target, .optimize = optimize });
 
     const commz = b.addModule("commz", .{
         .root_source_file = b.path("src/root.zig"),
@@ -34,7 +35,11 @@ pub fn build(b: *std.Build) void {
         .link_libc = true,
         .imports = &.{
             .{ .name = "cpz", .module = cpz_dep.module("cpz") },
-            .{ .name = "fbz", .module = fbz_dep.module("fbz") },
+            .{ .name = "ipc", .module = ipc_dep.module("ipc") },
+            .{ .name = "discovery", .module = discovery_dep.module("discovery") },
+            .{ .name = "device", .module = device_dep.module("device") },
+            .{ .name = "ddsz", .module = ddsz_dep.module("ddsz") },
+            .{ .name = "ros2_client", .module = ros2_dep.module("ros2_client") },
         },
     });
 
@@ -55,7 +60,11 @@ pub fn build(b: *std.Build) void {
             .link_libc = true,
             .imports = &.{
                 .{ .name = "cpz", .module = cpz_dep.module("cpz") },
-                .{ .name = "fbz", .module = fbz_dep.module("fbz") },
+                .{ .name = "ipc", .module = ipc_dep.module("ipc") },
+                .{ .name = "discovery", .module = discovery_dep.module("discovery") },
+                .{ .name = "device", .module = device_dep.module("device") },
+                .{ .name = "ddsz", .module = ddsz_dep.module("ddsz") },
+                .{ .name = "ros2_client", .module = ros2_dep.module("ros2_client") },
             },
         }),
     });
@@ -75,24 +84,6 @@ pub fn build(b: *std.Build) void {
         }),
     });
     const run_integration_tests = b.addRunArtifact(integration_tests);
-
-    const cuda_helper = b.addExecutable(.{
-        .name = "commz-cuda-ipc-child",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("examples/cuda_ipc_child.zig"),
-            .target = target,
-            .optimize = optimize,
-            .imports = &.{
-                .{ .name = "commz", .module = commz },
-            },
-        }),
-    });
-    const install_cuda_helper = b.addInstallArtifact(cuda_helper, .{});
-    b.getInstallStep().dependOn(&install_cuda_helper.step);
-    // Unit tests only need the CUDA helper binary, not the library, demo,
-    // benchmark or CLI; depend on the narrow install step.
-    run_unit_tests.step.dependOn(&install_cuda_helper.step);
-    run_unit_tests.setEnvironmentVariable("COMMZ_CUDA_IPC_HELPER", b.pathJoin(&.{ b.install_prefix, "bin", "commz-cuda-ipc-child" }));
 
     const cpzc = cpz_dep.artifact("cpzc");
     const run_cpzc = b.addRunArtifact(cpzc);
@@ -121,36 +112,8 @@ pub fn build(b: *std.Build) void {
     });
     const run_rpc_capnp_tests = b.addRunArtifact(rpc_capnp_tests);
 
-    const fbzc = fbz_dep.artifact("fbzc");
-    const run_fbzc = b.addRunArtifact(fbzc);
-    run_fbzc.addFileArg(b.path("schemas/ping.fbs"));
-    const ping_fbs = b.createModule(.{
-        .root_source_file = run_fbzc.captureStdOut(.{ .basename = "ping.fbs.zig" }),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{
-            .{ .name = "fbz", .module = fbz_dep.module("fbz") },
-        },
-    });
-    const rpc_flatbuffers_tests = b.addTest(.{
-        .name = "commz-rpc-flatbuffers-tests",
-        .root_module = b.createModule(.{
-            .root_source_file = b.path("test/rpc_flatbuffers.zig"),
-            .target = target,
-            .optimize = optimize,
-            .link_libc = true,
-            .imports = &.{
-                .{ .name = "commz", .module = commz },
-                .{ .name = "fbz", .module = fbz_dep.module("fbz") },
-                .{ .name = "ping_fbs", .module = ping_fbs },
-            },
-        }),
-    });
-    const run_rpc_flatbuffers_tests = b.addRunArtifact(rpc_flatbuffers_tests);
-
     const test_step = b.step("test", "Run commz unit and integration tests");
     test_step.dependOn(&run_rpc_capnp_tests.step);
-    test_step.dependOn(&run_rpc_flatbuffers_tests.step);
     test_step.dependOn(&run_unit_tests.step);
     test_step.dependOn(&run_integration_tests.step);
 
@@ -183,10 +146,6 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = .ReleaseFast,
         });
-        const bench_fbz_dep = b.dependency("fbz", .{
-            .target = target,
-            .optimize = .ReleaseFast,
-        });
         break :blk b.addModule("commz-bench", .{
             .root_source_file = b.path("src/root.zig"),
             .target = target,
@@ -194,7 +153,11 @@ pub fn build(b: *std.Build) void {
             .link_libc = true,
             .imports = &.{
                 .{ .name = "cpz", .module = bench_cpz_dep.module("cpz") },
-                .{ .name = "fbz", .module = bench_fbz_dep.module("fbz") },
+                .{ .name = "ipc", .module = ipc_dep.module("ipc") },
+                .{ .name = "discovery", .module = discovery_dep.module("discovery") },
+                .{ .name = "device", .module = device_dep.module("device") },
+                .{ .name = "ddsz", .module = ddsz_dep.module("ddsz") },
+                .{ .name = "ros2_client", .module = ros2_dep.module("ros2_client") },
             },
         });
     };

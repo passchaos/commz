@@ -8,7 +8,11 @@
         // pbz, boltha, mcap, r2z, zio) belongs to deferred modules and is
         // intentionally absent from the default build.
         .cpz = .{ .path = "../cpz" },
-        .fbz = .{ .path = "../fbz" },
+        .ipc = .{ .path = "packages/ipc" },
+        .discovery = .{ .path = "packages/discovery" },
+        .device = .{ .path = "packages/device" },
+        .ddsz = .{ .path = "packages/ddsz" },
+        .ros2_client = .{ .path = "packages/ros2-client" },
     },
     .paths = .{
         "build.zig",
