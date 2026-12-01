@@ -41,8 +41,9 @@ RTPS. Both ends must enable the option and share the IPC registry directory
   and stops with `stop()`; applications that drive `step` themselves do not
   need it.
 - `writeBatch` packs the whole batch into batch envelopes, so one IPC loan and
-  ring push covers many samples. Shared memory now wins for every measured
-  batch size (64 B: 9.6M vs 4.15M samples/s; 4 KiB: 3.97M vs 991k; see
+  ring push covers many samples, and the reader queues each envelope under one
+  participant lock. Shared memory now wins for every measured batch size
+  (64 B: 11.95M vs 4.15M samples/s; 4 KiB: 4.28M vs 991k; see
   `bench/RESULTS.md`).
 
 ## Status

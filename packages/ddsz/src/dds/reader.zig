@@ -30,6 +30,15 @@ const notifyReaderStatus = participant_mod.notifyReaderStatus;
 const application_poll_mod = @import("reader/application_poll.zig");
 const reactor_loop_mod = @import("reactor_loop.zig");
 
+/// One sample handed to `enqueueLocalBatch` from the shared-memory fast path.
+pub const LocalSample = struct {
+    payload: []const u8,
+    sn: types.SequenceNumber,
+    writer_guid: types.Guid,
+    timestamp: types.Timestamp,
+    related_identity: ?types.SampleIdentity,
+};
+
 pub const InstanceOwner = struct {
     writer: types.Guid,
     strength: i32,
@@ -355,33 +364,54 @@ pub const LocalReader = struct {
         timestamp: types.Timestamp,
         related_identity: ?types.SampleIdentity,
     ) !void {
-        const participant = self.participant;
-        participant.mutex.lock();
-        defer participant.mutex.unlock();
-        if (!self.isEnabled()) return;
-        // Reliable writers keep an RTPS receive window; reuse it so a sample
-        // that also arrived over UDP is not delivered twice.
-        if (!participant.noteLocalSampleLocked(writer_guid, sn)) return;
-        self.maybePurgeExpiredLocked(null);
-        const offset = self.arena.items.len;
-        try self.arena.appendSlice(participant.gpa, payload);
-        errdefer self.arena.items.len = offset;
-        const view_new = !self.unkeyed_seen;
-        self.unkeyed_seen = true;
-        try self.queue.append(participant.gpa, .{
-            .offset = offset,
-            .len = payload.len,
+        const one = [_]LocalSample{.{
+            .payload = payload,
             .sn = sn,
             .writer_guid = writer_guid,
             .timestamp = timestamp,
-            .view_new = view_new,
             .related_identity = related_identity,
-        });
-        self.noteQueued(null);
+        }};
+        _ = self.enqueueLocalBatch(&one);
+    }
+
+    /// Queue several local samples with one participant lock. Returns the
+    /// number queued; reliable duplicates are skipped individually.
+    pub fn enqueueLocalBatch(self: *LocalReader, samples: []const LocalSample) usize {
+        const participant = self.participant;
+        participant.mutex.lock();
+        defer participant.mutex.unlock();
+        if (!self.isEnabled()) return 0;
+        self.maybePurgeExpiredLocked(null);
+        var queued: usize = 0;
+        for (samples) |sample| {
+            // Reliable writers keep an RTPS receive window; reuse it so a
+            // sample that also arrived over UDP is not delivered twice.
+            if (!participant.noteLocalSampleLocked(sample.writer_guid, sample.sn)) continue;
+            const offset = self.arena.items.len;
+            self.arena.appendSlice(participant.gpa, sample.payload) catch break;
+            const view_new = !self.unkeyed_seen;
+            self.unkeyed_seen = true;
+            self.queue.append(participant.gpa, .{
+                .offset = offset,
+                .len = sample.payload.len,
+                .sn = sample.sn,
+                .writer_guid = sample.writer_guid,
+                .timestamp = sample.timestamp,
+                .view_new = view_new,
+                .related_identity = sample.related_identity,
+            }) catch {
+                self.arena.items.len = offset;
+                break;
+            };
+            self.noteQueued(null);
+            queued += 1;
+        }
+        if (queued == 0) return 0;
         self.publishQueueStateLocked();
         if (self.data_fd >= 0 and self.waiters > self.spinning_waiters.load(.acquire)) {
             self.wake_pending = true;
         }
+        return queued;
     }
 
     pub fn noteQueued(self: *LocalReader, key: ?[16]u8) void {

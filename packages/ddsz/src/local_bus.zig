@@ -556,6 +556,10 @@ pub const Bus = struct {
         var offset = batch_header_len + inline_len;
         var index: u32 = 0;
         var delivered = false;
+        // Queue in chunks so a large envelope takes one participant lock per
+        // chunk instead of one per sample.
+        var chunk: [64]reader_mod.LocalSample = undefined;
+        var pending: usize = 0;
         while (index < header.count) : (index += 1) {
             if (offset + 4 > payload.len) break;
             const record_len: usize = readU32(payload, offset);
@@ -563,10 +567,25 @@ pub const Bus = struct {
             if (offset + record_len > payload.len) break;
             const record = payload[offset .. offset + record_len];
             offset += record_len;
-            const sn = types.SequenceNumber.fromI64(header.first_sn.toI64() + @as(i64, @intCast(index)));
-            reader.enqueueLocal(record, sn, header.writer_guid, header.timestamp, related) catch continue;
-            self.received += 1;
-            delivered = true;
+            chunk[pending] = .{
+                .payload = record,
+                .sn = types.SequenceNumber.fromI64(header.first_sn.toI64() + @as(i64, @intCast(index))),
+                .writer_guid = header.writer_guid,
+                .timestamp = header.timestamp,
+                .related_identity = related,
+            };
+            pending += 1;
+            if (pending == chunk.len) {
+                const queued = reader.enqueueLocalBatch(chunk[0..pending]);
+                if (queued != 0) delivered = true;
+                self.received += queued;
+                pending = 0;
+            }
+        }
+        if (pending != 0) {
+            const queued = reader.enqueueLocalBatch(chunk[0..pending]);
+            if (queued != 0) delivered = true;
+            self.received += queued;
         }
         return delivered;
     }

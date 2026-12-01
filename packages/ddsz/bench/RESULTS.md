@@ -1273,9 +1273,9 @@ the participant eventfd. The wake thread starts with `start()` and stops with
 `stop()`; step-driven consumers do not need it.
 
 Threaded throughput with the wake thread and packed batches (`throughput`,
-`writeBatch`, 3 s): 64 B batch-32 measured 5.11M samples/s over UDP and 6.39M
-samples/s over shared memory (1.25x); 4 KiB batch-32 measured 1.25M over UDP
-and 3.28M over shared memory (2.6x).
+`writeBatch`, 3 s): 64 B batch-32 measured 5.11M samples/s over UDP and 14.24M
+samples/s over shared memory (2.8x); 4 KiB batch-32 measured 1.25M over UDP
+and 4.40M over shared memory (3.5x).
 
 Single-write throughput (`throughput-stepped`, both participants stepped by the
 caller, single `write` calls, 2 s):
@@ -1295,13 +1295,14 @@ again by the reader:
 
 | Payload | UDP | Shared memory | Speedup |
 | --- | --- | --- | --- |
-| 64 B | 4.15M samples/s, 253 MiB/s | **9.60M samples/s, 586 MiB/s** | 2.3x |
-| 1 KiB | 2.39M samples/s, 2330 MiB/s | **8.04M samples/s, 7852 MiB/s** | 3.4x |
-| 4 KiB | 991k samples/s, 3872 MiB/s | **3.97M samples/s, 15494 MiB/s** | 4.0x |
-| 64 KiB | 36.9k samples/s, 2304 MiB/s | **202k samples/s, 12636 MiB/s** | 5.5x |
+| 64 B | 4.15M samples/s, 253 MiB/s | **11.95M samples/s, 729 MiB/s** | 2.9x |
+| 1 KiB | 2.39M samples/s, 2330 MiB/s | **8.62M samples/s, 8414 MiB/s** | 3.6x |
+| 4 KiB | 991k samples/s, 3872 MiB/s | **4.28M samples/s, 16711 MiB/s** | 4.3x |
+| 64 KiB | 36.9k samples/s, 2304 MiB/s | **215k samples/s, 13447 MiB/s** | 5.8x |
 
 Batch envelopes carry a shared writer GUID/timestamp/inline QoS and a record
-per sample, so 64 B batches now beat the batched UDP path as well. The IPC ring
+per sample; the reader queues each envelope in chunks under one participant
+lock. 64 B batches now beat the batched UDP path as well. The IPC ring
 is a transport buffer: its depth is capped at 2048 slots and the whole topic
 data area is capped by `local_ipc_block_budget` (default 64 MiB), so a deep DDS
 history does not create a huge mapping. Writers created without XTypes
