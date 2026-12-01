@@ -9,7 +9,16 @@ Implemented:
 
 - `Context` (domain participant, `ROS_DOMAIN_ID` helper), `Node` names and
   namespaces;
-- typed `Publisher`/`Subscription` over ddsz's typed CDR path;
+- typed `Publisher`/`Subscription` over ddsz's typed CDR path, plus
+  `takeWithInfo` / `takeAllocWithInfo` returning `MessageInfo` (source
+  timestamp, sequence number, publisher GID, related request id);
+- typed service `Client`/`Server` with the three ROS 2 wire mappings:
+  `enhanced` (Fast DDS, bare body plus `related_sample_identity`), `cyclone`
+  (CycloneDDS `{guid, seq}` header) and `basic` (DDS-RPC headers); servers
+  default to `auto` mapping detection;
+- local graph introspection: `Context.nodeNames`, `Context.topics`,
+  `Node.publisherCount` / `subscriptionCount`, merging local endpoints with
+  remote SEDP discoveries;
 - ROS 2 QoS profiles (default, sensor data, services, rosout) mapped to ddsz
   QoS;
 - ROS 2 topic/service name mangling (`rt/`, `rq/`, `rr/`) and type-name
@@ -18,13 +27,20 @@ Implemented:
 - builtin `builtin_interfaces`, `std_msgs/Header`, `std_msgs/String` and
   `rcl_interfaces/Log` messages.
 
-Verified against ROS 2 Humble `ros2 topic pub` / `ros2 topic echo` with
-`rmw_cyclonedds_cpp` (see `examples/talker.zig` and `examples/listener.zig`).
+Verified against ROS 2 Humble:
 
-Next: services, actions, parameters, graph introspection (`ros2 node/topic
-list`) and `/clock` simulation.
+- `ros2 topic pub` / `ros2 topic echo` with `rmw_cyclonedds_cpp`
+  (`examples/talker.zig`, `examples/listener.zig`);
+- `ros2 service call /add_two_ints` against `examples/add_two_ints_server.zig`
+  with both `rmw_cyclonedds_cpp` and `rmw_fastrtps_cpp`;
+- `examples/add_two_ints_client.zig` against an `rclpy` service server with
+  both `rmw_cyclonedds_cpp` (cyclone mapping) and `rmw_fastrtps_cpp` (enhanced
+  mapping).
 
-## Example
+Next: actions, parameters, `/clock` simulation and `ros_discovery_info`
+based remote node names.
+
+## Pub/sub example
 
 ```zig
 const ros2 = @import("ros2_client");
@@ -50,11 +66,45 @@ defer publisher.deinit();
 try publisher.publish(.{ .data = .{ .value = "hello" } });
 ```
 
+## Service example
+
+```zig
+const AddTwoInts = ros2.ServiceTypeName{
+    .package = "example_interfaces",
+    .name = "AddTwoInts",
+};
+
+const Request = struct { a: i64 = 0, b: i64 = 0 };
+const Response = struct { sum: i64 = 0 };
+
+var server = try node.createServer(Request, Response, "/add_two_ints", AddTwoInts, .{});
+defer server.deinit();
+
+// Serve one request with a 1s poll timeout.
+_ = try server.serve(1000, null, struct {
+    fn handle(_: ?*anyopaque, request: *const Request) Response {
+        return .{ .sum = request.a + request.b };
+    }
+}.handle);
+```
+
+```zig
+var client = try node.createClient(
+    Request,
+    Response,
+    "/add_two_ints",
+    AddTwoInts,
+    .{ .mapping = .cyclone }, // use .enhanced for Fast DDS
+);
+defer client.deinit();
+const response = try client.call(.{ .a = 2, .b = 3 }, 5000);
+```
+
 ## Build and test
 
 ```sh
 zig build
-zig build test
+zig build test          # unit tests plus two-context integration tests
 zig build -Doptimize=ReleaseFast
 ```
 
@@ -66,8 +116,13 @@ resolve to `packages/ddsz`, `packages/vail` and `packages/vort`.
 - Topics map to DDS `rt/<name>`; services use `rq/<service>Request` and
   `rr/<service>Reply` with the `pkg::srv::dds_::Srv_Request_/Response_` types.
 - The adapter uses ddsz's typed CDR (XCDR1) path; the wire payload matches the
-  ROS 2 `std_msgs/msg/String` layout.
+  ROS 2 message layouts.
+- `ServiceMapping.enhanced` is the Fast DDS / RMW enhanced mapping;
+  `ServiceMapping.cyclone` is the CycloneDDS mapping. Servers default to
+  `auto`, which detects enhanced versus cyclone per request. DDS-RPC `basic`
+  must be selected explicitly on both ends.
 - CycloneDDS 0.10.5 currently logs
   `Invalid PublicationBuiltinTopicData (vendor 90.90): invalid qos/parameters`
-  when it sees a ddsz publication, although data delivery works. ROS graph
-  visibility under `rmw_cyclonedds_cpp` is still being investigated.
+  when it sees a ddsz publication, although data delivery and service calls
+  work. ROS graph visibility of remote nodes still needs `ros_discovery_info`;
+  local nodes and topics are reported by `Context.nodeNames` / `topics`.

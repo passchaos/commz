@@ -125,6 +125,20 @@ pub fn serviceResponseTypeName(allocator: std.mem.Allocator, package: []const u8
     return std.fmt.allocPrint(allocator, "{s}::srv::dds_::{s}_Response_", .{ package, name });
 }
 
+/// A ROS 2 service type, split into package and type name.
+pub const ServiceTypeName = struct {
+    package: []const u8,
+    name: []const u8,
+
+    pub fn requestTypeName(self: ServiceTypeName, allocator: std.mem.Allocator) ![]u8 {
+        return serviceRequestTypeName(allocator, self.package, self.name);
+    }
+
+    pub fn responseTypeName(self: ServiceTypeName, allocator: std.mem.Allocator) ![]u8 {
+        return serviceResponseTypeName(allocator, self.package, self.name);
+    }
+};
+
 test "node names validate and format" {
     const node = try NodeName.init("/robot", "sensors");
     const fqn = try node.fullyQualifiedName(std.testing.allocator);

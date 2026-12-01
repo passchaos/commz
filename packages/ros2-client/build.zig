@@ -21,10 +21,20 @@ pub fn build(b: *std.Build) void {
 
     const tests = b.addTest(.{ .root_module = mod });
     const run_tests = b.addRunArtifact(tests);
-    const test_step = b.step("test", "Run unit tests");
+    const test_step = b.step("test", "Run unit and integration tests");
     test_step.dependOn(&run_tests.step);
 
-    const examples = [_][]const u8{ "talker", "listener" };
+    const integration_mod = b.createModule(.{
+        .root_source_file = b.path("tests/integration.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    integration_mod.addImport("ros2_client", mod);
+    const integration_tests = b.addTest(.{ .root_module = integration_mod });
+    const run_integration = b.addRunArtifact(integration_tests);
+    test_step.dependOn(&run_integration.step);
+
+    const examples = [_][]const u8{ "talker", "listener", "add_two_ints_server", "add_two_ints_client" };
     for (examples) |name| {
         const example_mod = b.createModule(.{
             .root_source_file = b.path(b.fmt("examples/{s}.zig", .{name})),

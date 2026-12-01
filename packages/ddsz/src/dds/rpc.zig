@@ -395,27 +395,64 @@ pub const Ros2Header = struct {
     seq: i64,
 };
 
-fn randomU64() u64 {
-    var seed: [8]u8 = undefined;
-    _ = std.os.linux.getrandom(&seed, seed.len, 0);
-    return std.mem.readInt(u64, &seed, .little);
+/// Identity of one service request, independent of the wire mapping.
+///
+/// `identity` is the request writer's full RTPS SampleIdentity. For the
+/// CycloneDDS mapping only the lower eight GUID bytes travel in the service
+/// header, so `cyclone_guid` records that value; the full GUID is reassembled
+/// from the incoming sample when the request is received.
+pub const RequestId = struct {
+    identity: types.SampleIdentity,
+    cyclone_guid: ?u64 = null,
+
+    pub fn eql(a: RequestId, b: RequestId) bool {
+        if (a.cyclone_guid != null or b.cyclone_guid != null) {
+            if (a.cyclone_guid == null or b.cyclone_guid == null) return false;
+            return a.cyclone_guid.? == b.cyclone_guid.? and
+                a.identity.sequence_number.eql(b.identity.sequence_number);
+        }
+        return a.identity.eql(b.identity);
+    }
+
+    pub fn sequenceNumber(self: RequestId) i64 {
+        return self.identity.sequence_number.toI64();
+    }
+
+    pub fn writerGuid(self: RequestId) types.Guid {
+        return self.identity.writer_guid;
+    }
+};
+
+pub fn cycloneRequestId(writer_guid: types.Guid, header: Ros2Header) RequestId {
+    // CycloneDDS carries only the lower eight GUID bytes in its header; the
+    // upper eight come from the request writer's actual GUID (the incoming
+    // sample on the server, local state on the client).
+    var bytes = writer_guid.toBytes();
+    std.mem.writeInt(u64, bytes[8..16], header.guid, .little);
+    return .{
+        .identity = .{
+            .writer_guid = types.Guid.fromBytes(bytes),
+            .sequence_number = types.SequenceNumber.fromI64(header.seq),
+        },
+        .cyclone_guid = header.guid,
+    };
 }
 
-fn ros2WriterOptions(options: Ros2Options) participant_mod.WriterOptions {
+pub fn ros2WriterOptions(options: Ros2Options) participant_mod.WriterOptions {
     return .{ .qos = .{
         .reliability = .{ .kind = options.reliability },
         .history = .{ .kind = .keep_last, .depth = options.history_depth },
     } };
 }
 
-fn ros2ReaderOptions(options: Ros2Options) participant_mod.ReaderOptions {
+pub fn ros2ReaderOptions(options: Ros2Options) participant_mod.ReaderOptions {
     return .{ .qos = .{
         .reliability = .{ .kind = options.reliability },
         .history = .{ .kind = .keep_last, .depth = options.history_depth },
     } };
 }
 
-fn encodePlain(gpa: std.mem.Allocator, value: anytype) ![]u8 {
+pub fn encodePlain(gpa: std.mem.Allocator, value: anytype) ![]u8 {
     var buf: std.ArrayList(u8) = .empty;
     errdefer buf.deinit(gpa);
     _ = try cdr.beginEncapsulated(gpa, &buf, .cdr_le);
@@ -424,7 +461,7 @@ fn encodePlain(gpa: std.mem.Allocator, value: anytype) ![]u8 {
     return buf.toOwnedSlice(gpa);
 }
 
-fn encodeWithHeader(gpa: std.mem.Allocator, header: Ros2Header, value: anytype) ![]u8 {
+pub fn encodeWithHeader(gpa: std.mem.Allocator, header: Ros2Header, value: anytype) ![]u8 {
     var buf: std.ArrayList(u8) = .empty;
     errdefer buf.deinit(gpa);
     _ = try cdr.beginEncapsulated(gpa, &buf, .cdr_le);
@@ -435,7 +472,7 @@ fn encodeWithHeader(gpa: std.mem.Allocator, header: Ros2Header, value: anytype) 
     return buf.toOwnedSlice(gpa);
 }
 
-fn ros2Decoder(payload: []const u8) !cdr.Decoder {
+pub fn ros2Decoder(payload: []const u8) !cdr.Decoder {
     const hdr = try cdr.parseEncapsulation(payload);
     if (payload.len < cdr.ENCAPSULATION_SIZE) return error.EndOfBuffer;
     return cdr.Decoder.initWithVersion(
@@ -448,7 +485,7 @@ fn ros2Decoder(payload: []const u8) !cdr.Decoder {
 /// Decode a bare payload and require that it consumes every byte. A
 /// CycloneDDS header-prefixed payload always leaves exactly 16 bytes, because
 /// the bare decoder reads the header as the first body bytes.
-fn decodePlainExact(gpa: std.mem.Allocator, comptime T: type, payload: []const u8) !T {
+pub fn decodePlainExact(gpa: std.mem.Allocator, comptime T: type, payload: []const u8) !T {
     var dec = try ros2Decoder(payload);
     var value = try cdr.decodeAlloc(&dec, T, gpa);
     errdefer cdr.freeDecoded(T, &value, gpa);
@@ -456,7 +493,7 @@ fn decodePlainExact(gpa: std.mem.Allocator, comptime T: type, payload: []const u
     return value;
 }
 
-fn decodeWithHeader(gpa: std.mem.Allocator, comptime T: type, payload: []const u8, header: *Ros2Header) !T {
+pub fn decodeWithHeader(gpa: std.mem.Allocator, comptime T: type, payload: []const u8, header: *Ros2Header) !T {
     var dec = try ros2Decoder(payload);
     header.* = .{ .guid = try dec.readU64(), .seq = try dec.readI64() };
     var value = try cdr.decodeAlloc(&dec, T, gpa);
@@ -473,6 +510,17 @@ fn decodeWithHeader(gpa: std.mem.Allocator, comptime T: type, payload: []const u
 pub fn Ros2Client(comptime Req: type, comptime Rep: type) type {
     return struct {
         const Self = @This();
+
+        /// One received reply together with the request it answers.
+        pub const ReceivedReply = struct {
+            request_id: RequestId,
+            value: Rep,
+
+            pub fn deinit(self: *ReceivedReply, gpa: std.mem.Allocator) void {
+                cdr.freeDecoded(Rep, &self.value, gpa);
+                self.* = undefined;
+            }
+        };
 
         gpa: std.mem.Allocator,
         participant: *Participant,
@@ -498,7 +546,13 @@ pub fn Ros2Client(comptime Req: type, comptime Rep: type) type {
                 .request_writer = request_writer,
                 .reply_reader = reply_reader,
                 .dialect = options.dialect,
-                .client_guid = if (options.dialect == .cyclonedds) randomU64() else 0,
+                // CycloneDDS sends only the lower eight bytes of the request
+                // writer's GUID, so derive the header value from the actual
+                // writer instead of inventing an unrelated client id.
+                .client_guid = if (options.dialect == .cyclonedds)
+                    std.mem.readInt(u64, request_writer.guid.toBytes()[8..16], .little)
+                else
+                    0,
             };
         }
 
@@ -512,46 +566,64 @@ pub fn Ros2Client(comptime Req: type, comptime Rep: type) type {
             return error.Timeout;
         }
 
-        pub fn call(self: *Self, request: Req, timeout_ms: i32) !Rep {
-            const deadline = deadlineFor(timeout_ms);
-            try self.waitForServer(timeout_ms);
+        /// Send one request and return its correlation identity.
+        pub fn sendRequest(self: *Self, request: Req) !RequestId {
             return switch (self.dialect) {
-                .fastdds => self.callFastdds(request, deadline),
-                .cyclonedds => self.callCyclonedds(request, deadline),
+                .fastdds => .{ .identity = try self.sendFastdds(request) },
+                .cyclonedds => try self.sendCyclonedds(request),
             };
         }
 
-        fn callFastdds(self: *Self, request: Req, deadline: i64) !Rep {
+        fn sendFastdds(self: *Self, request: Req) !types.SampleIdentity {
             const payload = try encodePlain(self.gpa, request);
             defer self.gpa.free(payload);
-            const request_id = try self.request_writer.writeWithIdentity(payload);
-            while (types.monotonicNanos() < deadline) {
-                try pump(self.participant);
-                const sample = self.reply_reader.take(self.gpa) orelse continue;
-                defer self.gpa.free(sample.payload);
-                if (!sample.related_sample_identity.eql(request_id)) continue;
-                return decodePlainExact(self.gpa, Rep, sample.payload) catch continue;
-            }
-            return error.Timeout;
+            return try self.request_writer.writeWithIdentity(payload);
         }
 
-        fn callCyclonedds(self: *Self, request: Req, deadline: i64) !Rep {
+        fn sendCyclonedds(self: *Self, request: Req) !RequestId {
             const header: Ros2Header = .{ .guid = self.client_guid, .seq = self.next_seq };
             self.next_seq +%= 1;
             const payload = try encodeWithHeader(self.gpa, header, request);
             defer self.gpa.free(payload);
             try self.request_writer.write(payload);
+            return cycloneRequestId(self.request_writer.guid, header);
+        }
+
+        /// Take one queued reply without waiting. The caller compares
+        /// `reply.request_id` with the identity returned by `sendRequest`.
+        pub fn receiveReply(self: *Self) !?ReceivedReply {
+            const sample = self.reply_reader.take(self.gpa) orelse return null;
+            defer self.gpa.free(sample.payload);
+            return switch (self.dialect) {
+                .fastdds => blk: {
+                    const value = decodePlainExact(self.gpa, Rep, sample.payload) catch return null;
+                    break :blk .{
+                        .request_id = .{ .identity = sample.related_sample_identity },
+                        .value = value,
+                    };
+                },
+                .cyclonedds => blk: {
+                    var header: Ros2Header = undefined;
+                    const value = decodeWithHeader(self.gpa, Rep, sample.payload, &header) catch return null;
+                    break :blk .{
+                        .request_id = cycloneRequestId(self.request_writer.guid, header),
+                        .value = value,
+                    };
+                },
+            };
+        }
+
+        pub fn call(self: *Self, request: Req, timeout_ms: i32) !Rep {
+            const deadline = deadlineFor(timeout_ms);
+            try self.waitForServer(timeout_ms);
+            const request_id = try self.sendRequest(request);
             while (types.monotonicNanos() < deadline) {
                 try pump(self.participant);
-                const sample = self.reply_reader.take(self.gpa) orelse continue;
-                defer self.gpa.free(sample.payload);
-                var reply_header: Ros2Header = undefined;
-                var reply = decodeWithHeader(self.gpa, Rep, sample.payload, &reply_header) catch continue;
-                if (reply_header.guid != header.guid or reply_header.seq != header.seq) {
-                    cdr.freeDecoded(Rep, &reply, self.gpa);
-                    continue;
+                if (try self.receiveReply()) |reply| {
+                    if (reply.request_id.eql(request_id)) return reply.value;
+                    var discarded = reply;
+                    discarded.deinit(self.gpa);
                 }
-                return reply;
             }
             return error.Timeout;
         }
@@ -577,6 +649,18 @@ pub fn Ros2Service(comptime Req: type, comptime Rep: type) type {
         reply_writer: *LocalWriter,
         context: ?*anyopaque,
         handler: Handler,
+
+        /// One received request together with the identity its reply must
+        /// carry.
+        pub const ReceivedRequest = struct {
+            request_id: RequestId,
+            value: Req,
+
+            pub fn deinit(self: *ReceivedRequest, gpa: std.mem.Allocator) void {
+                cdr.freeDecoded(Req, &self.value, gpa);
+                self.* = undefined;
+            }
+        };
 
         pub fn init(
             participant: *Participant,
@@ -604,35 +688,58 @@ pub fn Ros2Service(comptime Req: type, comptime Rep: type) type {
             };
         }
 
-        /// Process at most one request. Returns false on timeout. The request
-        /// dialect is detected from the payload: a bare body is FastDDS, a
-        /// 16-byte `{guid, seq}` prefix is CycloneDDS. The reply uses the
-        /// same mapping.
+        /// Take one queued request without waiting. The request dialect is
+        /// detected from the payload: a bare body is FastDDS, a 16-byte
+        /// `{guid, seq}` prefix is CycloneDDS. The returned request id records
+        /// which mapping to echo when replying.
+        pub fn tryTakeRequest(self: *Self) !?ReceivedRequest {
+            const sample = self.request_reader.take(self.gpa) orelse return null;
+            defer self.gpa.free(sample.payload);
+            if (decodePlainExact(self.gpa, Req, sample.payload)) |value| {
+                return .{
+                    .request_id = .{ .identity = sample.sample_identity },
+                    .value = value,
+                };
+            } else |_| {
+                var header: Ros2Header = undefined;
+                const value = decodeWithHeader(self.gpa, Req, sample.payload, &header) catch return null;
+                return .{
+                    .request_id = cycloneRequestId(sample.writer_guid, header),
+                    .value = value,
+                };
+            }
+        }
+
+        /// Send the reply for `request_id` using the mapping the request used.
+        pub fn sendResponse(self: *Self, request_id: RequestId, response: Rep) !void {
+            if (request_id.cyclone_guid) |guid| {
+                const header: Ros2Header = .{
+                    .guid = guid,
+                    .seq = request_id.sequenceNumber(),
+                };
+                const payload = try encodeWithHeader(self.gpa, header, response);
+                defer self.gpa.free(payload);
+                try self.reply_writer.writeWithParams(payload, .{
+                    .related_sample_identity = request_id.identity,
+                });
+            } else {
+                const payload = try encodePlain(self.gpa, response);
+                defer self.gpa.free(payload);
+                try self.reply_writer.writeWithParams(payload, .{
+                    .related_sample_identity = request_id.identity,
+                });
+            }
+        }
+
+        /// Process at most one request. Returns false on timeout.
         pub fn serve(self: *Self, timeout_ms: i32) !bool {
             const deadline = deadlineFor(timeout_ms);
             while (types.monotonicNanos() < deadline) {
                 try pump(self.participant);
-                const sample = self.request_reader.take(self.gpa) orelse continue;
-                defer self.gpa.free(sample.payload);
-                var request: Req = undefined;
-                var header: ?Ros2Header = null;
-                if (decodePlainExact(self.gpa, Req, sample.payload)) |value| {
-                    request = value;
-                } else |_| {
-                    var parsed: Ros2Header = undefined;
-                    request = decodeWithHeader(self.gpa, Req, sample.payload, &parsed) catch continue;
-                    header = parsed;
-                }
-                defer cdr.freeDecoded(Req, &request, self.gpa);
-                const response = self.handler(self.context, &request);
-                const payload = if (header) |reply_header|
-                    try encodeWithHeader(self.gpa, reply_header, response)
-                else
-                    try encodePlain(self.gpa, response);
-                defer self.gpa.free(payload);
-                try self.reply_writer.writeWithParams(payload, .{
-                    .related_sample_identity = sample.sample_identity,
-                });
+                var request = (try self.tryTakeRequest()) orelse continue;
+                defer request.deinit(self.gpa);
+                const response = self.handler(self.context, &request.value);
+                try self.sendResponse(request.request_id, response);
                 return true;
             }
             return false;
