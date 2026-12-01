@@ -23,6 +23,7 @@ pub const names = @import("names.zig");
 pub const qos = @import("qos.zig");
 pub const time = @import("time.zig");
 pub const msg = @import("msg.zig");
+pub const msg_gen = @import("msg_gen.zig");
 pub const graph = @import("graph.zig");
 pub const message_info = @import("message_info.zig");
 pub const parameters = @import("parameters.zig");

@@ -35,6 +35,9 @@ Implemented:
   operations;
 - `/clock` simulation time: a `rosgraph_msgs/Clock` subscription, `simTime`,
   `pollClock` and `Node.timeNow` honoring the `use_sim_time` parameter;
+- `ros2-msg-gen`: direct ROS 2 `.msg` / `.srv` / `.action` to Zig type
+  generation (`check`, `list`, `generate`), package dependency resolution and
+  ddsz-compatible CDR types, modeled on the Rust `ros-msg-rs` toolchain;
 - single-threaded context mode (`ContextOptions.start_reactor = false`) for
   event loops that drive `Context.step` themselves;
 - ROS 2 QoS profiles (default, sensor data, services, rosout, parameter
@@ -169,6 +172,55 @@ if (try server.receiveGoal()) |goal| {
     // try server.sendResult(request.request_id, ros2.action.GoalStatusEnum.succeeded, result);
 }
 ```
+
+## Generating Zig types from ROS `.msg` / `.srv` / `.action`
+
+`ros2-msg-gen` parses ROS 2 interface definitions directly; no IDL conversion
+step is needed:
+
+```sh
+zig build msg-gen
+
+# Parse and validate a package tree (dependencies resolved from the ROS install)
+./zig-out/bin/ros2-msg-gen check \
+  --interface-dir ~/ros_ws/src \
+  --dependency-dir /opt/ros/humble/share
+
+# List every discovered type
+./zig-out/bin/ros2-msg-gen list \
+  --interface-dir ~/ros_ws/src \
+  --dependency-dir /opt/ros/humble/share
+
+# Generate one Zig file
+./zig-out/bin/ros2-msg-gen generate \
+  --interface-dir ~/ros_ws/src \
+  --dependency-dir /opt/ros/humble/share \
+  --out src/ros_msgs.zig
+```
+
+The interface directory layout is the standard ROS 2 one:
+`<package>/msg/*.msg`, `<package>/srv/*.srv`, `<package>/action/*.action`.
+Dependencies are searched in `--dependency-dir` (for example
+`/opt/ros/humble/share`).
+
+Generated types import `ddsz` and use its CDR-compatible field types:
+
+- `string` → `ddsz.cdr.Str`; `string<=N` → `ddsz.cdr.BoundedStr(N)`
+- `wstring` → `ddsz.cdr.WStr`; `wstring<=N` → `ddsz.cdr.BoundedWStr(N)`
+- `T[]` → `[]const T`; `T[<=N]` → `ddsz.Sequence(T, N)`; `T[N]` → `[N]T`
+- `time` / `duration` → `builtin_interfaces.msg.Time` / `Duration`
+- bare `Header` → `std_msgs.msg.Header`
+
+Each message gets a `<Name>TypeName` constant. Services get
+`<Name>_Request` / `<Name>_Response` plus a marker with `Request`/`Response`
+aliases; actions are expanded into `Goal`, `Result`, `Feedback`, `SendGoal`,
+`GetResult` and `FeedbackMessage` types plus a marker with all aliases.
+Constants and `.msg` field defaults are preserved.
+
+`--allow-unresolved` downgrades references to types defined only in `.idl`
+files to warnings; this is used by `tools/msg_gen/check_ros2_msgs.sh`, which
+checks every standard ROS 2 Humble interface (301 messages, 65 services,
+13 actions, 535 generated message types).
 
 ## Build and test
 
