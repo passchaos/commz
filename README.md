@@ -35,7 +35,7 @@ additional Zig packages keep their own `build.zig`/`build.zig.zon` under
 | Package | Contents |
 | --- | --- |
 | `packages/ddsz` | DDS/RTPS protocol library (UDP/IPv6/TCP/TLS, discovery, XTypes/IDL, DDS-Security, RPC, persistence) with its checked UDP benchmark harness and ROS 2 interop tools |
-| `packages/ros2-client` | ROS 2 client library built on ddsz (context, node, typed pub/sub; services/actions/parameters in progress) |
+| `packages/ros2-client` | ROS 2 client library built on ddsz (context, node, typed pub/sub, services, actions, parameters, graph discovery, `/clock`) |
 
 The package dependency graph is `ros2-client -> ddsz -> vail -> vort`. `vail`
 and `vort` are Project-Z sibling checkouts outside this monorepo (by default

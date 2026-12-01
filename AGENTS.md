@@ -19,7 +19,7 @@
 本仓库是 monorepo。commz 主线仍在仓库根目录；`packages/` 下是独立 package，各自保留 `build.zig`/`build.zig.zon`：
 
 - `packages/ddsz`：DDS/RTPS 协议库与 checked benchmark（UDP/IPv6/TCP/TLS、发现、XTypes/IDL、DDS-Security、RPC、持久化）。
-- `packages/ros2-client`：基于 ddsz 的 ROS 2 客户端（context/node/typed pub-sub；service/action/parameter 进行中）。
+- `packages/ros2-client`：基于 ddsz 的 ROS 2 客户端（context/node/typed pub-sub、service、action、parameter、graph discovery、`/clock`）。
 
 `vail`/`vort` 不放入本 monorepo；ddsz 通过 `../../../vail` 引用 Project-Z 的同级 checkout，vail 自己的 `../vort` 再解析到同级 `vort`。包依赖：`ros2-client -> ddsz -> ../../../vail -> ../vort`。包内验证：
 
