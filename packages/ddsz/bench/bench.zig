@@ -7,6 +7,8 @@
 //!
 //! Both endpoints run in this process and communicate over UDP loopback, which
 //! is the same transport path used between processes (no shared memory).
+//! Set `DDSZ_BENCH_LOCAL_IPC=1` to enable the same-host shared-memory fast path
+//! on both participants so UDP and IPC runs use the same harness.
 
 const std = @import("std");
 const ddsz = @import("ddsz");
@@ -20,11 +22,29 @@ var bench_sedp_history: usize = 16384;
 /// Skip the per-sample sequence scan in the cross-process subscriber; useful
 /// for measuring raw delivery throughput without the loss-report overhead.
 var bench_drain_count: bool = false;
+/// Route same-host user data through the shared-memory local bus.
+var bench_local_ipc: bool = false;
+var bench_local_ipc_dir_buf: [64]u8 = undefined;
+var bench_local_ipc_dir: ?[]const u8 = null;
+
+fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
+    config.local_ipc = bench_local_ipc;
+    config.local_ipc_registry_dir = bench_local_ipc_dir;
+}
+
+fn printMode() void {
+    std.debug.print("mode local_ipc={d} registry={s}\n", .{
+        @intFromBool(bench_local_ipc),
+        bench_local_ipc_dir orelse "-",
+    });
+}
 
 fn usage() void {
     std.debug.print(
         \\usage: ddsz-bench <throughput|latency|discovery|security> [arg...]
         \\  throughput [domain] [seconds] [payload_bytes] [batch]
+        \\  throughput-stepped [domain] [seconds] [payload_bytes] [batch]
+        \\  throughput-stepped-reliable [domain] [seconds] [payload_bytes] [batch]
         \\  latency    [domain] [samples]
         \\  ping-wait  [domain] [samples]
         \\  pong-wait  [domain] [seconds]
@@ -135,6 +155,7 @@ fn throughput(
     reliable: bool,
     use_tcp: bool,
 ) !void {
+    printMode();
     var p1_config = ddsz.ParticipantConfig{
         .domain_id = domain,
         .name = "bench-tx",
@@ -144,6 +165,7 @@ fn throughput(
         .fragment_size = bench_fragment_size,
         .max_datagram_bytes = bench_max_datagram,
     };
+    applyLocalIpc(&p1_config);
     if (use_tcp) {
         p1_config.interface_ip = .{ 127, 0, 0, 1 };
         p1_config.tcp_port = 0;
@@ -163,6 +185,7 @@ fn throughput(
         .fragment_size = bench_fragment_size,
         .max_datagram_bytes = bench_max_datagram,
     };
+    applyLocalIpc(&p2_config);
     if (use_tcp) {
         p2_config.interface_ip = .{ 127, 0, 0, 1 };
         p2_config.tcp_port = 0;
@@ -288,20 +311,169 @@ fn throughput(
     });
 }
 
+/// Single-threaded throughput: both participants are driven by `step(0)` from
+/// the caller, so the local bus is polled on every iteration. The writer uses
+/// single-sample `write` calls, which is the path the shared-memory fast path
+/// accelerates (batch writes still go through RTPS).
+fn throughputStepped(
+    gpa: std.mem.Allocator,
+    domain: u32,
+    seconds: u64,
+    payload_size: usize,
+    batch_size: usize,
+    reliable: bool,
+) !void {
+    printMode();
+    const size = @max(payload_size, 12);
+    const batch = @max(batch_size, 1);
+    // Size the IPC ring from the payload so the run does not fall back to UDP
+    // just because the QoS history depth is small. The 4 KiB floor matches the
+    // local bus block size; payloads above it still fall back unless the
+    // writer advertises a larger type_max_size.
+    const block_bytes: u64 = @max(@as(u64, 4096), @as(u64, size) + 56 + 256);
+    const ipc_depth: u32 = @intCast(std.math.clamp(
+        @as(u64, 256) * 1024 * 1024 / block_bytes,
+        64,
+        32768,
+    ));
+    const writer_depth: i32 = if (bench_local_ipc) @intCast(ipc_depth) else if (reliable) 32768 else 1;
+
+    var p1_config = ddsz.ParticipantConfig{
+        .domain_id = domain,
+        .name = "bench-stx",
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 5000,
+        .receive_buffer_bytes = 32 * 1024 * 1024,
+        .fragment_size = bench_fragment_size,
+        .max_datagram_bytes = bench_max_datagram,
+    };
+    applyLocalIpc(&p1_config);
+    var p2_config = ddsz.ParticipantConfig{
+        .domain_id = domain,
+        .name = "bench-srx",
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 5000,
+        .receive_buffer_bytes = 32 * 1024 * 1024,
+        .fragment_size = bench_fragment_size,
+        .max_datagram_bytes = bench_max_datagram,
+    };
+    applyLocalIpc(&p2_config);
+    var p1 = try ddsz.Participant.init(gpa, p1_config);
+    defer p1.deinit();
+    var p2 = try ddsz.Participant.init(gpa, p2_config);
+    defer p2.deinit();
+
+    const writer = try p1.createWriter("ddsz/bench/stepped", "BenchSample", .{
+        .qos = .{
+            .reliability = .{ .kind = if (reliable) .reliable else .best_effort },
+            .history = .{ .kind = .keep_last, .depth = writer_depth },
+        },
+    });
+    const reader = try p2.createReader("ddsz/bench/stepped", "BenchSample", .{
+        .qos = .{
+            .reliability = .{ .kind = if (reliable) .reliable else .best_effort },
+            .history = .{ .kind = .keep_last, .depth = writer_depth },
+            .resource_limits = .{ .max_samples = 1_000_000, .max_instances = 1, .max_samples_per_instance = 1_000_000 },
+        },
+    });
+
+    const match_deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    while (types.monotonicNanos() < match_deadline) {
+        try p1.step(5);
+        try p2.step(5);
+        if (matchedCount(writer) > 0 and reader.matchedCount() > 0) break;
+    }
+    if (matchedCount(writer) == 0 or reader.matchedCount() == 0) return error.MatchTimeout;
+
+    const payloads = try gpa.alloc([]const u8, batch);
+    defer gpa.free(payloads);
+    const payload_buf = try gpa.alloc(u8, batch * size);
+    defer gpa.free(payload_buf);
+    for (payloads, 0..) |*entry, i| {
+        const slice = payload_buf[i * size .. (i + 1) * size];
+        @memset(slice, 0xab);
+        slice[0] = 0;
+        slice[1] = 1;
+        slice[2] = 0;
+        slice[3] = 0;
+        entry.* = slice;
+    }
+
+    var seq: u32 = 0;
+    var written: u64 = 0;
+    var received: u64 = 0;
+
+    var warmup: usize = 0;
+    while (warmup < 64) : (warmup += 1) {
+        for (payloads) |payload| {
+            std.mem.writeInt(u32, @constCast(payload[4..8]), seq, .little);
+            seq +%= 1;
+            try writer.write(payload);
+            written += 1;
+        }
+        try p2.step(0);
+        received += reader.drainCount(gpa);
+    }
+    written = 0;
+    received = 0;
+
+    const start = types.monotonicNanos();
+    const deadline = start + @as(i64, @intCast(seconds)) * std.time.ns_per_s;
+    var step_rounds: usize = 0;
+    while (types.monotonicNanos() < deadline) {
+        for (payloads) |payload| {
+            std.mem.writeInt(u32, @constCast(payload[4..8]), seq, .little);
+            seq +%= 1;
+            try writer.write(payload);
+            written += 1;
+        }
+        try p2.step(0);
+        received += reader.drainCount(gpa);
+        step_rounds += 1;
+        // Service writer timers/discovery without polling its user socket on
+        // every round; receive-side latency is not under test here.
+        if ((step_rounds & 0x3F) == 0) try p1.step(0);
+    }
+    received += reader.drainCount(gpa);
+    const elapsed = @as(f64, @floatFromInt(types.monotonicNanos() - start)) / std.time.ns_per_s;
+    const rate = @as(f64, @floatFromInt(written)) / elapsed;
+    const bandwidth = rate * @as(f64, @floatFromInt(size)) / (1024.0 * 1024.0);
+    std.debug.print("RESULT throughput-stepped payload={d} written={d} received={d} lost={d} elapsed={d:.3}s rate={d:.0} samples/s bandwidth={d:.1} MiB/s\n", .{
+        size,
+        written,
+        received,
+        written -| received,
+        elapsed,
+        rate,
+        bandwidth,
+    });
+    if (p1.local_bus) |bus| {
+        std.debug.print("local ipc published={d} received={d}\n", .{
+            bus.published,
+            if (p2.local_bus) |rx| rx.received else 0,
+        });
+    }
+}
+
 fn latency(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
-    var p1 = try ddsz.Participant.init(gpa, .{
+    printMode();
+    var p1_config = ddsz.ParticipantConfig{
         .domain_id = domain,
         .name = "bench-ping",
         .announce_interval_ms = 1000,
         .lease_duration_ms = 5000,
-    });
+    };
+    applyLocalIpc(&p1_config);
+    var p1 = try ddsz.Participant.init(gpa, p1_config);
     defer p1.deinit();
-    var p2 = try ddsz.Participant.init(gpa, .{
+    var p2_config = ddsz.ParticipantConfig{
         .domain_id = domain,
         .name = "bench-pong",
         .announce_interval_ms = 1000,
         .lease_duration_ms = 5000,
-    });
+    };
+    applyLocalIpc(&p2_config);
+    var p2 = try ddsz.Participant.init(gpa, p2_config);
     defer p2.deinit();
     try p1.start();
     try p2.start();
@@ -382,22 +554,33 @@ fn latency(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
         @as(f64, @floatFromInt(p99)) / 1000.0,
         @as(f64, @floatFromInt(rtts[rtts.len - 1])) / 1000.0,
     });
+    if (p1.local_bus) |bus| {
+        std.debug.print("local ipc published={d} received={d}\n", .{
+            bus.published,
+            if (p2.local_bus) |rx| rx.received else 0,
+        });
+    }
 }
 
 fn latencySync(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
-    var p1 = try ddsz.Participant.init(gpa, .{
+    printMode();
+    var p1_config = ddsz.ParticipantConfig{
         .domain_id = domain,
         .name = "bench-sping",
         .announce_interval_ms = 100,
         .lease_duration_ms = 5000,
-    });
+    };
+    applyLocalIpc(&p1_config);
+    var p1 = try ddsz.Participant.init(gpa, p1_config);
     defer p1.deinit();
-    var p2 = try ddsz.Participant.init(gpa, .{
+    var p2_config = ddsz.ParticipantConfig{
         .domain_id = domain,
         .name = "bench-spong",
         .announce_interval_ms = 100,
         .lease_duration_ms = 5000,
-    });
+    };
+    applyLocalIpc(&p2_config);
+    var p2 = try ddsz.Participant.init(gpa, p2_config);
     defer p2.deinit();
 
     const ping_writer = try p1.createWriter("ddsz/bench/sping", "BenchPing", .{
@@ -470,6 +653,12 @@ fn latencySync(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
         @as(f64, @floatFromInt(p99)) / 1000.0,
         @as(f64, @floatFromInt(rtts[rtts.len - 1])) / 1000.0,
     });
+    if (p1.local_bus) |bus| {
+        std.debug.print("local ipc published={d} received={d}\n", .{
+            bus.published,
+            if (p2.local_bus) |rx| rx.received else 0,
+        });
+    }
 }
 
 fn discovery(gpa: std.mem.Allocator, domain: u32) !void {
@@ -1538,12 +1727,32 @@ pub fn main(init: std.process.Init.Minimal) !void {
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_DRAIN")) |text| {
         bench_drain_count = std.mem.eql(u8, text, "count");
     }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_LOCAL_IPC")) |text| {
+        bench_local_ipc = !std.mem.eql(u8, text, "0");
+    }
+    if (bench_local_ipc) {
+        bench_local_ipc_dir = std.fmt.bufPrint(&bench_local_ipc_dir_buf, "/tmp/ddsz-bench-{d}", .{
+            std.os.linux.getpid(),
+        }) catch null;
+    }
     if (std.mem.eql(u8, mode, "throughput")) {
         const domain: u32 = @intCast(try parseU64(args.next(), 120));
         const seconds = try parseU64(args.next(), 5);
         const payload_size: usize = @intCast(try parseU64(args.next(), 256));
         const batch_size: usize = @intCast(try parseU64(args.next(), 32));
         try throughput(gpa, domain, seconds, payload_size, batch_size, false, std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_TCP") != null);
+    } else if (std.mem.eql(u8, mode, "throughput-stepped")) {
+        const domain: u32 = @intCast(try parseU64(args.next(), 125));
+        const seconds = try parseU64(args.next(), 5);
+        const payload_size: usize = @intCast(try parseU64(args.next(), 256));
+        const batch_size: usize = @intCast(try parseU64(args.next(), 32));
+        try throughputStepped(gpa, domain, seconds, payload_size, batch_size, false);
+    } else if (std.mem.eql(u8, mode, "throughput-stepped-reliable")) {
+        const domain: u32 = @intCast(try parseU64(args.next(), 126));
+        const seconds = try parseU64(args.next(), 5);
+        const payload_size: usize = @intCast(try parseU64(args.next(), 256));
+        const batch_size: usize = @intCast(try parseU64(args.next(), 32));
+        try throughputStepped(gpa, domain, seconds, payload_size, batch_size, true);
     } else if (std.mem.eql(u8, mode, "throughput-reliable")) {
         const domain: u32 = @intCast(try parseU64(args.next(), 124));
         const seconds = try parseU64(args.next(), 5);

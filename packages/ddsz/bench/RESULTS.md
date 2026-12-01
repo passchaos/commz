@@ -7,7 +7,9 @@ All numbers were measured on the development host:
 - Eclipse CycloneDDS 0.10.5 (`ddsperf` from ROS 2 Humble) as the reference;
   CycloneDDS 11.1.0 spot checks are noted where measured
 - UDP loopback; no shared memory in either implementation (CycloneDDS 11.1.0
-  runs use the host config with `SharedMemory/Enable=false`)
+  runs use the host config with `SharedMemory/Enable=false`). The same-host
+  shared-memory section at the end enables ddsz's local IPC fast path on both
+  participants.
 
 ## Throughput
 
@@ -1215,3 +1217,74 @@ exchanges, CPUs 12/13, UDP loopback, KEEP_ALL history, 4 MiB receive buffers.
   IDL compiler, Discovery Server, TCP/TLS, DDS-RPC and persistence; the
   comparison table is in `bench/protocol/evidence/rustdds-comparison.md`.
 - Sixteen of 56 cases failed, all RustDDS's; all 28 ddsz runs completed.
+
+## Same-host shared-memory IPC (2026-12-01)
+
+`ParticipantConfig.local_ipc = true` publishes DDS user data into a per-topic
+IPC topic (`packages/ipc` shared memory) and delivers it directly to local
+readers, skipping the RTPS/UDP data path. Both participants must enable it and
+share the registry directory. The benchmark harness enables it with
+`DDSZ_BENCH_LOCAL_IPC=1`; the registry directory is `/tmp/ddsz-bench-<pid>`.
+
+Host and build: NVIDIA Jetson Thor (aarch64), Linux 6.8.12-1021-rt-tegra,
+12 CPUs, `performance` governor, Zig 0.16.0, `ReleaseFast`, best-effort QoS,
+both participants in one process.
+
+Commands:
+
+```sh
+BIN=zig-out/bin/ddsz-bench
+$BIN latency-sync 130 10000
+DDSZ_BENCH_LOCAL_IPC=1 $BIN latency-sync 130 10000
+$BIN latency 131 300
+DDSZ_BENCH_LOCAL_IPC=1 $BIN latency 131 300
+$BIN throughput-stepped 125 3 64 32
+DDSZ_BENCH_LOCAL_IPC=1 $BIN throughput-stepped 125 3 64 32
+$BIN throughput 120 3 64 32
+DDSZ_BENCH_LOCAL_IPC=1 $BIN throughput 120 3 64 32
+```
+
+Ping-pong latency, both participants driven by `step(0)` (10000 samples):
+
+| Path | min | mean | p50 | p99 |
+| --- | --- | --- | --- | --- |
+| UDP | 6.67 us | 7.49 us | 7.07 us | 8.18 us |
+| Shared memory | 2.98 us | 3.12 us | **3.07 us** | **4.89 us** |
+
+Shared memory cuts p50 by 57% and p99 by 40%. The local bus counters confirmed
+all 10000 ping samples were delivered through IPC (`published=10000
+received=10000`).
+
+Ping-pong latency with the background reactor and application `take`
+(`latency` mode, 300 samples): UDP p50 6.93 us / p99 9.24 us; shared memory
+p50 **1055.89 us** / p99 **1064.51 us**. `Bus.poll` only runs inside
+`Participant.step`, and an IPC publish does not wake the reactor's `ppoll`;
+delivery waits for the application-poll lease (~1 ms). The fast path currently
+requires a step-driven consumer.
+
+Single-write throughput (`throughput-stepped`, both participants stepped by the
+caller, single `write` calls, 3 s):
+
+| Payload | UDP | Shared memory | Speedup |
+| --- | --- | --- | --- |
+| 64 B | 336k samples/s, 20.5 MiB/s | **1.23M samples/s, 75.1 MiB/s** | 3.7x |
+| 1 KiB | 317k samples/s, 309 MiB/s | **1.18M samples/s, 1149 MiB/s** | 3.7x |
+| 3500 B | 279k samples/s, 933 MiB/s | **1.07M samples/s, 3583 MiB/s** | 3.8x |
+| 4096 B | 276k samples/s, 1078 MiB/s | 267k samples/s, 1045 MiB/s | fallback |
+| 64 KiB | 38.0k samples/s, 2377 MiB/s | 38.1k samples/s, 2382 MiB/s | fallback |
+
+The 4096 B and 64 KiB rows published nothing to the local bus
+(`published=0`): a writer created without XTypes `type_info` advertises
+`type_max_size = 0`, so the local bus creates a 4 KiB block (3976 B usable
+payload after the 56-byte envelope). Larger samples fall back to UDP and pay a
+small publish-attempt overhead.
+
+Batch writes are not on the local fast path yet: `writeBatch` goes through
+`writeUserBatchAt`, which does not publish to the local bus. The 64 B
+batch-32 `throughput` mode measured 5.14M samples/s over UDP and 5.16M
+samples/s with `local_ipc` enabled, i.e. no change.
+
+Reliable QoS is not usable on the local fast path yet: local readers receive
+no heartbeats and do not ACK, so the writer history fills and
+`throughput-stepped-reliable` fails with `error.Timeout`. Only best-effort
+same-host delivery is currently accelerated end to end.
