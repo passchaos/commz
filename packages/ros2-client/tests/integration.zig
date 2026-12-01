@@ -695,3 +695,64 @@ test "ros_discovery_info shares node names between contexts" {
     }
     try std.testing.expect(seen_both);
 }
+
+test "declared parameters and /rosout reading" {
+    const gpa = std.testing.allocator;
+    var logger_context = try ros2.Context.init(gpa, .{
+        .domain_id = 184,
+        .name = "rosout_logger",
+        .start_reactor = false,
+    });
+    defer logger_context.deinit();
+    var talker_context = try ros2.Context.init(gpa, .{
+        .domain_id = 184,
+        .name = "rosout_talker",
+        .start_reactor = false,
+    });
+    defer talker_context.deinit();
+    try waitForDiscovery(&logger_context, &talker_context, 10000);
+
+    var logger_node = try logger_context.newNode(try ros2.NodeName.init("/", "logger"), .{
+        .enable_rosout = false,
+        .enable_rosout_reading = true,
+        .start_parameter_services = false,
+        .enable_clock = false,
+    });
+    defer logger_node.deinit();
+    var talker_node = try talker_context.newNode(try ros2.NodeName.init("/", "talker"), .{
+        .start_parameter_services = false,
+        .enable_clock = false,
+        .declared_parameters = &.{
+            .{ .name = "gain", .value = .{ .double = 2.5 } },
+            .{ .name = "label", .value = .{ .string = "zig" } },
+        },
+    });
+    defer talker_node.deinit();
+
+    try std.testing.expect(talker_node.hasParameter("gain"));
+    try std.testing.expectEqual(@as(f64, 2.5), talker_node.getParameter("gain").?.double);
+    try std.testing.expectEqualStrings("zig", talker_node.getParameter("label").?.string);
+
+    const match_deadline = ddsz.rtps.types.monotonicNanos() + 10 * std.time.ns_per_s;
+    while (ddsz.rtps.types.monotonicNanos() < match_deadline) {
+        try logger_context.step(5);
+        try talker_context.step(5);
+        if (logger_node.rosout_subscription.?.matchedPublishers() > 0) break;
+    }
+    try std.testing.expect(logger_node.rosout_subscription.?.matchedPublishers() > 0);
+
+    try talker_node.log(.info, "hello from talker");
+    var received: ?ros2.msg.rcl_interfaces.msg.Log = null;
+    const receive_deadline = ddsz.rtps.types.monotonicNanos() + 5 * std.time.ns_per_s;
+    while (received == null and ddsz.rtps.types.monotonicNanos() < receive_deadline) {
+        try logger_context.step(5);
+        try talker_context.step(5);
+        received = try logger_node.takeLog();
+    }
+    try std.testing.expect(received != null);
+    var log = received.?;
+    defer ddsz.cdr.freeDecoded(@TypeOf(log), &log, gpa);
+    try std.testing.expectEqualStrings("hello from talker", log.msg.value);
+    try std.testing.expectEqualStrings("/talker", log.name.value);
+    try std.testing.expectEqual(@as(u8, 20), log.level);
+}

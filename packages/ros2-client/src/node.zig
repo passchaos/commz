@@ -22,9 +22,14 @@ pub const NodeOptions = struct {
     allow_undeclared_parameters: bool = false,
     /// Subscribe to `/clock` for simulation time.
     enable_clock: bool = true,
+    /// Subscribe to `/rosout` so this node can read other nodes' logs.
+    enable_rosout_reading: bool = false,
+    /// Parameters declared during node construction.
+    declared_parameters: []const parameters.Parameter = &.{},
 };
 
 const RosoutPublisher = pubsub.Publisher(msg.rcl_interfaces.msg.Log, msg.rcl_interfaces.msg.LogTypeName);
+const RosoutSubscription = pubsub.Subscription(msg.rcl_interfaces.msg.Log, msg.rcl_interfaces.msg.LogTypeName);
 
 pub const Node = struct {
     context: *context_mod.Context,
@@ -33,6 +38,7 @@ pub const Node = struct {
     fully_qualified_name: []u8,
     options: NodeOptions,
     rosout: ?RosoutPublisher = null,
+    rosout_subscription: ?RosoutSubscription = null,
     registered: bool = false,
     /// Heap-allocated so parameter services keep a stable pointer when the
     /// `Node` value moves.
@@ -78,6 +84,13 @@ pub const Node = struct {
             return err;
         };
 
+        for (options.declared_parameters) |parameter| {
+            parameter_state.declare(parameter.name, parameter.value) catch |err| switch (err) {
+                error.AlreadyDeclared => {},
+                else => return err,
+            };
+        }
+
         var node = Node{
             .context = context,
             .namespace = namespace,
@@ -115,6 +128,14 @@ pub const Node = struct {
                 qos.subscription_default,
             );
         }
+        if (options.enable_rosout_reading) {
+            node.rosout_subscription = try node.createSubscription(
+                msg.rcl_interfaces.msg.Log,
+                msg.rcl_interfaces.msg.LogTypeName,
+                "/rosout",
+                qos.rosout,
+            );
+        }
         node.collectBuiltinGids();
         context.publishDiscovery();
         return node;
@@ -122,6 +143,7 @@ pub const Node = struct {
 
     pub fn deinit(self: *Node) void {
         if (self.clock) |*clock| clock.deinit();
+        if (self.rosout_subscription) |*subscription| subscription.deinit();
         if (self.parameter_services) |services| {
             services.deinit();
             self.context.allocator.destroy(services);
@@ -163,6 +185,9 @@ pub const Node = struct {
             self.addDiscoveryWriter(publisher.writer.local.guid.toBytes());
         }
         if (self.clock) |*subscription| {
+            self.addDiscoveryReader(subscription.reader.local.guid.toBytes());
+        }
+        if (self.rosout_subscription) |*subscription| {
             self.addDiscoveryReader(subscription.reader.local.guid.toBytes());
         }
     }
@@ -444,6 +469,14 @@ pub const Node = struct {
             updated = true;
         }
         return updated;
+    }
+
+    /// Take one `/rosout` log message. The returned value owns its strings;
+    /// release them with `ddsz.cdr.freeDecoded(Log, &log, allocator)`.
+    pub fn takeLog(self: *Node) !?msg.rcl_interfaces.msg.Log {
+        const subscription = if (self.rosout_subscription) |*value| value else return null;
+        const sample = (try subscription.takeAllocWithInfo(self.context.allocator)) orelse return null;
+        return sample.value;
     }
 
     /// Publish a log message on `/rosout`, honoring the node's log level.

@@ -24,6 +24,7 @@ Implemented:
   Zig nodes, and remote node names are merged into `Context.nodeNames`;
 - ROS 2 parameters: an owned per-node store (`declareParameter`,
   `setParameter`, `getParameter`, `undeclareParameter`, `listParameters`),
+  parameters declared through `NodeOptions.declared_parameters`,
   `/parameter_events` publishing and the six standard parameter services
   (`get_parameters`, `get_parameter_types`, `set_parameters`,
   `set_parameters_atomically`, `list_parameters`, `describe_parameters`)
@@ -40,7 +41,8 @@ Implemented:
   events, action status) mapped to ddsz QoS;
 - ROS 2 topic/service name mangling (`rt/`, `rq/`, `rr/`) and type-name
   mangling (`pkg::msg::dds_::Name_`);
-- ROS time types and `/rosout` logging;
+- ROS time types, `/rosout` publishing and optional `/rosout` reading
+  (`Node.takeLog` with `NodeOptions.enable_rosout_reading`);
 - builtin `builtin_interfaces`, `std_msgs/Header`, `std_msgs/String`,
   `rcl_interfaces/Log`, the `rcl_interfaces` parameter messages and the
   `action_msgs` / `unique_identifier_msgs` action messages.

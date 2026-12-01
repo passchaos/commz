@@ -22,6 +22,12 @@ const Raw = rcl.ParameterValue;
 const RawParameter = rcl.Parameter;
 const ParameterType = rcl.ParameterType;
 
+/// A named parameter value supplied to `NodeOptions.declared_parameters`.
+pub const Parameter = struct {
+    name: []const u8,
+    value: Value,
+};
+
 /// A borrowed parameter value. Slices reference caller or store memory and
 /// are only valid while that owner lives.
 pub const Value = union(enum) {
