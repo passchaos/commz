@@ -13,6 +13,14 @@ pub const ContextOptions = struct {
     interface_ip: [4]u8 = .{ 0, 0, 0, 0 },
     receive_buffer_bytes: u32 = 8 * 1024 * 1024,
     app_thread_data_poll: bool = true,
+    /// Start the background reactor thread. Disable for single-threaded
+    /// event loops that drive `Context.step` themselves.
+    start_reactor: bool = true,
+    /// SPDP announcement period. One second matches ROS 2 discovery latency
+    /// and makes newly created endpoints visible quickly.
+    announce_interval_ms: u64 = 1000,
+    /// Participant lease duration.
+    lease_duration_ms: u64 = 10_000,
 
     pub fn domainFromEnvironment(environ: std.process.Environ) ?u32 {
         const text = environ.getPosix("ROS_DOMAIN_ID") orelse return null;
@@ -46,14 +54,16 @@ pub const Context = struct {
             .interface_ip = options.interface_ip,
             .receive_buffer_bytes = options.receive_buffer_bytes,
             .app_thread_data_poll = options.app_thread_data_poll,
+            .announce_interval_ms = options.announce_interval_ms,
+            .lease_duration_ms = options.lease_duration_ms,
         });
         errdefer participant.deinit();
-        try participant.start();
+        if (options.start_reactor) try participant.start();
         return .{
             .allocator = allocator,
             .participant = participant,
             .domain_id = domain,
-            .started = true,
+            .started = options.start_reactor,
             .local_graph = graph.LocalRegistry.init(allocator),
         };
     }
@@ -70,8 +80,23 @@ pub const Context = struct {
         return node_mod.Node.init(self, node_name, options);
     }
 
-    /// Run one event-loop step (timers, discovery, blocking waits).
+    /// Run one event-loop step. With the background reactor running this
+    /// drains user data on the calling thread and sleeps briefly; discovery,
+    /// timers and SEDP remain owned by the reactor, avoiding concurrent
+    /// control-plane processing. Without a reactor it drives the full event
+    /// loop for `timeout_ms`.
     pub fn step(self: *Context, timeout_ms: i32) !void {
+        if (self.participant.reactorRunning()) {
+            _ = self.participant.pollUserData();
+            const sleep_ms: u64 = if (timeout_ms == 0)
+                0
+            else if (timeout_ms < 0)
+                1
+            else
+                @intCast(@min(timeout_ms, 5));
+            if (sleep_ms != 0) ddsz.transport.sleepMs(sleep_ms);
+            return;
+        }
         try self.participant.step(timeout_ms);
     }
 

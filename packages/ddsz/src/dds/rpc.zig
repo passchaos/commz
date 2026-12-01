@@ -483,13 +483,20 @@ pub fn ros2Decoder(payload: []const u8) !cdr.Decoder {
 }
 
 /// Decode a bare payload and require that it consumes every byte. A
-/// CycloneDDS header-prefixed payload always leaves exactly 16 bytes, because
-/// the bare decoder reads the header as the first body bytes.
+/// CycloneDDS header-prefixed payload leaves at least 16 bytes, because the
+/// bare decoder reads the header as the first body bytes. Up to three
+/// trailing zero bytes are accepted as CDR end-of-body alignment padding.
 pub fn decodePlainExact(gpa: std.mem.Allocator, comptime T: type, payload: []const u8) !T {
     var dec = try ros2Decoder(payload);
     var value = try cdr.decodeAlloc(&dec, T, gpa);
     errdefer cdr.freeDecoded(T, &value, gpa);
-    if (dec.remaining() != 0) return error.TypeMismatch;
+    if (dec.remaining() != 0) {
+        const rest = dec.data[dec.pos..];
+        if (rest.len >= 4) return error.TypeMismatch;
+        for (rest) |byte| {
+            if (byte != 0) return error.TypeMismatch;
+        }
+    }
     return value;
 }
 
@@ -498,7 +505,14 @@ pub fn decodeWithHeader(gpa: std.mem.Allocator, comptime T: type, payload: []con
     header.* = .{ .guid = try dec.readU64(), .seq = try dec.readI64() };
     var value = try cdr.decodeAlloc(&dec, T, gpa);
     errdefer cdr.freeDecoded(T, &value, gpa);
-    if (dec.remaining() != 0) return error.TypeMismatch;
+    if (dec.remaining() != 0) {
+        // CDR may append up to three zero bytes of end-of-body padding.
+        const rest = dec.data[dec.pos..];
+        if (rest.len >= 4) return error.TypeMismatch;
+        for (rest) |byte| {
+            if (byte != 0) return error.TypeMismatch;
+        }
+    }
     return value;
 }
 
@@ -775,4 +789,25 @@ test "ROS 2 service dialects: CycloneDDS header and FastDDS bare body" {
     try std.testing.expectEqual(@as(i64, 5), bare.b);
     var unused: Ros2Header = undefined;
     try std.testing.expectError(error.EndOfBuffer, decodeWithHeader(gpa, Req, plain, &unused));
+}
+
+test "ROS 2 service payloads accept CDR end-of-body padding" {
+    const gpa = std.testing.allocator;
+    const Req = struct { names: []const cdr.Str };
+
+    const plain = try encodePlain(gpa, Req{ .names = &.{.{ .value = "label" }} });
+    defer gpa.free(plain);
+    const decoded_plain = try decodePlainExact(gpa, Req, plain);
+    defer cdr.freeDecoded(Req, &decoded_plain, gpa);
+    try std.testing.expectEqual(@as(usize, 1), decoded_plain.names.len);
+    try std.testing.expectEqualStrings("label", decoded_plain.names[0].value);
+
+    const header: Ros2Header = .{ .guid = 0x0123456789abcdef, .seq = 3 };
+    const prefixed = try encodeWithHeader(gpa, header, Req{ .names = &.{.{ .value = "label" }} });
+    defer gpa.free(prefixed);
+    var parsed: Ros2Header = undefined;
+    const decoded_prefixed = try decodeWithHeader(gpa, Req, prefixed, &parsed);
+    defer cdr.freeDecoded(Req, &decoded_prefixed, gpa);
+    try std.testing.expectEqual(header.guid, parsed.guid);
+    try std.testing.expectEqualStrings("label", decoded_prefixed.names[0].value);
 }

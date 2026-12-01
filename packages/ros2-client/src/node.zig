@@ -5,6 +5,7 @@ const names = @import("names.zig");
 const qos = @import("qos.zig");
 const msg = @import("msg.zig");
 const time = @import("time.zig");
+const parameters = @import("parameters.zig");
 const pubsub = @import("pubsub.zig");
 const service = @import("service.zig");
 const context_mod = @import("context.zig");
@@ -14,6 +15,10 @@ pub const NodeOptions = struct {
     enable_rosout: bool = true,
     /// Messages below this level are dropped locally.
     log_level: msg.LogLevel = .info,
+    /// Create the six standard parameter services for this node.
+    start_parameter_services: bool = true,
+    /// Allow setting parameters that were not declared first.
+    allow_undeclared_parameters: bool = false,
 };
 
 const RosoutPublisher = pubsub.Publisher(msg.rcl_interfaces.msg.Log, msg.rcl_interfaces.msg.LogTypeName);
@@ -26,6 +31,10 @@ pub const Node = struct {
     options: NodeOptions,
     rosout: ?RosoutPublisher = null,
     registered: bool = false,
+    /// Heap-allocated so parameter services keep a stable pointer when the
+    /// `Node` value moves.
+    parameter_state: *parameters.State,
+    parameter_services: ?*parameters.Services = null,
 
     pub fn init(
         context: *context_mod.Context,
@@ -43,16 +52,37 @@ pub const Node = struct {
             try std.fmt.allocPrint(allocator, "{s}/{s}", .{ node_name.namespace, node_name.base_name });
         errdefer allocator.free(fqn);
 
+        const parameter_state = try allocator.create(parameters.State);
+        parameter_state.* = parameters.State.init(
+            allocator,
+            context.participant,
+            fqn,
+            options.allow_undeclared_parameters,
+            &context.local_graph,
+        ) catch |err| {
+            allocator.destroy(parameter_state);
+            return err;
+        };
+
         var node = Node{
             .context = context,
             .namespace = namespace,
             .base_name = base_name,
             .fully_qualified_name = fqn,
             .options = options,
+            .parameter_state = parameter_state,
         };
         errdefer node.deinit();
         try context.local_graph.registerNode(fqn);
         node.registered = true;
+        if (options.start_parameter_services) {
+            const services = try allocator.create(parameters.Services);
+            services.* = parameters.Services.init(context.participant, parameter_state) catch |err| {
+                allocator.destroy(services);
+                return err;
+            };
+            node.parameter_services = services;
+        }
         if (options.enable_rosout) {
             node.rosout = try RosoutPublisher.initRegistered(
                 context.participant,
@@ -65,6 +95,12 @@ pub const Node = struct {
     }
 
     pub fn deinit(self: *Node) void {
+        if (self.parameter_services) |services| {
+            services.deinit();
+            self.context.allocator.destroy(services);
+        }
+        self.parameter_state.deinit();
+        self.context.allocator.destroy(self.parameter_state);
         if (self.rosout) |*publisher| publisher.deinit();
         if (self.registered) self.context.local_graph.unregisterNode(self.fully_qualified_name);
         self.context.allocator.free(self.namespace);
@@ -200,6 +236,81 @@ pub const Node = struct {
         const resolved = name.resolve(allocator, self.nodeName()) catch return 0;
         defer allocator.free(resolved);
         return self.context.endpointCount(resolved, publishers);
+    }
+
+    /// Declare a parameter. Declaring an existing name fails with
+    /// `error.AlreadyDeclared`.
+    pub fn declareParameter(self: *Node, name: []const u8, value: parameters.Value) !void {
+        return self.parameter_state.declare(name, value);
+    }
+
+    /// Set a declared parameter (or an undeclared one when
+    /// `allow_undeclared_parameters` is enabled). `.not_set` deletes it.
+    pub fn setParameter(self: *Node, name: []const u8, value: parameters.Value) !void {
+        return self.parameter_state.set(name, value);
+    }
+
+    /// Read a parameter. The returned slices borrow node storage.
+    pub fn getParameter(self: *Node, name: []const u8) ?parameters.Value {
+        const raw = self.parameter_state.get(name) orelse return null;
+        return parameters.Value.fromRaw(raw.*);
+    }
+
+    pub fn hasParameter(self: *Node, name: []const u8) bool {
+        return self.parameter_state.contains(name);
+    }
+
+    pub fn undeclareParameter(self: *Node, name: []const u8) void {
+        self.parameter_state.undeclare(name);
+    }
+
+    /// Parameter names matching any prefix (`prefixes.len == 0` lists all).
+    /// Release with `freeParameterNames`.
+    pub fn listParameters(
+        self: *Node,
+        allocator: std.mem.Allocator,
+        prefixes: []const []const u8,
+    ) ![][]u8 {
+        return self.parameter_state.list(allocator, prefixes);
+    }
+
+    pub fn freeParameterNames(allocator: std.mem.Allocator, parameter_names: [][]u8) void {
+        for (parameter_names) |name| allocator.free(name);
+        allocator.free(parameter_names);
+    }
+
+    /// True when the `use_sim_time` parameter is set.
+    pub fn useSimTime(self: *Node) bool {
+        return self.parameter_state.use_sim_time;
+    }
+
+    pub fn allowUndeclaredParameters(self: *Node) bool {
+        return self.parameter_state.allow_undeclared;
+    }
+
+    /// Serve at most one queued parameter request across the six parameter
+    /// services. Returns false when no request was pending.
+    pub fn pollParameterServices(self: *Node) !bool {
+        const services = self.parameter_services orelse return false;
+        return services.poll();
+    }
+
+    /// Poll parameter services until `timeout_ms` expires, stepping the DDS
+    /// event loop while idle. `timeout_ms == 0` performs one non-blocking
+    /// poll.
+    pub fn spinOnce(self: *Node, timeout_ms: i32) !void {
+        const deadline = if (timeout_ms < 0)
+            std.math.maxInt(i64)
+        else
+            ddsz.rtps.types.monotonicNanos() + @as(i64, timeout_ms) * std.time.ns_per_ms;
+        while (true) {
+            if (try self.pollParameterServices()) continue;
+            const now = ddsz.rtps.types.monotonicNanos();
+            if (now >= deadline) return;
+            const remaining_ns = deadline - now;
+            const wait_ms: i32 = @intCast(@min(@divTrunc(remaining_ns, std.time.ns_per_ms), 5));
+            try self.context.step(@max(wait_ms, 1));
+        }
     }
 
     /// Wall-clock ROS time.

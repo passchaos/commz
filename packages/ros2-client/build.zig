@@ -34,7 +34,7 @@ pub fn build(b: *std.Build) void {
     const run_integration = b.addRunArtifact(integration_tests);
     test_step.dependOn(&run_integration.step);
 
-    const examples = [_][]const u8{ "talker", "listener", "add_two_ints_server", "add_two_ints_client" };
+    const examples = [_][]const u8{ "talker", "listener", "add_two_ints_server", "add_two_ints_client", "parameter_node" };
     for (examples) |name| {
         const example_mod = b.createModule(.{
             .root_source_file = b.path(b.fmt("examples/{s}.zig", .{name})),

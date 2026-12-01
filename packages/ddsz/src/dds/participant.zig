@@ -6556,6 +6556,26 @@ pub const Participant = struct {
         return reader.content_filter_owned.view();
     }
 
+    /// Re-announce a writer after creation or a QoS change. Useful when a
+    /// peer may have missed the original SEDP announcement.
+    pub fn reannounceWriter(self: *Participant, writer: *LocalWriter) void {
+        if (!writer.isEnabled()) return;
+        self.announceEndpoint(
+            .writer,
+            writer.guid,
+            writer.topic_name,
+            writer.type_name,
+            writer.qos,
+            "",
+            writer.type_information,
+            .{},
+            writer.qos.disable_positive_acks,
+            null,
+            writer.qos.data_tags,
+            writer.type_max_size,
+        ) catch {};
+    }
+
     /// Re-announce a reader after its advertised content filter changed.
     pub fn reannounceReader(self: *Participant, reader: *LocalReader) void {
         if (!reader.isEnabled()) return;

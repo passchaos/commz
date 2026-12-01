@@ -117,10 +117,17 @@ pub const services: QosProfile = .{
     .history = .{ .kind = .keep_last, .depth = 10 },
 };
 
-/// `/rosout` and `/parameter_events`: reliable with a deep history.
+/// `/rosout`: reliable with a deep history.
 pub const rosout: QosProfile = .{
     .reliability = .{ .kind = .reliable },
     .history = .{ .kind = .keep_last, .depth = 1000 },
+};
+
+/// `/parameter_events`: reliable transient-local, keep-last 1.
+pub const parameter_events: QosProfile = .{
+    .reliability = .{ .kind = .reliable },
+    .durability = .transient_local,
+    .history = .{ .kind = .keep_last, .depth = 1 },
 };
 
 test "profiles map onto ddsz QoS" {

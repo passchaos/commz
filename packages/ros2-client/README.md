@@ -19,13 +19,21 @@ Implemented:
 - local graph introspection: `Context.nodeNames`, `Context.topics`,
   `Node.publisherCount` / `subscriptionCount`, merging local endpoints with
   remote SEDP discoveries;
-- ROS 2 QoS profiles (default, sensor data, services, rosout) mapped to ddsz
-  QoS;
+- ROS 2 parameters: an owned per-node store (`declareParameter`,
+  `setParameter`, `getParameter`, `undeclareParameter`, `listParameters`),
+  `/parameter_events` publishing and the six standard parameter services
+  (`get_parameters`, `get_parameter_types`, `set_parameters`,
+  `set_parameters_atomically`, `list_parameters`, `describe_parameters`)
+  served through `Node.spinOnce`;
+- single-threaded context mode (`ContextOptions.start_reactor = false`) for
+  event loops that drive `Context.step` themselves;
+- ROS 2 QoS profiles (default, sensor data, services, rosout, parameter
+  events) mapped to ddsz QoS;
 - ROS 2 topic/service name mangling (`rt/`, `rq/`, `rr/`) and type-name
   mangling (`pkg::msg::dds_::Name_`);
 - ROS time types and `/rosout` logging;
-- builtin `builtin_interfaces`, `std_msgs/Header`, `std_msgs/String` and
-  `rcl_interfaces/Log` messages.
+- builtin `builtin_interfaces`, `std_msgs/Header`, `std_msgs/String`,
+  `rcl_interfaces/Log` and the `rcl_interfaces` parameter messages.
 
 Verified against ROS 2 Humble:
 
@@ -35,10 +43,14 @@ Verified against ROS 2 Humble:
   with both `rmw_cyclonedds_cpp` and `rmw_fastrtps_cpp`;
 - `examples/add_two_ints_client.zig` against an `rclpy` service server with
   both `rmw_cyclonedds_cpp` (cyclone mapping) and `rmw_fastrtps_cpp` (enhanced
-  mapping).
+  mapping);
+- `ros2 service call /parameter_node/{get,set,list,describe}_parameters`
+  against `examples/parameter_node.zig` with both `rmw_cyclonedds_cpp` and
+  `rmw_fastrtps_cpp`. `ros2 param` itself additionally needs
+  `ros_discovery_info` graph announcements, which are not implemented yet.
 
-Next: actions, parameters, `/clock` simulation and `ros_discovery_info`
-based remote node names.
+Next: actions, `/clock` simulation and `ros_discovery_info` based remote node
+names / `ros2 param` node lookup.
 
 ## Pub/sub example
 
@@ -98,6 +110,20 @@ var client = try node.createClient(
 );
 defer client.deinit();
 const response = try client.call(.{ .a = 2, .b = 3 }, 5000);
+```
+
+## Parameter example
+
+```zig
+var node = try context.newNode(try ros2.NodeName.init("/", "parameter_node"), .{});
+defer node.deinit();
+
+try node.declareParameter("gain", .{ .double = 1.5 });
+try node.declareParameter("label", .{ .string = "zig" });
+
+while (true) {
+    try node.spinOnce(1000); // serves the six parameter services
+}
 ```
 
 ## Build and test

@@ -17,6 +17,20 @@ const add_two_ints = ros2.ServiceTypeName{
     .name = "AddTwoInts",
 };
 
+/// Wait until both participants have discovered each other. Creating an
+/// endpoint before the peer knows the participant can lose its SEDP
+/// announcement, so tests establish discovery first.
+fn waitForDiscovery(a: *ros2.Context, b: *ros2.Context, timeout_ms: u64) !void {
+    const deadline = ddsz.rtps.types.monotonicNanos() +
+        @as(i64, @intCast(timeout_ms)) * std.time.ns_per_ms;
+    while (ddsz.rtps.types.monotonicNanos() < deadline) {
+        if (a.participant.participantCount() > 0 and b.participant.participantCount() > 0) return;
+        try a.step(5);
+        try b.step(5);
+    }
+    return error.DiscoveryTimeout;
+}
+
 fn addTwoIntsHandler(_: ?*anyopaque, request: *const AddTwoIntsRequest) AddTwoIntsResponse {
     return .{ .sum = request.a + request.b };
 }
@@ -35,13 +49,16 @@ test "publisher and subscription exchange typed samples with metadata" {
     var writer_context = try ros2.Context.init(gpa, .{
         .domain_id = 227,
         .name = "pubsub_writer",
+        .start_reactor = false,
     });
     defer writer_context.deinit();
     var reader_context = try ros2.Context.init(gpa, .{
         .domain_id = 227,
         .name = "pubsub_reader",
+        .start_reactor = false,
     });
     defer reader_context.deinit();
+    try waitForDiscovery(&writer_context, &reader_context, 10000);
 
     var writer_node = try writer_context.newNode(try ros2.NodeName.init("/", "talker"), .{
         .enable_rosout = false,
@@ -102,6 +119,7 @@ test "context graph lists local nodes and topics" {
     var context = try ros2.Context.init(gpa, .{
         .domain_id = 228,
         .name = "graph_test",
+        .start_reactor = false,
     });
     defer context.deinit();
 
@@ -143,13 +161,16 @@ test "service server answers enhanced and CycloneDDS clients" {
     var server_context = try ros2.Context.init(gpa, .{
         .domain_id = 229,
         .name = "service_server",
+        .start_reactor = false,
     });
     defer server_context.deinit();
     var client_context = try ros2.Context.init(gpa, .{
         .domain_id = 229,
         .name = "service_client",
+        .start_reactor = false,
     });
     defer client_context.deinit();
+    try waitForDiscovery(&server_context, &client_context, 10000);
 
     var server_node = try server_context.newNode(try ros2.NodeName.init("/", "server"), .{
         .enable_rosout = false,
@@ -204,13 +225,16 @@ test "basic service mapping correlates replies" {
     var server_context = try ros2.Context.init(gpa, .{
         .domain_id = 230,
         .name = "basic_server",
+        .start_reactor = false,
     });
     defer server_context.deinit();
     var client_context = try ros2.Context.init(gpa, .{
         .domain_id = 230,
         .name = "basic_client",
+        .start_reactor = false,
     });
     defer client_context.deinit();
+    try waitForDiscovery(&server_context, &client_context, 10000);
 
     var server_node = try server_context.newNode(try ros2.NodeName.init("/", "server"), .{
         .enable_rosout = false,
@@ -243,4 +267,132 @@ test "basic service mapping correlates replies" {
     defer client.deinit();
     const response = try client.call(.{ .a = -4, .b = 9 }, 10000);
     try std.testing.expectEqual(@as(i64, 5), response.sum);
+}
+
+const rcl = ros2.msg.rcl_interfaces;
+const get_parameters_type = ros2.ServiceTypeName{ .package = "rcl_interfaces", .name = "GetParameters" };
+const get_parameter_types_type = ros2.ServiceTypeName{ .package = "rcl_interfaces", .name = "GetParameterTypes" };
+const set_parameters_type = ros2.ServiceTypeName{ .package = "rcl_interfaces", .name = "SetParameters" };
+const list_parameters_type = ros2.ServiceTypeName{ .package = "rcl_interfaces", .name = "ListParameters" };
+const describe_parameters_type = ros2.ServiceTypeName{ .package = "rcl_interfaces", .name = "DescribeParameters" };
+
+const NodeSpinner = struct {
+    node: *ros2.Node,
+    stop: *std.atomic.Value(bool),
+
+    fn run(self: NodeSpinner) void {
+        while (!self.stop.load(.acquire)) {
+            self.node.spinOnce(10) catch return;
+        }
+    }
+};
+
+test "parameter services answer get, set, list, types and describe" {
+    const gpa = std.testing.allocator;
+    var server_context = try ros2.Context.init(gpa, .{
+        .domain_id = 226,
+        .name = "parameter_server",
+        .start_reactor = false,
+    });
+    defer server_context.deinit();
+    var client_context = try ros2.Context.init(gpa, .{
+        .domain_id = 226,
+        .name = "parameter_client",
+        .start_reactor = false,
+    });
+    defer client_context.deinit();
+    try waitForDiscovery(&server_context, &client_context, 10000);
+
+    var server_node = try server_context.newNode(try ros2.NodeName.init("/", "params"), .{
+        .enable_rosout = false,
+    });
+    defer server_node.deinit();
+    try server_node.declareParameter("gain", .{ .double = 1.5 });
+    try server_node.declareParameter("label", .{ .string = "zig" });
+
+    var client_node = try client_context.newNode(try ros2.NodeName.init("/", "client"), .{
+        .enable_rosout = false,
+        .start_parameter_services = false,
+    });
+    defer client_node.deinit();
+
+    var stop = std.atomic.Value(bool).init(false);
+    const spinner_thread = try std.Thread.spawn(.{}, NodeSpinner.run, .{NodeSpinner{
+        .node = &server_node,
+        .stop = &stop,
+    }});
+    defer {
+        stop.store(true, .release);
+        spinner_thread.join();
+    }
+
+    {
+        const Request = rcl.srv.GetParameters.Request;
+        const Response = rcl.srv.GetParameters.Response;
+        var client = try client_node.createClient(Request, Response, "/params/get_parameters", get_parameters_type, .{ .mapping = .enhanced });
+        defer client.deinit();
+        const response = try client.call(.{ .names = &.{ .{ .value = "gain" }, .{ .value = "missing" } } }, 10000);
+        defer ddsz.cdr.freeDecoded(Response, &response, gpa);
+        try std.testing.expectEqual(@as(usize, 2), response.values.len);
+        try std.testing.expectEqual(rcl.msg.ParameterType.double, response.values[0].type);
+        try std.testing.expectEqual(@as(f64, 1.5), response.values[0].double_value);
+        try std.testing.expectEqual(rcl.msg.ParameterType.not_set, response.values[1].type);
+    }
+
+    {
+        const Request = rcl.srv.GetParameterTypes.Request;
+        const Response = rcl.srv.GetParameterTypes.Response;
+        var client = try client_node.createClient(Request, Response, "/params/get_parameter_types", get_parameter_types_type, .{ .mapping = .enhanced });
+        defer client.deinit();
+        const response = try client.call(.{ .names = &.{.{ .value = "label" }} }, 10000);
+        defer ddsz.cdr.freeDecoded(Response, &response, gpa);
+        try std.testing.expectEqual(@as(usize, 1), response.types.len);
+        try std.testing.expectEqual(rcl.msg.ParameterType.string, response.types[0]);
+    }
+
+    {
+        const Request = rcl.srv.SetParameters.Request;
+        const Response = rcl.srv.SetParameters.Response;
+        var client = try client_node.createClient(Request, Response, "/params/set_parameters", set_parameters_type, .{ .mapping = .enhanced });
+        defer client.deinit();
+        const response = try client.call(.{
+            .parameters = &.{.{
+                .name = .{ .value = "gain" },
+                .value = .{ .type = rcl.msg.ParameterType.double, .double_value = 2.5 },
+            }},
+        }, 10000);
+        defer ddsz.cdr.freeDecoded(Response, &response, gpa);
+        try std.testing.expectEqual(@as(usize, 1), response.results.len);
+        try std.testing.expect(response.results[0].successful);
+        try std.testing.expectEqual(@as(f64, 2.5), server_node.getParameter("gain").?.double);
+    }
+
+    {
+        const Request = rcl.srv.ListParameters.Request;
+        const Response = rcl.srv.ListParameters.Response;
+        var client = try client_node.createClient(Request, Response, "/params/list_parameters", list_parameters_type, .{ .mapping = .enhanced });
+        defer client.deinit();
+        const response = try client.call(.{ .prefixes = &.{}, .depth = 0 }, 10000);
+        defer ddsz.cdr.freeDecoded(Response, &response, gpa);
+        var found_gain = false;
+        var found_use_sim_time = false;
+        for (response.result.names) |name| {
+            if (std.mem.eql(u8, name.value, "gain")) found_gain = true;
+            if (std.mem.eql(u8, name.value, "use_sim_time")) found_use_sim_time = true;
+        }
+        try std.testing.expect(found_gain);
+        try std.testing.expect(found_use_sim_time);
+    }
+
+    {
+        const Request = rcl.srv.DescribeParameters.Request;
+        const Response = rcl.srv.DescribeParameters.Response;
+        var client = try client_node.createClient(Request, Response, "/params/describe_parameters", describe_parameters_type, .{ .mapping = .enhanced });
+        defer client.deinit();
+        const response = try client.call(.{ .names = &.{ .{ .value = "label" }, .{ .value = "unknown" } } }, 10000);
+        defer ddsz.cdr.freeDecoded(Response, &response, gpa);
+        try std.testing.expectEqual(@as(usize, 2), response.descriptors.len);
+        try std.testing.expectEqual(rcl.msg.ParameterType.string, response.descriptors[0].type);
+        try std.testing.expectEqual(rcl.msg.ParameterType.not_set, response.descriptors[1].type);
+    }
 }

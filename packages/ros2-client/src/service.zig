@@ -59,6 +59,9 @@ fn cycloneRequestId(writer_guid: types.Guid, header: rpc.Ros2Header) RequestId {
 
 fn pump(participant: *ddsz.Participant) !void {
     if (participant.reactorRunning()) {
+        // Drain user data on the application thread, but leave control-plane
+        // processing to the reactor.
+        _ = participant.pollUserData();
         const ts = std.os.linux.timespec{ .sec = 0, .nsec = 200_000 };
         _ = std.os.linux.nanosleep(&ts, null);
     } else {
@@ -204,17 +207,43 @@ pub fn Client(comptime Req: type, comptime Resp: type) type {
             };
         }
 
+        /// Time to wait for one response before retrying a request.
+        const retry_interval_ns = 1 * std.time.ns_per_s;
+        /// Maximum number of request transmissions per `call`.
+        const max_attempts = 3;
+
         /// Send one request and wait for its matching reply.
+        ///
+        /// A reliable writer can lose a request written before the server's
+        /// reader finished matching, so `call` retransmits with a new request
+        /// id up to three times (the Rust ros2-client does the same). Replies
+        /// to any attempt are accepted. Callers that must not repeat a
+        /// request should use `sendRequest`/`receiveResponse` directly.
         pub fn call(self: *Self, request: Req, timeout_ms: i32) !Resp {
             const deadline = deadlineFor(timeout_ms);
             try self.waitForServer(timeout_ms);
-            const request_id = try self.sendRequest(request);
-            while (types.monotonicNanos() < deadline) {
-                try pump(self.participant);
-                if (try self.receiveResponse()) |reply| {
-                    if (reply.request_id.eql(request_id)) return reply.value;
-                    var discarded = reply;
-                    discarded.deinit(self.gpa);
+            var request_ids: [max_attempts]RequestId = undefined;
+            var sent: usize = 0;
+            while (sent < max_attempts and types.monotonicNanos() < deadline) : (sent += 1) {
+                // A peer can miss the original SEDP announcement when the
+                // endpoint is created during discovery. Re-announce both
+                // directions before each transmission.
+                self.participant.reannounceWriter(self.request_writer);
+                self.participant.reannounceReader(self.reply_reader);
+                request_ids[sent] = try self.sendRequest(request);
+                const attempt_deadline = @min(
+                    deadline,
+                    types.monotonicNanos() + retry_interval_ns,
+                );
+                while (types.monotonicNanos() < attempt_deadline) {
+                    try pump(self.participant);
+                    if (try self.receiveResponse()) |reply| {
+                        for (request_ids[0 .. sent + 1]) |request_id| {
+                            if (reply.request_id.eql(request_id)) return reply.value;
+                        }
+                        var discarded = reply;
+                        discarded.deinit(self.gpa);
+                    }
                 }
             }
             return error.Timeout;
@@ -334,6 +363,15 @@ pub fn Server(comptime Req: type, comptime Resp: type) type {
 
         /// Send the reply for `request_id`.
         pub fn sendResponse(self: *Self, request_id: RequestId, response: Resp) !void {
+            // A freshly created client may not have its reply reader matched
+            // yet. Give SEDP a brief window so the response is not written
+            // into a void.
+            if (self.reply_writer.matchedCount() == 0) {
+                const deadline = types.monotonicNanos() + 100 * std.time.ns_per_ms;
+                while (types.monotonicNanos() < deadline and self.reply_writer.matchedCount() == 0) {
+                    try pump(self.participant);
+                }
+            }
             if (request_id.cyclone_guid) |guid| {
                 const header: rpc.Ros2Header = .{
                     .guid = guid,

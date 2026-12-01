@@ -24,6 +24,7 @@ pub const time = @import("time.zig");
 pub const msg = @import("msg.zig");
 pub const graph = @import("graph.zig");
 pub const message_info = @import("message_info.zig");
+pub const parameters = @import("parameters.zig");
 pub const pubsub = @import("pubsub.zig");
 pub const service = @import("service.zig");
 pub const context = @import("context.zig");
@@ -45,6 +46,7 @@ pub const Gid = message_info.Gid;
 pub const RequestId = service.RequestId;
 pub const RmwRequestId = service.RmwRequestId;
 pub const ServiceMapping = service.ServiceMapping;
+pub const ParameterValue = parameters.Value;
 
 pub const DEFAULT_PUBLISHER_QOS: QosProfile = qos.publisher_default;
 pub const DEFAULT_SUBSCRIPTION_QOS: QosProfile = qos.subscription_default;
