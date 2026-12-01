@@ -20,9 +20,8 @@
 
 - `packages/ddsz`：DDS/RTPS 协议库与 checked benchmark（UDP/IPv6/TCP/TLS、发现、XTypes/IDL、DDS-Security、RPC、持久化）。
 - `packages/ros2-client`：基于 ddsz 的 ROS 2 客户端（context/node/typed pub-sub；service/action/parameter 进行中）。
-- `packages/vail`、`packages/vort`：ddsz 的加密与压缩依赖包。
 
-包依赖：`ros2-client -> ddsz -> vail -> vort`，`vort -> vail/archive_crypto`；相对路径在 `packages/` 内解析。包内验证：
+`vail`/`vort` 不放入本 monorepo；ddsz 通过 `../../../vail` 引用 Project-Z 的同级 checkout，vail 自己的 `../vort` 再解析到同级 `vort`。包依赖：`ros2-client -> ddsz -> ../../../vail -> ../vort`。包内验证：
 
 ```sh
 cd packages/ddsz && zig build test -Doptimize=ReleaseFast
@@ -120,7 +119,7 @@ src/
 
 - `cpz`/`fbz`：主线 payload 校验。
 - `zio`：deferred；当前 IPC 使用 futex wakeup，不依赖事件循环。
-- `vail`/`vort`：已作为 `packages/` 依赖包纳入 monorepo；commz 主线仍不依赖它们。
+- `vail`/`vort`：不在 monorepo 内；ddsz 通过外部同级路径依赖它们，commz 主线不依赖。
 - `netz`/`pbz`/`boltha`/`mcap`/`r2z`：deferred，仅在重新启用 transport/RPC codec/record/ROS 时恢复。
 - `zkv`、`timez`、`forge`：按需参考，不进入主线依赖。
 

@@ -36,24 +36,19 @@ additional Zig packages keep their own `build.zig`/`build.zig.zon` under
 | --- | --- |
 | `packages/ddsz` | DDS/RTPS protocol library (UDP/IPv6/TCP/TLS, discovery, XTypes/IDL, DDS-Security, RPC, persistence) with its checked UDP benchmark harness and ROS 2 interop tools |
 | `packages/ros2-client` | ROS 2 client library built on ddsz (context, node, typed pub/sub; services/actions/parameters in progress) |
-| `packages/vail` | Crypto/TLS/X.509 library used by ddsz |
-| `packages/vort` | Compression library used by vail |
 
-The package dependency graph is `ros2-client -> ddsz -> vail -> vort` and
-`vort -> vail/archive_crypto`; the relative paths in each `build.zig.zon`
-resolve inside `packages/`. Each package is built and tested from its own
-directory, independently of the commz mainline graph:
+The package dependency graph is `ros2-client -> ddsz -> vail -> vort`. `vail`
+and `vort` are Project-Z sibling checkouts outside this monorepo (by default
+`/nav_env/project-z/vail` and `/nav_env/project-z/vort`); the ddsz package
+points at them with `../../../vail`, and vail's own `../vort` dependency then
+resolves to the sibling checkout. Each package is built and tested from its
+own directory, independently of the commz mainline graph:
 
 ```sh
 zig build -Doptimize=ReleaseFast                    # commz mainline
 cd packages/ddsz && zig build test -Doptimize=ReleaseFast
 cd packages/ros2-client && zig build test
-cd packages/vail && zig build test
-cd packages/vort && zig build test
 ```
-
-The large benchmark and documentation corpora of `vail` and `vort` are not
-vendored; their sources, build files, tests and examples are.
 
 ## Scope
 

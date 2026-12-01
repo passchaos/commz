@@ -5,9 +5,11 @@
     .fingerprint = 0x6e1c_6ea3_8011_5359,
     .dependencies = .{
         // Pure-Zig cryptographic protocol library shared with the sibling
-        // netz/vail projects. Used for AES-GCM record protection.
+        // netz/vail projects. Used for AES-GCM record protection. vail and its
+        // own ../vort dependency are kept outside this monorepo; the path
+        // points at the Project-Z sibling checkout.
         .vail = .{
-            .path = "../vail",
+            .path = "../../../vail",
         },
     },
     .paths = .{
