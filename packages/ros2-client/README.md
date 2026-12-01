@@ -73,8 +73,8 @@ Verified against ROS 2 Humble:
   `ros2 param list/get/set /parameter_node` against
   `examples/parameter_node.zig` with `rmw_cyclonedds_cpp`.
 
-Next: graph event streams, `/rosout` subscription, user-created endpoint GIDs
-in `ros2 node info`, Iron+ 16-byte GIDs and lease-based remote node expiry.
+Future refinements: graph event streams, user-created endpoint GIDs in
+`ros2 node info`, Iron+ 16-byte GIDs and lease-based remote node expiry.
 
 ## Pub/sub example
 
