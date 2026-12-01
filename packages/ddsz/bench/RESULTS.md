@@ -1272,10 +1272,10 @@ after a publish, and a dedicated wake thread drains the IPC topics and signals
 the participant eventfd. The wake thread starts with `start()` and stops with
 `stop()`; step-driven consumers do not need it.
 
-Threaded throughput with the wake thread (`throughput`, `writeBatch`, 3 s):
-64 B batch-32 measured 4.95M samples/s over UDP and 4.76M samples/s over
-shared memory (within run-to-run noise); 4 KiB batch-32 measured 1.26M
-samples/s in both configurations.
+Threaded throughput with the wake thread and packed batches (`throughput`,
+`writeBatch`, 3 s): 64 B batch-32 measured 5.11M samples/s over UDP and 6.39M
+samples/s over shared memory (1.25x); 4 KiB batch-32 measured 1.25M over UDP
+and 3.28M over shared memory (2.6x).
 
 Single-write throughput (`throughput-stepped`, both participants stepped by the
 caller, single `write` calls, 2 s):
@@ -1289,22 +1289,24 @@ caller, single `write` calls, 2 s):
 | 64 KiB | 38.7k samples/s, 2419 MiB/s | **210k samples/s, 13121 MiB/s** | 5.4x |
 | 1 MiB (budget 2 MiB) | 2.6k samples/s, 2615 MiB/s | **11.0k samples/s, 10978 MiB/s** | 4.2x |
 
-Batch writes (`throughput-stepped-batch`, `writeBatch`, 2 s):
+Batch writes (`throughput-stepped-batch`, `writeBatch`, 2 s). A whole batch is
+packed into batch envelopes (one IPC loan/ring push/wakeup per block) and split
+again by the reader:
 
 | Payload | UDP | Shared memory | Speedup |
 | --- | --- | --- | --- |
-| 64 B | **4.08M samples/s, 249 MiB/s** | 2.70M samples/s, 165 MiB/s | 0.66x |
-| 1 KiB | 2.41M samples/s, 2353 MiB/s | **2.50M samples/s, 2440 MiB/s** | 1.04x |
-| 4 KiB | 981k samples/s, 3831 MiB/s | **1.85M samples/s, 7238 MiB/s** | 1.9x |
-| 64 KiB | 38.7k samples/s, 2416 MiB/s | **210k samples/s, 13153 MiB/s** | 5.4x |
+| 64 B | 4.15M samples/s, 253 MiB/s | **9.60M samples/s, 586 MiB/s** | 2.3x |
+| 1 KiB | 2.39M samples/s, 2330 MiB/s | **8.04M samples/s, 7852 MiB/s** | 3.4x |
+| 4 KiB | 991k samples/s, 3872 MiB/s | **3.97M samples/s, 15494 MiB/s** | 4.0x |
+| 64 KiB | 36.9k samples/s, 2304 MiB/s | **202k samples/s, 12636 MiB/s** | 5.5x |
 
-The batched UDP path amortizes one syscall over 32 samples and wins for 64 B
-batches; shared memory wins from 4 KiB upwards. The IPC ring is a transport
-buffer: its depth is capped at 2048 slots and the whole topic data area is
-capped by `local_ipc_block_budget` (default 64 MiB), so a deep DDS history does
-not create a huge mapping. Writers created without XTypes `type_info` use
-`local_ipc_max_payload` (default 64 KiB); larger payloads need the budget
-raised, and otherwise fall back to UDP.
+Batch envelopes carry a shared writer GUID/timestamp/inline QoS and a record
+per sample, so 64 B batches now beat the batched UDP path as well. The IPC ring
+is a transport buffer: its depth is capped at 2048 slots and the whole topic
+data area is capped by `local_ipc_block_budget` (default 64 MiB), so a deep DDS
+history does not create a huge mapping. Writers created without XTypes
+`type_info` use `local_ipc_max_payload` (default 64 KiB); larger payloads need
+the budget raised, and otherwise fall back to UDP.
 
 Reliable QoS works on the fast path: local readers send a cumulative ACKNACK
 after draining the IPC ring, which releases writer history and unblocks

@@ -40,9 +40,10 @@ RTPS. Both ends must enable the option and share the IPC registry directory
   before the wake channel; UDP is 7 us). The wake thread starts with `start()`
   and stops with `stop()`; applications that drive `step` themselves do not
   need it.
-- Batch writes of small samples are faster over the batched UDP path on
-  loopback; the shared memory path wins for single writes and for batches at
-  1 KiB and above (see `bench/RESULTS.md`).
+- `writeBatch` packs the whole batch into batch envelopes, so one IPC loan and
+  ring push covers many samples. Shared memory now wins for every measured
+  batch size (64 B: 9.6M vs 4.15M samples/s; 4 KiB: 3.97M vs 991k; see
+  `bench/RESULTS.md`).
 
 ## Status
 

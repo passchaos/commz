@@ -17,8 +17,11 @@ const LocalReader = reader_mod.LocalReader;
 const LocalWriter = writer_mod.LocalWriter;
 
 const magic: u32 = 0x43445A31; // "CDZ1"
+/// Batch envelope: one IPC sample carries several consecutive DDS samples.
+const magic_batch: u32 = 0x43445A32; // "CDZ2"
 const version: u16 = 1;
 const header_len: usize = 56;
+const batch_header_len: usize = 64;
 
 const ReaderSlot = struct {
     reader: *LocalReader,
@@ -428,9 +431,10 @@ pub const Bus = struct {
 
     /// Publish a contiguous sequence number range. Returns the number of
     /// samples accepted; the caller only skips the UDP path for local readers
-    /// when every sample made it into shared memory. A preflight against the
-    /// free-block counter keeps partial batches rare, and any gap is repaired
-    /// by the regular reliable ACKNACK path.
+    /// when every sample made it into shared memory. Samples are packed into
+    /// batch envelopes so one loan/ring push/wakeup covers many samples; a
+    /// short batch falls back to RTPS and the reliable ACKNACK path repairs
+    /// any gap.
     pub fn publishBatch(
         self: *Bus,
         writer: *LocalWriter,
@@ -441,23 +445,61 @@ pub const Bus = struct {
     ) usize {
         if (payloads.len == 0) return 0;
         const target = self.entryFor(writer) orelse return 0;
-        if (target.topic.header.free_count.load(.acquire) < payloads.len) return 0;
+        const capacity = target.topic.arena.payloadCapacity();
         var published: usize = 0;
-        for (payloads, 0..) |payload, index| {
-            const sn = types.SequenceNumber.fromI64(first_sn.toI64() + @as(i64, @intCast(index)));
-            if (!self.publishEntry(target, writer, payload, sn, timestamp, inline_qos)) break;
-            published += 1;
+        while (published < payloads.len) {
+            const chunk = fitBatchChunk(payloads[published..], inline_qos.len, capacity);
+            if (chunk == 0) break;
+            const chunk_sn = types.SequenceNumber.fromI64(first_sn.toI64() + @as(i64, @intCast(published)));
+            if (!self.publishBatchChunk(target, writer, payloads[published .. published + chunk], chunk_sn, timestamp, inline_qos)) break;
+            published += chunk;
         }
         if (published != 0) self.notifyEntryReaders(target);
         return published;
+    }
+
+    fn publishBatchChunk(
+        self: *Bus,
+        target: *Entry,
+        writer: *LocalWriter,
+        payloads: []const []const u8,
+        first_sn: types.SequenceNumber,
+        timestamp: types.Timestamp,
+        inline_qos: []const u8,
+    ) bool {
+        var publisher = target.topic.publisher();
+        var loan = publisher.loan() catch return false;
+        const total = batch_header_len + inline_qos.len + batchRecordsSize(payloads);
+        if (total > loan.capacity()) {
+            publisher.cancel(&loan);
+            return false;
+        }
+        writeBatchHeader(loan.payload[0..batch_header_len], writer.guid, first_sn, timestamp, payloads.len, inline_qos.len);
+        @memcpy(loan.payload[batch_header_len .. batch_header_len + inline_qos.len], inline_qos);
+        var offset = batch_header_len + inline_qos.len;
+        for (payloads) |payload| {
+            writeU32(loan.payload, offset, @intCast(payload.len));
+            offset += 4;
+            @memcpy(loan.payload[offset .. offset + payload.len], payload);
+            offset += payload.len;
+        }
+        loan.setLength(offset) catch {
+            publisher.cancel(&loan);
+            return false;
+        };
+        _ = publisher.publish(&loan) catch {
+            publisher.cancel(&loan);
+            return false;
+        };
+        self.published += payloads.len;
+        return true;
     }
 
     /// Drain local IPC topics into their readers. Called from `Participant.step`
     /// and from the wake thread; returns true when at least one sample was
     /// delivered so the caller can wake the reactor for callbacks.
     pub fn poll(self: *Bus) bool {
-        const Ack = struct { reader: *LocalReader, writer_guid: types.Guid };
-        var acks: [32]Ack = undefined;
+        var acks: [32]AckTarget = undefined;
         var ack_count: usize = 0;
         var delivered = false;
 
@@ -470,6 +512,15 @@ pub const Bus = struct {
                 while (drained < 256) : (drained += 1) {
                     var sample = (slot.subscriber.take() catch break) orelse break;
                     defer sample.release();
+                    if (sample.payload.len < 4) continue;
+                    if (readU32(sample.payload, 0) == magic_batch) {
+                        const batch = readBatchHeader(sample.payload) orelse continue;
+                        if (self.deliverBatchLocked(slot.reader, sample.payload, batch)) {
+                            delivered = true;
+                            recordAck(&acks, &ack_count, slot.reader, batch.writer_guid);
+                        }
+                        continue;
+                    }
                     if (sample.payload.len < header_len) continue;
                     const header = readHeader(sample.payload[0..header_len]) orelse continue;
                     const inline_len: usize = header.inline_qos_len;
@@ -484,19 +535,7 @@ pub const Bus = struct {
                     // Reliable writers still need an ACKNACK so their history
                     // can be released and `waitForHistorySpace` can unblock.
                     // One cumulative ACK per writer per poll is enough.
-                    if (slot.reader.qos.isReliable()) {
-                        var known = false;
-                        for (acks[0..ack_count]) |ack| {
-                            if (ack.reader == slot.reader and ack.writer_guid.eql(header.writer_guid)) {
-                                known = true;
-                                break;
-                            }
-                        }
-                        if (!known and ack_count < acks.len) {
-                            acks[ack_count] = .{ .reader = slot.reader, .writer_guid = header.writer_guid };
-                            ack_count += 1;
-                        }
-                    }
+                    recordAck(&acks, &ack_count, slot.reader, header.writer_guid);
                 }
             }
         }
@@ -507,7 +546,44 @@ pub const Bus = struct {
         }
         return delivered;
     }
+
+    /// Split one batch envelope into reader samples. Called with the bus lock
+    /// held; returns true when at least one sample was queued.
+    fn deliverBatchLocked(self: *Bus, reader: *LocalReader, payload: []const u8, header: BatchHeader) bool {
+        const inline_len: usize = header.inline_qos_len;
+        const inline_qos = payload[batch_header_len .. batch_header_len + inline_len];
+        const related = parseRelatedIdentity(inline_qos);
+        var offset = batch_header_len + inline_len;
+        var index: u32 = 0;
+        var delivered = false;
+        while (index < header.count) : (index += 1) {
+            if (offset + 4 > payload.len) break;
+            const record_len: usize = readU32(payload, offset);
+            offset += 4;
+            if (offset + record_len > payload.len) break;
+            const record = payload[offset .. offset + record_len];
+            offset += record_len;
+            const sn = types.SequenceNumber.fromI64(header.first_sn.toI64() + @as(i64, @intCast(index)));
+            reader.enqueueLocal(record, sn, header.writer_guid, header.timestamp, related) catch continue;
+            self.received += 1;
+            delivered = true;
+        }
+        return delivered;
+    }
 };
+
+const AckTarget = struct { reader: *LocalReader, writer_guid: types.Guid };
+
+fn recordAck(acks: []AckTarget, ack_count: *usize, reader: *LocalReader, writer_guid: types.Guid) void {
+    if (!reader.qos.isReliable()) return;
+    for (acks[0..ack_count.*]) |ack| {
+        if (ack.reader == reader and ack.writer_guid.eql(writer_guid)) return;
+    }
+    if (ack_count.* < acks.len) {
+        acks[ack_count.*] = .{ .reader = reader, .writer_guid = writer_guid };
+        ack_count.* += 1;
+    }
+}
 
 const Header = struct {
     writer_guid: types.Guid,
@@ -571,6 +647,79 @@ fn readHeader(buffer: []const u8) ?Header {
         .inline_qos_len = readU32(buffer, 40),
         .payload_len = readU32(buffer, 44),
     };
+}
+
+const BatchHeader = struct {
+    writer_guid: types.Guid,
+    first_sn: types.SequenceNumber,
+    timestamp: types.Timestamp,
+    count: u32,
+    inline_qos_len: u32,
+};
+
+fn writeBatchHeader(
+    buffer: []u8,
+    writer_guid: types.Guid,
+    first_sn: types.SequenceNumber,
+    timestamp: types.Timestamp,
+    count: usize,
+    inline_len: usize,
+) void {
+    writeU32(buffer, 0, magic_batch);
+    writeU16(buffer, 4, version);
+    writeU16(buffer, 6, 0);
+    const guid = writer_guid.toBytes();
+    @memcpy(buffer[8..24], &guid);
+    writeI32(buffer, 24, first_sn.high);
+    writeU32(buffer, 28, first_sn.low);
+    writeI32(buffer, 32, timestamp.seconds);
+    writeU32(buffer, 36, timestamp.fraction);
+    writeU32(buffer, 40, @intCast(count));
+    writeU32(buffer, 44, @intCast(inline_len));
+    writeU32(buffer, 48, 0);
+    writeU32(buffer, 52, 0);
+    writeU32(buffer, 56, 0);
+    writeU32(buffer, 60, 0);
+}
+
+fn readBatchHeader(buffer: []const u8) ?BatchHeader {
+    if (buffer.len < batch_header_len) return null;
+    if (readU32(buffer, 0) != magic_batch) return null;
+    if (readU16(buffer, 4) != version) return null;
+    var guid_bytes: [16]u8 = undefined;
+    @memcpy(&guid_bytes, buffer[8..24]);
+    const inline_len = readU32(buffer, 44);
+    if (inline_len > buffer.len - batch_header_len) return null;
+    // Every record needs at least its 4-byte length prefix.
+    const records_len = buffer.len - batch_header_len - inline_len;
+    const count = readU32(buffer, 40);
+    if (count > records_len / 4) return null;
+    return .{
+        .writer_guid = types.Guid.fromBytes(guid_bytes),
+        .first_sn = .{ .high = readI32(buffer, 24), .low = readU32(buffer, 28) },
+        .timestamp = .{ .seconds = readI32(buffer, 32), .fraction = readU32(buffer, 36) },
+        .count = count,
+        .inline_qos_len = inline_len,
+    };
+}
+
+fn batchRecordsSize(payloads: []const []const u8) usize {
+    var total: usize = 0;
+    for (payloads) |payload| total += 4 + payload.len;
+    return total;
+}
+
+/// Number of leading samples that fit in one batch envelope block.
+fn fitBatchChunk(payloads: []const []const u8, inline_len: usize, capacity: u64) usize {
+    var bytes: u64 = batch_header_len + inline_len;
+    var count: usize = 0;
+    for (payloads) |payload| {
+        const add: u64 = 4 + payload.len;
+        if (bytes + add > capacity) break;
+        bytes += add;
+        count += 1;
+    }
+    return count;
 }
 
 fn parseRelatedIdentity(inline_qos: []const u8) ?types.SampleIdentity {

@@ -15105,9 +15105,23 @@ test "local IPC batch writes stay on shared memory" {
     for (&batch) |*entry| entry.* = payload;
     try writer.writeBatch(&batch);
 
+    // A second batch larger than one IPC block exercises the chunk loop: 32
+    // 4 KiB payloads need multiple batch envelopes.
+    const big_payload = try allocator.alloc(u8, 4096);
+    defer allocator.free(big_payload);
+    @memset(big_payload, 0xCD);
+    big_payload[0] = 0;
+    big_payload[1] = 1;
+    big_payload[2] = 0;
+    big_payload[3] = 0;
+    var big_batch: [32][]const u8 = undefined;
+    for (&big_batch) |*entry| entry.* = big_payload;
+    try writer.writeBatch(&big_batch);
+
+    const total = batch.len + big_batch.len;
     const deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
     var received_count: usize = 0;
-    while (received_count < batch.len and types.monotonicNanos() < deadline) {
+    while (received_count < total and types.monotonicNanos() < deadline) {
         try p1.step(1);
         try p2.step(1);
         while (reader.take(allocator)) |sample| {
@@ -15115,8 +15129,8 @@ test "local IPC batch writes stay on shared memory" {
             received_count += 1;
         }
     }
-    try std.testing.expectEqual(batch.len, received_count);
-    try std.testing.expect(p1.local_bus.?.published >= batch.len);
+    try std.testing.expectEqual(total, received_count);
+    try std.testing.expect(p1.local_bus.?.published >= total);
 }
 
 test "local IPC wakes an idle reactor" {
