@@ -31,10 +31,15 @@ var bench_local_ipc_max_payload: u32 = 64 * 1024;
 var bench_local_ipc_zc_threshold: u32 = 4096;
 /// Use `writer.loan` instead of `writeBatch` in the cross-process publisher.
 var bench_loan_publish: bool = false;
+var bench_loan_take: bool = false;
 /// Fill each loan payload with the benchmark pattern (serialization cost).
 var bench_serialize: bool = false;
 /// Validate payload bytes on the cross-process subscriber (zero-copy read).
 var bench_validate: bool = false;
+/// Drive the subscriber with `step(0)` instead of the reactor/wake thread.
+var bench_spin_step: bool = false;
+/// Payload size for the cross-process ping/pong (default 12).
+var bench_ping_size: usize = 12;
 
 fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
     config.local_ipc = bench_local_ipc;
@@ -396,7 +401,7 @@ fn throughputStepped(
         },
     });
 
-    const match_deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    const match_deadline = types.monotonicNanos() + 15 * std.time.ns_per_s;
     while (types.monotonicNanos() < match_deadline) {
         try p1.step(5);
         try p2.step(5);
@@ -540,7 +545,7 @@ fn throughputLoan(
             .resource_limits = .{ .max_samples = 1_000_000, .max_instances = 1, .max_samples_per_instance = 1_000_000 },
         },
     });
-    const match_deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    const match_deadline = types.monotonicNanos() + 15 * std.time.ns_per_s;
     while (types.monotonicNanos() < match_deadline) {
         try p1.step(5);
         try p2.step(5);
@@ -749,7 +754,7 @@ fn latencySync(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
         .qos = .{ .reliability = .{ .kind = .best_effort } },
     });
 
-    const match_deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    const match_deadline = types.monotonicNanos() + 15 * std.time.ns_per_s;
     while (types.monotonicNanos() < match_deadline) {
         try p1.step(1);
         try p2.step(1);
@@ -945,7 +950,7 @@ fn crossPub(gpa: std.mem.Allocator, domain: u32, seconds: u64, payload_size: usi
             .history = .{ .kind = .keep_last, .depth = writer_depth },
         },
     });
-    try waitForWriterMatch(writer, 5000);
+    try waitForWriterMatch(writer, 15000);
     const payloads = try gpa.alloc([]const u8, batch);
     defer gpa.free(payloads);
     const payload_buf = try gpa.alloc(u8, batch * size);
@@ -1026,8 +1031,8 @@ fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !
     applyLocalIpc(&config);
     var participant = try ddsz.Participant.init(gpa, config);
     defer participant.deinit();
-    try participant.start();
-    defer participant.stop();
+    if (!bench_spin_step) try participant.start();
+    defer if (!bench_spin_step) participant.stop();
 
     const reader = try participant.createReader("ddsz/bench/xproc", "BenchSample", .{
         .qos = .{
@@ -1036,7 +1041,16 @@ fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !
             .resource_limits = .{ .max_samples = 1_000_000, .max_instances = 1, .max_samples_per_instance = 1_000_000 },
         },
     });
-    try waitForReaderMatch(reader, 5000);
+    if (bench_spin_step) {
+        const match_deadline = types.monotonicNanos() + 15 * std.time.ns_per_s;
+        while (types.monotonicNanos() < match_deadline) {
+            try participant.step(0);
+            if (reader.matchedCount() > 0) break;
+        }
+        if (reader.matchedCount() == 0) return error.MatchTimeout;
+    } else {
+        try waitForReaderMatch(reader, 15000);
+    }
 
     var received: u64 = 0;
     var lost: u64 = 0;
@@ -1047,6 +1061,7 @@ fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !
     const start = types.monotonicNanos();
     const deadline = start + @as(i64, @intCast(seconds)) * std.time.ns_per_s;
     while (types.monotonicNanos() < deadline) {
+        if (bench_spin_step) try participant.step(0);
         if (bench_validate) {
             var loan = reader.takeLoan(gpa, 64) catch {
                 std.atomic.spinLoopHint();
@@ -1124,14 +1139,40 @@ fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
     const pong_writer = try participant.createWriter("ddsz/bench/xpong", "BenchPing", .{
         .qos = .{ .reliability = .{ .kind = .best_effort } },
     });
-    try waitForReaderMatch(ping_reader, 5000);
-    try waitForWriterMatch(pong_writer, 5000);
+    try waitForReaderMatch(ping_reader, 15000);
+    try waitForWriterMatch(pong_writer, 15000);
 
     const deadline = types.monotonicNanos() + @as(i64, @intCast(seconds)) * std.time.ns_per_s;
     var idle_spins: u32 = 0;
-    var buf: [64]u8 = undefined;
+    const buf = try gpa.alloc(u8, bench_ping_size);
+    defer gpa.free(buf);
     while (true) {
-        const sample = ping_reader.takeInto(&buf) orelse {
+        if (bench_loan_take) {
+            var loan = ping_reader.takeLoan(gpa, 1) catch {
+                idle_spins +%= 1;
+                if ((idle_spins & 0xFF) == 0 and types.monotonicNanos() >= deadline) break;
+                std.atomic.spinLoopHint();
+                continue;
+            };
+            defer loan.deinit(gpa);
+            if (loan.samples.len == 0) {
+                idle_spins +%= 1;
+                if ((idle_spins & 0xFF) == 0 and types.monotonicNanos() >= deadline) break;
+                std.atomic.spinLoopHint();
+                continue;
+            }
+            idle_spins = 0;
+            const sample = loan.samples[0];
+            if (bench_loan_publish) {
+                var out = pong_writer.loan(&.{}, sample.payload.len) catch continue;
+                @memcpy(out.payload, sample.payload);
+                out.publish(sample.payload.len) catch {};
+            } else {
+                pong_writer.write(sample.payload) catch {};
+            }
+            continue;
+        }
+        const sample = ping_reader.takeInto(buf) orelse {
             idle_spins +%= 1;
             // Avoid a clock syscall per spin; it dominates the process.
             if ((idle_spins & 0xFF) == 0 and types.monotonicNanos() >= deadline) break;
@@ -1162,8 +1203,8 @@ fn crossPongWait(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
     const pong_writer = try participant.createWriter("ddsz/bench/xpong", "BenchPing", .{
         .qos = .{ .reliability = .{ .kind = .best_effort } },
     });
-    try waitForReaderMatch(ping_reader, 5000);
-    try waitForWriterMatch(pong_writer, 5000);
+    try waitForReaderMatch(ping_reader, 15000);
+    try waitForWriterMatch(pong_writer, 15000);
 
     const deadline = types.monotonicNanos() + @as(i64, @intCast(seconds)) * std.time.ns_per_s;
     var buf: [64]u8 = undefined;
@@ -1196,7 +1237,7 @@ fn crossPingWait(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
     const pong_reader = try participant.createReader("ddsz/bench/xpong", "BenchPing", .{
         .qos = .{ .reliability = .{ .kind = .best_effort } },
     });
-    try waitForWriterMatch(ping_writer, 5000);
+    try waitForWriterMatch(ping_writer, 15000);
     try waitForReaderMatch(pong_reader, 5000);
 
     var payload: [12]u8 = undefined;
@@ -1264,7 +1305,7 @@ fn crossAckSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, ack_interval_u
     const reader = try participant.createReader("ddsz/bench/ack", "BenchPing", .{
         .qos = .{ .reliability = .{ .kind = .reliable } },
     });
-    try waitForReaderMatch(reader, 5000);
+    try waitForReaderMatch(reader, 15000);
 
     var count: u64 = 0;
     var buf: [64]u8 = undefined;
@@ -1297,7 +1338,7 @@ fn crossAckPub(gpa: std.mem.Allocator, domain: u32, samples: u64, ack_interval_u
             .history = .{ .kind = .keep_last, .depth = 16 },
         },
     });
-    try waitForWriterMatch(writer, 5000);
+    try waitForWriterMatch(writer, 15000);
 
     const rtts = try gpa.alloc(u64, @intCast(samples));
     defer gpa.free(rtts);
@@ -1350,10 +1391,12 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
     const pong_reader = try participant.createReader("ddsz/bench/xpong", "BenchPing", .{
         .qos = .{ .reliability = .{ .kind = .best_effort } },
     });
-    try waitForWriterMatch(ping_writer, 5000);
+    try waitForWriterMatch(ping_writer, 15000);
     try waitForReaderMatch(pong_reader, 5000);
 
-    var payload: [12]u8 = undefined;
+    const payload = try gpa.alloc(u8, bench_ping_size);
+    defer gpa.free(payload);
+    @memset(payload, 0xab);
     payload[0] = 0;
     payload[1] = 1;
     payload[2] = 0;
@@ -1363,24 +1406,52 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
     defer gpa.free(rtts);
 
     var n: usize = 0;
-    var pong_buf: [64]u8 = undefined;
+    const pong_buf = try gpa.alloc(u8, bench_ping_size);
+    defer gpa.free(pong_buf);
     while (n < samples) : (n += 1) {
         const t0 = types.monotonicNanos();
-        std.mem.writeInt(u64, payload[4..12], @bitCast(t0), .little);
-        try ping_writer.write(&payload);
+        std.mem.writeInt(u64, @constCast(payload[4..12]), @bitCast(t0), .little);
+        if (bench_loan_publish) {
+            var out = ping_writer.loan(&.{}, payload.len) catch return error.OutOfMemory;
+            @memcpy(out.payload, payload);
+            try out.publish(payload.len);
+        } else {
+            try ping_writer.write(payload);
+        }
 
-        var pong: ?ddsz.dds.participant.ReceivedSample = null;
+        var got = false;
+        var got_payload: []const u8 = &.{};
         const deadline = t0 + 2 * std.time.ns_per_s;
         var spins: u32 = 0;
-        while (pong == null) {
-            pong = pong_reader.takeInto(&pong_buf);
-            if (pong != null) break;
+        while (!got) {
+            if (bench_loan_take) {
+                var loan = pong_reader.takeLoan(gpa, 1) catch null;
+                if (loan) |*l| {
+                    // Validate while the loan (and its detached arena) is
+                    // still alive; `deinit` frees the payload storage.
+                    if (l.samples.len != 0) {
+                        got = true;
+                        got_payload = l.samples[0].payload;
+                        if (!std.mem.eql(u8, got_payload, payload)) {
+                            std.debug.print("MISMATCH n={d} got_len={d} want_len={d}\n", .{ n, got_payload.len, payload.len });
+                            l.deinit(gpa);
+                            return error.PayloadMismatch;
+                        }
+                    }
+                    l.deinit(gpa);
+                }
+            } else if (pong_reader.takeInto(pong_buf)) |sample| {
+                got = true;
+                got_payload = sample.payload;
+            }
+            if (got) break;
             spins +%= 1;
             // Avoid a clock syscall per spin; it dominates the measurement.
             if ((spins & 0xFF) == 0 and types.monotonicNanos() >= deadline) break;
             std.atomic.spinLoopHint();
         }
-        if (pong == null) return error.Timeout;
+        if (!got) return error.Timeout;
+        if (!bench_loan_take and !std.mem.eql(u8, got_payload, payload)) return error.PayloadMismatch;
         rtts[n] = @intCast(types.monotonicNanos() - t0);
     }
 
@@ -1420,7 +1491,7 @@ fn crossPongSync(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bo
             .history = .{ .kind = .keep_last, .depth = if (reliable) 1024 else 1 },
         },
     });
-    const match_deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    const match_deadline = types.monotonicNanos() + 15 * std.time.ns_per_s;
     while (types.monotonicNanos() < match_deadline) {
         try participant.step(1);
         if (matchedCount(pong_writer) > 0 and ping_reader.matchedCount() > 0) break;
@@ -1460,7 +1531,7 @@ fn crossPingSync(gpa: std.mem.Allocator, domain: u32, samples: u64, reliable: bo
     const pong_reader = try participant.createReader("ddsz/bench/xpong", "BenchPing", .{
         .qos = .{ .reliability = .{ .kind = reliability } },
     });
-    const match_deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    const match_deadline = types.monotonicNanos() + 15 * std.time.ns_per_s;
     while (types.monotonicNanos() < match_deadline) {
         try participant.step(1);
         if (matchedCount(ping_writer) > 0 and pong_reader.matchedCount() > 0) break;
@@ -1604,7 +1675,7 @@ fn throughputMulti(
         });
     }
 
-    const match_deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    const match_deadline = types.monotonicNanos() + 15 * std.time.ns_per_s;
     while (types.monotonicNanos() < match_deadline) {
         var matched: usize = 0;
         i = 0;
@@ -1969,12 +2040,22 @@ pub fn main(init: std.process.Init.Minimal) !void {
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_LOAN")) |text| {
         bench_loan_publish = !std.mem.eql(u8, text, "0");
+        bench_loan_take = bench_loan_publish;
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_LOAN_TAKE")) |text| {
+        bench_loan_take = !std.mem.eql(u8, text, "0");
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_SERIALIZE")) |text| {
         bench_serialize = !std.mem.eql(u8, text, "0");
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_VALIDATE")) |text| {
         bench_validate = !std.mem.eql(u8, text, "0");
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_SPIN_STEP")) |text| {
+        bench_spin_step = !std.mem.eql(u8, text, "0");
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_PING_SIZE")) |text| {
+        bench_ping_size = std.fmt.parseInt(usize, text, 10) catch bench_ping_size;
     }
     if (std.mem.eql(u8, mode, "throughput")) {
         const domain: u32 = @intCast(try parseU64(args.next(), 120));

@@ -851,6 +851,12 @@ pub const LocalReader = struct {
     pub fn takeLoan(self: *LocalReader, gpa: std.mem.Allocator, max_samples: usize) !Loan {
         if (!self.isEnabled()) return error.NotEnabled;
         if (max_samples == 0) return .{ .reader = self };
+        // Application-thread ingress: drain UDP and local-bus subscriptions
+        // before taking the participant mutex (bus -> participant order).
+        _ = application_poll_mod.readyForTake(self);
+        // Empty polls are the common case while waiting; skip the participant
+        // lock entirely and let the enqueue path publish `queue_nonempty`.
+        if (!self.queue_nonempty.load(.acquire)) return .{ .reader = self };
         self.participant.mutex.lock();
         defer self.participant.mutex.unlock();
         self.maybePurgeExpiredLocked(null);
@@ -897,13 +903,21 @@ pub const LocalReader = struct {
         // Zero-copy samples keep their block reference in the loan; heap-owned
         // prefix samples move into the detached arena first.
         var owned_bytes: usize = 0;
+        var needs_ipc = false;
         for (self.queue.items[self.queue_head .. self.queue_head + count]) |entry| {
             if (entry.owned != null) owned_bytes += entry.len;
+            if (entry.ipc != null) needs_ipc = true;
         }
         try self.arena.ensureUnusedCapacity(gpa, owned_bytes);
-        const ipc_held = try gpa.alloc(?*ipc.shm.topic.Received, count);
-        errdefer gpa.free(ipc_held);
-        @memset(ipc_held, null);
+        // Small copied samples need no block references; allocating the
+        // tracking array only for zero-copy loans removes one allocation
+        // from the latency path.
+        var ipc_held: []?*ipc.shm.topic.Received = &.{};
+        if (needs_ipc) {
+            ipc_held = try gpa.alloc(?*ipc.shm.topic.Received, count);
+            @memset(ipc_held, null);
+        }
+        errdefer if (ipc_held.len != 0) gpa.free(ipc_held);
 
         var i: usize = 0;
         while (i < count) : (i += 1) {
@@ -917,7 +931,7 @@ pub const LocalReader = struct {
             }
             const payload = self.entryPayload(entry.*);
             if (entry.ipc) |received| {
-                ipc_held[i] = received;
+                if (ipc_held.len != 0) ipc_held[i] = received;
                 entry.ipc = null;
             }
             const ranks = self.ranksOf(self.queue_head + i);
@@ -966,16 +980,36 @@ pub const LocalReader = struct {
     /// arena.
     pub fn returnLoan(self: *LocalReader, loan: *Loan, gpa: std.mem.Allocator) void {
         if (loan.ipc_held.len != 0) {
-            self.participant.mutex.lock();
+            var any_held = false;
             for (loan.ipc_held) |maybe| {
-                if (maybe) |slot| self.releaseIpcSampleLocked(slot);
+                if (maybe != null) {
+                    any_held = true;
+                    break;
+                }
             }
-            self.participant.mutex.unlock();
+            if (any_held) {
+                self.participant.mutex.lock();
+                for (loan.ipc_held) |maybe| {
+                    if (maybe) |slot| self.releaseIpcSampleLocked(slot);
+                }
+                self.participant.mutex.unlock();
+            }
             gpa.free(loan.ipc_held);
         }
         loan.ipc_held = &.{};
-        loan.arena.deinit(gpa);
-        loan.arena = .empty;
+        if (loan.arena.capacity != 0) {
+            if (self.arena.capacity == 0) {
+                // No samples arrived while the loan was outstanding: keep the
+                // detached arena for the next receive instead of freeing and
+                // re-growing it on every sample.
+                self.arena = loan.arena;
+                self.arena.items.len = 0;
+                loan.arena = .empty;
+            } else {
+                loan.arena.deinit(gpa);
+                loan.arena = .empty;
+            }
+        }
         if (loan.samples.len != 0) gpa.free(loan.samples);
         loan.samples = &.{};
     }

@@ -1466,3 +1466,72 @@ Notes:
   RouDi daemon and a `SharedMemory/Enable` domain config.
 - Runs were sequential but the host also executed unrelated builds during the
   session; rerun the commands above for fresh absolute numbers.
+
+### Checked ping-pong latency, same-window rerun (2026-12-02)
+
+Round-trip latency, two processes, best-effort, every reply payload compared
+with `memcmp` before the timestamp is recorded. Host: aarch64 Ubuntu 24.04,
+load average ~13 from unrelated builds; all rows below were measured
+back-to-back in one window, 10000 exchanges for CycloneDDS/ddsz and 5000 for
+FastDDS.
+
+```sh
+# ddsz copy path: write() + takeInto()
+DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_PING_SIZE=4096 ddsz-bench pong 150 6
+DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_PING_SIZE=4096 ddsz-bench ping 150 10000
+
+# ddsz loan path: writer.loan()/publish() + takeLoan()
+DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_LOAN=1 DDSZ_BENCH_PING_SIZE=4096 ddsz-bench pong 148 6
+DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_LOAN=1 DDSZ_BENCH_PING_SIZE=4096 ddsz-bench ping 148 10000
+
+# CycloneDDS+iceoryx (checked adapter; role domain count payload reliable batched timeout_s)
+CYCLONEDDS_URI=file:///tmp/cyclone-iceoryx.xml cyclone-protocol pong 148 10000 4096 0 1 60
+CYCLONEDDS_URI=file:///tmp/cyclone-iceoryx.xml cyclone-protocol ping 148 10000 4096 0 1 60
+
+# FastDDS 3.6.2 SHM (default transports, data sharing off)
+fastdds-shm-protocol pong 146 5000 4096 0 1 90
+fastdds-shm-protocol ping 146 5000 4096 0 1 90
+```
+
+| Payload | ddsz copy p50 / p99 | ddsz loan p50 / p99 | CycloneDDS+iceoryx p50 / p99 | FastDDS 3.6.2 SHM p50 / p99 |
+| --- | --- | --- | --- | --- |
+| 4 KiB | **5.9 / 8.1 us** | 16.7 / 26.5 us | 36.4 / 54.1 us | 60.8 / 548.5 us |
+| 64 KiB | **19.7 / 22.4 us** | 27.0 / 33.4 us | 64.8 / 198.4 us | 95.0 / 852.9 us |
+
+Ratios at p50 (competitor / ddsz): copy is 6.2x faster than
+CycloneDDS+iceoryx and 10.3x faster than FastDDS at 4 KiB, 3.3x / 4.8x at
+64 KiB. The loan path is 2.2x / 3.6x faster at 4 KiB and 2.4x / 3.5x at
+64 KiB. At p99 the margins are larger because the reference stacks have
+heavier tails on this host.
+
+Findings:
+
+- The copy path wins ping-pong latency at both sizes: the loan path removes
+  the payload copies but pays per-sample reader-loan bookkeeping (detach,
+  `ipc_held` tracking, arena return) plus an extra handoff window while the
+  peer holds the loan. Use copy for minimum latency, and the loan path when
+  payload copies dominate (large samples, typed zero-copy writes, in-place
+  subscriber access) or when throughput/CPU matters more than a few us.
+- The FastDDS p99 values in this window are dominated by host scheduling
+  noise (548 us / 852 us); its p50 is stable across runs.
+- ddsz's 50 ms maxima come from scheduler preemption at load ~13; p50/p99 are
+  reported from the full sample set.
+- iceoryx2 was not available for a same-window rerun (no checkout, crates.io
+  blocked). The earlier `docs/validation/2026-11-07-ipc-performance` fair
+  comparison measured commz's raw IPC 1.42-1.46x faster than iceoryx2
+  cross-process at the transport layer; ddsz's local bus uses that transport.
+
+Changes measured by this rerun:
+
+- Application-thread local-bus drain (`pollLocalReader`): a polling reader
+  takes samples directly from its shared-memory subscription instead of
+  waiting for the bus wake thread, and the local subscription is checked
+  before the UDP receive syscalls in `readyForTake`.
+- Bounded bus lock (spin, then `sched_yield`) and a non-blocking `tryLock` on
+  the application-thread drain path, removing priority inversion when the
+  wake thread is preempted.
+- Lazy `ipc_held` allocation for copied samples, detached-arena reuse on
+  `returnLoan`, and an empty-queue fast path in `takeLoan`.
+
+The earlier committed 12-byte copy-path ping-pong (p50 13.6 us) was measured
+before these changes; the same harness now reports p50 5.9 us at 4 KiB.

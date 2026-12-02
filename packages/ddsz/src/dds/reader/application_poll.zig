@@ -148,10 +148,15 @@ test "application polling lease waits expire and long receives keep a bounded re
 }
 
 /// Optional ingress for destructive takes when no cached sample is ready.
-/// Receiving happens before the caller acquires the participant mutex.
+/// Receiving happens before the caller acquires the participant mutex, so
+/// the local-bus drain keeps the bus -> participant lock order. The local
+/// shared-memory subscription is checked first: a busy local topic then
+/// never pays for the UDP receive syscalls.
 pub fn readyForTake(reader: anytype) bool {
     if (reader.queue_nonempty.load(.acquire)) return true;
     if (!reader.participant.config.app_thread_data_poll) return false;
+    _ = reader.participant.pollLocalReader(reader);
+    if (reader.queue_nonempty.load(.acquire)) return true;
     _ = reader.participant.pollUserData();
     return reader.queue_nonempty.load(.acquire);
 }

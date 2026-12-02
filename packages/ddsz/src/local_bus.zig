@@ -157,7 +157,15 @@ pub const Bus = struct {
     }
 
     fn lock(self: *Bus) void {
-        while (!self.mutex.tryLock()) std.atomic.spinLoopHint();
+        var spins: u32 = 0;
+        while (!self.mutex.tryLock()) {
+            spins += 1;
+            if (spins < 64) {
+                std.atomic.spinLoopHint();
+            } else {
+                _ = std.os.linux.sched_yield();
+            }
+        }
     }
 
     pub fn registerWriter(self: *Bus, writer: *LocalWriter) void {
@@ -587,65 +595,104 @@ pub const Bus = struct {
         while (iterator.next()) |entry_ptr| {
             const entry = entry_ptr.*;
             for (entry.reader_slots.items) |*slot| {
-                var drained: usize = 0;
-                while (drained < 256) : (drained += 1) {
-                    var sample = (slot.subscriber.take() catch break) orelse break;
-                    // The reader takes ownership of the block when a sample is
-                    // queued; only release it here when the envelope was
-                    // rejected before reaching the reader.
-                    var transferred = false;
-                    defer if (!transferred) sample.release();
-                    if (sample.payload.len < 4) continue;
-                    if (readU32(sample.payload, 0) == magic_batch) {
-                        const batch = readBatchHeader(sample.payload) orelse continue;
-                        const result = self.deliverBatchLocked(slot.reader, sample.payload, batch, &sample);
-                        if (result.original_moved) transferred = true;
-                        if (result.delivered) {
-                            delivered = true;
-                            recordAck(&acks, &ack_count, slot.reader, batch.writer_guid);
-                        }
-                        continue;
-                    }
-                    if (sample.payload.len < header_len) continue;
-                    const header = readHeader(sample.payload[0..header_len]) orelse continue;
-                    const inline_len: usize = header.inline_qos_len;
-                    const payload_len: usize = header.payload_len;
-                    if (header_len + inline_len + payload_len != sample.payload.len) continue;
-                    const inline_qos = sample.payload[header_len .. header_len + inline_len];
-                    const related = parseRelatedIdentity(inline_qos);
-                    var queued: usize = 0;
-                    if (payload_len >= self.zero_copy_threshold) {
-                        queued = slot.reader.enqueueLocalReceived(
-                            sample,
-                            header_len + inline_len,
-                            payload_len,
-                            header.sn,
-                            header.writer_guid,
-                            header.timestamp,
-                            related,
-                        );
-                        transferred = true;
-                    } else {
-                        const payload = sample.payload[header_len + inline_len ..];
-                        slot.reader.enqueueLocal(payload, header.sn, header.writer_guid, header.timestamp, related) catch continue;
-                        queued = 1;
-                    }
-                    if (queued == 0) continue;
-                    self.received += 1;
-                    delivered = true;
-                    // Reliable writers still need an ACKNACK so their history
-                    // can be released and `waitForHistorySpace` can unblock.
-                    // One cumulative ACK per writer per poll is enough.
-                    recordAck(&acks, &ack_count, slot.reader, header.writer_guid);
-                }
+                if (self.drainSlotLocked(slot, &acks, &ack_count)) delivered = true;
             }
         }
         self.mutex.unlock();
 
-        for (acks[0..ack_count]) |ack| {
-            ack.reader.participant.ackLocalDelivery(ack.reader, ack.writer_guid);
+        self.flushAcks(acks[0..ack_count]);
+        return delivered;
+    }
+
+    /// Drain only `reader`'s subscription into its queue. Application threads
+    /// that poll a reader directly use this to receive local samples without
+    /// waiting for the bus wake thread, mirroring `app_thread_data_poll` for
+    /// UDP user data. The bus lock is taken before the reader's enqueue
+    /// (which takes the participant mutex), the same order as `poll`.
+    ///
+    /// The application thread never waits for the lock: if the wake thread or
+    /// reactor holds it, that thread is already draining and will enqueue the
+    /// sample, so skipping avoids priority inversion on a loaded host.
+    pub fn pollReader(self: *Bus, reader: *LocalReader) bool {
+        if (!self.mutex.tryLock()) return false;
+        var acks: [32]AckTarget = undefined;
+        var ack_count: usize = 0;
+        var delivered = false;
+
+        if (self.entries.get(reader.topic_name)) |entry| {
+            for (entry.reader_slots.items) |*slot| {
+                if (slot.reader != reader) continue;
+                if (self.drainSlotLocked(slot, &acks, &ack_count)) delivered = true;
+            }
+        }
+        self.mutex.unlock();
+
+        self.flushAcks(acks[0..ack_count]);
+        return delivered;
+    }
+
+    /// Drain one registered reader slot. The bus lock must be held.
+    fn drainSlotLocked(self: *Bus, slot: *ReaderSlot, acks: *[32]AckTarget, ack_count: *usize) bool {
+        var delivered = false;
+        var drained: usize = 0;
+        while (drained < 256) : (drained += 1) {
+            var sample = (slot.subscriber.take() catch break) orelse break;
+            // The reader takes ownership of the block when a sample is
+            // queued; only release it here when the envelope was
+            // rejected before reaching the reader.
+            var transferred = false;
+            defer if (!transferred) sample.release();
+            if (sample.payload.len < 4) continue;
+            if (readU32(sample.payload, 0) == magic_batch) {
+                const batch = readBatchHeader(sample.payload) orelse continue;
+                const result = self.deliverBatchLocked(slot.reader, sample.payload, batch, &sample);
+                if (result.original_moved) transferred = true;
+                if (result.delivered) {
+                    delivered = true;
+                    recordAck(acks, ack_count, slot.reader, batch.writer_guid);
+                }
+                continue;
+            }
+            if (sample.payload.len < header_len) continue;
+            const header = readHeader(sample.payload[0..header_len]) orelse continue;
+            const inline_len: usize = header.inline_qos_len;
+            const payload_len: usize = header.payload_len;
+            if (header_len + inline_len + payload_len != sample.payload.len) continue;
+            const inline_qos = sample.payload[header_len .. header_len + inline_len];
+            const related = parseRelatedIdentity(inline_qos);
+            var queued: usize = 0;
+            if (payload_len >= self.zero_copy_threshold) {
+                queued = slot.reader.enqueueLocalReceived(
+                    sample,
+                    header_len + inline_len,
+                    payload_len,
+                    header.sn,
+                    header.writer_guid,
+                    header.timestamp,
+                    related,
+                );
+                transferred = true;
+            } else {
+                const payload = sample.payload[header_len + inline_len ..];
+                slot.reader.enqueueLocal(payload, header.sn, header.writer_guid, header.timestamp, related) catch continue;
+                queued = 1;
+            }
+            if (queued == 0) continue;
+            self.received += 1;
+            delivered = true;
+            // Reliable writers still need an ACKNACK so their history
+            // can be released and `waitForHistorySpace` can unblock.
+            // One cumulative ACK per writer per poll is enough.
+            recordAck(acks, ack_count, slot.reader, header.writer_guid);
         }
         return delivered;
+    }
+
+    fn flushAcks(self: *Bus, acks: []AckTarget) void {
+        _ = self;
+        for (acks) |ack| {
+            ack.reader.participant.ackLocalDelivery(ack.reader, ack.writer_guid);
+        }
     }
 
     const BatchDelivery = struct {

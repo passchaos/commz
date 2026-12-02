@@ -3721,6 +3721,16 @@ pub const Participant = struct {
         return self.application_poll.receive(self, Participant.handleDatagram);
     }
 
+    /// Drain one local-bus reader subscription on the calling thread. This
+    /// removes the cross-thread handoff through the bus wake thread from the
+    /// receive path, matching `pollUserData` for UDP. Enabled through
+    /// `Config.app_thread_data_poll`.
+    pub fn pollLocalReader(self: *Participant, reader: *LocalReader) bool {
+        if (!self.config.app_thread_data_poll) return false;
+        const bus = self.local_bus orelse return false;
+        return bus.pollReader(reader);
+    }
+
     /// Number of user datagrams handled by application-thread polling.
     pub fn appPolledDatagrams(self: *const Participant) u64 {
         return self.application_poll.received.load(.monotonic);
