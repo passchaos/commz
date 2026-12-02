@@ -1495,14 +1495,24 @@ fastdds-shm-protocol ping 146 5000 4096 0 1 90
 
 | Payload | ddsz copy p50 / p99 | ddsz loan p50 / p99 | CycloneDDS+iceoryx p50 / p99 | FastDDS 3.6.2 SHM p50 / p99 |
 | --- | --- | --- | --- | --- |
+| 64 B | 4.5 / 6.5 us | 4.7 / 7.7 us | 28.9 / 44.3 us | 48.6 / 108.0 us |
 | 4 KiB | 5.8 / 6.5 us | **5.5 / 6.4 us** | 31.2 / 40.4 us | 52.4 / 87.1 us |
 | 64 KiB | 20.6 / 22.9 us | **15.1 / 25.6 us** | 62.0 / 82.7 us | 83.7 / 145.8 us |
+| 1 MiB | 248.7 / 387.4 us | **169.3 / 318.2 us** | 935.6 / 1761.1 us | did not complete in 180 s |
 
 Ratios at p50 (competitor / ddsz loan): 5.7x faster than
 CycloneDDS+iceoryx and 9.6x faster than FastDDS at 4 KiB; 4.1x / 5.6x at
-64 KiB. At p99 the margins are 6.3x / 13.6x at 4 KiB and 3.2x / 5.7x at
-64 KiB. Copy and loan are within noise at 4 KiB; at 64 KiB the loan path is
-27% faster because it avoids the copy in and out.
+64 KiB; 6.2x / 10.4x at 64 B; 5.5x at 1 MiB (copy: 3.8x). At p99 the
+margins are 6.3x / 13.6x at 4 KiB and 3.2x / 5.7x at 64 KiB. Copy and loan
+are within noise at 4 KiB; from 64 KiB up the loan path wins because it
+avoids the payload copy in and out (27% at 64 KiB, 32% at 1 MiB).
+
+The 64 B and 1 MiB ddsz rows were measured in a separate window from the
+4 KiB/64 KiB rows; the 64 B and 1 MiB reference rows were measured together
+with each other. FastDDS 3.6.2 with default SHM settings did not finish the
+checked 1 MiB ping-pong within 180 s (the ping timed out after the adapter
+matched; the pong logged no error), so its 1 MiB cell is reported as a
+non-completion rather than a number.
 
 Findings:
 
