@@ -29,6 +29,12 @@ var bench_local_ipc_dir_buf: [64]u8 = undefined;
 var bench_local_ipc_max_payload: u32 = 64 * 1024;
 /// Payloads at or above this size use the zero-copy reader path.
 var bench_local_ipc_zc_threshold: u32 = 4096;
+/// Use `writer.loan` instead of `writeBatch` in the cross-process publisher.
+var bench_loan_publish: bool = false;
+/// Fill each loan payload with the benchmark pattern (serialization cost).
+var bench_serialize: bool = false;
+/// Validate payload bytes on the cross-process subscriber (zero-copy read).
+var bench_validate: bool = false;
 
 fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
     config.local_ipc = bench_local_ipc;
@@ -917,6 +923,16 @@ fn crossPub(gpa: std.mem.Allocator, domain: u32, seconds: u64, payload_size: usi
     try participant.start();
     defer participant.stop();
 
+    const size = @max(payload_size, 12);
+    const batch = @max(batch_size, 1);
+    // Size the IPC ring from the payload so a burst fits without dropping.
+    const block_bytes: u64 = @max(@as(u64, 4096), @as(u64, size) + 56 + 256);
+    const ipc_depth: u32 = @intCast(std.math.clamp(
+        @as(u64, 256) * 1024 * 1024 / block_bytes,
+        64,
+        32768,
+    ));
+    const writer_depth: i32 = if (bench_local_ipc) @intCast(ipc_depth) else if (reliable) 32768 else 1;
     const writer = try participant.createWriter("ddsz/bench/xproc", "BenchSample", .{
         .qos = .{
             .reliability = .{
@@ -926,13 +942,10 @@ fn crossPub(gpa: std.mem.Allocator, domain: u32, seconds: u64, payload_size: usi
                 // failing the whole run on one transient stall.
                 .max_blocking_time = types.Duration.fromMillis(if (reliable) 1000 else 100),
             },
-            .history = .{ .kind = .keep_last, .depth = if (reliable) 32768 else 1 },
+            .history = .{ .kind = .keep_last, .depth = writer_depth },
         },
     });
     try waitForWriterMatch(writer, 5000);
-
-    const size = @max(payload_size, 12);
-    const batch = @max(batch_size, 1);
     const payloads = try gpa.alloc([]const u8, batch);
     defer gpa.free(payloads);
     const payload_buf = try gpa.alloc(u8, batch * size);
@@ -952,12 +965,36 @@ fn crossPub(gpa: std.mem.Allocator, domain: u32, seconds: u64, payload_size: usi
     const start = types.monotonicNanos();
     const deadline = start + @as(i64, @intCast(seconds)) * std.time.ns_per_s;
     while (types.monotonicNanos() < deadline) {
-        for (payloads) |payload| {
-            std.mem.writeInt(u32, @constCast(payload[4..8]), seq, .little);
-            seq +%= 1;
+        if (bench_loan_publish) {
+            var i: usize = 0;
+            while (i < batch) : (i += 1) {
+                // Pace on free blocks so the run stays on the shared-memory
+                // zero-copy path instead of falling back to UDP when the ring
+                // is full; this measures the consumer-sustained rate.
+                var loan = writer.participant.tryLoan(writer, &.{}, size) orelse {
+                    std.atomic.spinLoopHint();
+                    continue;
+                };
+                if (bench_serialize) {
+                    @memset(loan.payload, 0xab);
+                    loan.payload[0] = 0;
+                    loan.payload[1] = 1;
+                    loan.payload[2] = 0;
+                    loan.payload[3] = 0;
+                }
+                std.mem.writeInt(u32, @constCast(loan.payload[4..8]), seq, .little);
+                seq +%= 1;
+                try loan.publish(size);
+                written += 1;
+            }
+        } else {
+            for (payloads) |payload| {
+                std.mem.writeInt(u32, @constCast(payload[4..8]), seq, .little);
+                seq +%= 1;
+            }
+            try writer.writeBatch(payloads);
+            written += batch;
         }
-        try writer.writeBatch(payloads);
-        written += batch;
     }
     const elapsed = @as(f64, @floatFromInt(types.monotonicNanos() - start)) / @as(f64, std.time.ns_per_s);
     std.debug.print("PUB written={d} elapsed={d:.3}s rate={d:.0}/s bandwidth={d:.1} MiB/s\n", .{
@@ -1004,13 +1041,47 @@ fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !
     var received: u64 = 0;
     var lost: u64 = 0;
     var late: u64 = 0;
+    var wrong: u64 = 0;
+    var expected_tail: ?[]u8 = null;
+    defer if (expected_tail) |buf| gpa.free(buf);
     const start = types.monotonicNanos();
     const deadline = start + @as(i64, @intCast(seconds)) * std.time.ns_per_s;
     while (types.monotonicNanos() < deadline) {
+        if (bench_validate) {
+            var loan = reader.takeLoan(gpa, 64) catch {
+                std.atomic.spinLoopHint();
+                continue;
+            };
+            defer loan.deinit(gpa);
+            for (loan.samples) |sample| {
+                received += 1;
+                if (sample.payload.len < 8) {
+                    wrong += 1;
+                    continue;
+                }
+                if (expected_tail == null) {
+                    const buf = gpa.alloc(u8, sample.payload.len) catch {
+                        wrong += 1;
+                        continue;
+                    };
+                    @memset(buf, 0xab);
+                    expected_tail = buf;
+                }
+                const expected = expected_tail.?;
+                if (sample.payload.len != expected.len or
+                    !std.mem.eql(u8, sample.payload[0..4], &[_]u8{ 0, 1, 0, 0 }) or
+                    !std.mem.eql(u8, sample.payload[8..], expected[8..]))
+                {
+                    wrong += 1;
+                }
+            }
+            if (loan.samples.len == 0) std.atomic.spinLoopHint();
+            continue;
+        }
         if (bench_drain_count) {
             const count = reader.drainCount(gpa);
             received += count;
-            if (count == 0) ddsz.transport.sleepMs(1);
+            if (count == 0) std.atomic.spinLoopHint();
             continue;
         }
         // crossPub writes a CDR_LE encapsulation header first, so the
@@ -1022,10 +1093,11 @@ fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !
         if (stats.count == 0) ddsz.transport.sleepMs(1);
     }
     const elapsed = @as(f64, @floatFromInt(types.monotonicNanos() - start)) / @as(f64, std.time.ns_per_s);
-    std.debug.print("SUB received={d} lost={d} late={d} elapsed={d:.3}s rate={d:.0}/s\n", .{
+    std.debug.print("SUB received={d} lost={d} late={d} wrong={d} elapsed={d:.3}s rate={d:.0}/s\n", .{
         received,
         lost,
         late,
+        wrong,
         elapsed,
         @as(f64, @floatFromInt(received)) / elapsed,
     });
@@ -1894,6 +1966,15 @@ pub fn main(init: std.process.Init.Minimal) !void {
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_IPC_ZC_THRESHOLD")) |text| {
         bench_local_ipc_zc_threshold = std.fmt.parseInt(u32, text, 10) catch bench_local_ipc_zc_threshold;
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_LOAN")) |text| {
+        bench_loan_publish = !std.mem.eql(u8, text, "0");
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_SERIALIZE")) |text| {
+        bench_serialize = !std.mem.eql(u8, text, "0");
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_VALIDATE")) |text| {
+        bench_validate = !std.mem.eql(u8, text, "0");
     }
     if (std.mem.eql(u8, mode, "throughput")) {
         const domain: u32 = @intCast(try parseU64(args.next(), 120));

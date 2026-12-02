@@ -1410,3 +1410,59 @@ explicit write parameter. The test `typed writer publishes through a
 zero-copy loan` asserts `local_bus.loans_published > 0`, decodes the 8 KiB
 sample, and verifies the reader arena stays empty. `ros2-client` typed
 publishers inherit this behaviour.
+
+## Cross-stack zero-copy comparison (2026-12-02)
+
+Same-host, two processes, best-effort, checked workload: the publisher writes
+`count` samples of the given size, the subscriber validates the complete
+payload and reports unique deliveries and loss. CycloneDDS 0.10.5 (ROS 2
+Humble) was linked against iceoryx 2.0.6 with `iox-roudi` running and
+`CYCLONEDDS_URI` enabling `SharedMemory/Enable`; FastDDS 3.6.2 used its
+default transports (SHM + UDP) with data sharing off; ddsz used
+`DDSZ_BENCH_LOCAL_IPC=1`, `DDSZ_BENCH_LOAN=1`, `DDSZ_BENCH_SERIALIZE=1` and a
+`DDSZ_BENCH_VALIDATE=1` subscriber that reads the loaned payload in place.
+
+Commands:
+
+```sh
+# ddsz (publisher paces on free blocks, so loss is zero)
+DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_VALIDATE=1 ddsz-bench sub 216 20
+DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_LOAN=1 DDSZ_BENCH_SERIALIZE=1 \
+  ddsz-bench pub 216 6 65536 1
+
+# CycloneDDS+iceoryx (checked adapter from bench/protocol)
+iox-roudi &
+CYCLONEDDS_URI=file:///tmp/cyclone-iceoryx.xml cyclone-protocol sub 230 100000 65536 0 0 30
+CYCLONEDDS_URI=file:///tmp/cyclone-iceoryx.xml cyclone-protocol pub 230 100000 65536 0 0 30
+
+# FastDDS 3.6.2 SHM transport (adapter built with default transports)
+fastdds-shm-protocol sub 215 100000 65536 0 0 60
+fastdds-shm-protocol pub 215 100000 65536 0 0 60
+```
+
+| Payload | ddsz loan | CycloneDDS+iceoryx | CycloneDDS UDP | FastDDS 3.6.2 SHM |
+| --- | --- | --- | --- | --- |
+| 4 KiB | **310.0k samples/s, 0 lost** | 110.5k samples/s, 0.17% lost | 105.8k samples/s, 0.38% lost | 94.8k samples/s, 5.0% lost |
+| 64 KiB | **55.4k samples/s, 0 lost** | 50.8k samples/s, 0.68% lost | 51.8k samples/s, 2.3% lost | 52.0k samples/s, 48% lost |
+
+Ping-pong latency (12-byte payload, checked adapter, 5000 exchanges):
+CycloneDDS+iceoryx p50 23.4 us / p99 51.6 us; CycloneDDS UDP p50 29.1 us /
+p99 55.8 us. ddsz's cross-process IPC ping-pong (copy path, reactor + wake
+thread harness) previously measured p50 13.6 us / p99 17.8 us; that is a
+different harness and below the zero-copy receive threshold, so it is not a
+loan-path latency comparison.
+
+Notes:
+
+- ddsz applies backpressure (the publisher waits for a free block), which is
+  why it reports zero loss; the other publishers run at full speed and lose
+  samples when the subscriber cannot keep up. Delivered rate and loss are both
+  reported.
+- FastDDS 3.6.2's SHM transport copies the payload in and out of the shared
+  segment; its zero-copy data-sharing mode is for participants in the same
+  process and was not exercised by this two-process workload.
+- The FastDDS row uses an adapter built with default transports; the checked
+  protocol harness still forces UDPv4 only. CycloneDDS+iceoryx requires the
+  RouDi daemon and a `SharedMemory/Enable` domain config.
+- Runs were sequential but the host also executed unrelated builds during the
+  session; rerun the commands above for fresh absolute numbers.
