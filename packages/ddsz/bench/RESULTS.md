@@ -1583,3 +1583,28 @@ iceoryx2 is a different library and was not available locally (no checkout,
 crates.io blocked), so the "beat iceoryx2" part of the goal remains
 unverified. The direct iceoryx 1.x numbers above are the closest local
 reference for the iceoryx family.
+
+### Checked throughput, same-window rerun (2026-12-02)
+
+Publisher-paced checked workload, two processes, best-effort, every delivered
+payload validated by the subscriber. ddsz applies backpressure (waits for a
+free block), so it reports zero loss; the reference publishers run at full
+speed and drop when the subscriber cannot keep up. Delivered rate is
+`received / elapsed`.
+
+| Payload | ddsz loan written | ddsz delivered | CycloneDDS+iceoryx written / delivered | FastDDS 3.6.2 SHM written / delivered |
+| --- | --- | --- | --- | --- |
+| 4 KiB | 252.9k/s, 0 lost | **252.9k/s** | 116.7k/s, 1.76% lost / 114.7k/s | 126.9k/s, 24.6% lost / 95.7k/s |
+| 64 KiB | 57.7k/s, 0 lost | **57.7k/s** | 56.5k/s, 2.25% lost / 55.3k/s | 62.0k/s, 50.6% lost / 30.6k/s |
+| 1 MiB | 4.57k/s, 0 lost | **4.57k/s (4.57 GiB/s)** | 3.59k/s, 27.8% lost / 2.59k/s | 1.90k/s, 11.9% lost / 1.67k/s |
+
+ddsz's delivered rate is 2.2x / 2.6x CycloneDDS+iceoryx / FastDDS at 4 KiB,
+1.04x / 1.9x at 64 KiB, and 1.76x / 2.7x at 1 MiB, with no loss at any size.
+FastDDS 3.6.2 could publish 1 MiB samples but did not complete the checked
+1 MiB ping-pong within 180 s (see the latency section).
+
+Commands: the ddsz rows use
+`DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_VALIDATE=1 ddsz-bench sub <dom> 10` and
+`DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_LOAN=1 DDSZ_BENCH_SERIALIZE=1 ddsz-bench
+pub <dom> 6 <payload> 1`; the reference rows use the same `sub`/`pub` checked
+adapters as the latency section with `batched=0`.
