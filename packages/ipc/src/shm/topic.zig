@@ -529,8 +529,10 @@ pub const Topic = struct {
             self.compact_ring,
         ) catch unreachable;
         // A fan-out slot ring has exactly one consumer (the slot owner), so
-        // the consumer tail does not need the MPMC compare-exchange.
-        ring.single_consumer = true;
+        // the consumer tail does not need the MPMC compare-exchange - except
+        // under drop-oldest, where the publisher evicts by popping the ring
+        // and therefore also advances the tail.
+        ring.single_consumer = self.subscriber_overflow != .drop_oldest;
         return ring;
     }
 

@@ -1608,3 +1608,24 @@ Commands: the ddsz rows use
 `DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_LOAN=1 DDSZ_BENCH_SERIALIZE=1 ddsz-bench
 pub <dom> 6 <payload> 1`; the reference rows use the same `sub`/`pub` checked
 adapters as the latency section with `batched=0`.
+
+### Correctness note: loan arena ownership (2026-12-03)
+
+The checked 64 B loan ping-pong exposed a rare stale-payload delivery
+(roughly one sample in 10k-15k at sustained rate): a taken sample could
+carry the previous sample's payload. The failure reproduced on the
+previously committed code and only on the `takeLoan` path (`takeInto` was
+clean), pointing at the detached reader arena: `takeLoan` swapped the arena
+out and later reused it, so enqueue and loan ownership could disagree about
+the arena queued offsets referred to. `takeLoan` now gives the loan a
+private arena and copies arena-backed payloads into it; the reader arena is
+never detached, and zero-copy samples still point into their shared block.
+12/12 64 B stress runs of 20000 samples pass after the change (previously
+about half failed); 4 KiB and 64 KiB behaviour is unchanged.
+
+The same series adds a best-effort application-thread direct take
+(`tryDirectLoan`): when the queue is empty, a best-effort reader with no
+listener, no content filter and no reliable matched writer pops one sample
+straight from its local-bus subscription under the bus -> participant lock
+order. Loan 64 B p50 moves from 4.7 us to 4.4 us; reliable readers keep the
+queue path.

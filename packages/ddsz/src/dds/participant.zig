@@ -6485,6 +6485,7 @@ pub const Participant = struct {
         } else {
             _ = reader.remote_matched.fetchAdd(1, .monotonic);
         }
+        if (endpoint.reliability == .reliable) _ = reader.reliable_matched.fetchAdd(1, .monotonic);
         // A reliable TCP writer may be waiting for this side to dial (FastDDS
         // treats the lower listening port as the passive side). Open the
         // stream now so data and heartbeats can flow without waiting for a
@@ -6605,6 +6606,7 @@ pub const Participant = struct {
                 } else {
                     _ = reader.remote_matched.fetchSub(1, .monotonic);
                 }
+                if (removed.reliable) _ = reader.reliable_matched.fetchSub(1, .monotonic);
                 _ = reader.matched.orderedRemove(i);
                 self.delivery_cache_dirty = true;
                 notifyReaderStatus(reader, .subscription_matched);

@@ -107,6 +107,10 @@ pub const LocalReader = struct {
     /// Matched writers whose locator is not on this host. Zero means the
     /// reader can rely on the local bus and throttle UDP socket polls.
     remote_matched: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
+    /// Matched reliable writers. A nonzero count keeps the local delivery on
+    /// the queue path, where the reliable receive window and ACKs are
+    /// maintained.
+    reliable_matched: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
     /// Empty-poll countdown before the next UDP socket poll on a local-only
     /// reader (see `readyForTake`).
     udp_poll_ticks: std.atomic.Value(u8) = std.atomic.Value(u8).init(0),
@@ -854,9 +858,114 @@ pub const LocalReader = struct {
     /// The arena is detached from the reader for the duration of the loan, so
     /// later receives cannot move the borrowed bytes. Release the loan with
     /// `returnLoan` (or `Loan.deinit`).
+    /// Best-effort application-thread fast path: pop one sample straight from
+    /// the local-bus subscription and return it as a loan without
+    /// round-tripping through the reader queue. The bus lock is taken before
+    /// the participant mutex (the same order as `Bus.poll`), and the queue is
+    /// checked while both are held, so no older queued sample is skipped.
+    /// Reliable readers/writers, listeners and content filters keep the queue
+    /// path where their bookkeeping lives.
+    fn tryDirectLoan(self: *LocalReader, gpa: std.mem.Allocator) ?Loan {
+        if (!self.participant.config.app_thread_data_poll) return null;
+        if (self.qos.isReliable()) return null;
+        if (self.listener != null or self.filter_context != null) return null;
+        if (self.reliable_matched.load(.monotonic) != 0) return null;
+        const bus = self.participant.local_bus orelse return null;
+        const bound = bus.beginDirect(self) orelse return null;
+        self.participant.mutex.lock();
+
+        var popped: ?ipc.shm.topic.Received = null;
+        if (self.queue_head >= self.queue.items.len) popped = bus.popDirect(bound);
+        const envelope = if (popped) |*sample| bus.parseEnvelope(sample) else null;
+        if (envelope == null) {
+            if (popped) |*sample| sample.release();
+            self.participant.mutex.unlock();
+            bus.endDirect();
+            return null;
+        }
+        var received = popped.?;
+        const env = envelope.?;
+
+        const samples = gpa.alloc(LoanedSample, 1) catch {
+            received.release();
+            self.participant.mutex.unlock();
+            bus.endDirect();
+            return null;
+        };
+        var loan = Loan{ .reader = self, .samples = samples };
+        var loan_arena: std.ArrayListUnmanaged(u8) = .empty;
+        var payload: []const u8 = undefined;
+        if (env.payload_len >= bus.zero_copy_threshold) {
+            const slot = self.acquireIpcSampleLocked() orelse {
+                gpa.free(samples);
+                received.release();
+                self.participant.mutex.unlock();
+                bus.endDirect();
+                return null;
+            };
+            slot.* = received;
+            const held = gpa.alloc(?*ipc.shm.topic.Received, 1) catch {
+                self.releaseIpcSampleLocked(slot);
+                gpa.free(samples);
+                self.participant.mutex.unlock();
+                bus.endDirect();
+                return null;
+            };
+            held[0] = slot;
+            loan.ipc_held = held;
+            payload = received.payload[env.payload_offset..][0..env.payload_len];
+        } else {
+            loan_arena.appendSlice(gpa, received.payload[env.payload_offset..][0..env.payload_len]) catch {
+                gpa.free(samples);
+                received.release();
+                self.participant.mutex.unlock();
+                bus.endDirect();
+                return null;
+            };
+            payload = loan_arena.items[0..env.payload_len];
+            received.release();
+        }
+
+        const view_new = !self.unkeyed_seen;
+        self.unkeyed_seen = true;
+        const queued_after: u32 = @intCast(self.queue.items.len - self.queue_head);
+        samples[0] = .{
+            .sn = env.header.sn,
+            .writer_guid = env.header.writer_guid,
+            .payload = payload,
+            .valid = true,
+            .instance_state = .alive,
+            .key_hash = null,
+            .timestamp = env.header.timestamp,
+            .sample_state = .not_read,
+            .view_state = if (view_new) .new else .not_new,
+            .instance_handle = [_]u8{0} ** 16,
+            .disposed_generation_count = 0,
+            .no_writers_generation_count = 0,
+            .sample_rank = queued_after,
+            .instance_rank = 0,
+            .generation_rank = 0,
+            .absolute_generation_rank = 0,
+            .sample_identity = .{ .writer_guid = env.header.writer_guid, .sequence_number = env.header.sn },
+            .related_sample_identity = env.related_identity orelse .{},
+        };
+        loan.arena = loan_arena;
+        self.participant.application_poll.noteTake();
+        self.participant.mutex.unlock();
+        bus.endDirect();
+        return loan;
+    }
+
     pub fn takeLoan(self: *LocalReader, gpa: std.mem.Allocator, max_samples: usize) !Loan {
         if (!self.isEnabled()) return error.NotEnabled;
         if (max_samples == 0) return .{ .reader = self };
+        // Best-effort app-polling fast path: take one sample straight from
+        // the local-bus subscription instead of round-tripping through the
+        // reader queue. Reliable readers, listeners, content filters and
+        // reliable matched writers keep the queue path.
+        if (max_samples == 1) {
+            if (self.tryDirectLoan(gpa)) |loan| return loan;
+        }
         // Application-thread ingress: drain UDP and local-bus subscriptions
         // before taking the participant mutex (bus -> participant order).
         _ = application_poll_mod.readyForTake(self);
@@ -873,48 +982,17 @@ pub const LocalReader = struct {
         const samples = try gpa.alloc(LoanedSample, count);
         errdefer gpa.free(samples);
 
-        // If the loan takes only a prefix, move the remaining samples into a
-        // fresh arena before the current one is detached.
-        var remaining_queue: std.ArrayListUnmanaged(QueuedSample) = .empty;
-        var remaining_arena: std.ArrayListUnmanaged(u8) = .empty;
-        errdefer {
-            remaining_queue.deinit(gpa);
-            remaining_arena.deinit(gpa);
-        }
-        if (count < available) {
-            var bytes: usize = 0;
-            for (self.queue.items[self.queue_head + count ..]) |entry| {
-                // Zero-copy entries keep their shared block; only arena-backed
-                // entries are copied into the replacement arena.
-                if (entry.ipc == null) bytes += entry.len;
-            }
-            try remaining_queue.ensureTotalCapacity(gpa, available - count);
-            try remaining_arena.ensureTotalCapacity(gpa, bytes);
-            for (self.queue.items[self.queue_head + count ..]) |entry| {
-                var moved = entry;
-                if (entry.ipc == null) {
-                    moved.offset = remaining_arena.items.len;
-                    if (entry.owned) |buf| {
-                        remaining_arena.appendSliceAssumeCapacity(buf[0..entry.len]);
-                        moved.owned = null;
-                        self.participant.recycleSampleBufferLocked(buf);
-                    } else {
-                        remaining_arena.appendSliceAssumeCapacity(self.entryPayload(entry));
-                    }
-                }
-                remaining_queue.appendAssumeCapacity(moved);
-            }
-        }
-
-        // Zero-copy samples keep their block reference in the loan; heap-owned
-        // prefix samples move into the detached arena first.
-        var owned_bytes: usize = 0;
+        // The loan owns a private arena for copied payloads; the reader arena
+        // stays in place for the remaining queue entries, so concurrent
+        // enqueues cannot invalidate offsets.
+        var loan_arena: std.ArrayListUnmanaged(u8) = .empty;
+        errdefer loan_arena.deinit(gpa);
+        var copied_bytes: usize = 0;
         var needs_ipc = false;
         for (self.queue.items[self.queue_head .. self.queue_head + count]) |entry| {
-            if (entry.owned != null) owned_bytes += entry.len;
-            if (entry.ipc != null) needs_ipc = true;
+            if (entry.ipc != null) needs_ipc = true else copied_bytes += entry.len;
         }
-        try self.arena.ensureUnusedCapacity(gpa, owned_bytes);
+        try loan_arena.ensureTotalCapacity(gpa, copied_bytes);
         // Small copied samples need no block references; allocating the
         // tracking array only for zero-copy loans removes one allocation
         // from the latency path.
@@ -928,19 +1006,23 @@ pub const LocalReader = struct {
         var i: usize = 0;
         while (i < count) : (i += 1) {
             const entry = &self.queue.items[self.queue_head + i];
+            const ranks = self.ranksOf(self.queue_head + i);
+            var payload: []const u8 = undefined;
+            if (entry.ipc) |received| {
+                // Zero-copy: keep the shared block and point at its payload.
+                payload = self.entryPayload(entry.*);
+                ipc_held[i] = received;
+                entry.ipc = null;
+            } else {
+                const source = self.entryPayload(entry.*);
+                const offset = loan_arena.items.len;
+                loan_arena.appendSliceAssumeCapacity(source);
+                payload = loan_arena.items[offset..][0..entry.len];
+            }
             if (entry.owned) |buf| {
-                const offset = self.arena.items.len;
-                self.arena.appendSliceAssumeCapacity(buf[0..entry.len]);
-                entry.offset = offset;
                 entry.owned = null;
                 self.participant.recycleSampleBufferLocked(buf);
             }
-            const payload = self.entryPayload(entry.*);
-            if (entry.ipc) |received| {
-                if (ipc_held.len != 0) ipc_held[i] = received;
-                entry.ipc = null;
-            }
-            const ranks = self.ranksOf(self.queue_head + i);
             samples[i] = .{
                 .sn = entry.sn,
                 .writer_guid = entry.writer_guid,
@@ -964,23 +1046,16 @@ pub const LocalReader = struct {
             self.noteRemoved(entry.key_hash);
         }
 
-        const detached = self.arena;
-        self.arena = remaining_arena;
-        var old_queue = self.queue;
-        self.queue = remaining_queue;
-        old_queue.deinit(gpa);
-        self.queue_head = 0;
-        if (self.queue.items.len == 0) {
-            self.queue.clearRetainingCapacity();
-            self.arena.clearRetainingCapacity();
-            self.resetInstanceCounts();
+        // Drop the taken prefix. The reader arena stays in place for the
+        // remaining entries; it is cleared once the queue empties.
+        self.queue_head += count;
+        if (self.queue_head >= self.queue.items.len) {
+            self.clearQueueLocked();
+        } else {
+            self.publishQueueStateLocked();
         }
-        // Publish the empty state as well: `readyForTake` skips the
-        // application-thread ingress while `queue_nonempty` is true, so a
-        // stale flag would stop a polling reader from draining the local bus.
-        self.publishQueueStateLocked();
         self.participant.application_poll.noteTake();
-        return .{ .reader = self, .samples = samples, .arena = detached, .ipc_held = ipc_held };
+        return .{ .reader = self, .samples = samples, .arena = loan_arena, .ipc_held = ipc_held };
     }
 
     /// Release a loan returned by `takeLoan`, including any shared-memory
@@ -1005,19 +1080,8 @@ pub const LocalReader = struct {
             gpa.free(loan.ipc_held);
         }
         loan.ipc_held = &.{};
-        if (loan.arena.capacity != 0) {
-            if (self.arena.capacity == 0) {
-                // No samples arrived while the loan was outstanding: keep the
-                // detached arena for the next receive instead of freeing and
-                // re-growing it on every sample.
-                self.arena = loan.arena;
-                self.arena.items.len = 0;
-                loan.arena = .empty;
-            } else {
-                loan.arena.deinit(gpa);
-                loan.arena = .empty;
-            }
-        }
+        loan.arena.deinit(gpa);
+        loan.arena = .empty;
         if (loan.samples.len != 0) gpa.free(loan.samples);
         loan.samples = &.{};
     }

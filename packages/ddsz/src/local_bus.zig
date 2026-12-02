@@ -644,6 +644,40 @@ pub const Bus = struct {
         return if (has_slot) .empty else .no_subscription;
     }
 
+    /// Parse one single-sample envelope (see `parseEnvelopeImpl`).
+    pub fn parseEnvelope(_: *Bus, sample: *const ipc.shm.topic.Received) ?ParsedEnvelope {
+        return parseEnvelopeImpl(sample);
+    }
+
+    /// A bound reader slot for the application-thread direct take. The bus
+    /// lock stays held until `endDirect`.
+    pub const DirectSlot = struct { slot: *ReaderSlot };
+
+    /// Bind the reader's local subscription without waiting for the bus lock.
+    /// Returns null when the bus is busy or the reader has no subscription.
+    pub fn beginDirect(self: *Bus, reader: *LocalReader) ?DirectSlot {
+        if (!self.mutex.tryLock()) return null;
+        if (self.entries.get(reader.topic_name)) |entry| {
+            for (entry.reader_slots.items) |*slot| {
+                if (slot.reader != reader) continue;
+                return .{ .slot = slot };
+            }
+        }
+        self.mutex.unlock();
+        return null;
+    }
+
+    /// Release a direct slot.
+    pub fn endDirect(self: *Bus) void {
+        self.mutex.unlock();
+    }
+
+    /// Pop one sample from a bound slot. The caller holds the bus lock (via
+    /// `beginDirect`) and the participant mutex, matching `poll`'s lock order.
+    pub fn popDirect(_: *Bus, bound: DirectSlot) ?ipc.shm.topic.Received {
+        return bound.slot.subscriber.take() catch null;
+    }
+
     /// Drain one registered reader slot. The bus lock must be held.
     fn drainSlotLocked(self: *Bus, slot: *ReaderSlot, acks: *[32]AckTarget, ack_count: *usize) bool {
         var delivered = false;
@@ -666,28 +700,23 @@ pub const Bus = struct {
                 }
                 continue;
             }
-            if (sample.payload.len < header_len) continue;
-            const header = readHeader(sample.payload[0..header_len]) orelse continue;
-            const inline_len: usize = header.inline_qos_len;
-            const payload_len: usize = header.payload_len;
-            if (header_len + inline_len + payload_len != sample.payload.len) continue;
-            const inline_qos = sample.payload[header_len .. header_len + inline_len];
-            const related = parseRelatedIdentity(inline_qos);
+            const parsed = parseEnvelopeImpl(&sample) orelse continue;
+            const header = parsed.header;
             var queued: usize = 0;
-            if (payload_len >= self.zero_copy_threshold) {
+            if (parsed.payload_len >= self.zero_copy_threshold) {
                 queued = slot.reader.enqueueLocalReceived(
                     sample,
-                    header_len + inline_len,
-                    payload_len,
+                    parsed.payload_offset,
+                    parsed.payload_len,
                     header.sn,
                     header.writer_guid,
                     header.timestamp,
-                    related,
+                    parsed.related_identity,
                 );
                 transferred = true;
             } else {
-                const payload = sample.payload[header_len + inline_len ..];
-                slot.reader.enqueueLocal(payload, header.sn, header.writer_guid, header.timestamp, related) catch continue;
+                const payload = sample.payload[parsed.payload_offset..][0..parsed.payload_len];
+                slot.reader.enqueueLocal(payload, header.sn, header.writer_guid, header.timestamp, parsed.related_identity) catch continue;
                 queued = 1;
             }
             if (queued == 0) continue;
@@ -883,6 +912,32 @@ fn readHeader(buffer: []const u8) ?Header {
         .timestamp = .{ .seconds = readI32(buffer, 32), .fraction = readU32(buffer, 36) },
         .inline_qos_len = readU32(buffer, 40),
         .payload_len = readU32(buffer, 44),
+    };
+}
+
+/// One parsed local-bus user-data envelope.
+pub const ParsedEnvelope = struct {
+    payload_offset: usize,
+    payload_len: usize,
+    header: Header,
+    related_identity: ?types.SampleIdentity,
+};
+
+/// Parse a single-sample envelope. Returns null for batch envelopes and
+/// malformed samples so the caller keeps them on the queue path.
+fn parseEnvelopeImpl(sample: *const ipc.shm.topic.Received) ?ParsedEnvelope {
+    if (sample.payload.len < header_len) return null;
+    if (readU32(sample.payload, 0) == magic_batch) return null;
+    const header = readHeader(sample.payload[0..header_len]) orelse return null;
+    const inline_len: usize = header.inline_qos_len;
+    const payload_len: usize = header.payload_len;
+    if (header_len + inline_len + payload_len != sample.payload.len) return null;
+    const inline_qos = sample.payload[header_len .. header_len + inline_len];
+    return .{
+        .payload_offset = header_len + inline_len,
+        .payload_len = payload_len,
+        .header = header,
+        .related_identity = parseRelatedIdentity(inline_qos),
     };
 }
 
