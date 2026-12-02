@@ -64,6 +64,12 @@ RTPS. Both ends must enable the option and share the IPC registry directory
   and the normal write path. `throughput-loan` measured 64 KiB publishes at
   985k samples/s versus 261k for `write` (3.8x), and 1 MiB transport overhead
   at about 1.2 us per sample (payload production excluded).
+- `TypedWriter(T).write` uses the loan path automatically when `local_ipc` is
+  enabled, the type advertises `type_max_size`, and the write carries no
+  content filter or explicit parameters: the CDR encoder serializes into the
+  shared block through a fixed-buffer allocator. `ros2-client` typed
+  publishers inherit this, so same-host ROS 2 publishes are zero-copy when
+  the context enables `local_ipc`.
 
 ## Status
 

@@ -75,6 +75,8 @@ pub const Bus = struct {
     wake_name: ?[]u8 = null,
     /// Samples published into local IPC topics.
     published: u64 = 0,
+    /// Samples published from a caller-provided write loan (zero-copy send).
+    loans_published: u64 = 0,
     /// Samples delivered to local readers through IPC.
     received: u64 = 0,
 
@@ -456,14 +458,16 @@ pub const Bus = struct {
         payload: []u8,
     };
 
-    /// Loan a shared block for `max_payload` bytes. Returns null when there is
-    /// no local topic, the sample does not fit, or no block is free; the
-    /// caller then uses the heap fallback.
+    /// Loan a shared block for `max_payload` bytes (0 requests the whole
+    /// block). Returns null when there is no local topic, the sample does not
+    /// fit, or no block is free; the caller then uses the heap fallback.
     pub fn beginLoan(self: *Bus, writer: *LocalWriter, inline_qos: []const u8, max_payload: usize) ?Loan {
         const target = self.entryFor(writer) orelse return null;
         var publisher = target.topic.publisher();
         var sample = publisher.loan() catch return null;
-        if (header_len + inline_qos.len + max_payload > sample.capacity()) {
+        const available = sample.capacity() -| header_len -| inline_qos.len;
+        const want = if (max_payload == 0) available else max_payload;
+        if (header_len + inline_qos.len + want > sample.capacity()) {
             publisher.cancel(&sample);
             return null;
         }
@@ -474,7 +478,7 @@ pub const Bus = struct {
             .sample = sample,
             .entry = target,
             .inline_qos = inline_copy,
-            .payload = sample.payload[header_len + inline_qos.len ..][0..max_payload],
+            .payload = sample.payload[header_len + inline_qos.len ..][0..want],
         };
     }
 
@@ -495,6 +499,7 @@ pub const Bus = struct {
         loan.sample.setLength(total) catch return false;
         _ = loan.publisher.publish(&loan.sample) catch return false;
         self.published += 1;
+        self.loans_published += 1;
         self.notifyEntryReaders(loan.entry);
         return true;
     }

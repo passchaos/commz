@@ -222,6 +222,24 @@ files to warnings; this is used by `tools/msg_gen/check_ros2_msgs.sh`, which
 checks every standard ROS 2 Humble interface (301 messages, 65 services,
 13 actions, 535 generated message types).
 
+## Same-host shared-memory acceleration
+
+`ContextOptions.local_ipc = true` (on both peers, sharing
+`local_ipc_registry_dir`) routes same-host typed traffic through ddsz's
+shared-memory fast path instead of UDP loopback:
+
+- typed `Publisher.publish` serializes directly into a shared-memory loan
+  when the generated type advertises a maximum size, so the transport does not
+  copy the payload (falling back to the normal path for keyed writes, content
+  filters, explicit timestamps/related identity, or when the sample does not
+  fit a block);
+- payloads at or above 4 KiB are queued zero-copy on the receive side;
+  `takeLoan` returns slices into the shared block while `take`/`takeAlloc`
+  copy once.
+
+Both processes must enable the option; remote (cross-host) peers keep normal
+RTPS. See `../ddsz/bench/RESULTS.md` for measured throughput and latency.
+
 ## Build and test
 
 ```sh

@@ -15255,6 +15255,72 @@ test "local IPC zero-copy send and receive" {
     try std.testing.expect(p1.local_bus.?.published > 0);
 }
 
+test "typed writer publishes through a zero-copy loan" {
+    const allocator = std.testing.allocator;
+    const dir = try std.fmt.allocPrint(allocator, "/tmp/ddsz-typed-zc-{d}", .{std.os.linux.getpid()});
+    defer allocator.free(dir);
+
+    const ZcSample = struct { id: u32, blob: [8192]u8 };
+    var p1 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 154,
+        .name = "typed-zc-writer",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+    });
+    defer p1.deinit();
+    var p2 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 154,
+        .name = "typed-zc-reader",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+    });
+    defer p2.deinit();
+
+    try pumpUntilDiscovered(&p1, &p2, 3000);
+    var writer = try ddsz.TypedWriter(ZcSample).init(&p1, "ddsz/typed-zc", "ZcSample", .{
+        .qos = .{ .reliability = .{ .kind = .best_effort } },
+    });
+    defer writer.deinit();
+    var reader = try ddsz.TypedReader(ZcSample).init(&p2, "ddsz/typed-zc", "ZcSample", .{
+        .qos = .{ .reliability = .{ .kind = .best_effort } },
+    });
+    defer reader.deinit();
+
+    const match_deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    while (types.monotonicNanos() < match_deadline) {
+        try p1.step(5);
+        try p2.step(5);
+        if (writer.local.matched.items.len > 0 and reader.local.matched.items.len > 0) break;
+    }
+    try std.testing.expect(writer.local.matched.items.len > 0);
+
+    var value: ZcSample = undefined;
+    value.id = 0x12345678;
+    @memset(&value.blob, 0x5A);
+    try writer.write(value);
+
+    var got: ZcSample = undefined;
+    var ok = false;
+    const deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    while (!ok and types.monotonicNanos() < deadline) {
+        try p1.step(1);
+        try p2.step(1);
+        ok = try reader.take(&got);
+    }
+    try std.testing.expect(ok);
+    try std.testing.expectEqual(value.id, got.id);
+    try std.testing.expectEqual(@as(u8, 0x5A), got.blob[0]);
+    try std.testing.expectEqual(@as(u8, 0x5A), got.blob[8191]);
+    // The typed writer serialized directly into a shared block.
+    try std.testing.expect(p1.local_bus.?.loans_published > 0);
+    // The reader queued the block instead of copying it into the arena.
+    try std.testing.expectEqual(@as(usize, 0), reader.local.arena.items.len);
+}
+
 test "local IPC wakes an idle reactor" {
     const allocator = std.testing.allocator;
     const dir = try std.fmt.allocPrint(allocator, "/tmp/ddsz-local-wake-{d}", .{std.os.linux.getpid()});

@@ -9956,6 +9956,29 @@ pub const Participant = struct {
         }
     };
 
+    /// Shared-memory-only loan; null when the local bus cannot serve it.
+    /// Unlike `loanWriter` this never allocates a heap fallback, so typed
+    /// writers can probe it on every publish without overhead.
+    pub fn tryLoan(
+        self: *Participant,
+        writer: *LocalWriter,
+        inline_qos: []const u8,
+        max_payload: usize,
+    ) ?WriterLoan {
+        if (self.local_bus) |bus| {
+            if (writer.security == null) {
+                if (bus.beginLoan(writer, inline_qos, max_payload)) |bus_loan| {
+                    var result = WriterLoan{ .participant = self, .writer = writer };
+                    result.bus = bus_loan;
+                    result.inline_qos = bus_loan.inline_qos;
+                    result.payload = bus_loan.payload;
+                    return result;
+                }
+            }
+        }
+        return null;
+    }
+
     /// Reserve a buffer for one sample. When `local_ipc` is active and the
     /// sample fits, the buffer is inside the shared block and publishing it
     /// is zero-copy; otherwise a heap buffer is returned and publishing takes
@@ -9966,17 +9989,8 @@ pub const Participant = struct {
         inline_qos: []const u8,
         max_payload: usize,
     ) Error!WriterLoan {
+        if (self.tryLoan(writer, inline_qos, max_payload)) |result| return result;
         var result = WriterLoan{ .participant = self, .writer = writer };
-        if (self.local_bus) |bus| {
-            if (writer.security == null) {
-                if (bus.beginLoan(writer, inline_qos, max_payload)) |bus_loan| {
-                    result.bus = bus_loan;
-                    result.inline_qos = bus_loan.inline_qos;
-                    result.payload = bus_loan.payload;
-                    return result;
-                }
-            }
-        }
         const heap = self.gpa.alloc(u8, max_payload) catch return error.OutOfMemory;
         result.heap = heap;
         result.payload = heap;

@@ -1402,3 +1402,11 @@ Producing the payload (serialization) remains the application's cost; the
 (`local IPC zero-copy send and receive`) writes an 8 KiB sample through a
 loan, asserts the loan is shared-memory backed, and checks the received bytes
 while the reader arena stays empty.
+
+Typed writers use the same path automatically: `TypedWriter(T).write`
+serializes through a fixed-buffer allocator over the loan when `local_ipc` is
+on, the type advertises `type_max_size`, and there is no content filter or
+explicit write parameter. The test `typed writer publishes through a
+zero-copy loan` asserts `local_bus.loans_published > 0`, decodes the 8 KiB
+sample, and verifies the reader arena stays empty. `ros2-client` typed
+publishers inherit this behaviour.

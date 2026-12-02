@@ -153,6 +153,10 @@ pub fn Writer(comptime T: type) type {
         /// extensibility, padded to a 4-byte body.
         fn serialize(self: *Self, value: T) ![]const u8 {
             self.scratch.clearRetainingCapacity();
+            return self.encodeInto(value, self.participant.gpa, &self.scratch);
+        }
+
+        fn encodeInto(self: *Self, value: T, gpa: std.mem.Allocator, buf: *std.ArrayList(u8)) ![]const u8 {
             // XCDR2 encapsulation depends on the top-level extensibility:
             // final types use CDR2, appendable types delimited CDR2 and
             // mutable types PL_CDR2.
@@ -165,23 +169,61 @@ pub fn Writer(comptime T: type) type {
                     .cdr2_le)
             else
                 .cdr_le;
-            var enc = try cdr.beginEncapsulated(self.participant.gpa, &self.scratch, representation);
+            var enc = try cdr.beginEncapsulated(gpa, buf, representation);
             enc.collection_profile = self.collection_profile;
             try enc.write(value);
             // Pad the serialized body to 4 bytes and record the padding in
             // the encapsulation options, as CycloneDDS and FastDDS do.
-            const body_len = self.scratch.items.len - cdr.ENCAPSULATION_SIZE;
+            const body_len = buf.items.len - cdr.ENCAPSULATION_SIZE;
             const pad = (4 - (body_len % 4)) % 4;
-            if (pad != 0) try self.scratch.appendNTimes(self.participant.gpa, 0, pad);
-            std.mem.writeInt(u16, self.scratch.items[2..4], @intCast(pad), .big);
-            return self.scratch.items;
+            if (pad != 0) try buf.appendNTimes(gpa, 0, pad);
+            std.mem.writeInt(u16, buf.items[2..4], @intCast(pad), .big);
+            return buf.items;
         }
 
         pub fn write(self: *Self, value: T) !void {
             try self.writeInternal(value, null);
         }
 
+        fn hasRemoteFilters(self: *Self) bool {
+            const ctx = self.filter_context orelse return false;
+            return ctx.has_filters.load(.acquire);
+        }
+
+        /// Try the zero-copy send path: serialize into a shared-memory loan
+        /// and publish it without copying. Returns false when the local bus
+        /// cannot serve the sample or the encoding does not fit a block.
+        fn writeLoan(self: *Self, value: T) !bool {
+            const max_size = self.local.type_max_size;
+            if (max_size == 0) return false;
+            var loan = self.participant.tryLoan(self.local, &.{}, 0) orelse return false;
+            var fba = std.heap.FixedBufferAllocator.init(loan.payload);
+            var list: std.ArrayList(u8) = .empty;
+            // Reserve the type's advertised maximum up front. ArrayList growth
+            // asks for 1.5x + cache line, which would overflow the block even
+            // when the encoded sample fits.
+            list.ensureTotalCapacityPrecise(fba.allocator(), max_size) catch {
+                loan.discard();
+                return false;
+            };
+            const payload = self.encodeInto(value, fba.allocator(), &list) catch {
+                loan.discard();
+                return false;
+            };
+            // The serializer must have grown in place at the block start; if
+            // it moved, fall back to the copy path instead of relocating.
+            if (payload.ptr != loan.payload.ptr or payload.len > loan.payload.len) {
+                loan.discard();
+                return false;
+            }
+            try loan.publish(payload.len);
+            return true;
+        }
+
         fn writeInternal(self: *Self, value: T, params: ?participant_mod.WriteParams) !void {
+            if (params == null and !self.hasRemoteFilters()) {
+                if (try self.writeLoan(value)) return;
+            }
             const payload = try self.serialize(value);
             var info_buf: std.ArrayList(u8) = .empty;
             defer info_buf.deinit(self.participant.gpa);
