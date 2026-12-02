@@ -519,7 +519,7 @@ pub const Topic = struct {
     /// Bind a `Ring` to one fan-out subscriber slot.
     fn ringForSlot(self: *Topic, slot_index: u32) Ring {
         const slot = &self.segment.subscriberSlots()[slot_index];
-        return Ring.initAt(
+        var ring = Ring.initAt(
             &self.segment,
             &slot.ring_head,
             &slot.ring_tail,
@@ -528,6 +528,10 @@ pub const Topic = struct {
             self.header.flags & abi.Flags.spsc != 0,
             self.compact_ring,
         ) catch unreachable;
+        // A fan-out slot ring has exactly one consumer (the slot owner), so
+        // the consumer tail does not need the MPMC compare-exchange.
+        ring.single_consumer = true;
+        return ring;
     }
 
     /// Claim a subscriber slot. On a fan-out topic every subscriber owns an

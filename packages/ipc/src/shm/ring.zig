@@ -38,6 +38,10 @@ pub const Ring = struct {
     ring_capacity: u64,
     mask: u64,
     spsc: bool,
+    /// Exactly one consumer pops this ring. The tail word is consumer-owned,
+    /// so the pop path can skip the compare-exchange even when multiple
+    /// producers share the ring (fan-out subscriber slots).
+    single_consumer: bool = false,
     /// Compact cached ring: each 64-byte slot holds two handles and the
     /// logical head/tail positions count handles, not slots.
     compact: bool,
@@ -222,7 +226,7 @@ pub const Ring = struct {
         const mask = self.mask;
 
         // SPSC fast path: the consumer is the only writer of `ring_tail`.
-        if (self.spsc) {
+        if (self.spsc or self.single_consumer) {
             const pos = self.tail.load(.monotonic);
             const slot = &self.slots[pos & mask];
             if (slot.seq.load(.acquire) != pos + 1) return null;
@@ -307,7 +311,7 @@ pub const Ring = struct {
         if (out.len == 0) return 0;
         const mask = self.mask;
 
-        if (self.spsc) {
+        if (self.spsc or self.single_consumer) {
             var pos = self.tail.load(.monotonic);
             var popped: usize = 0;
             while (popped < out.len) {
@@ -433,7 +437,7 @@ pub const Ring = struct {
         if (limit == 0) return 0;
         const mask = self.mask;
 
-        if (self.spsc) {
+        if (self.spsc or self.single_consumer) {
             var pos = self.tail.load(.monotonic);
             var popped: usize = 0;
             while (popped < limit) {
