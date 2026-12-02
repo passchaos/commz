@@ -15195,6 +15195,66 @@ test "local IPC zero-copy receive keeps the reader arena empty" {
     try std.testing.expect(p1.local_bus.?.published > 0);
 }
 
+test "local IPC zero-copy send and receive" {
+    const allocator = std.testing.allocator;
+    const dir = try std.fmt.allocPrint(allocator, "/tmp/ddsz-local-zcsend-{d}", .{std.os.linux.getpid()});
+    defer allocator.free(dir);
+
+    var p1 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 153,
+        .name = "local-ipc-zcsend-writer",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+    });
+    defer p1.deinit();
+    var p2 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 153,
+        .name = "local-ipc-zcsend-reader",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+    });
+    defer p2.deinit();
+
+    try pumpUntilDiscovered(&p1, &p2, 3000);
+    const writer = try p1.createWriter("ddsz/local-ipc-zcsend", "TestSample", .{
+        .qos = .{ .reliability = .{ .kind = .best_effort } },
+    });
+    const reader = try p2.createReader("ddsz/local-ipc-zcsend", "TestSample", .{
+        .qos = .{ .reliability = .{ .kind = .best_effort } },
+    });
+    try pumpUntilMatched(writer, reader, &p1, &p2, 3000);
+
+    const size: usize = 8192;
+    var loan = try writer.loan(&.{}, size);
+    // The local bus is active, so the loan must be backed by shared memory.
+    try std.testing.expect(loan.bus != null);
+    @memset(loan.payload, 0xCD);
+    loan.payload[0] = 0;
+    loan.payload[1] = 1;
+    loan.payload[2] = 0;
+    loan.payload[3] = 0;
+    try loan.publish(size);
+
+    const deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    var received: ?ddsz.dds.participant.ReceivedSample = null;
+    while (types.monotonicNanos() < deadline and received == null) {
+        try p1.step(1);
+        try p2.step(1);
+        received = reader.take(allocator);
+    }
+    try std.testing.expect(received != null);
+    defer allocator.free(received.?.payload);
+    try std.testing.expectEqual(size, received.?.payload.len);
+    try std.testing.expectEqual(@as(u8, 0xCD), received.?.payload[size - 1]);
+    try std.testing.expectEqual(@as(u8, 1), received.?.payload[1]);
+    try std.testing.expectEqual(@as(usize, 0), reader.arena.items.len);
+    try std.testing.expect(p1.local_bus.?.published > 0);
+}
+
 test "local IPC wakes an idle reactor" {
     const allocator = std.testing.allocator;
     const dir = try std.fmt.allocPrint(allocator, "/tmp/ddsz-local-wake-{d}", .{std.os.linux.getpid()});

@@ -57,6 +57,13 @@ RTPS. Both ends must enable the option and share the IPC registry directory
   delivery does not allocate. Measured against the copy path at 1 MiB: 20.0k
   vs 10.0k samples/s; 64 KiB batch: 345k vs 176k. Smaller payloads keep the
   arena copy because block bookkeeping costs more than the copy.
+- `writer.loan(inline_qos, max_payload)` reserves a shared block up front:
+  serialize into `WriterLoan.payload` and call `publish(len)` to send without
+  copying the payload; `discard()` cancels an unused loan. When the local bus
+  is inactive or the sample does not fit, the loan falls back to a heap buffer
+  and the normal write path. `throughput-loan` measured 64 KiB publishes at
+  985k samples/s versus 261k for `write` (3.8x), and 1 MiB transport overhead
+  at about 1.2 us per sample (payload production excluded).
 
 ## Status
 

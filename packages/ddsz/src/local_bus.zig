@@ -443,6 +443,66 @@ pub const Bus = struct {
         return published;
     }
 
+    /// A prepared zero-copy sample: the caller writes the payload at
+    /// `payload`, then `publishLoan` fills the envelope header and publishes
+    /// the block without copying the payload again.
+    pub const Loan = struct {
+        publisher: ipc.shm.topic.Publisher,
+        sample: ipc.shm.topic.Loan,
+        entry: *Entry,
+        /// Inline QoS bytes already copied into the block (envelope area).
+        inline_qos: []u8,
+        /// Caller-writable payload area inside the block.
+        payload: []u8,
+    };
+
+    /// Loan a shared block for `max_payload` bytes. Returns null when there is
+    /// no local topic, the sample does not fit, or no block is free; the
+    /// caller then uses the heap fallback.
+    pub fn beginLoan(self: *Bus, writer: *LocalWriter, inline_qos: []const u8, max_payload: usize) ?Loan {
+        const target = self.entryFor(writer) orelse return null;
+        var publisher = target.topic.publisher();
+        var sample = publisher.loan() catch return null;
+        if (header_len + inline_qos.len + max_payload > sample.capacity()) {
+            publisher.cancel(&sample);
+            return null;
+        }
+        const inline_copy = sample.payload[header_len .. header_len + inline_qos.len];
+        @memcpy(inline_copy, inline_qos);
+        return .{
+            .publisher = publisher,
+            .sample = sample,
+            .entry = target,
+            .inline_qos = inline_copy,
+            .payload = sample.payload[header_len + inline_qos.len ..][0..max_payload],
+        };
+    }
+
+    /// Publish a loaned block. Returns false when the block could not be
+    /// published; the loan stays valid so the caller can still send the
+    /// payload over RTPS and then cancel it.
+    pub fn publishLoan(
+        self: *Bus,
+        loan: *Loan,
+        writer: *LocalWriter,
+        payload_len: usize,
+        sn: types.SequenceNumber,
+        timestamp: types.Timestamp,
+    ) bool {
+        if (payload_len > loan.payload.len) return false;
+        writeHeader(loan.sample.payload[0..header_len], writer.guid, sn, timestamp, loan.inline_qos.len, payload_len);
+        const total = header_len + loan.inline_qos.len + payload_len;
+        loan.sample.setLength(total) catch return false;
+        _ = loan.publisher.publish(&loan.sample) catch return false;
+        self.published += 1;
+        self.notifyEntryReaders(loan.entry);
+        return true;
+    }
+
+    pub fn cancelLoan(_: *Bus, loan: *Loan) void {
+        loan.publisher.cancel(&loan.sample);
+    }
+
     /// Publish a contiguous sequence number range. Returns the number of
     /// samples accepted; the caller only skips the UDP path for local readers
     /// when every sample made it into shared memory. Samples are packed into

@@ -9933,6 +9933,149 @@ pub const Participant = struct {
         _ = try self.writeUserSampleInner(writer, payload, true, key_hash);
     }
 
+    /// A write loan: the caller serializes directly into shared memory and
+    /// publishes without an extra copy. Heap-backed loans keep the API usable
+    /// when the local bus is unavailable or the payload does not fit a block.
+    pub const WriterLoan = struct {
+        participant: *Participant,
+        writer: *LocalWriter,
+        bus: ?local_bus_mod.Bus.Loan = null,
+        heap: ?[]u8 = null,
+        /// Inline QoS bytes (owned when `heap` is set, else inside the block).
+        inline_qos: []u8 = &.{},
+        /// Caller-writable payload area.
+        payload: []u8 = &.{},
+        done: bool = false,
+
+        pub fn publish(self: *WriterLoan, payload_len: usize) Error!void {
+            try self.participant.publishWriterLoan(self, payload_len);
+        }
+
+        pub fn discard(self: *WriterLoan) void {
+            self.participant.cancelWriterLoan(self);
+        }
+    };
+
+    /// Reserve a buffer for one sample. When `local_ipc` is active and the
+    /// sample fits, the buffer is inside the shared block and publishing it
+    /// is zero-copy; otherwise a heap buffer is returned and publishing takes
+    /// the normal write path.
+    pub fn loanWriter(
+        self: *Participant,
+        writer: *LocalWriter,
+        inline_qos: []const u8,
+        max_payload: usize,
+    ) Error!WriterLoan {
+        var result = WriterLoan{ .participant = self, .writer = writer };
+        if (self.local_bus) |bus| {
+            if (writer.security == null) {
+                if (bus.beginLoan(writer, inline_qos, max_payload)) |bus_loan| {
+                    result.bus = bus_loan;
+                    result.inline_qos = bus_loan.inline_qos;
+                    result.payload = bus_loan.payload;
+                    return result;
+                }
+            }
+        }
+        const heap = self.gpa.alloc(u8, max_payload) catch return error.OutOfMemory;
+        result.heap = heap;
+        result.payload = heap;
+        result.inline_qos = self.gpa.dupe(u8, inline_qos) catch {
+            self.gpa.free(heap);
+            return error.OutOfMemory;
+        };
+        return result;
+    }
+
+    /// Publish a loaned sample. The local block (when present) carries the
+    /// serialized payload already; remote readers and reliable history still
+    /// receive a copy.
+    pub fn publishWriterLoan(self: *Participant, loan: *WriterLoan, payload_len: usize) Error!void {
+        if (loan.done) return error.PreconditionNotMet;
+        const writer = loan.writer;
+        if (!writer.isEnabled()) return error.NotEnabled;
+        if (payload_len > loan.payload.len) return error.ValueOutOfRange;
+        if (loan.bus) |*bus_loan| {
+            try self.waitForHistorySpace(writer, 1, payload_len);
+            var matched_stack: [32]MatchedReader = undefined;
+            var matched_heap: ?[]MatchedReader = null;
+            defer if (matched_heap) |buf| self.gpa.free(buf);
+            var sn: types.SequenceNumber = undefined;
+            var timestamp: types.Timestamp = undefined;
+            var write_now: i64 = 0;
+            self.mutex.lock();
+            sn = types.SequenceNumber.fromI64(writer.next_sn);
+            writer.next_sn += 1;
+            write_now = types.monotonicNanos();
+            writer.last_write_ns = write_now;
+            self.last_user_write_ns = write_now;
+            writer.last_liveliness_assert_ns = write_now;
+            timestamp = writer.source_timestamp_override orelse types.Timestamp.now();
+            if (writer.qos.isReliable() or writer.qos.durability.kind != .volatile_) {
+                const copy = self.historyPayloadCopy(writer, loan.payload[0..payload_len]) catch {
+                    self.mutex.unlock();
+                    return error.OutOfMemory;
+                };
+                var qos_copy: ?[]u8 = null;
+                if (loan.inline_qos.len != 0) {
+                    qos_copy = self.gpa.dupe(u8, loan.inline_qos) catch {
+                        self.releaseHistoryPayload(writer, copy.bytes, copy.chunk);
+                        self.mutex.unlock();
+                        return error.OutOfMemory;
+                    };
+                }
+                self.appendHistoryLocked(writer, .{
+                    .sn = sn,
+                    .payload = copy.bytes,
+                    .inline_qos = qos_copy,
+                    .timestamp_ns = write_now,
+                    .timestamp = timestamp,
+                    .history_chunk = copy.chunk,
+                }) catch |err| {
+                    self.releaseHistoryPayload(writer, copy.bytes, copy.chunk);
+                    if (qos_copy) |qos_bytes| self.gpa.free(qos_bytes);
+                    self.mutex.unlock();
+                    return err;
+                };
+            }
+            const matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
+            self.mutex.unlock();
+
+            const bus = self.local_bus.?;
+            const local_published = bus.publishLoan(bus_loan, writer, payload_len, sn, timestamp);
+            const payload = loan.payload[0..payload_len];
+            for (matched) |reader| {
+                const locator = reader.locator orelse continue;
+                const dest = self.addressForLocator(locator) orelse continue;
+                if (local_published and self.isLocalLocator(locator)) continue;
+                self.sendUserData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, loan.inline_qos, payload, timestamp, reader.protected, write_now, true) catch {};
+                if (reader.reliable) {
+                    self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now);
+                }
+            }
+            if (!local_published) bus.cancelLoan(bus_loan);
+            loan.done = true;
+            return;
+        }
+
+        // Heap fallback: one copy into the normal write path.
+        try self.writeUserInline(writer, loan.payload[0..payload_len], loan.inline_qos, false, null, null);
+        if (loan.heap) |heap| self.gpa.free(heap);
+        if (loan.inline_qos.len != 0) self.gpa.free(loan.inline_qos);
+        loan.done = true;
+    }
+
+    pub fn cancelWriterLoan(self: *Participant, loan: *WriterLoan) void {
+        if (loan.done) return;
+        if (loan.bus) |*bus_loan| {
+            if (self.local_bus) |bus| bus.cancelLoan(bus_loan);
+        } else {
+            if (loan.heap) |heap| self.gpa.free(heap);
+            if (loan.inline_qos.len != 0) self.gpa.free(loan.inline_qos);
+        }
+        loan.done = true;
+    }
+
     fn writeUserSampleInner(self: *Participant, writer: *LocalWriter, payload: []const u8, allow_wait: bool, key_hash: ?[16]u8) Error!types.SampleIdentity {
         if (!writer.isEnabled()) return error.NotEnabled;
         if (allow_wait) try self.waitForHistorySpace(writer, 1, payload.len);

@@ -451,6 +451,13 @@ pub const LocalWriter = struct {
         return publisher.suspend_depth.load(.acquire) != 0;
     }
 
+    /// Reserve a zero-copy write loan. When the local bus is active the
+    /// returned buffer lives inside a shared block; `publish` then sends it
+    /// without copying the payload. Falls back to a heap buffer otherwise.
+    pub fn loan(self: *LocalWriter, inline_qos: []const u8, max_payload: usize) !participant_mod.Participant.WriterLoan {
+        return self.participant.loanWriter(self, inline_qos, max_payload);
+    }
+
     /// Write one sample synchronously and return the RTPS identity used on
     /// the wire. DDS-RPC and ROS 2 service clients need it to correlate the
     /// reply's `related_sample_identity`. The adaptive coalescing queue

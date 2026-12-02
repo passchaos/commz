@@ -1370,3 +1370,35 @@ the writer falls back to UDP and the reliable ACKNACK path repairs gaps.
 The zero-copy regression test (`local IPC zero-copy receive keeps the reader
 arena empty`) asserts that an 8 KiB sample leaves the reader arena empty and
 that the loaned payload matches the written bytes.
+
+### Zero-copy send (write loans)
+
+`writer.loan(inline_qos, max_payload)` reserves the shared block up front and
+returns `WriterLoan.payload`, a caller-writable buffer inside it.
+`WriterLoan.publish(len)` assigns the sequence number/timestamp, writes the
+envelope header and publishes the block without copying the payload; remote
+readers and reliable history still receive a copy. `WriterLoan.discard()`
+cancels an unused loan. When the local bus is inactive or the sample does not
+fit a block, the loan falls back to a heap buffer and publishing takes the
+normal write path. `WriterLoan.bus != null` tells the caller the loan is
+shared-memory backed.
+
+`throughput-loan` (step-driven, 2 s) measures loan + publish transport
+overhead against `throughput-stepped` (`write`, which copies the payload into
+the block). The loan benchmark does not re-serialize the payload per sample,
+so it reports transport cost only:
+
+| Payload | `write` (copy) | `write` loan | Speedup |
+| --- | --- | --- | --- |
+| 64 B | 992k samples/s | 992k samples/s | 1.0x |
+| 4 KiB | 892k samples/s, 3485 MiB/s | **979k samples/s, 3824 MiB/s** | 1.10x |
+| 64 KiB | 261k samples/s, 16286 MiB/s | **985k samples/s, 61559 MiB/s** | 3.8x |
+| 1 MiB (`DDSZ_BENCH_IPC_PAYLOAD=2097152`) | 20.1k samples/s, 20140 MiB/s | **818k samples/s transport-only** | 40x transport |
+
+The 1 MiB loan number reflects block management only: publishing a 1 MiB
+block costs about 1.2 us because the transport never touches the payload.
+Producing the payload (serialization) remains the application's cost; the
+`write` path pays it too, plus the transport copy. The send+receive test
+(`local IPC zero-copy send and receive`) writes an 8 KiB sample through a
+loan, asserts the loan is shared-memory backed, and checks the received bytes
+while the reader arena stays empty.

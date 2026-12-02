@@ -57,6 +57,7 @@ fn usage() void {
         \\  throughput-stepped [domain] [seconds] [payload_bytes] [batch]
         \\  throughput-stepped-batch [domain] [seconds] [payload_bytes] [batch]
         \\  throughput-stepped-reliable [domain] [seconds] [payload_bytes] [batch]
+        \\  throughput-loan [domain] [seconds] [payload_bytes] [batch]
         \\  latency    [domain] [samples]
         \\  ping-wait  [domain] [samples]
         \\  pong-wait  [domain] [seconds]
@@ -459,6 +460,129 @@ fn throughputStepped(
     const rate = @as(f64, @floatFromInt(written)) / elapsed;
     const bandwidth = rate * @as(f64, @floatFromInt(size)) / (1024.0 * 1024.0);
     std.debug.print("RESULT throughput-stepped payload={d} written={d} received={d} lost={d} elapsed={d:.3}s rate={d:.0} samples/s bandwidth={d:.1} MiB/s\n", .{
+        size,
+        written,
+        received,
+        written -| received,
+        elapsed,
+        rate,
+        bandwidth,
+    });
+    if (p1.local_bus) |bus| {
+        std.debug.print("local ipc published={d} received={d}\n", .{
+            bus.published,
+            if (p2.local_bus) |rx| rx.received else 0,
+        });
+    }
+}
+
+/// Single-threaded zero-copy send throughput: the payload is written into a
+/// shared-memory loan and published without an extra copy.
+fn throughputLoan(
+    gpa: std.mem.Allocator,
+    domain: u32,
+    seconds: u64,
+    payload_size: usize,
+    batch_size: usize,
+) !void {
+    printMode();
+    const size = @max(payload_size, 12);
+    const batch = @max(batch_size, 1);
+    var p1_config = ddsz.ParticipantConfig{
+        .domain_id = domain,
+        .name = "bench-ltx",
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 5000,
+        .receive_buffer_bytes = 32 * 1024 * 1024,
+        .fragment_size = bench_fragment_size,
+        .max_datagram_bytes = bench_max_datagram,
+    };
+    applyLocalIpc(&p1_config);
+    var p2_config = ddsz.ParticipantConfig{
+        .domain_id = domain,
+        .name = "bench-lrx",
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 5000,
+        .receive_buffer_bytes = 32 * 1024 * 1024,
+        .fragment_size = bench_fragment_size,
+        .max_datagram_bytes = bench_max_datagram,
+    };
+    applyLocalIpc(&p2_config);
+    var p1 = try ddsz.Participant.init(gpa, p1_config);
+    defer p1.deinit();
+    var p2 = try ddsz.Participant.init(gpa, p2_config);
+    defer p2.deinit();
+
+    // Size the IPC ring from the payload so a 32-sample burst fits.
+    const block_bytes: u64 = @max(@as(u64, 4096), @as(u64, size) + 56 + 256);
+    const ipc_depth: u32 = @intCast(std.math.clamp(
+        @as(u64, 256) * 1024 * 1024 / block_bytes,
+        64,
+        32768,
+    ));
+    const writer_depth: i32 = if (bench_local_ipc) @intCast(ipc_depth) else 1;
+    const writer = try p1.createWriter("ddsz/bench/loan", "BenchSample", .{
+        .qos = .{
+            .reliability = .{ .kind = .best_effort },
+            .history = .{ .kind = .keep_last, .depth = writer_depth },
+        },
+    });
+    const reader = try p2.createReader("ddsz/bench/loan", "BenchSample", .{
+        .qos = .{
+            .reliability = .{ .kind = .best_effort },
+            .history = .{ .kind = .keep_last, .depth = writer_depth },
+            .resource_limits = .{ .max_samples = 1_000_000, .max_instances = 1, .max_samples_per_instance = 1_000_000 },
+        },
+    });
+    const match_deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    while (types.monotonicNanos() < match_deadline) {
+        try p1.step(5);
+        try p2.step(5);
+        if (matchedCount(writer) > 0 and reader.matchedCount() > 0) break;
+    }
+    if (matchedCount(writer) == 0 or reader.matchedCount() == 0) return error.MatchTimeout;
+
+    var seq: u32 = 0;
+    var written: u64 = 0;
+    var received: u64 = 0;
+    var warmup: usize = 0;
+    while (warmup < 64) : (warmup += 1) {
+        var i: usize = 0;
+        while (i < batch) : (i += 1) {
+            var loan = try writer.loan(&.{}, size);
+            std.mem.writeInt(u32, @constCast(loan.payload[4..8]), seq, .little);
+            seq +%= 1;
+            try loan.publish(size);
+            written += 1;
+        }
+        try p2.step(0);
+        received += reader.drainCount(gpa);
+    }
+    written = 0;
+    received = 0;
+
+    const start = types.monotonicNanos();
+    const deadline = start + @as(i64, @intCast(seconds)) * std.time.ns_per_s;
+    var step_rounds: usize = 0;
+    while (types.monotonicNanos() < deadline) {
+        var i: usize = 0;
+        while (i < batch) : (i += 1) {
+            var loan = try writer.loan(&.{}, size);
+            std.mem.writeInt(u32, @constCast(loan.payload[4..8]), seq, .little);
+            seq +%= 1;
+            try loan.publish(size);
+            written += 1;
+        }
+        try p2.step(0);
+        received += reader.drainCount(gpa);
+        step_rounds += 1;
+        if ((step_rounds & 0x3F) == 0) try p1.step(0);
+    }
+    received += reader.drainCount(gpa);
+    const elapsed = @as(f64, @floatFromInt(types.monotonicNanos() - start)) / std.time.ns_per_s;
+    const rate = @as(f64, @floatFromInt(written)) / elapsed;
+    const bandwidth = rate * @as(f64, @floatFromInt(size)) / (1024.0 * 1024.0);
+    std.debug.print("RESULT throughput-loan payload={d} written={d} received={d} lost={d} elapsed={d:.3}s rate={d:.0} samples/s bandwidth={d:.1} MiB/s\n", .{
         size,
         written,
         received,
@@ -1789,6 +1913,12 @@ pub fn main(init: std.process.Init.Minimal) !void {
         const payload_size: usize = @intCast(try parseU64(args.next(), 256));
         const batch_size: usize = @intCast(try parseU64(args.next(), 32));
         try throughputStepped(gpa, domain, seconds, payload_size, batch_size, true, false);
+    } else if (std.mem.eql(u8, mode, "throughput-loan")) {
+        const domain: u32 = @intCast(try parseU64(args.next(), 129));
+        const seconds = try parseU64(args.next(), 5);
+        const payload_size: usize = @intCast(try parseU64(args.next(), 256));
+        const batch_size: usize = @intCast(try parseU64(args.next(), 32));
+        try throughputLoan(gpa, domain, seconds, payload_size, batch_size);
     } else if (std.mem.eql(u8, mode, "throughput-stepped-batch")) {
         const domain: u32 = @intCast(try parseU64(args.next(), 128));
         const seconds = try parseU64(args.next(), 5);
