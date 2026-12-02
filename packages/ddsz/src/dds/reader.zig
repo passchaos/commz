@@ -968,9 +968,11 @@ pub const LocalReader = struct {
             self.queue.clearRetainingCapacity();
             self.arena.clearRetainingCapacity();
             self.resetInstanceCounts();
-        } else {
-            self.publishQueueStateLocked();
         }
+        // Publish the empty state as well: `readyForTake` skips the
+        // application-thread ingress while `queue_nonempty` is true, so a
+        // stale flag would stop a polling reader from draining the local bus.
+        self.publishQueueStateLocked();
         self.participant.application_poll.noteTake();
         return .{ .reader = self, .samples = samples, .arena = detached, .ipc_held = ipc_held };
     }

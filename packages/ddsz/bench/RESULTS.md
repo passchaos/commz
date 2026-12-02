@@ -1495,23 +1495,26 @@ fastdds-shm-protocol ping 146 5000 4096 0 1 90
 
 | Payload | ddsz copy p50 / p99 | ddsz loan p50 / p99 | CycloneDDS+iceoryx p50 / p99 | FastDDS 3.6.2 SHM p50 / p99 |
 | --- | --- | --- | --- | --- |
-| 4 KiB | **5.9 / 8.1 us** | 16.7 / 26.5 us | 36.4 / 54.1 us | 60.8 / 548.5 us |
-| 64 KiB | **19.7 / 22.4 us** | 27.0 / 33.4 us | 64.8 / 198.4 us | 95.0 / 852.9 us |
+| 4 KiB | 5.7 / 8.6 us | **5.8 / 8.2 us** | 36.4 / 54.1 us | 60.8 / 548.5 us |
+| 64 KiB | 20.2 / 27.2 us | **15.0 / 24.8 us** | 64.8 / 198.4 us | 95.0 / 852.9 us |
 
-Ratios at p50 (competitor / ddsz): copy is 6.2x faster than
-CycloneDDS+iceoryx and 10.3x faster than FastDDS at 4 KiB, 3.3x / 4.8x at
-64 KiB. The loan path is 2.2x / 3.6x faster at 4 KiB and 2.4x / 3.5x at
+Ratios at p50 (competitor / ddsz loan): 6.3x faster than
+CycloneDDS+iceoryx and 10.6x faster than FastDDS at 4 KiB; 4.3x / 6.4x at
 64 KiB. At p99 the margins are larger because the reference stacks have
-heavier tails on this host.
+heavier tails on this host. Copy and loan are within noise at 4 KiB; at
+64 KiB the loan path is 26% faster because it avoids the copy in and out.
 
 Findings:
 
-- The copy path wins ping-pong latency at both sizes: the loan path removes
-  the payload copies but pays per-sample reader-loan bookkeeping (detach,
-  `ipc_held` tracking, arena return) plus an extra handoff window while the
-  peer holds the loan. Use copy for minimum latency, and the loan path when
-  payload copies dominate (large samples, typed zero-copy writes, in-place
-  subscriber access) or when throughput/CPU matters more than a few us.
+- A stale `queue_nonempty` flag in `takeLoan` stopped application-thread
+  polling after the first full drain: `readyForTake` returned early while
+  the queue was empty, so the reader waited for the bus wake thread instead
+  of draining shared memory directly. Publishing the empty queue state
+  fixed it. Before the fix the loan path measured 16.7 us / 27.0 us p50 at
+  4 KiB / 64 KiB; after it, 5.8 us / 15.0 us.
+- With the fix, the loan path is the fastest option at 64 KiB: it removes
+  the payload copies that the copy path pays at both ends. At 4 KiB the
+  copy is within noise (the copies are small).
 - The FastDDS p99 values in this window are dominated by host scheduling
   noise (548 us / 852 us); its p50 is stable across runs.
 - ddsz's 50 ms maxima come from scheduler preemption at load ~13; p50/p99 are
@@ -1527,11 +1530,16 @@ Changes measured by this rerun:
   takes samples directly from its shared-memory subscription instead of
   waiting for the bus wake thread, and the local subscription is checked
   before the UDP receive syscalls in `readyForTake`.
+- `takeLoan` now publishes the empty queue state, so a polling reader keeps
+  draining the local bus after it empties the reader queue.
 - Bounded bus lock (spin, then `sched_yield`) and a non-blocking `tryLock` on
   the application-thread drain path, removing priority inversion when the
   wake thread is preempted.
 - Lazy `ipc_held` allocation for copied samples, detached-arena reuse on
   `returnLoan`, and an empty-queue fast path in `takeLoan`.
+- `DDSZ_BENCH_SPIN_STEP=1` drives ping/pong with a single-threaded participant
+  (no reactor or wake thread); the loan path then measures 6.1 us p50 at
+  4 KiB with all 10000 samples delivered over the local bus.
 
 The earlier committed 12-byte copy-path ping-pong (p50 13.6 us) was measured
 before these changes; the same harness now reports p50 5.1 us at 12 B and

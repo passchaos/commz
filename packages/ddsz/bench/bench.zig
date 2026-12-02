@@ -1130,8 +1130,8 @@ fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
     applyLocalIpc(&config);
     var participant = try ddsz.Participant.init(gpa, config);
     defer participant.deinit();
-    try participant.start();
-    defer participant.stop();
+    if (!bench_spin_step) try participant.start();
+    defer if (!bench_spin_step) participant.stop();
 
     const ping_reader = try participant.createReader("ddsz/bench/xping", "BenchPing", .{
         .qos = .{ .reliability = .{ .kind = .best_effort } },
@@ -1139,8 +1139,17 @@ fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
     const pong_writer = try participant.createWriter("ddsz/bench/xpong", "BenchPing", .{
         .qos = .{ .reliability = .{ .kind = .best_effort } },
     });
-    try waitForReaderMatch(ping_reader, 15000);
-    try waitForWriterMatch(pong_writer, 15000);
+    if (bench_spin_step) {
+        const match_deadline = types.monotonicNanos() + 15 * std.time.ns_per_s;
+        while (types.monotonicNanos() < match_deadline) {
+            try participant.step(0);
+            if (ping_reader.matchedCount() > 0 and matchedCount(pong_writer) > 0) break;
+        }
+        if (ping_reader.matchedCount() == 0 or matchedCount(pong_writer) == 0) return error.MatchTimeout;
+    } else {
+        try waitForReaderMatch(ping_reader, 15000);
+        try waitForWriterMatch(pong_writer, 15000);
+    }
 
     const deadline = types.monotonicNanos() + @as(i64, @intCast(seconds)) * std.time.ns_per_s;
     var idle_spins: u32 = 0;
@@ -1181,6 +1190,9 @@ fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
         };
         idle_spins = 0;
         pong_writer.write(sample.payload) catch {};
+    }
+    if (participant.local_bus) |bus| {
+        std.debug.print("local ipc published={d} received={d}\n", .{ bus.published, bus.received });
     }
 }
 
@@ -1382,8 +1394,8 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
     applyLocalIpc(&config);
     var participant = try ddsz.Participant.init(gpa, config);
     defer participant.deinit();
-    try participant.start();
-    defer participant.stop();
+    if (!bench_spin_step) try participant.start();
+    defer if (!bench_spin_step) participant.stop();
 
     const ping_writer = try participant.createWriter("ddsz/bench/xping", "BenchPing", .{
         .qos = .{ .reliability = .{ .kind = .best_effort } },
@@ -1391,8 +1403,17 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
     const pong_reader = try participant.createReader("ddsz/bench/xpong", "BenchPing", .{
         .qos = .{ .reliability = .{ .kind = .best_effort } },
     });
-    try waitForWriterMatch(ping_writer, 15000);
-    try waitForReaderMatch(pong_reader, 5000);
+    if (bench_spin_step) {
+        const match_deadline = types.monotonicNanos() + 15 * std.time.ns_per_s;
+        while (types.monotonicNanos() < match_deadline) {
+            try participant.step(0);
+            if (matchedCount(ping_writer) > 0 and pong_reader.matchedCount() > 0) break;
+        }
+        if (matchedCount(ping_writer) == 0 or pong_reader.matchedCount() == 0) return error.MatchTimeout;
+    } else {
+        try waitForWriterMatch(ping_writer, 15000);
+        try waitForReaderMatch(pong_reader, 5000);
+    }
 
     const payload = try gpa.alloc(u8, bench_ping_size);
     defer gpa.free(payload);
@@ -1468,6 +1489,9 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
         @as(f64, @floatFromInt(p99)) / 1000.0,
         @as(f64, @floatFromInt(rtts[rtts.len - 1])) / 1000.0,
     });
+    if (participant.local_bus) |bus| {
+        std.debug.print("local ipc published={d} received={d}\n", .{ bus.published, bus.received });
+    }
 }
 
 /// Cross-process pong that runs the event loop on the application thread
