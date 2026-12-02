@@ -15133,6 +15133,68 @@ test "local IPC batch writes stay on shared memory" {
     try std.testing.expect(p1.local_bus.?.published >= total);
 }
 
+test "local IPC zero-copy receive keeps the reader arena empty" {
+    const allocator = std.testing.allocator;
+    const dir = try std.fmt.allocPrint(allocator, "/tmp/ddsz-local-zc-{d}", .{std.os.linux.getpid()});
+    defer allocator.free(dir);
+
+    var p1 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 152,
+        .name = "local-ipc-zc-writer",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+    });
+    defer p1.deinit();
+    var p2 = try ddsz.Participant.init(allocator, .{
+        .domain_id = 152,
+        .name = "local-ipc-zc-reader",
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+    });
+    defer p2.deinit();
+
+    try pumpUntilDiscovered(&p1, &p2, 3000);
+    const writer = try p1.createWriter("ddsz/local-ipc-zc", "TestSample", .{
+        .qos = .{ .reliability = .{ .kind = .best_effort } },
+    });
+    const reader = try p2.createReader("ddsz/local-ipc-zc", "TestSample", .{
+        .qos = .{ .reliability = .{ .kind = .best_effort } },
+    });
+    try pumpUntilMatched(writer, reader, &p1, &p2, 3000);
+
+    // Above the default zero-copy threshold (4096 bytes).
+    const payload = try allocator.alloc(u8, 8192);
+    defer allocator.free(payload);
+    @memset(payload, 0xAB);
+    payload[0] = 0;
+    payload[1] = 1;
+    payload[2] = 0;
+    payload[3] = 0;
+    try writer.write(payload);
+
+    const deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    var loan: ?ddsz.dds.reader.Loan = null;
+    while (types.monotonicNanos() < deadline and loan == null) {
+        try p1.step(1);
+        try p2.step(1);
+        if (reader.queue.items.len != reader.queue_head) {
+            loan = try reader.takeLoan(allocator, 1);
+        }
+    }
+    try std.testing.expect(loan != null);
+    defer loan.?.deinit(allocator);
+    try std.testing.expectEqual(@as(usize, 1), loan.?.samples.len);
+    try std.testing.expectEqual(payload.len, loan.?.samples[0].payload.len);
+    try std.testing.expectEqualSlices(u8, payload, loan.?.samples[0].payload);
+    // The shared block was handed to the queue, not copied into the arena.
+    try std.testing.expectEqual(@as(usize, 0), reader.arena.items.len);
+    try std.testing.expect(p1.local_bus.?.published > 0);
+}
+
 test "local IPC wakes an idle reactor" {
     const allocator = std.testing.allocator;
     const dir = try std.fmt.allocPrint(allocator, "/tmp/ddsz-local-wake-{d}", .{std.os.linux.getpid()});

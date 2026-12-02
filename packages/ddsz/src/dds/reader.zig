@@ -1,6 +1,7 @@
 //! Local DataReader state and the public reader operations.
 
 const std = @import("std");
+const ipc = @import("ipc");
 const types = @import("../rtps/types.zig");
 const qos = @import("qos.zig");
 const security_endpoint = @import("security_endpoint.zig");
@@ -86,6 +87,12 @@ pub const LocalReader = struct {
     /// Payload bytes for queued samples. Keeping payloads in one arena makes
     /// the receive path allocation-free in steady state.
     arena: std.ArrayListUnmanaged(u8) = .empty,
+    /// Recycled shared-memory sample slots backing zero-copy queue entries.
+    /// Keeping them out of line keeps `QueuedSample` small for the copied
+    /// fast path, and the free list makes zero-copy steady-state allocation
+    /// free.
+    ipc_pool: std.ArrayListUnmanaged(*ipc.shm.topic.Received) = .empty,
+    ipc_free: std.ArrayListUnmanaged(*ipc.shm.topic.Received) = .empty,
     /// Samples held back while their coherent set is incomplete. Only used
     /// when the reader's PRESENTATION QoS requests `coherent_access`.
     coherent: coherent.Hold = .{},
@@ -422,6 +429,109 @@ pub const LocalReader = struct {
         return queued;
     }
 
+    /// One zero-copy sample taken from the shared-memory fast path. `sample`
+    /// owns a block reference; `offset`/`len` select the DDS payload inside
+    /// `sample.payload` (which carries the IPC envelope or batch).
+    pub const LocalReceived = struct {
+        sample: ipc.shm.topic.Received,
+        offset: usize,
+        len: usize,
+        sn: types.SequenceNumber,
+        writer_guid: types.Guid,
+        timestamp: types.Timestamp,
+        related_identity: ?types.SampleIdentity,
+    };
+
+    /// Queue one zero-copy sample. The reader takes ownership of `sample`:
+    /// it is released here when the reader is disabled, the sample is a
+    /// reliable duplicate, or the queue cannot grow.
+    pub fn enqueueLocalReceived(
+        self: *LocalReader,
+        sample: ipc.shm.topic.Received,
+        offset: usize,
+        len: usize,
+        sn: types.SequenceNumber,
+        writer_guid: types.Guid,
+        timestamp: types.Timestamp,
+        related_identity: ?types.SampleIdentity,
+    ) usize {
+        const one = [_]LocalReceived{.{
+            .sample = sample,
+            .offset = offset,
+            .len = len,
+            .sn = sn,
+            .writer_guid = writer_guid,
+            .timestamp = timestamp,
+            .related_identity = related_identity,
+        }};
+        return self.enqueueLocalReceivedBatch(&one);
+    }
+
+    /// Queue zero-copy samples with one participant lock. The reader takes
+    /// ownership of every entry: queued samples keep the block alive until
+    /// they are taken, skipped ones are released here.
+    pub fn enqueueLocalReceivedBatch(self: *LocalReader, samples: []const LocalReceived) usize {
+        if (samples.len == 0) return 0;
+        const participant = self.participant;
+        participant.mutex.lock();
+        defer participant.mutex.unlock();
+        if (!self.isEnabled()) {
+            for (samples) |item| {
+                var sample = item.sample;
+                sample.release();
+            }
+            return 0;
+        }
+        self.maybePurgeExpiredLocked(null);
+        // Resolve the reliable receive window once per batch; every envelope
+        // carries one writer GUID.
+        const batch_guid = samples[0].writer_guid;
+        const batch_rx = participant.localReliableRxLocked(batch_guid);
+        var queued: usize = 0;
+        for (samples) |item| {
+            var sample = item.sample;
+            if (item.writer_guid.eql(batch_guid)) {
+                if (batch_rx) |rx| {
+                    if (!rx.note(item.sn.toI64())) {
+                        sample.release();
+                        continue;
+                    }
+                }
+            } else if (!participant.noteLocalSampleLocked(item.writer_guid, item.sn)) {
+                sample.release();
+                continue;
+            }
+            const slot = self.acquireIpcSampleLocked() orelse {
+                sample.release();
+                break;
+            };
+            slot.* = sample;
+            const view_new = !self.unkeyed_seen;
+            self.queue.append(participant.gpa, .{
+                .offset = item.offset,
+                .len = item.len,
+                .sn = item.sn,
+                .writer_guid = item.writer_guid,
+                .timestamp = item.timestamp,
+                .view_new = view_new,
+                .related_identity = item.related_identity,
+                .ipc = slot,
+            }) catch {
+                self.releaseIpcSampleLocked(slot);
+                break;
+            };
+            self.unkeyed_seen = true;
+            self.noteQueued(null);
+            queued += 1;
+        }
+        if (queued == 0) return 0;
+        self.publishQueueStateLocked();
+        if (self.data_fd >= 0 and self.waiters > self.spinning_waiters.load(.acquire)) {
+            self.wake_pending = true;
+        }
+        return queued;
+    }
+
     pub fn noteQueued(self: *LocalReader, key: ?[16]u8) void {
         if (key) |k| {
             const gop = self.instance_counts.getOrPut(self.participant.gpa, k) catch return;
@@ -499,17 +609,59 @@ pub const LocalReader = struct {
         self.publishQueueStateLocked();
     }
 
-    /// Return heap buffers owned by queue entries in `[start, end)` to the
-    /// participant's recycle pool. The participant mutex must be held.
-    fn recycleOwnedRangeLocked(self: *LocalReader, start: usize, end: usize) void {
-        for (self.queue.items[start..end]) |entry| {
-            if (entry.owned) |buf| self.participant.recycleSampleBufferLocked(buf);
+    /// Obtain a recycled zero-copy slot. The participant mutex must be held.
+    fn acquireIpcSampleLocked(self: *LocalReader) ?*ipc.shm.topic.Received {
+        if (self.ipc_free.pop()) |slot| return slot;
+        const gpa = self.participant.gpa;
+        const slot = gpa.create(ipc.shm.topic.Received) catch return null;
+        self.ipc_pool.append(gpa, slot) catch {
+            gpa.destroy(slot);
+            return null;
+        };
+        return slot;
+    }
+
+    /// Release a zero-copy block reference and return its slot to the pool.
+    /// The participant mutex must be held.
+    fn releaseIpcSampleLocked(self: *LocalReader, slot: *ipc.shm.topic.Received) void {
+        slot.release();
+        const gpa = self.participant.gpa;
+        self.ipc_free.append(gpa, slot) catch {
+            for (self.ipc_pool.items, 0..) |item, i| {
+                if (item == slot) {
+                    _ = self.ipc_pool.swapRemove(i);
+                    break;
+                }
+            }
+            gpa.destroy(slot);
+        };
+    }
+
+    /// Release payload storage owned by a queue entry that is being dropped:
+    /// a pooled heap buffer or a shared-memory block reference. The
+    /// participant mutex must be held for the pool path.
+    fn releaseQueuedPayload(self: *LocalReader, entry: *QueuedSample) void {
+        if (entry.owned) |buf| {
+            self.participant.recycleSampleBufferLocked(buf);
+            entry.owned = null;
+        }
+        if (entry.ipc) |slot| {
+            self.releaseIpcSampleLocked(slot);
+            entry.ipc = null;
         }
     }
 
-    /// Payload bytes for a queue entry, whether they live in the reader arena
-    /// or in a heap buffer owned by the entry.
+    /// Return payloads owned by queue entries in `[start, end)`. The
+    /// participant mutex must be held.
+    fn recycleOwnedRangeLocked(self: *LocalReader, start: usize, end: usize) void {
+        for (self.queue.items[start..end]) |*entry| self.releaseQueuedPayload(entry);
+    }
+
+    /// Payload bytes for a queue entry, whether they live in the reader arena,
+    /// in a heap buffer owned by the entry, or in a zero-copy shared-memory
+    /// block (`offset`/`len` are relative to the IPC envelope).
     fn entryPayload(self: *const LocalReader, entry: QueuedSample) []const u8 {
+        if (entry.ipc) |slot| return slot.payload[entry.offset..][0..entry.len];
         if (entry.owned) |buf| return buf[0..entry.len];
         return self.arena.items[entry.offset .. entry.offset + entry.len];
     }
@@ -573,7 +725,7 @@ pub const LocalReader = struct {
                 }
             }
             if (purge) {
-                if (entry.owned) |buf| self.participant.recycleSampleBufferLocked(buf);
+                self.releaseQueuedPayload(&self.queue.items[read_index]);
                 self.noteRemoved(entry.key_hash);
                 continue;
             }
@@ -610,13 +762,13 @@ pub const LocalReader = struct {
         defer self.participant.mutex.unlock();
         self.maybePurgeExpiredLocked(null);
         if (self.queue_head >= self.queue.items.len) return null;
-        const entry = self.queue.items[self.queue_head];
+        var entry = self.queue.items[self.queue_head];
         const ranks = self.ranksOf(self.queue_head);
         // Always return a buffer allocated with the caller's allocator; an
         // owned heap buffer comes from the participant's allocator and is
         // recycled after the copy.
         const copy = gpa.dupe(u8, self.entryPayload(entry)) catch return null;
-        if (entry.owned) |buf| self.participant.recycleSampleBufferLocked(buf);
+        self.releaseQueuedPayload(&entry);
         self.noteRemoved(entry.key_hash);
         self.queue_head += 1;
         if (self.queue_head == self.queue.items.len) {
@@ -657,10 +809,10 @@ pub const LocalReader = struct {
         defer self.participant.mutex.unlock();
         self.maybePurgeExpiredLocked(null);
         if (self.queue_head >= self.queue.items.len) return null;
-        const entry = self.queue.items[self.queue_head];
+        var entry = self.queue.items[self.queue_head];
         if (entry.len > buffer.len) return null;
         @memcpy(buffer[0..entry.len], self.entryPayload(entry));
-        if (entry.owned) |buf| self.participant.recycleSampleBufferLocked(buf);
+        self.releaseQueuedPayload(&entry);
         const ranks = self.ranksOf(self.queue_head);
         self.noteRemoved(entry.key_hash);
         self.queue_head += 1;
@@ -719,45 +871,60 @@ pub const LocalReader = struct {
         }
         if (count < available) {
             var bytes: usize = 0;
-            for (self.queue.items[self.queue_head + count ..]) |entry| bytes += entry.len;
+            for (self.queue.items[self.queue_head + count ..]) |entry| {
+                // Zero-copy entries keep their shared block; only arena-backed
+                // entries are copied into the replacement arena.
+                if (entry.ipc == null) bytes += entry.len;
+            }
             try remaining_queue.ensureTotalCapacity(gpa, available - count);
             try remaining_arena.ensureTotalCapacity(gpa, bytes);
             for (self.queue.items[self.queue_head + count ..]) |entry| {
                 var moved = entry;
-                moved.offset = remaining_arena.items.len;
-                if (entry.owned) |buf| {
-                    remaining_arena.appendSliceAssumeCapacity(buf[0..entry.len]);
-                    moved.owned = null;
-                    self.participant.recycleSampleBufferLocked(buf);
-                } else {
-                    remaining_arena.appendSliceAssumeCapacity(self.entryPayload(entry));
+                if (entry.ipc == null) {
+                    moved.offset = remaining_arena.items.len;
+                    if (entry.owned) |buf| {
+                        remaining_arena.appendSliceAssumeCapacity(buf[0..entry.len]);
+                        moved.owned = null;
+                        self.participant.recycleSampleBufferLocked(buf);
+                    } else {
+                        remaining_arena.appendSliceAssumeCapacity(self.entryPayload(entry));
+                    }
                 }
                 remaining_queue.appendAssumeCapacity(moved);
             }
         }
 
-        // Loans borrow from the detached arena, so heap-owned samples in the
-        // loaned prefix move into the arena first.
-        var loan_i: usize = 0;
-        while (loan_i < count) : (loan_i += 1) {
-            const entry = &self.queue.items[self.queue_head + loan_i];
+        // Zero-copy samples keep their block reference in the loan; heap-owned
+        // prefix samples move into the detached arena first.
+        var owned_bytes: usize = 0;
+        for (self.queue.items[self.queue_head .. self.queue_head + count]) |entry| {
+            if (entry.owned != null) owned_bytes += entry.len;
+        }
+        try self.arena.ensureUnusedCapacity(gpa, owned_bytes);
+        const ipc_held = try gpa.alloc(?*ipc.shm.topic.Received, count);
+        errdefer gpa.free(ipc_held);
+        @memset(ipc_held, null);
+
+        var i: usize = 0;
+        while (i < count) : (i += 1) {
+            const entry = &self.queue.items[self.queue_head + i];
             if (entry.owned) |buf| {
                 const offset = self.arena.items.len;
-                try self.arena.appendSlice(gpa, buf[0..entry.len]);
+                self.arena.appendSliceAssumeCapacity(buf[0..entry.len]);
                 entry.offset = offset;
                 entry.owned = null;
                 self.participant.recycleSampleBufferLocked(buf);
             }
-        }
-
-        var i: usize = 0;
-        while (i < count) : (i += 1) {
-            const entry = self.queue.items[self.queue_head + i];
+            const payload = self.entryPayload(entry.*);
+            if (entry.ipc) |received| {
+                ipc_held[i] = received;
+                entry.ipc = null;
+            }
             const ranks = self.ranksOf(self.queue_head + i);
             samples[i] = .{
                 .sn = entry.sn,
                 .writer_guid = entry.writer_guid,
-                .payload = self.entryPayload(entry),
+                .payload = payload,
                 .valid = entry.valid,
                 .instance_state = entry.instance_state,
                 .key_hash = entry.key_hash,
@@ -791,12 +958,22 @@ pub const LocalReader = struct {
             self.publishQueueStateLocked();
         }
         self.participant.application_poll.noteTake();
-        return .{ .reader = self, .samples = samples, .arena = detached };
+        return .{ .reader = self, .samples = samples, .arena = detached, .ipc_held = ipc_held };
     }
 
-    /// Release a loan returned by `takeLoan` and reclaim its detached arena.
+    /// Release a loan returned by `takeLoan`, including any shared-memory
+    /// block references held for zero-copy samples, and reclaim its detached
+    /// arena.
     pub fn returnLoan(self: *LocalReader, loan: *Loan, gpa: std.mem.Allocator) void {
-        _ = self;
+        if (loan.ipc_held.len != 0) {
+            self.participant.mutex.lock();
+            for (loan.ipc_held) |maybe| {
+                if (maybe) |slot| self.releaseIpcSampleLocked(slot);
+            }
+            self.participant.mutex.unlock();
+            gpa.free(loan.ipc_held);
+        }
+        loan.ipc_held = &.{};
         loan.arena.deinit(gpa);
         loan.arena = .empty;
         if (loan.samples.len != 0) gpa.free(loan.samples);
@@ -865,7 +1042,7 @@ pub const LocalReader = struct {
         self.maybePurgeExpiredLocked(null);
         var i = self.queue_head;
         while (i < self.queue.items.len) : (i += 1) {
-            const entry = self.queue.items[i];
+            var entry = self.queue.items[i];
             if (!queuedSampleMatches(entry, sample_states, view_states, instance_states)) continue;
             if (predicate) |match| {
                 const payload = self.entryPayload(entry);
@@ -875,7 +1052,7 @@ pub const LocalReader = struct {
             const copy = gpa.dupe(u8, self.entryPayload(entry)) catch return null;
             self.noteRemoved(entry.key_hash);
             _ = self.queue.orderedRemove(i);
-            if (entry.owned) |buf| self.participant.recycleSampleBufferLocked(buf);
+            self.releaseQueuedPayload(&entry);
             if (self.queue_head == self.queue.items.len) {
                 self.clearQueueLocked();
             } else {
@@ -1006,7 +1183,7 @@ pub const LocalReader = struct {
         }
         var index = self.queue_head;
         while (index < self.queue.items.len and out.items.len < max_samples) {
-            const entry = self.queue.items[index];
+            var entry = self.queue.items[index];
             if (!queuedSampleMatches(entry, sample_states, view_states, instance_states)) {
                 index += 1;
                 continue;
@@ -1017,7 +1194,7 @@ pub const LocalReader = struct {
             try out.append(gpa, self.sampleFromEntry(entry, copy, ranks));
             self.noteRemoved(entry.key_hash);
             _ = self.queue.orderedRemove(index);
-            if (entry.owned) |buf| self.participant.recycleSampleBufferLocked(buf);
+            self.releaseQueuedPayload(&entry);
         }
         if (self.queue_head == self.queue.items.len) {
             self.clearQueueLocked();
@@ -1125,14 +1302,14 @@ pub const LocalReader = struct {
         self.maybePurgeExpiredLocked(null);
         var i = self.queue_head;
         while (i < self.queue.items.len) : (i += 1) {
-            const entry = self.queue.items[i];
+            var entry = self.queue.items[i];
             const hash = entry.key_hash orelse continue;
             if (!std.mem.eql(u8, &hash, &handle)) continue;
             const ranks = self.ranksOf(i);
             const copy = gpa.dupe(u8, self.entryPayload(entry)) catch return null;
             self.noteRemoved(entry.key_hash);
             _ = self.queue.orderedRemove(i);
-            if (entry.owned) |buf| self.participant.recycleSampleBufferLocked(buf);
+            self.releaseQueuedPayload(&entry);
             if (self.queue_head == self.queue.items.len) {
                 self.clearQueueLocked();
             } else {
@@ -1212,7 +1389,7 @@ pub const LocalReader = struct {
         self.maybePurgeExpiredLocked(null);
         var i = self.queue_head;
         while (i < self.queue.items.len) : (i += 1) {
-            const entry = self.queue.items[i];
+            var entry = self.queue.items[i];
             const handle: [16]u8 = entry.key_hash orelse [_]u8{0} ** 16;
             if (previous) |prev| {
                 if (std.mem.eql(u8, &prev, &handle)) continue;
@@ -1221,7 +1398,7 @@ pub const LocalReader = struct {
             const copy = gpa.dupe(u8, self.entryPayload(entry)) catch return null;
             self.noteRemoved(entry.key_hash);
             _ = self.queue.orderedRemove(i);
-            if (entry.owned) |buf| self.participant.recycleSampleBufferLocked(buf);
+            self.releaseQueuedPayload(&entry);
             if (self.queue_head == self.queue.items.len) {
                 self.clearQueueLocked();
             } else {
@@ -1309,7 +1486,7 @@ pub const LocalReader = struct {
         self.maybePurgeExpiredLocked(null);
         var i = self.queue_head;
         while (i < self.queue.items.len) : (i += 1) {
-            const entry = self.queue.items[i];
+            var entry = self.queue.items[i];
             const handle: [16]u8 = entry.key_hash orelse [_]u8{0} ** 16;
             if (previous) |prev| {
                 if (std.mem.eql(u8, &prev, &handle)) continue;
@@ -1320,7 +1497,7 @@ pub const LocalReader = struct {
             const copy = gpa.dupe(u8, self.entryPayload(entry)) catch return null;
             self.noteRemoved(entry.key_hash);
             _ = self.queue.orderedRemove(i);
-            if (entry.owned) |buf| self.participant.recycleSampleBufferLocked(buf);
+            self.releaseQueuedPayload(&entry);
             if (self.queue_head == self.queue.items.len) {
                 self.clearQueueLocked();
             } else {
@@ -1415,7 +1592,11 @@ pub const LocalReader = struct {
         {
             defer self.participant.mutex.unlock();
             count = self.queue.items.len - self.queue_head;
-            for (self.queue.items[self.queue_head..]) |entry| {
+            for (self.queue.items[self.queue_head..]) |*entry| {
+                if (entry.ipc) |slot| {
+                    self.releaseIpcSampleLocked(slot);
+                    entry.ipc = null;
+                }
                 const buf = entry.owned orelse continue;
                 if (stack_count < stack_buf.len) {
                     stack_buf[stack_count] = buf;
@@ -1889,9 +2070,16 @@ pub const LocalReader = struct {
     }
 
     pub fn deinit(self: *LocalReader, gpa: std.mem.Allocator) void {
-        for (self.queue.items) |entry| {
+        for (self.queue.items) |*entry| {
             if (entry.owned) |buf| gpa.free(buf);
+            if (entry.ipc) |slot| {
+                slot.release();
+                entry.ipc = null;
+            }
         }
+        for (self.ipc_pool.items) |slot| gpa.destroy(slot);
+        self.ipc_pool.deinit(gpa);
+        self.ipc_free.deinit(gpa);
         self.queue.deinit(gpa);
         self.arena.deinit(gpa);
         self.coherent.deinit(gpa);
@@ -1974,6 +2162,9 @@ pub const Loan = struct {
     samples: []LoanedSample = &.{},
     /// Arena detached from the reader while the loan is outstanding.
     arena: std.ArrayListUnmanaged(u8) = .empty,
+    /// Shared-memory block references backing zero-copy loan samples. They
+    /// stay alive until `returnLoan` (or `Loan.deinit`).
+    ipc_held: []?*ipc.shm.topic.Received = &.{},
 
     pub fn deinit(self: *Loan, gpa: std.mem.Allocator) void {
         self.reader.returnLoan(self, gpa);

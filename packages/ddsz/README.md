@@ -50,6 +50,13 @@ RTPS. Both ends must enable the option and share the IPC registry directory
   participant lock. Shared memory now wins for every measured batch size
   (64 B: 11.95M vs 4.15M samples/s; 4 KiB: 4.28M vs 991k; see
   `bench/RESULTS.md`).
+- Payloads at or above `local_ipc_zero_copy_threshold` (default 4 KiB) are
+  delivered zero-copy: the reader queue holds the shared block and `takeLoan`
+  returns slices into it, while `take`/`takeInto` copy once. Zero-copy slots
+  come from a recycled pool so the queue entry stays small and steady-state
+  delivery does not allocate. Measured against the copy path at 1 MiB: 20.0k
+  vs 10.0k samples/s; 64 KiB batch: 345k vs 176k. Smaller payloads keep the
+  arena copy because block bookkeeping costs more than the copy.
 
 ## Status
 

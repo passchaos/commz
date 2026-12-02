@@ -1340,3 +1340,33 @@ DDSZ_BENCH_LOCAL_IPC=1 ddsz-bench pub 168 5 64 32
   wins throughput and keeps the data off the socket path. (Some runs were
   taken while unrelated builds were saturating the host, which explains the
   p99 spread.)
+
+### Zero-copy receive
+
+Payloads at or above `local_ipc_zero_copy_threshold` (default 4096 bytes) are
+delivered zero-copy: `Bus.poll` hands the shared block to the reader queue
+(retaining it once per queued sample), and `takeLoan` returns payload slices
+that point directly into shared memory. `take`/`takeInto` copy once from the
+block instead of twice, and dropping or taking a sample releases the block.
+Smaller payloads keep the arena copy because block refcounts and per-entry
+bookkeeping cost more than copying a few hundred bytes. Zero-copy slots come
+from a reader-local recycled pool, so `QueuedSample` stays small and the
+steady state does not allocate. Set `DDSZ_BENCH_IPC_ZC_THRESHOLD=0` to force
+zero-copy for every sample, or a huge value to force the copy path.
+
+Same-session comparison (host loaded by unrelated builds; both rows measured
+back-to-back):
+
+| Payload | Copy path | Zero-copy | Speedup |
+| --- | --- | --- | --- |
+| 4 KiB, batch-32 | 3.79M samples/s, 14798 MiB/s | **4.67M samples/s, 18248 MiB/s** | 1.23x |
+| 64 KiB, batch-8 | 176k samples/s, 10992 MiB/s | **345k samples/s, 21573 MiB/s** | 1.96x |
+| 64 KiB, single | 223k samples/s, 13938 MiB/s | **366k samples/s, 22868 MiB/s** | 1.64x |
+| 1 MiB, single (`DDSZ_BENCH_IPC_PAYLOAD=2097152`) | 10.0k samples/s, 9984 MiB/s | **20.0k samples/s, 19989 MiB/s** | 2.00x |
+
+The queue keeps block references alive, so local buffering is bounded by the
+IPC ring (block count and `local_ipc_block_budget`); if the ring is exhausted
+the writer falls back to UDP and the reliable ACKNACK path repairs gaps.
+The zero-copy regression test (`local IPC zero-copy receive keeps the reader
+arena empty`) asserts that an 8 KiB sample leaves the reader arena empty and
+that the loaned payload matches the written bytes.

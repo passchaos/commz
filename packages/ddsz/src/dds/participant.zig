@@ -306,6 +306,11 @@ pub const Config = struct {
     /// clamped to this budget so a large block size cannot create a huge
     /// mapping.
     local_ipc_block_budget: u64 = 64 * 1024 * 1024,
+    /// Payloads at or above this size are delivered zero-copy: the reader
+    /// queue keeps the shared block instead of copying it. Smaller samples
+    /// are copied because the block bookkeeping costs more than the copy.
+    /// Set to 0 to force zero-copy for every sample.
+    local_ipc_zero_copy_threshold: u32 = 4096,
     /// DDSI domain tag. Participants only discover each other when their tags
     /// are identical; the empty tag only matches other untagged participants.
     /// The slice must outlive the participant.
@@ -2305,6 +2310,7 @@ pub const Participant = struct {
                 config.local_ipc_registry_dir,
                 config.local_ipc_max_payload,
                 config.local_ipc_block_budget,
+                config.local_ipc_zero_copy_threshold,
             ) catch null;
         }
 

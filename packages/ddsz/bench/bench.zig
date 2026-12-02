@@ -27,6 +27,8 @@ var bench_local_ipc: bool = false;
 var bench_local_ipc_dir_buf: [64]u8 = undefined;
 /// Local bus block budget for writers without an XTypes type size.
 var bench_local_ipc_max_payload: u32 = 64 * 1024;
+/// Payloads at or above this size use the zero-copy reader path.
+var bench_local_ipc_zc_threshold: u32 = 4096;
 
 fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
     config.local_ipc = bench_local_ipc;
@@ -39,6 +41,7 @@ fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
         ) catch null;
     }
     config.local_ipc_max_payload = bench_local_ipc_max_payload;
+    config.local_ipc_zero_copy_threshold = bench_local_ipc_zc_threshold;
 }
 
 fn printMode() void {
@@ -1764,6 +1767,9 @@ pub fn main(init: std.process.Init.Minimal) !void {
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_IPC_PAYLOAD")) |text| {
         bench_local_ipc_max_payload = std.fmt.parseInt(u32, text, 10) catch bench_local_ipc_max_payload;
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_IPC_ZC_THRESHOLD")) |text| {
+        bench_local_ipc_zc_threshold = std.fmt.parseInt(u32, text, 10) catch bench_local_ipc_zc_threshold;
     }
     if (std.mem.eql(u8, mode, "throughput")) {
         const domain: u32 = @intCast(try parseU64(args.next(), 120));

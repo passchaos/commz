@@ -1,6 +1,7 @@
 //! DDS sample value types shared by the reader queue and the receive pipeline.
 
 const std = @import("std");
+const ipc = @import("ipc");
 const types = @import("../rtps/types.zig");
 
 /// Sentinel for `Sample.history_chunk`: the payload was allocated on its own
@@ -149,6 +150,11 @@ pub const QueuedSample = struct {
     /// does not copy them into the arena a second time. `take` transfers
     /// ownership to the caller; clearing or dropping the entry recycles it.
     owned: ?[]u8 = null,
+    /// Zero-copy shared-memory sample owned by this queue entry. `offset` and
+    /// `len` select the DDS payload inside `ipc.payload`; dropping or taking
+    /// the entry releases the block reference. The value lives in the
+    /// reader's recycled slot pool so the queue entry stays small.
+    ipc: ?*ipc.shm.topic.Received = null,
 };
 
 pub fn queuedSampleMatches(entry: QueuedSample, sample_states: u8, view_states: u8, instance_states: u8) bool {
