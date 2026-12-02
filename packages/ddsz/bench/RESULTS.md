@@ -1495,14 +1495,14 @@ fastdds-shm-protocol ping 146 5000 4096 0 1 90
 
 | Payload | ddsz copy p50 / p99 | ddsz loan p50 / p99 | CycloneDDS+iceoryx p50 / p99 | FastDDS 3.6.2 SHM p50 / p99 |
 | --- | --- | --- | --- | --- |
-| 4 KiB | 5.7 / 8.6 us | **5.8 / 8.2 us** | 36.4 / 54.1 us | 60.8 / 548.5 us |
-| 64 KiB | 20.2 / 27.2 us | **15.0 / 24.8 us** | 64.8 / 198.4 us | 95.0 / 852.9 us |
+| 4 KiB | 5.8 / 6.5 us | **5.5 / 6.4 us** | 31.2 / 40.4 us | 52.4 / 87.1 us |
+| 64 KiB | 20.6 / 22.9 us | **15.1 / 25.6 us** | 62.0 / 82.7 us | 83.7 / 145.8 us |
 
-Ratios at p50 (competitor / ddsz loan): 6.3x faster than
-CycloneDDS+iceoryx and 10.6x faster than FastDDS at 4 KiB; 4.3x / 6.4x at
-64 KiB. At p99 the margins are larger because the reference stacks have
-heavier tails on this host. Copy and loan are within noise at 4 KiB; at
-64 KiB the loan path is 26% faster because it avoids the copy in and out.
+Ratios at p50 (competitor / ddsz loan): 5.7x faster than
+CycloneDDS+iceoryx and 9.6x faster than FastDDS at 4 KiB; 4.1x / 5.6x at
+64 KiB. At p99 the margins are 6.3x / 13.6x at 4 KiB and 3.2x / 5.7x at
+64 KiB. Copy and loan are within noise at 4 KiB; at 64 KiB the loan path is
+27% faster because it avoids the copy in and out.
 
 Findings:
 
