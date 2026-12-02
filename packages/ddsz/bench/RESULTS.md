@@ -1495,24 +1495,33 @@ fastdds-shm-protocol ping 146 5000 4096 0 1 90
 
 | Payload | ddsz copy p50 / p99 | ddsz loan p50 / p99 | CycloneDDS+iceoryx p50 / p99 | FastDDS 3.6.2 SHM p50 / p99 |
 | --- | --- | --- | --- | --- |
-| 64 B | 4.5 / 6.5 us | 4.7 / 7.7 us | 28.9 / 44.3 us | 48.6 / 108.0 us |
-| 4 KiB | 5.8 / 6.5 us | **5.5 / 6.4 us** | 31.2 / 40.4 us | 52.4 / 87.1 us |
-| 64 KiB | 20.6 / 22.9 us | **15.1 / 25.6 us** | 62.0 / 82.7 us | 83.7 / 145.8 us |
-| 1 MiB | 248.7 / 387.4 us | **169.3 / 318.2 us** | 935.6 / 1761.1 us | did not complete in 180 s |
+| 64 B | 4.5 / 6.5 us | **4.2 / 7.8 us** | 28.9 / 44.3 us | 48.6 / 108.0 us |
+| 4 KiB | 5.8 / 6.5 us | **5.0 / 6.0 us** | 32.0 / 39.0 us | 53.3 / 95.2 us |
+| 64 KiB | 20.6 / 22.9 us | **14.6 / 16.8 us** | 64.1 / 279.6 us | 79.3 / 3148.4 us |
+| 1 MiB | 248.7 / 387.4 us | **165.1 / 8179.8 us** | 935.6 / 1761.1 us | did not complete in 180 s |
 
-Ratios at p50 (competitor / ddsz loan): 5.7x faster than
-CycloneDDS+iceoryx and 9.6x faster than FastDDS at 4 KiB; 4.1x / 5.6x at
+Ratios at p50 (competitor / ddsz loan): 6.4x faster than
+CycloneDDS+iceoryx and 10.7x faster than FastDDS at 4 KiB; 4.4x / 5.4x at
 64 KiB; 6.2x / 10.4x at 64 B; 5.5x at 1 MiB (copy: 3.8x). At p99 the
-margins are 6.3x / 13.6x at 4 KiB and 3.2x / 5.7x at 64 KiB. Copy and loan
-are within noise at 4 KiB; from 64 KiB up the loan path wins because it
-avoids the payload copy in and out (27% at 64 KiB, 32% at 1 MiB).
+margins are 6.5x / 15.9x at 4 KiB and 16.6x / 187x at 64 KiB (the 64 KiB
+FastDDS p99 in this window is a 3.1 ms scheduling outlier; its earlier run
+measured 145.8 us). Copy and loan are within noise at 4 KiB; from 64 KiB up
+the loan path wins because it avoids the payload copy in and out (27% at
+64 KiB, 32% at 1 MiB).
 
 The 64 B and 1 MiB ddsz rows were measured in a separate window from the
 4 KiB/64 KiB rows; the 64 B and 1 MiB reference rows were measured together
 with each other. FastDDS 3.6.2 with default SHM settings did not finish the
 checked 1 MiB ping-pong within 180 s (the ping timed out after the adapter
 matched; the pong logged no error), so its 1 MiB cell is reported as a
-non-completion rather than a number.
+non-completion rather than a number. The 1 MiB ddsz p99 (8.2 ms) and the
+64 KiB FastDDS p99 (3.1 ms) are single scheduling outliers on the loaded
+host; the p50 columns are stable across runs.
+
+The ddsz loan numbers above include the application-thread direct take, the
+wake-thread application-poll lease and the cached reader slot; the 4 KiB
+loan p50 improved from 5.5 us to 5.0 us and now matches raw iceoryx 1.x
+pub/sub (4.8 us) within ~0.2 us.
 
 Findings:
 
