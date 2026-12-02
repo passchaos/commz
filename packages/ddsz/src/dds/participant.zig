@@ -2505,7 +2505,11 @@ pub const Participant = struct {
     fn localWakeThread(self: *Participant, bus: *local_bus_mod.Bus) void {
         while (!self.local_wake_stop.load(.acquire)) {
             const observed = bus.wakeSequence();
-            if (bus.poll()) self.wake();
+            // While the application is actively polling readers, leave the
+            // local-bus drain to it: the direct take then avoids the reader
+            // queue and the bus-lock handoff. Listener callbacks and the
+            // reactor resume once the application-poll lease expires.
+            if (!self.appPollingActive(types.monotonicNanos()) and bus.poll()) self.wake();
             bus.waitWake(observed, 100 * std.time.ns_per_ms);
         }
     }
