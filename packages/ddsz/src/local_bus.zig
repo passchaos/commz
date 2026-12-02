@@ -196,6 +196,8 @@ pub const Bus = struct {
             entry.degraded = true;
             return;
         };
+        reader.bus_slot_entry = entry;
+        reader.bus_slot_index = @intCast(entry.reader_slots.items.len - 1);
         // Tell same-host writers which shared futex wakes this participant.
         if (first) self.writeReaderRegistration(entry);
     }
@@ -208,6 +210,7 @@ pub const Bus = struct {
             if (slot.reader != reader) continue;
             slot.subscriber.deinit();
             _ = entry.reader_slots.swapRemove(index);
+            reader.bus_slot_entry = null;
             if (entry.reader_slots.items.len == 0) self.removeReaderRegistration(entry);
             return;
         }
@@ -630,18 +633,36 @@ pub const Bus = struct {
         var delivered = false;
         var has_slot = false;
 
-        if (self.entries.get(reader.topic_name)) |entry| {
-            for (entry.reader_slots.items) |*slot| {
-                if (slot.reader != reader) continue;
-                has_slot = true;
-                if (self.drainSlotLocked(slot, &acks, &ack_count)) delivered = true;
-            }
+        if (self.findReaderSlot(reader)) |slot| {
+            has_slot = true;
+            if (self.drainSlotLocked(slot, &acks, &ack_count)) delivered = true;
         }
         self.mutex.unlock();
 
         self.flushAcks(acks[0..ack_count]);
         if (delivered) return .delivered;
         return if (has_slot) .empty else .no_subscription;
+    }
+
+    /// Resolve the reader's slot, preferring the cached entry/index. The
+    /// cached slot is validated before use; a stale index (slot removal swaps
+    /// the last entry) falls back to the topic-name lookup.
+    fn findReaderSlot(self: *Bus, reader: *LocalReader) ?*ReaderSlot {
+        if (reader.bus_slot_entry) |cached| {
+            const entry: *Entry = @ptrCast(@alignCast(cached));
+            if (reader.bus_slot_index < entry.reader_slots.items.len) {
+                const slot = &entry.reader_slots.items[reader.bus_slot_index];
+                if (slot.reader == reader) return slot;
+            }
+        }
+        const entry = self.entries.get(reader.topic_name) orelse return null;
+        for (entry.reader_slots.items, 0..) |*slot, index| {
+            if (slot.reader != reader) continue;
+            reader.bus_slot_entry = entry;
+            reader.bus_slot_index = @intCast(index);
+            return slot;
+        }
+        return null;
     }
 
     /// Parse one single-sample envelope (see `parseEnvelopeImpl`).
@@ -657,12 +678,7 @@ pub const Bus = struct {
     /// Returns null when the bus is busy or the reader has no subscription.
     pub fn beginDirect(self: *Bus, reader: *LocalReader) ?DirectSlot {
         if (!self.mutex.tryLock()) return null;
-        if (self.entries.get(reader.topic_name)) |entry| {
-            for (entry.reader_slots.items) |*slot| {
-                if (slot.reader != reader) continue;
-                return .{ .slot = slot };
-            }
-        }
+        if (self.findReaderSlot(reader)) |slot| return .{ .slot = slot };
         self.mutex.unlock();
         return null;
     }

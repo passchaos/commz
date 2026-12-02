@@ -114,6 +114,11 @@ pub const LocalReader = struct {
     /// Empty-poll countdown before the next UDP socket poll on a local-only
     /// reader (see `readyForTake`).
     udp_poll_ticks: std.atomic.Value(u8) = std.atomic.Value(u8).init(0),
+    /// Cached local-bus entry/slot for this reader (opaque to avoid importing
+    /// the bus module). The bus validates `slot.reader` before use, so a stale
+    /// index falls back to the topic-name lookup.
+    bus_slot_entry: ?*anyopaque = null,
+    bus_slot_index: u32 = 0,
     /// A waiter is busy-spinning on `queue_nonempty`; the enqueue path can
     /// skip the eventfd wakeup because the spin notices the hint directly.
     /// Counted so a blocked waiter still gets its wakeup.
