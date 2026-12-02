@@ -1316,3 +1316,27 @@ samples/s over UDP versus 1.01M samples/s over shared memory (3.2x, zero
 loss)**; the run previously failed with `error.Timeout`. Samples that also
 arrive over UDP are deduplicated through the RTPS receive window. Protected
 writers keep every sample on the encrypted RTPS path.
+
+### Cross-process validation
+
+The fast path was also run as two real processes sharing the registry
+directory (`/tmp/ddsz-bench-<domain>`), which is what the wake channel is for:
+
+```sh
+# terminal 1
+DDSZ_BENCH_LOCAL_IPC=1 ddsz-bench sub 168 10
+# terminal 2
+DDSZ_BENCH_LOCAL_IPC=1 ddsz-bench pub 168 5 64 32
+# latency: `pong 169 10` in one process, `ping 169 5000` in the other
+```
+
+- Throughput (64 B, batch 32, best-effort): UDP published 7.51M samples/s and
+  the subscriber received 33.65M in its window; shared memory published
+  9.04M-10.56M samples/s and the subscriber received 41.98M-50.74M, i.e.
+  20-50% more delivered samples with lower loss.
+- Ping-pong: UDP p50 8.19 us / p99 9.81 us; shared memory p50 13.6-16.0 us /
+  p99 17.8 us-1.06 ms. The wake thread adds one scheduling hop per direction,
+  so loopback UDP remains faster for pure round-trip latency; shared memory
+  wins throughput and keeps the data off the socket path. (Some runs were
+  taken while unrelated builds were saturating the host, which explains the
+  p99 spread.)

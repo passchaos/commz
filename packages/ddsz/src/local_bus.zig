@@ -33,6 +33,10 @@ const WakeTarget = struct {
     name: []u8,
 };
 
+/// Fixed capacity keeps the publish-side wake scan lock-free: `tick` writes
+/// entries and then publishes the count with release ordering.
+const max_wake_targets = 16;
+
 const Entry = struct {
     topic: *ipc.shm.topic.Topic,
     type_name: []const u8,
@@ -40,7 +44,8 @@ const Entry = struct {
     ipc_name: []u8,
     reader_slots: std.ArrayListUnmanaged(ReaderSlot) = .empty,
     /// Reader wake topics discovered from the registry directory.
-    wake_targets: std.ArrayListUnmanaged(WakeTarget) = .empty,
+    wake_targets: [max_wake_targets]WakeTarget = undefined,
+    wake_count: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
     wake_scan_ns: i64 = 0,
     degraded: bool = false,
 };
@@ -122,11 +127,10 @@ pub const Bus = struct {
         while (iterator.next()) |map_entry| {
             const entry = map_entry.value_ptr.*;
             if (entry.reader_slots.items.len != 0) self.removeReaderRegistration(entry);
-            for (entry.wake_targets.items) |target| {
+            for (entry.wake_targets[0..entry.wake_count.load(.acquire)]) |target| {
                 target.topic.deinit();
                 self.allocator.free(target.name);
             }
-            entry.wake_targets.deinit(self.allocator);
             for (entry.reader_slots.items) |*slot| slot.subscriber.deinit();
             entry.reader_slots.deinit(self.allocator);
             entry.topic.deinit();
@@ -230,11 +234,13 @@ pub const Bus = struct {
         }) catch return;
         const dir = std.c.opendir(dir_path.ptr) orelse return;
         defer _ = std.c.closedir(dir);
+        var count: usize = entry.wake_count.load(.acquire);
         while (std.c.readdir(dir)) |item| {
+            if (count == entry.wake_targets.len) break;
             const name = std.mem.span(@as([*:0]const u8, @ptrCast(&item.name)));
             if (name.len == 0 or name[0] == '.') continue;
             var known = false;
-            for (entry.wake_targets.items) |target| {
+            for (entry.wake_targets[0..count]) |target| {
                 if (std.mem.eql(u8, target.name, name)) {
                     known = true;
                     break;
@@ -247,10 +253,9 @@ pub const Bus = struct {
                 topic.deinit();
                 continue;
             };
-            entry.wake_targets.append(self.allocator, .{ .topic = topic, .name = name_copy }) catch {
-                topic.deinit();
-                self.allocator.free(name_copy);
-            };
+            entry.wake_targets[count] = .{ .topic = topic, .name = name_copy };
+            count += 1;
+            entry.wake_count.store(@intCast(count), .release);
         }
     }
 
@@ -269,12 +274,11 @@ pub const Bus = struct {
         }
     }
 
-    fn notifyEntryReaders(self: *Bus, entry: *Entry) void {
-        // `tick` appends to `wake_targets` on the reactor thread; serialize
-        // with the publisher so the slice cannot be reallocated mid-iteration.
-        self.lock();
-        defer self.mutex.unlock();
-        for (entry.wake_targets.items) |target| target.topic.notifyWaiters();
+    fn notifyEntryReaders(_: *Bus, entry: *Entry) void {
+        // Lock-free: `tick` stores each target before publishing the count
+        // with release ordering, and targets are never removed until deinit.
+        const count = entry.wake_count.load(.acquire);
+        for (entry.wake_targets[0..count]) |target| target.topic.notifyWaiters();
     }
 
     pub fn wakeSequence(self: *Bus) u32 {
@@ -336,6 +340,8 @@ pub const Bus = struct {
             .qos = qos,
             .max_subscribers = 8,
             .subscriber_overflow = .drop_oldest,
+            // The bus keeps its own counters; skip per-loan statistics atomics.
+            .track_stats = false,
         }) catch return error.LocalIpcUnavailable;
 
         const entry = try self.allocator.create(Entry);

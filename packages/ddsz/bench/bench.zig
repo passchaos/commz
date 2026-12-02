@@ -25,20 +25,25 @@ var bench_drain_count: bool = false;
 /// Route same-host user data through the shared-memory local bus.
 var bench_local_ipc: bool = false;
 var bench_local_ipc_dir_buf: [64]u8 = undefined;
-var bench_local_ipc_dir: ?[]const u8 = null;
 /// Local bus block budget for writers without an XTypes type size.
 var bench_local_ipc_max_payload: u32 = 64 * 1024;
 
 fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
     config.local_ipc = bench_local_ipc;
-    config.local_ipc_registry_dir = bench_local_ipc_dir;
+    if (bench_local_ipc) {
+        // Derive the registry from the domain so cross-process runs share it.
+        config.local_ipc_registry_dir = std.fmt.bufPrint(
+            &bench_local_ipc_dir_buf,
+            "/tmp/ddsz-bench-{d}",
+            .{config.domain_id},
+        ) catch null;
+    }
     config.local_ipc_max_payload = bench_local_ipc_max_payload;
 }
 
 fn printMode() void {
-    std.debug.print("mode local_ipc={d} registry={s}\n", .{
+    std.debug.print("mode local_ipc={d} registry=/tmp/ddsz-bench-<domain>\n", .{
         @intFromBool(bench_local_ipc),
-        bench_local_ipc_dir orelse "-",
     });
 }
 
@@ -769,7 +774,8 @@ fn waitForReaderMatch(reader: *ddsz.dds.participant.LocalReader, timeout_ms: u64
 }
 
 fn crossPub(gpa: std.mem.Allocator, domain: u32, seconds: u64, payload_size: usize, batch_size: usize, reliable: bool) !void {
-    var participant = try ddsz.Participant.init(gpa, .{
+    printMode();
+    var config = ddsz.ParticipantConfig{
         .domain_id = domain,
         .name = "xpub",
         .announce_interval_ms = 1000,
@@ -777,7 +783,9 @@ fn crossPub(gpa: std.mem.Allocator, domain: u32, seconds: u64, payload_size: usi
         .spin_us = 200,
         .fragment_size = bench_fragment_size,
         .max_datagram_bytes = bench_max_datagram,
-    });
+    };
+    applyLocalIpc(&config);
+    var participant = try ddsz.Participant.init(gpa, config);
     defer participant.deinit();
     try participant.start();
     defer participant.stop();
@@ -840,7 +848,8 @@ fn crossPub(gpa: std.mem.Allocator, domain: u32, seconds: u64, payload_size: usi
 }
 
 fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !void {
-    var participant = try ddsz.Participant.init(gpa, .{
+    printMode();
+    var config = ddsz.ParticipantConfig{
         .domain_id = domain,
         .name = "xsub",
         .announce_interval_ms = 1000,
@@ -849,7 +858,9 @@ fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !
         .spin_us = 200,
         .fragment_size = bench_fragment_size,
         .max_datagram_bytes = bench_max_datagram,
-    });
+    };
+    applyLocalIpc(&config);
+    var participant = try ddsz.Participant.init(gpa, config);
     defer participant.deinit();
     try participant.start();
     defer participant.stop();
@@ -894,13 +905,16 @@ fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !
 }
 
 fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
-    var participant = try ddsz.Participant.init(gpa, .{
+    printMode();
+    var config = ddsz.ParticipantConfig{
         .domain_id = domain,
         .name = "xpong",
         .announce_interval_ms = 1000,
         .lease_duration_ms = 5000,
         .spin_us = 200,
-    });
+    };
+    applyLocalIpc(&config);
+    var participant = try ddsz.Participant.init(gpa, config);
     defer participant.deinit();
     try participant.start();
     defer participant.stop();
@@ -1117,13 +1131,16 @@ fn crossAckPub(gpa: std.mem.Allocator, domain: u32, samples: u64, ack_interval_u
 }
 
 fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
-    var participant = try ddsz.Participant.init(gpa, .{
+    printMode();
+    var config = ddsz.ParticipantConfig{
         .domain_id = domain,
         .name = "xping",
         .announce_interval_ms = 1000,
         .lease_duration_ms = 5000,
         .spin_us = 200,
-    });
+    };
+    applyLocalIpc(&config);
+    var participant = try ddsz.Participant.init(gpa, config);
     defer participant.deinit();
     try participant.start();
     defer participant.stop();
@@ -1747,11 +1764,6 @@ pub fn main(init: std.process.Init.Minimal) !void {
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_IPC_PAYLOAD")) |text| {
         bench_local_ipc_max_payload = std.fmt.parseInt(u32, text, 10) catch bench_local_ipc_max_payload;
-    }
-    if (bench_local_ipc) {
-        bench_local_ipc_dir = std.fmt.bufPrint(&bench_local_ipc_dir_buf, "/tmp/ddsz-bench-{d}", .{
-            std.os.linux.getpid(),
-        }) catch null;
     }
     if (std.mem.eql(u8, mode, "throughput")) {
         const domain: u32 = @intCast(try parseU64(args.next(), 120));

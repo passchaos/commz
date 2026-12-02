@@ -382,11 +382,19 @@ pub const LocalReader = struct {
         defer participant.mutex.unlock();
         if (!self.isEnabled()) return 0;
         self.maybePurgeExpiredLocked(null);
+        // Resolve the reliable receive window once per batch; every envelope
+        // carries one writer GUID.
+        const batch_guid = samples[0].writer_guid;
+        const batch_rx = participant.localReliableRxLocked(batch_guid);
         var queued: usize = 0;
         for (samples) |sample| {
             // Reliable writers keep an RTPS receive window; reuse it so a
             // sample that also arrived over UDP is not delivered twice.
-            if (!participant.noteLocalSampleLocked(sample.writer_guid, sample.sn)) continue;
+            if (sample.writer_guid.eql(batch_guid)) {
+                if (batch_rx) |rx| {
+                    if (!rx.note(sample.sn.toI64())) continue;
+                }
+            } else if (!participant.noteLocalSampleLocked(sample.writer_guid, sample.sn)) continue;
             const offset = self.arena.items.len;
             self.arena.appendSlice(participant.gpa, sample.payload) catch break;
             const view_new = !self.unkeyed_seen;

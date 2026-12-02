@@ -40,6 +40,11 @@ RTPS. Both ends must enable the option and share the IPC registry directory
   before the wake channel; UDP is 7 us). The wake thread starts with `start()`
   and stops with `stop()`; applications that drive `step` themselves do not
   need it.
+- Cross-process runs share the registry directory and both processes must
+  enable `local_ipc`. Two-process measurements at 64 B batch-32 delivered
+  9.0-10.6M samples/s versus 7.5M over UDP; round-trip latency is 13.6-16 us
+  versus 8.2 us for loopback UDP because the wake thread adds one scheduling
+  hop per direction (see `bench/RESULTS.md`).
 - `writeBatch` packs the whole batch into batch envelopes, so one IPC loan and
   ring push covers many samples, and the reader queues each envelope under one
   participant lock. Shared memory now wins for every measured batch size

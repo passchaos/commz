@@ -11292,6 +11292,15 @@ pub const Participant = struct {
         return rx.note(sn.toI64());
     }
 
+    /// Receive window for a reliable local writer, or null when the writer is
+    /// best-effort/unknown. The participant mutex must be held. Batch
+    /// enqueueing resolves this once per writer instead of once per sample.
+    pub fn localReliableRxLocked(self: *Participant, writer_guid: types.Guid) ?*reliable_mod.ReliableRxState {
+        const endpoint = self.endpointForWriterLocked(writer_guid) orelse return null;
+        if (endpoint.kind != .writer or endpoint.reliability != .reliable) return null;
+        return endpoint.ensureRx(self.gpa) catch null;
+    }
+
     /// Send a cumulative ACKNACK for samples delivered through the local bus.
     /// Reliable writers keep history and heartbeat bookkeeping on the RTPS
     /// side; this ACK releases that history without duplicating the data path.
