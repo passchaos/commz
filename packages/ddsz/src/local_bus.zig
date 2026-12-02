@@ -23,6 +23,16 @@ const version: u16 = 1;
 const header_len: usize = 56;
 const batch_header_len: usize = 64;
 
+/// Result of an application-thread drain of one reader subscription.
+pub const ReaderPoll = enum {
+    /// The reader has no local shared-memory subscription.
+    no_subscription,
+    /// The subscription exists but had no sample ready.
+    empty,
+    /// At least one sample was queued to the reader.
+    delivered,
+};
+
 const ReaderSlot = struct {
     reader: *LocalReader,
     subscriber: ipc.shm.topic.Subscriber,
@@ -613,22 +623,25 @@ pub const Bus = struct {
     /// The application thread never waits for the lock: if the wake thread or
     /// reactor holds it, that thread is already draining and will enqueue the
     /// sample, so skipping avoids priority inversion on a loaded host.
-    pub fn pollReader(self: *Bus, reader: *LocalReader) bool {
-        if (!self.mutex.tryLock()) return false;
+    pub fn pollReader(self: *Bus, reader: *LocalReader) ReaderPoll {
+        if (!self.mutex.tryLock()) return .empty;
         var acks: [32]AckTarget = undefined;
         var ack_count: usize = 0;
         var delivered = false;
+        var has_slot = false;
 
         if (self.entries.get(reader.topic_name)) |entry| {
             for (entry.reader_slots.items) |*slot| {
                 if (slot.reader != reader) continue;
+                has_slot = true;
                 if (self.drainSlotLocked(slot, &acks, &ack_count)) delivered = true;
             }
         }
         self.mutex.unlock();
 
         self.flushAcks(acks[0..ack_count]);
-        return delivered;
+        if (delivered) return .delivered;
+        return if (has_slot) .empty else .no_subscription;
     }
 
     /// Drain one registered reader slot. The bus lock must be held.

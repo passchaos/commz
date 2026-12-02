@@ -3725,9 +3725,9 @@ pub const Participant = struct {
     /// removes the cross-thread handoff through the bus wake thread from the
     /// receive path, matching `pollUserData` for UDP. Enabled through
     /// `Config.app_thread_data_poll`.
-    pub fn pollLocalReader(self: *Participant, reader: *LocalReader) bool {
-        if (!self.config.app_thread_data_poll) return false;
-        const bus = self.local_bus orelse return false;
+    pub fn pollLocalReader(self: *Participant, reader: *LocalReader) local_bus_mod.ReaderPoll {
+        if (!self.config.app_thread_data_poll) return .no_subscription;
+        const bus = self.local_bus orelse return .no_subscription;
         return bus.pollReader(reader);
     }
 
@@ -6480,6 +6480,11 @@ pub const Participant = struct {
             .last_liveliness_ns = types.monotonicNanos(),
             .protected = endpoint.has_security_info and endpoint.security_info.hasProtection(),
         }) catch return;
+        if (locator) |loc| {
+            if (!self.isLocalLocator(loc)) _ = reader.remote_matched.fetchAdd(1, .monotonic);
+        } else {
+            _ = reader.remote_matched.fetchAdd(1, .monotonic);
+        }
         // A reliable TCP writer may be waiting for this side to dial (FastDDS
         // treats the lower listening port as the passive side). Open the
         // stream now so data and heartbeats can flow without waiting for a
@@ -6594,6 +6599,12 @@ pub const Participant = struct {
             if (keep) {
                 i += 1;
             } else {
+                const removed = reader.matched.items[i];
+                if (removed.locator) |loc| {
+                    if (!self.isLocalLocator(loc)) _ = reader.remote_matched.fetchSub(1, .monotonic);
+                } else {
+                    _ = reader.remote_matched.fetchSub(1, .monotonic);
+                }
                 _ = reader.matched.orderedRemove(i);
                 self.delivery_cache_dirty = true;
                 notifyReaderStatus(reader, .subscription_matched);

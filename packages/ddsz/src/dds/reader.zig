@@ -104,6 +104,12 @@ pub const LocalReader = struct {
     /// Lock-free emptiness hint for the take fast path. Updated under the
     /// participant mutex whenever the queue is appended to or drained.
     queue_nonempty: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
+    /// Matched writers whose locator is not on this host. Zero means the
+    /// reader can rely on the local bus and throttle UDP socket polls.
+    remote_matched: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
+    /// Empty-poll countdown before the next UDP socket poll on a local-only
+    /// reader (see `readyForTake`).
+    udp_poll_ticks: std.atomic.Value(u8) = std.atomic.Value(u8).init(0),
     /// A waiter is busy-spinning on `queue_nonempty`; the enqueue path can
     /// skip the eventfd wakeup because the spin notices the hint directly.
     /// Counted so a blocked waiter still gets its wakeup.
