@@ -1554,3 +1554,32 @@ Changes measured by this rerun:
 The earlier committed 12-byte copy-path ping-pong (p50 13.6 us) was measured
 before these changes; the same harness now reports p50 5.1 us at 12 B and
 5.9 us at 4 KiB.
+
+### Direct iceoryx 1.x reference (2026-12-02)
+
+To separate DDS-layer cost from the shared-memory transport, the same checked
+ping-pong shape was run directly on the iceoryx 1.x C binding (2.0.6, the
+version shipped with ROS 2 Humble) with `iox-roudi` running. This is a raw
+pub/sub library reference, not a DDS middleware comparison. Harness:
+`bench/protocol/iceoryx/pingpong.c` (built with
+`-I/opt/ros/humble/include/iceoryx/v2.0.6 -liceoryx_binding_c -liceoryx_posh
+-liceoryx_hoofs -liceoryx_platform`).
+
+| Payload | iceoryx 1.x direct p50 / p99 | ddsz loan p50 / p99 | ddsz / iceoryx p50 |
+| --- | --- | --- | --- |
+| 64 B | 3.45 / 6.33 us | 4.69 / 7.74 us | 1.36x |
+| 4 KiB | 4.82 / 6.31 us | 5.46 / 6.40 us | 1.13x |
+| 64 KiB | 13.67 / 22.54 us | 15.06 / 25.57 us | 1.10x |
+| 1 MiB | 170.4 / 254.0 us | 169.3 / 318.2 us | 0.99x |
+
+ddsz's DDS layer costs roughly 0.6-1.2 us per round trip over raw iceoryx
+pub/sub at small and medium payloads; at 1 MiB the copy of the echoed
+payload dominates and the two are equal. For comparison, CycloneDDS running
+on the same iceoryx transport is 31.2 / 62.0 us p50 at 4 KiB / 64 KiB, i.e.
+ddsz is 5.7x / 4.1x faster than the DDS-on-iceoryx stack while staying
+within ~1 us of the raw library.
+
+iceoryx2 is a different library and was not available locally (no checkout,
+crates.io blocked), so the "beat iceoryx2" part of the goal remains
+unverified. The direct iceoryx 1.x numbers above are the closest local
+reference for the iceoryx family.
