@@ -1534,4 +1534,5 @@ Changes measured by this rerun:
   `returnLoan`, and an empty-queue fast path in `takeLoan`.
 
 The earlier committed 12-byte copy-path ping-pong (p50 13.6 us) was measured
-before these changes; the same harness now reports p50 5.9 us at 4 KiB.
+before these changes; the same harness now reports p50 5.1 us at 12 B and
+5.9 us at 4 KiB.
