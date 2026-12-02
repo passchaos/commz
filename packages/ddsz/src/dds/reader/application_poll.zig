@@ -152,18 +152,21 @@ test "application polling lease waits expire and long receives keep a bounded re
 /// the local-bus drain keeps the bus -> participant lock order. The local
 /// shared-memory subscription is checked first: a busy local topic then
 /// never pays for the UDP receive syscalls.
-pub fn readyForTake(reader: anytype) bool {
+pub fn readyForTake(reader: anytype, local_checked: bool) bool {
     if (reader.queue_nonempty.load(.acquire)) return true;
     if (!reader.participant.config.app_thread_data_poll) return false;
-    const local = reader.participant.pollLocalReader(reader);
-    if (reader.queue_nonempty.load(.acquire)) return true;
+    var has_local = local_checked;
+    if (!local_checked) {
+        const local = reader.participant.pollLocalReader(reader);
+        has_local = local != .no_subscription;
+        if (reader.queue_nonempty.load(.acquire)) return true;
+    }
     // A reader whose matched writers are all local receives through the local
     // bus; polling the UDP sockets on every empty poll only delays the next
     // local check. Poll UDP every 8th empty poll instead. A UDP fallback from
     // a local writer is still observed within 8 polls, and any remote match
     // restores full-rate polling.
-    const local_only = local != .no_subscription and
-        reader.remote_matched.load(.monotonic) == 0;
+    const local_only = has_local and reader.remote_matched.load(.monotonic) == 0;
     if (!local_only or reader.udp_poll_ticks.load(.monotonic) == 0) {
         _ = reader.participant.pollUserData();
         reader.udp_poll_ticks.store(7, .monotonic);

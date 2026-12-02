@@ -767,7 +767,7 @@ pub const LocalReader = struct {
     /// Take ownership of the oldest sample. The caller frees `payload`.
     pub fn take(self: *LocalReader, gpa: std.mem.Allocator) ?ReceivedSample {
         if (!self.isEnabled()) return null;
-        if (!application_poll_mod.readyForTake(self)) return null;
+        if (!application_poll_mod.readyForTake(self, false)) return null;
         self.participant.mutex.lock();
         defer self.participant.mutex.unlock();
         self.maybePurgeExpiredLocked(null);
@@ -814,7 +814,7 @@ pub const LocalReader = struct {
     /// per-sample allocation in low-latency and high-throughput loops.
     pub fn takeInto(self: *LocalReader, buffer: []u8) ?ReceivedSample {
         if (!self.isEnabled()) return null;
-        if (!application_poll_mod.readyForTake(self)) return null;
+        if (!application_poll_mod.readyForTake(self, false)) return null;
         self.participant.mutex.lock();
         defer self.participant.mutex.unlock();
         self.maybePurgeExpiredLocked(null);
@@ -858,6 +858,16 @@ pub const LocalReader = struct {
     /// The arena is detached from the reader for the duration of the loan, so
     /// later receives cannot move the borrowed bytes. Release the loan with
     /// `returnLoan` (or `Loan.deinit`).
+    const DirectLoan = union(enum) {
+        /// The fast path does not apply (QoS, listener, filter, reliable
+        /// match, missing bus, or the bus lock was busy).
+        not_applicable,
+        /// The local subscription was drained and produced nothing; a later
+        /// readyForTake call can skip its local poll.
+        empty,
+        taken: Loan,
+    };
+
     /// Best-effort application-thread fast path: pop one sample straight from
     /// the local-bus subscription and return it as a loan without
     /// round-tripping through the reader queue. The bus lock is taken before
@@ -865,13 +875,13 @@ pub const LocalReader = struct {
     /// checked while both are held, so no older queued sample is skipped.
     /// Reliable readers/writers, listeners and content filters keep the queue
     /// path where their bookkeeping lives.
-    fn tryDirectLoan(self: *LocalReader, gpa: std.mem.Allocator) ?Loan {
-        if (!self.participant.config.app_thread_data_poll) return null;
-        if (self.qos.isReliable()) return null;
-        if (self.listener != null or self.filter_context != null) return null;
-        if (self.reliable_matched.load(.monotonic) != 0) return null;
-        const bus = self.participant.local_bus orelse return null;
-        const bound = bus.beginDirect(self) orelse return null;
+    fn tryDirectLoan(self: *LocalReader, gpa: std.mem.Allocator) DirectLoan {
+        if (!self.participant.config.app_thread_data_poll) return .not_applicable;
+        if (self.qos.isReliable()) return .not_applicable;
+        if (self.listener != null or self.filter_context != null) return .not_applicable;
+        if (self.reliable_matched.load(.monotonic) != 0) return .not_applicable;
+        const bus = self.participant.local_bus orelse return .not_applicable;
+        const bound = bus.beginDirect(self) orelse return .not_applicable;
         self.participant.mutex.lock();
 
         var popped: ?ipc.shm.topic.Received = null;
@@ -881,7 +891,7 @@ pub const LocalReader = struct {
             if (popped) |*sample| sample.release();
             self.participant.mutex.unlock();
             bus.endDirect();
-            return null;
+            return .empty;
         }
         var received = popped.?;
         const env = envelope.?;
@@ -890,7 +900,7 @@ pub const LocalReader = struct {
             received.release();
             self.participant.mutex.unlock();
             bus.endDirect();
-            return null;
+            return .empty;
         };
         var loan = Loan{ .reader = self, .samples = samples };
         var loan_arena: std.ArrayListUnmanaged(u8) = .empty;
@@ -901,7 +911,7 @@ pub const LocalReader = struct {
                 received.release();
                 self.participant.mutex.unlock();
                 bus.endDirect();
-                return null;
+                return .empty;
             };
             slot.* = received;
             const held = gpa.alloc(?*ipc.shm.topic.Received, 1) catch {
@@ -909,7 +919,7 @@ pub const LocalReader = struct {
                 gpa.free(samples);
                 self.participant.mutex.unlock();
                 bus.endDirect();
-                return null;
+                return .empty;
             };
             held[0] = slot;
             loan.ipc_held = held;
@@ -920,7 +930,7 @@ pub const LocalReader = struct {
                 received.release();
                 self.participant.mutex.unlock();
                 bus.endDirect();
-                return null;
+                return .empty;
             };
             payload = loan_arena.items[0..env.payload_len];
             received.release();
@@ -953,7 +963,7 @@ pub const LocalReader = struct {
         self.participant.application_poll.noteTake();
         self.participant.mutex.unlock();
         bus.endDirect();
-        return loan;
+        return .{ .taken = loan };
     }
 
     pub fn takeLoan(self: *LocalReader, gpa: std.mem.Allocator, max_samples: usize) !Loan {
@@ -964,11 +974,18 @@ pub const LocalReader = struct {
         // reader queue. Reliable readers, listeners, content filters and
         // reliable matched writers keep the queue path.
         if (max_samples == 1) {
-            if (self.tryDirectLoan(gpa)) |loan| return loan;
+            const local_checked = switch (self.tryDirectLoan(gpa)) {
+                .taken => |loan| return loan,
+                .empty => true,
+                .not_applicable => false,
+            };
+            // Application-thread ingress before taking the participant mutex
+            // (bus -> participant lock order). A drained direct attempt skips
+            // the duplicate local poll.
+            _ = application_poll_mod.readyForTake(self, local_checked);
+        } else {
+            _ = application_poll_mod.readyForTake(self, false);
         }
-        // Application-thread ingress: drain UDP and local-bus subscriptions
-        // before taking the participant mutex (bus -> participant order).
-        _ = application_poll_mod.readyForTake(self);
         // Empty polls are the common case while waiting; skip the participant
         // lock entirely and let the enqueue path publish `queue_nonempty`.
         if (!self.queue_nonempty.load(.acquire)) return .{ .reader = self };
