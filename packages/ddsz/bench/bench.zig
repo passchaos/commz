@@ -1167,8 +1167,8 @@ fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
                 std.atomic.spinLoopHint();
                 continue;
             };
-            defer loan.deinit(gpa);
             if (loan.samples.len == 0) {
+                loan.deinit(gpa);
                 idle_spins +%= 1;
                 if ((idle_spins & 0xFF) == 0 and types.monotonicNanos() >= deadline) break;
                 std.atomic.spinLoopHint();
@@ -1176,12 +1176,22 @@ fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
             }
             idle_spins = 0;
             const sample = loan.samples[0];
+            const sample_len = sample.payload.len;
             if (bench_loan_publish) {
-                var out = pong_writer.loan(&.{}, sample.payload.len) catch continue;
+                var out = pong_writer.loan(&.{}, sample_len) catch {
+                    loan.deinit(gpa);
+                    continue;
+                };
                 @memcpy(out.payload, sample.payload);
-                out.publish(sample.payload.len) catch {};
+                // Return the ping block before publishing the reply: a
+                // single-block direct topic cannot accept the next ping until
+                // this sample is released, and the ping sends it as soon as
+                // the reply arrives.
+                loan.deinit(gpa);
+                out.publish(sample_len) catch {};
             } else {
                 pong_writer.write(sample.payload) catch {};
+                loan.deinit(gpa);
             }
             continue;
         }

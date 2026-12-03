@@ -1987,8 +1987,15 @@ pub const Subscriber = struct {
     fn takeDirect(self: *Subscriber) ?Received {
         const topic = self.topic;
         const block = topic.arena.directBlock();
-        if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.published)) return null;
-        block.state.store(@intFromEnum(abi.BlockState.taken), .release);
+        // Claim the published block atomically: concurrent pollers (an
+        // application thread and a wake thread) must not take the same
+        // sample twice.
+        if (block.state.cmpxchgStrong(
+            @intFromEnum(abi.BlockState.published),
+            @intFromEnum(abi.BlockState.taken),
+            .acq_rel,
+            .acquire,
+        ) != null) return null;
 
         const generation = block.generation.load(.monotonic);
         const length = block.payload_len.load(.acquire);

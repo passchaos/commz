@@ -1707,3 +1707,32 @@ cross-process checked iceoryx2 rows (1.75 / 3.82 / 12.53 us) ddsz lean is
 remaining 64 B gap is the DDS participant layer (sequence/timestamp
 bookkeeping, matched-reader snapshot, loan construction), not the IPC
 transport.
+
+### Lock-free application-thread direct take (2026-12-03)
+
+A single-threaded participant (no reactor/wake thread, e.g. `step`-driven or
+`DDSZ_BENCH_SPIN_STEP=1`) has no second poller competing for the direct
+block, so `LocalReader.takeLoan(1)` now claims the direct block with the
+IPC block-state compare-exchange and without the bus lock. The participant
+mutex is still taken only to build the loan, and the reader queue is
+checked under it so ordering is preserved. Multi-threaded participants,
+non-direct topics, reliable readers, listeners and content filters keep the
+existing locked path. `Subscriber.takeDirect` now uses
+`cmpxchgStrong(published, taken)` so concurrent pollers can never claim the
+same block twice.
+
+Same-window A/B on CPU 2/3 (both processes pinned, 20000 samples, warmup 5,
+lean direct 64 B/4 KiB/64 KiB):
+
+| Payload | HEAD 97daa12 p50 | lock-free p50 | improvement |
+| --- | --- | --- | --- |
+| 64 B | 2.88-3.02 us | 2.62-2.72 us | 7-10% |
+| 4 KiB | 3.77 us | 3.64-3.97 us | parity |
+| 64 KiB | 13.61 us | 13.20-13.33 us | 2-3% |
+
+Ten consecutive 20000-sample 64 B runs all completed with zero timeouts
+(p50 2.59-2.78 us). The pong harness now returns the ping loan before
+publishing the reply, which removes a 200 us direct-block spin under host
+load; the earlier CPU 10/11 numbers in this file were taken while that CPU
+pair was degraded by an unrelated host workload, so the table above uses a
+single CPU pair for both builds.

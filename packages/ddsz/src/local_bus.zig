@@ -766,6 +766,33 @@ pub const Bus = struct {
         self.mutex.unlock();
     }
 
+    /// Claim the reader's direct block without the bus lock. Valid only for
+    /// a direct topic with the cached slot; the block-state compare-exchange
+    /// is the queue, so no lock is needed. Returns null when the topic is not
+    /// direct, degraded, or the block is not published.
+    pub fn takeDirectUnlocked(_: *Bus, reader: *LocalReader) ?ipc.shm.topic.Received {
+        const cached = reader.bus_slot_entry orelse return null;
+        const entry: *Entry = @ptrCast(@alignCast(cached));
+        if (!entry.topic.direct or entry.degraded) return null;
+        const index = reader.bus_slot_index;
+        if (index >= entry.reader_slots.items.len) return null;
+        const slot = &entry.reader_slots.items[index];
+        if (slot.reader != reader) return null;
+        return slot.subscriber.take() catch null;
+    }
+
+    /// Whether `takeDirectUnlocked` can poll this reader at all. When it
+    /// returns false the caller must fall back to the regular bus/queue path
+    /// instead of treating the reader as drained.
+    pub fn directUnlockedReady(_: *Bus, reader: *LocalReader) bool {
+        const cached = reader.bus_slot_entry orelse return false;
+        const entry: *Entry = @ptrCast(@alignCast(cached));
+        if (!entry.topic.direct or entry.degraded) return false;
+        const index = reader.bus_slot_index;
+        if (index >= entry.reader_slots.items.len) return false;
+        return entry.reader_slots.items[index].reader == reader;
+    }
+
     /// Pop one sample from a bound slot. The caller holds the bus lock (via
     /// `beginDirect`) and the participant mutex, matching `poll`'s lock order.
     pub fn popDirect(_: *Bus, bound: DirectSlot) ?ipc.shm.topic.Received {

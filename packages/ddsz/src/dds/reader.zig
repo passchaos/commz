@@ -876,34 +876,12 @@ pub const LocalReader = struct {
         taken: Loan,
     };
 
-    /// Best-effort application-thread fast path: pop one sample straight from
-    /// the local-bus subscription and return it as a loan without
-    /// round-tripping through the reader queue. The bus lock is taken before
-    /// the participant mutex (the same order as `Bus.poll`), and the queue is
-    /// checked while both are held, so no older queued sample is skipped.
-    /// Reliable readers/writers, listeners and content filters keep the queue
-    /// path where their bookkeeping lives.
-    fn tryDirectLoan(self: *LocalReader, gpa: std.mem.Allocator) DirectLoan {
-        if (!self.participant.config.app_thread_data_poll) return .not_applicable;
-        if (self.qos.isReliable()) return .not_applicable;
-        if (self.listener != null or self.filter_context != null) return .not_applicable;
-        if (self.reliable_matched.load(.monotonic) != 0) return .not_applicable;
-        const bus = self.participant.local_bus orelse return .not_applicable;
-        const bound = bus.beginDirect(self) orelse return .not_applicable;
-        self.participant.mutex.lock();
-
-        var popped: ?ipc.shm.topic.Received = null;
-        if (self.queue_head >= self.queue.items.len) popped = bus.popDirect(bound);
-        const envelope = if (popped) |*sample| bus.parseEnvelope(sample) else null;
-        if (envelope == null) {
-            if (popped) |*sample| sample.release();
-            self.participant.mutex.unlock();
-            bus.endDirect();
-            return .empty;
-        }
-        var received = popped.?;
-        const env = envelope.?;
-
+    /// Build a one-sample loan from a directly claimed block. The participant
+    /// mutex must be held and the reader queue empty. Takes ownership of
+    /// `received`; returns null (after releasing it) when storage is
+    /// exhausted.
+    fn buildDirectLoanLocked(self: *LocalReader, gpa: std.mem.Allocator, received_in: ipc.shm.topic.Received, env: anytype) ?Loan {
+        var received = received_in;
         var storage: ?*LoanStorage = null;
         var samples: []LoanedSample = undefined;
         var held: []?*ipc.shm.topic.Received = undefined;
@@ -915,16 +893,12 @@ pub const LocalReader = struct {
         } else {
             samples = gpa.alloc(LoanedSample, 1) catch {
                 received.release();
-                self.participant.mutex.unlock();
-                bus.endDirect();
-                return .empty;
+                return null;
             };
             held = gpa.alloc(?*ipc.shm.topic.Received, 1) catch {
                 gpa.free(samples);
                 received.release();
-                self.participant.mutex.unlock();
-                bus.endDirect();
-                return .empty;
+                return null;
             };
         }
         var loan = Loan{ .reader = self, .samples = samples, .storage = storage };
@@ -939,9 +913,7 @@ pub const LocalReader = struct {
                 gpa.free(held);
             }
             received.release();
-            self.participant.mutex.unlock();
-            bus.endDirect();
-            return .empty;
+            return null;
         };
         slot.* = received;
         held[0] = slot;
@@ -972,6 +944,74 @@ pub const LocalReader = struct {
             .related_sample_identity = env.related_identity orelse .{},
         };
         self.participant.application_poll.noteTake();
+        return loan;
+    }
+
+    /// Best-effort application-thread fast path: pop one sample straight from
+    /// the local-bus subscription and return it as a loan without
+    /// round-tripping through the reader queue. Reliable readers/writers,
+    /// listeners and content filters keep the queue path where their
+    /// bookkeeping lives.
+    fn tryDirectLoan(self: *LocalReader, gpa: std.mem.Allocator) DirectLoan {
+        if (!self.participant.config.app_thread_data_poll) return .not_applicable;
+        if (self.qos.isReliable()) return .not_applicable;
+        if (self.listener != null or self.filter_context != null) return .not_applicable;
+        if (self.reliable_matched.load(.monotonic) != 0) return .not_applicable;
+        const bus = self.participant.local_bus orelse return .not_applicable;
+
+        // A single-threaded participant has no wake thread competing for the
+        // block, so the direct block can be polled without the bus lock. The
+        // compare-exchange claim is the queue. Non-direct topics keep the
+        // bus/queue path: they may have samples waiting in the ring.
+        if (!self.participant.reactorRunning()) {
+            if (!bus.directUnlockedReady(self)) return .not_applicable;
+            const popped = bus.takeDirectUnlocked(self) orelse return .empty;
+            var received = popped;
+            const env = bus.parseEnvelope(&received) orelse {
+                received.release();
+                return .empty;
+            };
+            self.participant.mutex.lock();
+            if (self.queue_head < self.queue.items.len) {
+                // An older sample is queued; hand this one to the queue and
+                // let the queue path preserve ordering.
+                self.participant.mutex.unlock();
+                _ = self.enqueueLocalReceived(
+                    received,
+                    env.payload_offset,
+                    env.payload_len,
+                    env.header.sn,
+                    env.header.writer_guid,
+                    env.header.timestamp,
+                    env.related_identity,
+                );
+                return .empty;
+            }
+            const loan = self.buildDirectLoanLocked(gpa, received, env) orelse {
+                self.participant.mutex.unlock();
+                return .empty;
+            };
+            self.participant.mutex.unlock();
+            return .{ .taken = loan };
+        }
+
+        const bound = bus.beginDirect(self) orelse return .not_applicable;
+        self.participant.mutex.lock();
+
+        var popped: ?ipc.shm.topic.Received = null;
+        if (self.queue_head >= self.queue.items.len) popped = bus.popDirect(bound);
+        const envelope = if (popped) |*sample| bus.parseEnvelope(sample) else null;
+        if (envelope == null) {
+            if (popped) |*sample| sample.release();
+            self.participant.mutex.unlock();
+            bus.endDirect();
+            return .empty;
+        }
+        const loan = self.buildDirectLoanLocked(gpa, popped.?, envelope.?) orelse {
+            self.participant.mutex.unlock();
+            bus.endDirect();
+            return .empty;
+        };
         self.participant.mutex.unlock();
         bus.endDirect();
         return .{ .taken = loan };
