@@ -1761,12 +1761,22 @@ ping-pong; the 1 MiB phase profile shows the received payload fetch
 
 | Payload | ddsz lean p50 | iceoryx2 p50 | ddsz / iceoryx2 |
 | --- | --- | --- | --- |
-| 64 B | 1.64-1.85 us (median 1.73) | 1.52-2.14 us (median 1.74) | parity/slightly ahead |
-| 4 KiB | 2.48-2.53 us | 3.14-3.61 us | 1.24-1.45x faster |
+| 64 B (exact ts) | 1.71-1.85 us (median ~1.8) | 1.56-1.82 us (median ~1.68) | 1.05-1.08x slower |
+| 64 B (coarse ts) | 1.55-1.89 us (median 1.58-1.64) | 1.56-1.82 us (median ~1.68) | 1.03-1.06x faster |
+| 4 KiB (coarse ts) | 2.44-2.70 us | 3.67-3.79 us | 1.4-1.55x faster |
 | 64 KiB | 10.69-11.00 us | 11.25-11.35 us | 1.02-1.05x faster |
 | 1 MiB | 158-190 us (median 178-184) | 156-186 us (median 175-177) | 1.02-1.04x slower |
 | 30 MiB | 5.84-15.0 ms | 13.2-14.6 ms | 1.0-2.5x faster |
 | 100 MiB | 19.6-47.6 ms | 42.1-44.7 ms | 1.0-2.4x faster |
+
+The 64 B exact-timestamp rows pay one `clock_gettime(MONOTONIC)` per
+publish (~65-70 ns on this host, 2 per RTT); the opt-in
+`ParticipantConfig.coarse_source_timestamps` (bench:
+`DDSZ_BENCH_COARSE_TS=1`) reads the coarse clock (~9 ns) instead and
+quantizes source timestamps/liveliness bookkeeping to the kernel tick
+(milliseconds). With it ddsz is 3-6% faster than iceoryx2 at 64 B and
+1.4-1.55x faster at 4 KiB; without it 64 B is 5-8% slower. The default
+stays exact so source timestamps are not silently coarsened.
 
 The 30/100 MiB ratio depends on the host's memory bandwidth: in a quiet
 window ddsz measured 5.84/19.6 ms against 14.5/44.7 ms (2.4-2.5x faster);
@@ -1776,7 +1786,7 @@ copies dominate there; ddsz's two-block pool extracts more bandwidth when
 the memory subsystem is free but cannot beat the shared floor when it is
 saturated.
 
-Ten changes were made while collecting this table:
+Eleven changes were made while collecting this table:
 
 - A single-threaded participant now polls its local subscription (shared
   ring as well as direct block) without the bus lock; idle polls are one
@@ -1824,12 +1834,14 @@ Ten changes were made while collecting this table:
   marker so a stale lean header is never misread.
 - `writeHeader` no longer calls `getpid()` (a syscall per publish) for a
   field the parser never read.
+- `ParticipantConfig.coarse_source_timestamps` lets the write path read the
+  coarse monotonic clock (~9 ns) instead of the fine one (~65-70 ns), at
+  kernel-tick timestamp granularity. It is opt-in; the default keeps exact
+  source timestamps.
 
-64 B is parity/slightly ahead of iceoryx2 (medians 1.73 vs 1.74 us; iox2's
-p50 fluctuated between 1.52 and 2.14 us across the session), 4 KiB is
-1.24-1.45x faster, 64 KiB is 1.02-1.05x faster, 1 MiB is 1.02-1.04x slower (memory-bound;
-the phase profile is identical on both stacks), and the multi-MiB sizes
-are up to 2.5x faster when the
-host's memory bandwidth is available. The 1 MiB phase profile measures
-the same ~55 us remote-payload fetch and ~42 us copy on both stacks, so
-what remains at that size is the memory subsystem, not the middleware.
+With exact source timestamps 64 B is 5-8% slower than iceoryx2 (the
+per-publish fine clock); with the opt-in coarse-timestamp mode it is
+3-6% faster. 4 KiB is 1.4-1.55x faster in low-latency mode, 64 KiB is
+1.02-1.05x faster, 1 MiB is 1.02-1.04x slower (memory-bound; the phase
+profile is identical on both stacks), and the multi-MiB sizes are up to
+2.5x faster when the host's memory bandwidth is available.

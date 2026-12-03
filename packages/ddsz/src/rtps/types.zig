@@ -635,6 +635,16 @@ pub fn monotonicNanos() i64 {
     return @as(i64, @intCast(ts.sec)) * std.time.ns_per_s + @as(i64, @intCast(ts.nsec));
 }
 
+/// Coarse monotonic time. On hosts without a fast vDSO this is ~9 ns instead
+/// of ~65-70 ns, at the kernel tick's granularity (milliseconds). The write
+/// path can opt into it when sub-millisecond source timestamps are not
+/// required.
+pub fn monotonicCoarseNanos() i64 {
+    var ts: std.os.linux.timespec = undefined;
+    _ = std.os.linux.clock_gettime(.MONOTONIC_COARSE, &ts);
+    return @as(i64, @intCast(ts.sec)) * std.time.ns_per_s + @as(i64, @intCast(ts.nsec));
+}
+
 test "Guid 16-byte key hash round trip" {
     const guid = Guid.init(
         .{ .bytes = .{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 } },
