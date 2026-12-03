@@ -190,6 +190,7 @@ pub const Bus = struct {
 
     pub fn registerWriter(self: *Bus, writer: *LocalWriter) void {
         const entry = self.ensureEntry(writer.topic_name, writer.type_name, mapWriterQos(writer.qos), writer.type_max_size) catch return;
+        writer.bus_entry = entry;
         self.lock();
         entry.writer_count += 1;
         if (self.lean and entry.writer_count > 1) entry.degraded = true;
@@ -452,6 +453,10 @@ pub const Bus = struct {
     }
 
     fn entryFor(self: *Bus, writer: *LocalWriter) ?*Entry {
+        if (writer.bus_entry) |cached| {
+            const entry: *Entry = @ptrCast(@alignCast(cached));
+            if (!entry.degraded and std.mem.eql(u8, entry.type_name, writer.type_name)) return entry;
+        }
         self.lock();
         const entry = self.entries.get(writer.topic_name);
         if (entry) |value| {

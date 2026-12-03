@@ -43,6 +43,8 @@ pub const LocalWriter = struct {
     /// Maximum serialized sample size advertised in SEDP, 0 when unknown.
     type_max_size: u32 = 0,
     with_key: bool,
+    /// Cached local-bus entry (opaque; the bus validates the type name).
+    bus_entry: ?*anyopaque = null,
     /// False until `enable()` when EntityFactory.autoenable is disabled.
     enabled: std.atomic.Value(bool) = std.atomic.Value(bool).init(true),
     /// Topic entity this writer was created on, if any.

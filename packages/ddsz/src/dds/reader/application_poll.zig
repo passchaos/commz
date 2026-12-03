@@ -169,7 +169,7 @@ pub fn readyForTake(reader: anytype, local_checked: bool) bool {
     const local_only = has_local and reader.remote_matched.load(.monotonic) == 0;
     if (!local_only or reader.udp_poll_ticks.load(.monotonic) == 0) {
         _ = reader.participant.pollUserData();
-        reader.udp_poll_ticks.store(7, .monotonic);
+        reader.udp_poll_ticks.store(63, .monotonic);
     } else {
         _ = reader.udp_poll_ticks.fetchSub(1, .monotonic);
     }

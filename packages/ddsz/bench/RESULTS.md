@@ -1695,8 +1695,10 @@ Pinned spin-step A/B (same window, 20000 samples, CPU 10/11):
 | 4 KiB | 5.18 us | 4.35 us | 16% |
 | 64 KiB | 14.72 us | 13.50 us | 8% |
 
-Reactor mode with lean: 64 B 4.1 us, 4 KiB 4.7 us, 64 KiB 13.7 us. Against
+After the follow-up trims (writer bus-entry cache, 1/64 UDP poll interval
+for local-only readers, recycled loan storage) the pinned spin-step lean
+numbers are 64 B 3.2-3.3 us, 4 KiB 4.0-4.1 us and 64 KiB 13.1 us. Against
 the cross-process checked iceoryx2 rows (1.75 / 3.82 / 12.53 us) ddsz lean
-is 1.95x / 1.14x / 1.08x behind at 64 B / 4 KiB / 64 KiB. The remaining gap
+is 1.84x / 1.06x / 1.05x behind at 64 B / 4 KiB / 64 KiB. The remaining gap
 is the DDS participant layer (sequence/timestamp bookkeeping, matched-reader
 snapshot, loan construction), not the IPC transport.
