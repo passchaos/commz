@@ -1764,7 +1764,7 @@ ping-pong; the 1 MiB phase profile shows the received payload fetch
 | 64 B | 1.64-1.85 us (median 1.73) | 1.52-2.14 us (median 1.74) | parity/slightly ahead |
 | 4 KiB | 2.48-2.53 us | 3.14-3.61 us | 1.24-1.45x faster |
 | 64 KiB | 10.69-11.00 us | 11.25-11.35 us | 1.02-1.05x faster |
-| 1 MiB | 158-182 us (median 178.5) | 156-180 us (median 175.5) | parity (~1.7%) |
+| 1 MiB | 158-190 us (median 178-184) | 156-186 us (median 175-177) | 1.02-1.04x slower |
 | 30 MiB | 5.84-15.0 ms | 13.2-14.6 ms | 1.0-2.5x faster |
 | 100 MiB | 19.6-47.6 ms | 42.1-44.7 ms | 1.0-2.4x faster |
 
@@ -1827,8 +1827,9 @@ Ten changes were made while collecting this table:
 
 64 B is parity/slightly ahead of iceoryx2 (medians 1.73 vs 1.74 us; iox2's
 p50 fluctuated between 1.52 and 2.14 us across the session), 4 KiB is
-1.24-1.45x faster, 64 KiB is 1.02-1.05x faster, 1 MiB is parity within
-noise (~1.7%), and the multi-MiB sizes are up to 2.5x faster when the
+1.24-1.45x faster, 64 KiB is 1.02-1.05x faster, 1 MiB is 1.02-1.04x slower (memory-bound;
+the phase profile is identical on both stacks), and the multi-MiB sizes
+are up to 2.5x faster when the
 host's memory bandwidth is available. The 1 MiB phase profile measures
 the same ~55 us remote-payload fetch and ~42 us copy on both stacks, so
 what remains at that size is the memory subsystem, not the middleware.
