@@ -1764,7 +1764,7 @@ ping-pong; the 1 MiB phase profile shows the received payload fetch
 | 64 B | 1.86-1.94 us | 1.69-2.23 us | parity (ranges overlap) |
 | 4 KiB | 2.61-2.92 us | 3.67-3.96 us | 1.25-1.5x faster |
 | 64 KiB | 11.91-12.37 us | 11.51-12.16 us | parity (ranges overlap) |
-| 1 MiB | 190-194 us | 179-182 us | 1.05-1.06x slower |
+| 1 MiB | 178-198 us (median 182) | 175-186 us (median 179) | parity (ranges overlap, ~2%) |
 | 30 MiB | 5.84-15.0 ms | 13.2-14.6 ms | 1.0-2.5x faster |
 | 100 MiB | 19.6-47.6 ms | 42.1-44.7 ms | 1.0-2.4x faster |
 
@@ -1776,7 +1776,7 @@ copies dominate there; ddsz's two-block pool extracts more bandwidth when
 the memory subsystem is free but cannot beat the shared floor when it is
 saturated.
 
-Eight changes were made while collecting this table:
+Nine changes were made while collecting this table:
 
 - A single-threaded participant now polls its local subscription (shared
   ring as well as direct block) without the bus lock; idle polls are one
@@ -1786,12 +1786,17 @@ Eight changes were made while collecting this table:
   storage pool, ipc-slot pool, arena or participant lock; releasing it is
   one block release. The checked 4 KiB p50 dropped from 3.2-3.5 to
   2.6-2.9 us and 64 KiB from 12.5 to 11.9-12.4 us.
-- Lean ring topics (payloads above the 1 MiB direct cutoff) now use a
-  two-block pool instead of the QoS depth-derived 16 blocks. The 1 MiB
-  p50 dropped from 235-247 us to ~170-190 us because the pool stays
-  cache-resident; 30 MiB fell from 9.2 to 5.84 ms and 100 MiB from 28.2 to
-  19.6 ms in a quiet window, and a 100 MiB lean topic now reserves 200 MiB
-  per topic instead of 1.6 GiB.
+- Lean ring topics (payloads above the direct cutoff) now use a two-block
+  pool instead of the QoS depth-derived 16 blocks. The 1 MiB p50 dropped
+  from 235-247 us to ~170-190 us because the pool stays cache-resident;
+  30 MiB fell from 9.2 to 5.84 ms and 100 MiB from 28.2 to 19.6 ms in a
+  quiet window, and a 100 MiB lean topic now reserves 200 MiB per topic
+  instead of 1.6 GiB.
+- The direct single-block cutoff rose to 1.25 MiB, so 1 MiB payloads keep
+  one cache-hot block instead of alternating two ring blocks. The 1 MiB
+  p50 moved from 188-194 to 178-198 us (median 182 vs iceoryx2's 179),
+  and the cutoff stays below the point where the reader's validate+copy
+  hold time approaches the 200 us writer spin.
 - DDS source timestamps now reuse the monotonic time the write path
   already reads: the REALTIME - MONOTONIC offset is cached for 100 ms
   instead of reading both clocks per publish. `clock_gettime` costs about
@@ -1813,10 +1818,10 @@ Eight changes were made while collecting this table:
 - `writeHeader` no longer calls `getpid()` (a syscall per publish) for a
   field the parser never read.
 
-64 B and 64 KiB are at parity with iceoryx2 (the p50 ranges overlap;
-iox2's 64 B p50 fluctuated between 1.44 and 2.23 us across the session),
-4 KiB is 1.25-1.5x faster, and the multi-MiB sizes are up to 2.5x faster
-when the host's memory bandwidth is available. The remaining 1 MiB gap
-(~5%) is bandwidth-bound: the phase profile measures the same ~55 us
-remote-payload fetch and ~42 us copy on both stacks, and neither the copy
-nor the compare implementation changes it.
+64 B, 64 KiB and 1 MiB are at parity with iceoryx2 (the p50 ranges
+overlap; iox2's 64 B p50 fluctuated between 1.44 and 2.23 us across the
+session, and the 1 MiB medians differ by ~2%), 4 KiB is 1.25-1.5x faster,
+and the multi-MiB sizes are up to 2.5x faster when the host's memory
+bandwidth is available. The 1 MiB phase profile measures the same ~55 us
+remote-payload fetch and ~42 us copy on both stacks, so what remains at
+that size is the memory subsystem, not the middleware.

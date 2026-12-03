@@ -417,8 +417,11 @@ pub const Bus = struct {
         var lean_ring_capacity = ring_capacity;
         // The single direct block handoff wins for latency-sized payloads;
         // multi-MiB blocks keep the lean ring so the writer never waits for a
-        // long copy to release the one block.
-        const lean_direct = self.lean and block_size <= 1024 * 1024;
+        // long copy to release the one block. The cutoff keeps the reader's
+        // hold time (validate + copy of the payload) well under the 200 us
+        // writer spin: a 1.25 MiB block is held for roughly 120 us at the
+        // 20-30 GiB/s copies this transport sees.
+        const lean_direct = self.lean and block_size <= 1280 * 1024;
         if (self.lean) {
             ipc_qos.history = .keep_all;
             ipc_qos.lifespan_ns = null;
