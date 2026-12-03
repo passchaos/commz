@@ -1772,7 +1772,14 @@ ping-pong; the 1 MiB phase profile shows the received payload fetch
 The harness validates large payloads with glibc's `memcmp` (resolved via
 `dlsym`) for sizes >= 4 KiB, matching the reference harness's `bcmp`; the
 hand-rolled 64-byte-chunk comparison was 4-6 us slower on the cold 1 MiB
-payload, which had been charged to the middleware.
+payload, which had been charged to the middleware. The payload copies were
+cross-checked too: replacing `@memcpy` with glibc's `memcpy` (also via
+`dlsym`) measured 167 vs 163 us median at 1 MiB, so the harness keeps the
+compiler_rt copy.
+
+In a fast-memory window the 1 MiB medians were ddsz 155.3 us vs iceoryx2
+155.5 us (ddsz winning 2 of 3 interleaved pairs); in slower windows both
+move together and the medians stay within ~3%.
 
 The 64 B exact-timestamp rows pay one `clock_gettime(MONOTONIC)` per
 publish (~65-70 ns on this host, 2 per RTT); the opt-in
