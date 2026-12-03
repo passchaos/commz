@@ -14748,10 +14748,32 @@ test "local ipc delivers a borrowed sample and a loan" {
     // The regular loan path sees the next sample with full sample info.
     try writer.write(payload);
     var loan = try reader.takeLoan(std.testing.allocator, 1);
-    defer loan.deinit(std.testing.allocator);
     try std.testing.expectEqual(@as(usize, 1), loan.samples.len);
     try std.testing.expectEqualStrings(payload, loan.samples[0].payload);
     try std.testing.expectEqual(@as(i64, 2), loan.samples[0].sn.toI64());
+    // The single direct block must be released before the writer publishes
+    // again, otherwise the writer spins and falls back to UDP.
+    loan.deinit(std.testing.allocator);
+
+    // Inline QoS forces the payload-area envelope even on a direct topic;
+    // the sample must still arrive intact with the next sequence number.
+    const qos_blob = [_]u8{ 0xde, 0xad, 0xbe, 0xef };
+    var out = try writer.loan(&qos_blob, payload.len);
+    @memcpy(out.payload, payload);
+    try out.publish(payload.len);
+    var inline_loan = try reader.takeLoan(std.testing.allocator, 1);
+    try std.testing.expectEqual(@as(usize, 1), inline_loan.samples.len);
+    try std.testing.expectEqualStrings(payload, inline_loan.samples[0].payload);
+    try std.testing.expectEqual(@as(i64, 3), inline_loan.samples[0].sn.toI64());
+    inline_loan.deinit(std.testing.allocator);
+
+    // Batches keep the payload-area envelope too; both records must arrive.
+    try writer.writeBatch(&.{ "batch-one", "batch-two" });
+    var batch_loan = try reader.takeLoan(std.testing.allocator, 8);
+    defer batch_loan.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 2), batch_loan.samples.len);
+    try std.testing.expectEqualStrings("batch-one", batch_loan.samples[0].payload);
+    try std.testing.expectEqualStrings("batch-two", batch_loan.samples[1].payload);
 }
 
 test "participant advertises the coercion capabilities" {
