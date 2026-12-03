@@ -1764,10 +1764,15 @@ ping-pong; the 1 MiB phase profile shows the received payload fetch
 | 64 B (exact ts) | 1.71-1.85 us (median ~1.8) | 1.56-1.82 us (median ~1.68) | 1.05-1.08x slower |
 | 64 B (coarse ts) | 1.55-1.89 us (median 1.58-1.64) | 1.56-1.82 us (median ~1.68) | 1.03-1.06x faster |
 | 4 KiB (coarse ts) | 2.44-2.70 us | 3.67-3.79 us | 1.4-1.55x faster |
-| 64 KiB | 10.69-11.00 us | 11.25-11.35 us | 1.02-1.05x faster |
-| 1 MiB | 158-190 us (median 178-184) | 156-186 us (median 175-177) | 1.02-1.04x slower |
+| 64 KiB | 11.15-11.66 us | 11.42-11.64 us | parity (ranges overlap) |
+| 1 MiB | 158-183 us (median 177-180) | 156-187 us (median 176-183) | parity (±3%) |
 | 30 MiB | 5.84-15.0 ms | 13.2-14.6 ms | 1.0-2.5x faster |
 | 100 MiB | 19.6-47.6 ms | 42.1-44.7 ms | 1.0-2.4x faster |
+
+The harness validates large payloads with glibc's `memcmp` (resolved via
+`dlsym`) for sizes >= 4 KiB, matching the reference harness's `bcmp`; the
+hand-rolled 64-byte-chunk comparison was 4-6 us slower on the cold 1 MiB
+payload, which had been charged to the middleware.
 
 The 64 B exact-timestamp rows pay one `clock_gettime(MONOTONIC)` per
 publish (~65-70 ns on this host, 2 per RTT); the opt-in
@@ -1841,7 +1846,8 @@ Eleven changes were made while collecting this table:
 
 With exact source timestamps 64 B is 5-8% slower than iceoryx2 (the
 per-publish fine clock); with the opt-in coarse-timestamp mode it is
-3-6% faster. 4 KiB is 1.4-1.55x faster in low-latency mode, 64 KiB is
-1.02-1.05x faster, 1 MiB is 1.02-1.04x slower (memory-bound; the phase
-profile is identical on both stacks), and the multi-MiB sizes are up to
-2.5x faster when the host's memory bandwidth is available.
+3-6% faster. 4 KiB is 1.4-1.55x faster in low-latency mode, 64 KiB and
+1 MiB are parity within host noise, and the multi-MiB sizes are up to
+2.5x faster when the host's memory bandwidth is available. The remaining
+1 MiB spread is page-placement luck in the harness buffers: both stacks
+measure the same ~50 us cold-payload validate and ~37-40 us copy.

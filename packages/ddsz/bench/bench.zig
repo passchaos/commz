@@ -15,13 +15,21 @@ const ddsz = @import("ddsz");
 
 const types = ddsz.rtps.types;
 
+extern "c" fn dlsym(handle: ?*anyopaque, symbol: [*:0]const u8) ?*anyopaque;
+const MemcmpFn = *const fn (a: [*]const u8, b: [*]const u8, n: usize) callconv(.c) c_int;
+var libc_memcmp: ?MemcmpFn = null;
+
 /// Payload comparison for the checked ping-pong. The reference iceoryx2
-/// harness compares Rust slices, which run at memory bandwidth; Zig's
-/// `std.mem.eql` scans in 16-byte chunks and is about 2.5x slower on
-/// aarch64, which would show up as middleware latency. This version scans
-/// 64 bytes per iteration so both harnesses do comparable validation work.
+/// harness compares Rust slices (glibc `bcmp`); for payloads >= 4 KiB this
+/// uses the same glibc `memcmp` (resolved via `dlsym`, since a plain extern
+/// would bind to Zig's local compiler_rt symbol). Smaller payloads use an
+/// inlined 64-byte-chunk scan: Zig's `std.mem.eql` is ~2.5x slower on
+/// aarch64 and would otherwise be charged to the middleware.
 fn payloadEql(a: []const u8, b: []const u8) bool {
     if (a.len != b.len) return false;
+    if (a.len >= 4096) {
+        if (libc_memcmp) |f| return f(a.ptr, b.ptr, a.len) == 0;
+    }
     const V = @Vector(16, u8);
     var i: usize = 0;
     while (i + 64 <= a.len) : (i += 64) {
@@ -2207,6 +2215,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_COARSE_TS")) |text| {
         bench_coarse_ts = !std.mem.eql(u8, text, "0");
     }
+    if (dlsym(null, "memcmp")) |ptr| libc_memcmp = @ptrCast(@alignCast(ptr));
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_WARMUP")) |text| {
         bench_warmup = std.fmt.parseInt(usize, text, 10) catch bench_warmup;
     }
