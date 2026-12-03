@@ -10089,7 +10089,15 @@ pub const Participant = struct {
             var sn: types.SequenceNumber = undefined;
             var timestamp: types.Timestamp = undefined;
             var write_now: i64 = 0;
-            self.mutex.lock();
+            // A single-threaded best-effort writer with no remote reader and
+            // no history needs no participant lock: the sequence number,
+            // timestamp and liveliness fields are writer-local, and the
+            // history/snapshot bookkeeping below is skipped by construction.
+            const locked = self.reactorRunning() or
+                writer.remote_matched != 0 or
+                writer.qos.isReliable() or
+                writer.qos.durability.kind != .volatile_;
+            if (locked) self.mutex.lock();
             sn = types.SequenceNumber.fromI64(writer.next_sn);
             writer.next_sn += 1;
             write_now = types.monotonicNanos();
@@ -10129,7 +10137,7 @@ pub const Participant = struct {
             if (remote_matched != 0) {
                 matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
             }
-            self.mutex.unlock();
+            if (locked) self.mutex.unlock();
 
             const bus = self.local_bus.?;
             const local_published = bus.publishLoan(bus_loan, writer, payload_len, sn, timestamp);

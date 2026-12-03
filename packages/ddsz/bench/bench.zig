@@ -15,6 +15,46 @@ const ddsz = @import("ddsz");
 
 const types = ddsz.rtps.types;
 
+/// Payload comparison for the checked ping-pong. The reference iceoryx2
+/// harness compares Rust slices, which run at memory bandwidth; Zig's
+/// `std.mem.eql` scans in 16-byte chunks and is about 2.5x slower on
+/// aarch64, which would show up as middleware latency. This version scans
+/// 64 bytes per iteration so both harnesses do comparable validation work.
+fn payloadEql(a: []const u8, b: []const u8) bool {
+    if (a.len != b.len) return false;
+    const V = @Vector(16, u8);
+    var i: usize = 0;
+    while (i + 64 <= a.len) : (i += 64) {
+        const x0 = @as(V, a[i..][0..16].*) ^ @as(V, b[i..][0..16].*);
+        const x1 = @as(V, a[i + 16 ..][0..16].*) ^ @as(V, b[i + 16 ..][0..16].*);
+        const x2 = @as(V, a[i + 32 ..][0..16].*) ^ @as(V, b[i + 32 ..][0..16].*);
+        const x3 = @as(V, a[i + 48 ..][0..16].*) ^ @as(V, b[i + 48 ..][0..16].*);
+        if (@reduce(.Or, x0 | x1 | x2 | x3) != 0) return false;
+    }
+    while (i + 16 <= a.len) : (i += 16) {
+        if (@reduce(.Or, @as(V, a[i..][0..16].*) ^ @as(V, b[i..][0..16].*)) != 0) return false;
+    }
+    if (i < a.len) {
+        if (a.len >= 16) {
+            const j = a.len - 16;
+            if (@reduce(.Or, @as(V, a[j..][0..16].*) ^ @as(V, b[j..][0..16].*)) != 0) return false;
+        } else {
+            while (i < a.len) : (i += 1) {
+                if (a[i] != b[i]) return false;
+            }
+        }
+    }
+    return true;
+}
+
+/// Validate a received ping: the 4-byte encapsulation prefix is fixed, the
+/// timestamp field varies, and the rest must match the pattern buffer.
+fn validPingPayload(payload: []const u8, expected: []const u8) bool {
+    if (payload.len != expected.len or payload.len < 12) return false;
+    if (!std.mem.eql(u8, payload[0..4], &[_]u8{ 0, 1, 0, 0 })) return false;
+    return payloadEql(payload[12..], expected[12..]);
+}
+
 /// Large-sample tuning knobs, read from the environment in `main`.
 var bench_fragment_size: u16 = 1024;
 var bench_max_datagram: usize = 32000;
@@ -1159,6 +1199,11 @@ fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
     var idle_spins: u32 = 0;
     const buf = try gpa.alloc(u8, bench_ping_size);
     defer gpa.free(buf);
+    // The reference harness validates every received ping against a pattern
+    // buffer; do the same so both sides pay comparable validation cost.
+    const expected = try gpa.alloc(u8, bench_ping_size);
+    defer gpa.free(expected);
+    @memset(expected, 0xab);
     while (true) {
         if (bench_loan_take) {
             var loan = ping_reader.takeLoan(gpa, 1) catch {
@@ -1177,6 +1222,10 @@ fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
             idle_spins = 0;
             const sample = loan.samples[0];
             const sample_len = sample.payload.len;
+            if (!validPingPayload(sample.payload, expected)) {
+                loan.deinit(gpa);
+                return error.PayloadMismatch;
+            }
             if (bench_loan_publish) {
                 var out = pong_writer.loan(&.{}, sample_len) catch {
                     loan.deinit(gpa);
@@ -1203,6 +1252,7 @@ fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
             continue;
         };
         idle_spins = 0;
+        if (!validPingPayload(sample.payload, expected)) return error.PayloadMismatch;
         pong_writer.write(sample.payload) catch {};
     }
     if (participant.local_bus) |bus| {
@@ -1468,7 +1518,7 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
                     if (l.samples.len != 0) {
                         got = true;
                         got_payload = l.samples[0].payload;
-                        if (!std.mem.eql(u8, got_payload, payload)) {
+                        if (!payloadEql(got_payload, payload)) {
                             std.debug.print("MISMATCH n={d} got_len={d} want_len={d}\n", .{ n, got_payload.len, payload.len });
                             l.deinit(gpa);
                             return error.PayloadMismatch;
@@ -1488,7 +1538,7 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
         }
         if (!got) return error.Timeout;
         total_spins += spins;
-        if (!bench_loan_take and !std.mem.eql(u8, got_payload, payload)) return error.PayloadMismatch;
+        if (!bench_loan_take and !payloadEql(got_payload, payload)) return error.PayloadMismatch;
         rtts[n] = @intCast(types.monotonicNanos() - t0);
     }
 
