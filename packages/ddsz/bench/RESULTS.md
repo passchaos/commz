@@ -1674,6 +1674,6 @@ Notes:
   faults from the percentiles. ddsz's local bus maps `block_count >= 8`
   blocks per topic, so 100 MiB samples reserve ~800 MiB of shared memory per
   topic.
-- FastDDS 3.6.2 (default SHM segment) and CycloneDDS+iceoryx (RouDi default
-  mempools) cannot carry 30/100 MiB samples; those cells are non-completions,
-  not numbers.
+- The checked CycloneDDS and FastDDS adapters reject payloads above 1 MiB
+  (`invalid workload`), and their default RouDi mempools / SHM segments are
+  far below 30 MiB, so they are not measured at 30/100 MiB.

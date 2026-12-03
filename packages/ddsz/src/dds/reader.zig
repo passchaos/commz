@@ -908,38 +908,27 @@ pub const LocalReader = struct {
             return .empty;
         };
         var loan = Loan{ .reader = self, .samples = samples };
-        var loan_arena: std.ArrayListUnmanaged(u8) = .empty;
-        var payload: []const u8 = undefined;
-        if (env.payload_len >= bus.zero_copy_threshold) {
-            const slot = self.acquireIpcSampleLocked() orelse {
-                gpa.free(samples);
-                received.release();
-                self.participant.mutex.unlock();
-                bus.endDirect();
-                return .empty;
-            };
-            slot.* = received;
-            const held = gpa.alloc(?*ipc.shm.topic.Received, 1) catch {
-                self.releaseIpcSampleLocked(slot);
-                gpa.free(samples);
-                self.participant.mutex.unlock();
-                bus.endDirect();
-                return .empty;
-            };
-            held[0] = slot;
-            loan.ipc_held = held;
-            payload = received.payload[env.payload_offset..][0..env.payload_len];
-        } else {
-            loan_arena.appendSlice(gpa, received.payload[env.payload_offset..][0..env.payload_len]) catch {
-                gpa.free(samples);
-                received.release();
-                self.participant.mutex.unlock();
-                bus.endDirect();
-                return .empty;
-            };
-            payload = loan_arena.items[0..env.payload_len];
+        // The direct path already owns the block, so keep it even for small
+        // payloads: the loan is zero-copy at every size and the block is
+        // released when the loan returns.
+        const slot = self.acquireIpcSampleLocked() orelse {
+            gpa.free(samples);
             received.release();
-        }
+            self.participant.mutex.unlock();
+            bus.endDirect();
+            return .empty;
+        };
+        slot.* = received;
+        const held = gpa.alloc(?*ipc.shm.topic.Received, 1) catch {
+            self.releaseIpcSampleLocked(slot);
+            gpa.free(samples);
+            self.participant.mutex.unlock();
+            bus.endDirect();
+            return .empty;
+        };
+        held[0] = slot;
+        loan.ipc_held = held;
+        const payload = received.payload[env.payload_offset..][0..env.payload_len];
 
         const view_new = !self.unkeyed_seen;
         self.unkeyed_seen = true;
@@ -964,7 +953,6 @@ pub const LocalReader = struct {
             .sample_identity = .{ .writer_guid = env.header.writer_guid, .sequence_number = env.header.sn },
             .related_sample_identity = env.related_identity orelse .{},
         };
-        loan.arena = loan_arena;
         self.participant.application_poll.noteTake();
         self.participant.mutex.unlock();
         bus.endDirect();
