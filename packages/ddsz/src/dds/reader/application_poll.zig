@@ -163,13 +163,14 @@ pub fn readyForTake(reader: anytype, local_checked: bool) bool {
     }
     // A reader whose matched writers are all local receives through the local
     // bus; polling the UDP sockets on every empty poll only delays the next
-    // local check. Poll UDP every 8th empty poll instead. A UDP fallback from
-    // a local writer is still observed within 8 polls, and any remote match
-    // restores full-rate polling.
+    // local check. Poll UDP every 256th empty poll instead. A UDP fallback
+    // from a local writer (degraded topic or full queue) is still observed
+    // within a few microseconds, and any remote match restores full-rate
+    // polling.
     const local_only = has_local and reader.remote_matched.load(.monotonic) == 0;
     if (!local_only or reader.udp_poll_ticks.load(.monotonic) == 0) {
         _ = reader.participant.pollUserData();
-        reader.udp_poll_ticks.store(63, .monotonic);
+        reader.udp_poll_ticks.store(255, .monotonic);
     } else {
         _ = reader.udp_poll_ticks.fetchSub(1, .monotonic);
     }

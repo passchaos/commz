@@ -420,6 +420,11 @@ pub const Bus = struct {
                 lean_ring_capacity = 2;
             } else {
                 ipc_qos.overflow = .drop_newest;
+                // The lean ring is a latency transport, not a history buffer:
+                // a three-block pool keeps multi-MiB samples cache-resident
+                // and stops a 100 MiB topic from reserving gigabytes.
+                lean_block_count = @min(lean_block_count, 3);
+                lean_ring_capacity = std.math.floorPowerOfTwo(u64, lean_block_count);
             }
         }
         const opened = self.registry.createOrOpen(ipc_name, .{
@@ -766,31 +771,32 @@ pub const Bus = struct {
         self.mutex.unlock();
     }
 
-    /// Claim the reader's direct block without the bus lock. Valid only for
-    /// a direct topic with the cached slot; the block-state compare-exchange
-    /// is the queue, so no lock is needed. Returns null when the topic is not
-    /// direct, degraded, or the block is not published.
-    pub fn takeDirectUnlocked(_: *Bus, reader: *LocalReader) ?ipc.shm.topic.Received {
-        const cached = reader.bus_slot_entry orelse return null;
-        const entry: *Entry = @ptrCast(@alignCast(cached));
-        if (!entry.topic.direct or entry.degraded) return null;
-        const index = reader.bus_slot_index;
-        if (index >= entry.reader_slots.items.len) return null;
-        const slot = &entry.reader_slots.items[index];
-        if (slot.reader != reader) return null;
-        return slot.subscriber.take() catch null;
-    }
+    /// One lock-free application-thread poll of the reader's local
+    /// subscription.
+    pub const LocalPoll = union(enum) {
+        /// No usable local slot for this reader; use the bus/queue path.
+        not_applicable,
+        /// The local subscription has no published sample.
+        empty,
+        taken: ipc.shm.topic.Received,
+    };
 
-    /// Whether `takeDirectUnlocked` can poll this reader at all. When it
-    /// returns false the caller must fall back to the regular bus/queue path
-    /// instead of treating the reader as drained.
-    pub fn directUnlockedReady(_: *Bus, reader: *LocalReader) bool {
-        const cached = reader.bus_slot_entry orelse return false;
+    /// Pop one sample from the reader's local subscription without the bus
+    /// lock. Valid for a single-threaded participant: the slot is cached and
+    /// never moves while this reader is registered, and both the direct
+    /// block state and the shared ring are safe for one consumer. Idle polls
+    /// only run the slot checks and one queue probe, so a spinning consumer
+    /// keeps this path short.
+    pub fn pollLocalUnlocked(_: *Bus, reader: *LocalReader) LocalPoll {
+        const cached = reader.bus_slot_entry orelse return .not_applicable;
         const entry: *Entry = @ptrCast(@alignCast(cached));
-        if (!entry.topic.direct or entry.degraded) return false;
+        if (entry.degraded) return .not_applicable;
         const index = reader.bus_slot_index;
-        if (index >= entry.reader_slots.items.len) return false;
-        return entry.reader_slots.items[index].reader == reader;
+        if (index >= entry.reader_slots.items.len) return .not_applicable;
+        const slot = &entry.reader_slots.items[index];
+        if (slot.reader != reader) return .not_applicable;
+        const sample = (slot.subscriber.take() catch null) orelse return .empty;
+        return .{ .taken = sample };
     }
 
     /// Pop one sample from a bound slot. The caller holds the bus lock (via

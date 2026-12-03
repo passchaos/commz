@@ -960,13 +960,16 @@ pub const LocalReader = struct {
         const bus = self.participant.local_bus orelse return .not_applicable;
 
         // A single-threaded participant has no wake thread competing for the
-        // block, so the direct block can be polled without the bus lock. The
-        // compare-exchange claim is the queue. Non-direct topics keep the
-        // bus/queue path: they may have samples waiting in the ring.
+        // local subscription, so the slot can be polled without the bus lock:
+        // the direct block claim is a compare-exchange and the shared ring is
+        // safe for one consumer. Non-direct topics fall back to the bus/queue
+        // path only when the slot is missing or degraded.
         if (!self.participant.reactorRunning()) {
-            if (!bus.directUnlockedReady(self)) return .not_applicable;
-            const popped = bus.takeDirectUnlocked(self) orelse return .empty;
-            var received = popped;
+            var received = switch (bus.pollLocalUnlocked(self)) {
+                .not_applicable => return .not_applicable,
+                .empty => return .empty,
+                .taken => |sample| sample,
+            };
             const env = bus.parseEnvelope(&received) orelse {
                 received.release();
                 return .empty;

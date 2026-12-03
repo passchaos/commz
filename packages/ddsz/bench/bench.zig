@@ -1441,6 +1441,7 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
     defer gpa.free(rtts);
 
     var n: usize = 0;
+    var total_spins: u64 = 0;
     const pong_buf = try gpa.alloc(u8, bench_ping_size);
     defer gpa.free(pong_buf);
     while (n < samples) : (n += 1) {
@@ -1486,6 +1487,7 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
             std.atomic.spinLoopHint();
         }
         if (!got) return error.Timeout;
+        total_spins += spins;
         if (!bench_loan_take and !std.mem.eql(u8, got_payload, payload)) return error.PayloadMismatch;
         rtts[n] = @intCast(types.monotonicNanos() - t0);
     }
@@ -1505,6 +1507,7 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
         @as(f64, @floatFromInt(p99)) / 1000.0,
         @as(f64, @floatFromInt(measured[measured.len - 1])) / 1000.0,
     });
+    std.debug.print("spins total={d} per_sample={d:.2}\n", .{ total_spins, @as(f64, @floatFromInt(total_spins)) / @as(f64, @floatFromInt(n)) });
     if (participant.local_bus) |bus| {
         std.debug.print("local ipc published={d} received={d}\n", .{ bus.published, bus.received });
     }
