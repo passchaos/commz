@@ -1752,6 +1752,13 @@ pub const Participant = struct {
     /// Monotonic time of the last user data write on this participant, used
     /// as a cheap gate before scanning for a piggyback ACK target.
     last_user_write_ns: i64 = 0,
+    /// REALTIME - MONOTONIC offset for DDS source timestamps. Reading both
+    /// clocks per publish costs two syscalls on hosts without a fast vDSO;
+    /// source timestamps tolerate the 100 ms refresh period, so the offset
+    /// is cached and applied to the monotonic time the write path already
+    /// reads. Guarded by the participant mutex.
+    wallclock_offset_ns: i64 = 0,
+    wallclock_offset_at_ns: i64 = 0,
 
     /// Test-only loss-injection state. A modulo counter aliases with the
     /// periodic heartbeat/retransmit cadence and can drop every retransmit,
@@ -6453,6 +6460,9 @@ pub const Participant = struct {
     fn removeMatchedReaderLocked(self: *Participant, writer: *LocalWriter, index: usize) void {
         self.repair_queue.cancelReader(writer.guid, writer.matched.items[index].guid);
         self.publishRepairDeadlineLocked();
+        if (writer.matched.items[index].locator) |loc| {
+            if (!self.isLocalLocator(loc) and writer.remote_matched != 0) writer.remote_matched -= 1;
+        }
         _ = writer.matched.orderedRemove(index);
     }
 
@@ -6460,14 +6470,18 @@ pub const Participant = struct {
         for (writer.matched.items) |existing| {
             if (existing.guid.eql(endpoint.guid)) return;
         }
+        const locator = self.locatorForEndpointLocked(endpoint);
         writer.matched.append(self.gpa, .{
             .guid = endpoint.guid,
-            .locator = self.locatorForEndpointLocked(endpoint),
+            .locator = locator,
             .reliable = endpoint.reliability == .reliable,
             .initial_heartbeat_sn = if (endpoint.reliability == .reliable and endpoint.durability == .volatile_) writer.next_sn else 0,
             .disable_positive_acks = endpoint.disable_positive_acks,
             .protected = endpoint.has_security_info and endpoint.security_info.hasProtection(),
         }) catch return;
+        if (locator) |loc| {
+            if (!self.isLocalLocator(loc)) writer.remote_matched += 1;
+        }
         if (endpoint.content_filter.filter_expression.len != 0) {
             notifyWriterFilter(writer, endpoint.guid, endpoint.content_filter.view());
         }
@@ -9186,6 +9200,32 @@ pub const Participant = struct {
         return self.writeUserInline(writer, &.{}, qos_buf.items, false, key_hash, null);
     }
 
+    /// Source timestamp for a write whose monotonic time is already known.
+    /// The REALTIME clock is read only when the cached offset is older than
+    /// 100 ms, so the hot publish path pays one clock read instead of two.
+    /// The participant mutex must be held.
+    fn sourceTimestampLocked(self: *Participant, now_mono: i64) types.Timestamp {
+        if (self.wallclock_offset_at_ns == 0 or
+            now_mono - self.wallclock_offset_at_ns >= 100 * std.time.ns_per_ms)
+        {
+            var rt: std.os.linux.timespec = undefined;
+            var mono: std.os.linux.timespec = undefined;
+            _ = std.os.linux.clock_gettime(.REALTIME, &rt);
+            _ = std.os.linux.clock_gettime(.MONOTONIC, &mono);
+            const rt_ns = @as(i64, @intCast(rt.sec)) * std.time.ns_per_s + @as(i64, @intCast(rt.nsec));
+            const mono_ns = @as(i64, @intCast(mono.sec)) * std.time.ns_per_s + @as(i64, @intCast(mono.nsec));
+            self.wallclock_offset_ns = rt_ns - mono_ns;
+            self.wallclock_offset_at_ns = now_mono;
+        }
+        const wall_ns = now_mono + self.wallclock_offset_ns;
+        const sec = @divFloor(wall_ns, std.time.ns_per_s);
+        const nsec = wall_ns - sec * std.time.ns_per_s;
+        return .{
+            .seconds = @intCast(sec),
+            .fraction = @intCast((@as(u64, @intCast(nsec)) << 32) / std.time.ns_per_s),
+        };
+    }
+
     fn writeUserInline(
         self: *Participant,
         writer: *LocalWriter,
@@ -9214,7 +9254,7 @@ pub const Participant = struct {
         self.last_user_write_ns = write_now;
         writer.last_liveliness_assert_ns = write_now;
         if (key_hash) |hash| writer.instance_last_write_ns.put(self.gpa, hash, write_now) catch {};
-        const timestamp = timestamp_override orelse writer.source_timestamp_override orelse types.Timestamp.now();
+        const timestamp = timestamp_override orelse writer.source_timestamp_override orelse self.sourceTimestampLocked(write_now);
         if (writer.coherent_depth > 0 and inline_qos.len >= 4) {
             // Replace the caller's sentinel with PID_COHERENT_SET + sentinel.
             merged_qos.appendSlice(self.gpa, inline_qos[0 .. inline_qos.len - 4]) catch {
@@ -9899,8 +9939,8 @@ pub const Participant = struct {
             if (writer.publisher_ref) |publisher| {
                 if (publisher.group_set_first) |group_set| ecs_tags.group_set = group_set;
             }
-            timestamp = writer.source_timestamp_override orelse types.Timestamp.now();
             const write_now = types.monotonicNanos();
+            timestamp = writer.source_timestamp_override orelse self.sourceTimestampLocked(write_now);
             writer.last_write_ns = write_now;
             self.last_user_write_ns = write_now;
             writer.last_liveliness_assert_ns = write_now;
@@ -10056,7 +10096,7 @@ pub const Participant = struct {
             writer.last_write_ns = write_now;
             self.last_user_write_ns = write_now;
             writer.last_liveliness_assert_ns = write_now;
-            timestamp = writer.source_timestamp_override orelse types.Timestamp.now();
+            timestamp = writer.source_timestamp_override orelse self.sourceTimestampLocked(write_now);
             if (writer.qos.isReliable() or writer.qos.durability.kind != .volatile_) {
                 const copy = self.historyPayloadCopy(writer, loan.payload[0..payload_len]) catch {
                     self.mutex.unlock();
@@ -10084,19 +10124,33 @@ pub const Participant = struct {
                     return err;
                 };
             }
-            const matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
+            const remote_matched = writer.remote_matched;
+            var matched: []MatchedReader = &.{};
+            if (remote_matched != 0) {
+                matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
+            }
             self.mutex.unlock();
 
             const bus = self.local_bus.?;
             const local_published = bus.publishLoan(bus_loan, writer, payload_len, sn, timestamp);
-            const payload = loan.payload[0..payload_len];
-            for (matched) |reader| {
-                const locator = reader.locator orelse continue;
-                const dest = self.addressForLocator(locator) orelse continue;
-                if (local_published and self.isLocalLocator(locator)) continue;
-                self.sendUserData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, loan.inline_qos, payload, timestamp, reader.protected, write_now, true) catch {};
-                if (reader.reliable) {
-                    self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now);
+            if (!local_published and remote_matched == 0) {
+                // The bus rejected the sample; reach the local readers over
+                // UDP instead. Matching may have changed while unlocked, so
+                // take a fresh snapshot for the fallback send.
+                self.mutex.lock();
+                matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
+                self.mutex.unlock();
+            }
+            if (remote_matched != 0 or !local_published) {
+                const payload = loan.payload[0..payload_len];
+                for (matched) |reader| {
+                    const locator = reader.locator orelse continue;
+                    const dest = self.addressForLocator(locator) orelse continue;
+                    if (local_published and self.isLocalLocator(locator)) continue;
+                    self.sendUserData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, loan.inline_qos, payload, timestamp, reader.protected, write_now, true) catch {};
+                    if (reader.reliable) {
+                        self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now);
+                    }
                 }
             }
             if (!local_published) bus.cancelLoan(bus_loan);
@@ -10140,7 +10194,7 @@ pub const Participant = struct {
         self.last_user_write_ns = write_now;
         writer.last_liveliness_assert_ns = write_now;
         if (key_hash) |hash| writer.instance_last_write_ns.put(self.gpa, hash, write_now) catch {};
-        const timestamp = writer.source_timestamp_override orelse types.Timestamp.now();
+        const timestamp = writer.source_timestamp_override orelse self.sourceTimestampLocked(write_now);
         if (writer.coherent_depth > 0) {
             inline_qos = coherent.encodeTags(&coherent_buf, self.coherentTagsLocked(writer));
         }
@@ -10249,7 +10303,7 @@ pub const Participant = struct {
         writer.last_write_ns = write_now_ns;
         self.last_user_write_ns = write_now_ns;
         writer.last_liveliness_assert_ns = write_now_ns;
-        const timestamp = timestamp_override orelse writer.source_timestamp_override orelse types.Timestamp.now();
+        const timestamp = timestamp_override orelse writer.source_timestamp_override orelse self.sourceTimestampLocked(write_now_ns);
         if (writer.coherent_depth > 0) {
             inline_qos = coherent.encodeInlineQos(&coherent_buf, writer.coherent_first_sn);
         }

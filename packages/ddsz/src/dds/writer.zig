@@ -164,6 +164,10 @@ pub const LocalWriter = struct {
     matched_total: u64 = 0,
     matched_total_last_read: u64 = 0,
     matched_current_last_read: i64 = 0,
+    /// Matched readers whose locator is not on this host. The local-bus
+    /// publish path skips the matched-reader snapshot and the UDP fan-out
+    /// entirely while this is zero. Guarded by the participant mutex.
+    remote_matched: u32 = 0,
     /// Instance handle of the endpoint that matched or unmatched last.
     matched_last_handle: [16]u8 = [_]u8{0} ** 16,
     deadline_missed_last_read: u64 = 0,

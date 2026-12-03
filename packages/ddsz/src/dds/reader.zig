@@ -876,8 +876,9 @@ pub const LocalReader = struct {
         taken: Loan,
     };
 
-    /// Build a one-sample loan from a directly claimed block. The participant
-    /// mutex must be held and the reader queue empty. Takes ownership of
+    /// Build a one-sample loan from a directly claimed block. The reader
+    /// queue must be empty; the participant mutex is held by the caller
+    /// except on the single-threaded unlocked path. Takes ownership of
     /// `received`; returns null (after releasing it) when storage is
     /// exhausted.
     fn buildDirectLoanLocked(self: *LocalReader, gpa: std.mem.Allocator, received_in: ipc.shm.topic.Received, env: anytype) ?Loan {
@@ -962,8 +963,10 @@ pub const LocalReader = struct {
         // A single-threaded participant has no wake thread competing for the
         // local subscription, so the slot can be polled without the bus lock:
         // the direct block claim is a compare-exchange and the shared ring is
-        // safe for one consumer. Non-direct topics fall back to the bus/queue
-        // path only when the slot is missing or degraded.
+        // safe for one consumer. The reader queue is likewise only mutated by
+        // this thread's application polling, so the loan build needs no
+        // participant lock either. Non-direct topics fall back to the
+        // bus/queue path only when the slot is missing or degraded.
         if (!self.participant.reactorRunning()) {
             var received = switch (bus.pollLocalUnlocked(self)) {
                 .not_applicable => return .not_applicable,
@@ -974,11 +977,10 @@ pub const LocalReader = struct {
                 received.release();
                 return .empty;
             };
-            self.participant.mutex.lock();
             if (self.queue_head < self.queue.items.len) {
                 // An older sample is queued; hand this one to the queue and
-                // let the queue path preserve ordering.
-                self.participant.mutex.unlock();
+                // let the queue path preserve ordering. The enqueue takes the
+                // participant lock itself.
                 _ = self.enqueueLocalReceived(
                     received,
                     env.payload_offset,
@@ -990,11 +992,8 @@ pub const LocalReader = struct {
                 );
                 return .empty;
             }
-            const loan = self.buildDirectLoanLocked(gpa, received, env) orelse {
-                self.participant.mutex.unlock();
-                return .empty;
-            };
-            self.participant.mutex.unlock();
+            var loan = self.buildDirectLoanLocked(gpa, received, env) orelse return .empty;
+            loan.unlocked = true;
             return .{ .taken = loan };
         }
 
@@ -1157,11 +1156,15 @@ pub const LocalReader = struct {
                 }
             }
             if (any_held) {
-                self.participant.mutex.lock();
+                // A loan built by the unlocked single-threaded take already
+                // owns the reader state; only take the participant lock when
+                // a reactor thread has started since and could enqueue.
+                const need_lock = !loan.unlocked or self.participant.reactorRunning();
+                if (need_lock) self.participant.mutex.lock();
                 for (loan.ipc_held) |maybe| {
                     if (maybe) |slot| self.releaseIpcSampleLocked(slot);
                 }
-                self.participant.mutex.unlock();
+                if (need_lock) self.participant.mutex.unlock();
             }
             if (loan.storage == null) gpa.free(loan.ipc_held);
         }
@@ -2390,6 +2393,9 @@ pub const Loan = struct {
     /// Shared-memory block references backing zero-copy loan samples. They
     /// stay alive until `returnLoan` (or `Loan.deinit`).
     ipc_held: []?*ipc.shm.topic.Received = &.{},
+    /// Built by the single-threaded unlocked take path: the participant
+    /// mutex was not held while the reader queue was inspected.
+    unlocked: bool = false,
 
     pub fn deinit(self: *Loan, gpa: std.mem.Allocator) void {
         self.reader.returnLoan(self, gpa);
