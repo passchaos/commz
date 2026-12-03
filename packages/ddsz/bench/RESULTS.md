@@ -1638,3 +1638,42 @@ listener, no content filter and no reliable matched writer pops one sample
 straight from its local-bus subscription under the bus -> participant lock
 order. Loan 64 B p50 moves from 4.7 us to 4.4 us; reliable readers keep the
 queue path.
+
+### iceoryx2 cross-process checked comparison (2026-12-03)
+
+iceoryx2 workspace checkout at `~/Work/iceoryx2`. Same checked shape as the
+ddsz/CycloneDDS/FastDDS adapters: two processes, the payload copied into a
+loan on every hop and validated with a full comparison, per-sample RTT,
+warmup excluded (500 samples for <=64 KiB, 50 for 1 MiB, 5 for 30/100 MiB).
+Harness: `bench/protocol/iceoryx2/` (adjust the checkout path in Cargo.toml
+and `cargo build --release`).
+
+| Payload | ddsz loan p50 / p99 | iceoryx2 p50 / p99 | ddsz / iceoryx2 p50 |
+| --- | --- | --- | --- |
+| 64 B | 4.2 / 7.8 us | 1.75 / 3.22 us | 2.40x slower |
+| 4 KiB | 5.0 / 6.0 us | 3.82 / 5.33 us | 1.30x slower |
+| 64 KiB | 14.6 / 16.8 us | 12.53 / 18.84 us | 1.16x slower |
+| 1 MiB | 165.1 / 318.2 us | 155.0 / 243.6 us | 1.06x slower |
+| 30 MiB | 6.00 / 9.99 ms | 8.4-10.5 / 13.7-14.7 ms | 1.4-1.7x faster |
+| 100 MiB | 19.87 / 25.09 ms | 28.7-28.8 / 35.9 ms | 1.45x faster |
+
+Notes:
+
+- At <=1 MiB iceoryx2's lean pub/sub is faster; the gap is the DDS layer
+  (envelope, sequence/timestamp bookkeeping, matched-reader snapshot, reader
+  loan bookkeeping). At >=30 MiB the payload copy dominates and ddsz's
+  preallocated block pool beats iceoryx2's per-send segment allocation.
+- The official in-process iceoryx2 benchmark
+  (`benchmark-publish-subscribe --bench-ipc`, threads pinned to cores, RT
+  priority, no payload touch) reports 675 ns one-way at 64 B, 673 ns at
+  4 KiB, 818 ns at 64 KiB and 654 ns at 1 MiB. That harness neither copies
+  nor validates the payload and is not comparable to the two-process checked
+  rows above.
+- 30/100 MiB require `DDSZ_BENCH_IPC_PAYLOAD=<size>` (the default local IPC
+  budget is 64 KiB) and `DDSZ_BENCH_WARMUP=5` to exclude first-touch page
+  faults from the percentiles. ddsz's local bus maps `block_count >= 8`
+  blocks per topic, so 100 MiB samples reserve ~800 MiB of shared memory per
+  topic.
+- FastDDS 3.6.2 (default SHM segment) and CycloneDDS+iceoryx (RouDi default
+  mempools) cannot carry 30/100 MiB samples; those cells are non-completions,
+  not numbers.

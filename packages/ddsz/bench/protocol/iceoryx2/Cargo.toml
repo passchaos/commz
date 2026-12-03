@@ -1,0 +1,15 @@
+# Cross-process checked ping-pong on iceoryx2. Build against a local
+# iceoryx2 checkout (adjust the path below):
+#   cargo build --release
+#   ./target/release/iceoryx2-pingpong pong <count> <payload> <timeout_s> &
+#   ./target/release/iceoryx2-pingpong ping <count> <payload> <timeout_s>
+[package]
+name = "iceoryx2-pingpong"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+iceoryx2 = { path = "/home/passchaos/Work/iceoryx2/iceoryx2", features = ["std"] }
+
+[profile.release]
+opt-level = 3

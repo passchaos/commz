@@ -40,6 +40,8 @@ var bench_validate: bool = false;
 var bench_spin_step: bool = false;
 /// Payload size for the cross-process ping/pong (default 12).
 var bench_ping_size: usize = 12;
+/// Cross-process ping/pong samples excluded from the percentiles (warmup).
+var bench_warmup: usize = 0;
 
 fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
     config.local_ipc = bench_local_ipc;
@@ -1476,18 +1478,20 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
         rtts[n] = @intCast(types.monotonicNanos() - t0);
     }
 
-    std.mem.sort(u64, rtts, {}, std.sort.asc(u64));
+    const measured = rtts[@min(bench_warmup, rtts.len)..];
+    std.mem.sort(u64, measured, {}, std.sort.asc(u64));
     var sum: u64 = 0;
-    for (rtts) |rtt| sum += rtt;
-    const p50 = rtts[rtts.len / 2];
-    const p99 = rtts[(rtts.len * 99) / 100];
-    std.debug.print("RESULT xping samples={d} min={d:.2}us mean={d:.2}us p50={d:.2}us p99={d:.2}us max={d:.2}us\n", .{
-        samples,
-        @as(f64, @floatFromInt(rtts[0])) / 1000.0,
-        @as(f64, @floatFromInt(sum)) / @as(f64, @floatFromInt(samples)) / 1000.0,
+    for (measured) |rtt| sum += rtt;
+    const p50 = measured[measured.len / 2];
+    const p99 = measured[(measured.len * 99) / 100];
+    std.debug.print("RESULT xping samples={d} warmup={d} min={d:.2}us mean={d:.2}us p50={d:.2}us p99={d:.2}us max={d:.2}us\n", .{
+        measured.len,
+        bench_warmup,
+        @as(f64, @floatFromInt(measured[0])) / 1000.0,
+        @as(f64, @floatFromInt(sum)) / @as(f64, @floatFromInt(measured.len)) / 1000.0,
         @as(f64, @floatFromInt(p50)) / 1000.0,
         @as(f64, @floatFromInt(p99)) / 1000.0,
-        @as(f64, @floatFromInt(rtts[rtts.len - 1])) / 1000.0,
+        @as(f64, @floatFromInt(measured[measured.len - 1])) / 1000.0,
     });
     if (participant.local_bus) |bus| {
         std.debug.print("local ipc published={d} received={d}\n", .{ bus.published, bus.received });
@@ -2080,6 +2084,9 @@ pub fn main(init: std.process.Init.Minimal) !void {
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_PING_SIZE")) |text| {
         bench_ping_size = std.fmt.parseInt(usize, text, 10) catch bench_ping_size;
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_WARMUP")) |text| {
+        bench_warmup = std.fmt.parseInt(usize, text, 10) catch bench_warmup;
     }
     if (std.mem.eql(u8, mode, "throughput")) {
         const domain: u32 = @intCast(try parseU64(args.next(), 120));
