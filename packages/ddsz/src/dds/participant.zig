@@ -14684,6 +14684,76 @@ test "two participants discover each other over multicast" {
     try std.testing.expectEqual(p2.ports.unicast_metatraffic, peer1.metatraffic_unicast.?.portU16());
 }
 
+test "local ipc delivers a borrowed sample and a loan" {
+    var dir_buf: [64]u8 = undefined;
+    const dir = std.fmt.bufPrint(&dir_buf, "/tmp/ddsz-test-lipc-{d}", .{std.os.linux.getpid()}) catch return error.SkipZigTest;
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    const cwd = std.Io.Dir.cwd();
+    cwd.deleteTree(io, dir) catch {};
+    try cwd.createDirPath(io, dir);
+    defer cwd.deleteTree(io, dir) catch {};
+
+    const config = Config{
+        .domain_id = 230,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+        .local_ipc = true,
+        .local_ipc_lean = true,
+        .local_ipc_registry_dir = dir,
+        .local_ipc_max_payload = 1024,
+    };
+    var p1 = try Participant.init(std.testing.allocator, config);
+    defer p1.deinit();
+    var p2 = try Participant.init(std.testing.allocator, config);
+    defer p2.deinit();
+
+    const writer = try p1.createWriter("lipc/test", "LipcType", .{
+        .qos = .{ .reliability = .{ .kind = .best_effort } },
+    });
+    const reader = try p2.createReader("lipc/test", "LipcType", .{
+        .qos = .{ .reliability = .{ .kind = .best_effort } },
+    });
+
+    const match_deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    while (types.monotonicNanos() < match_deadline) {
+        try p1.step(5);
+        try p2.step(5);
+        if (writer.matchedCount() > 0 and reader.matchedCount() > 0) break;
+    }
+    try std.testing.expect(writer.matchedCount() > 0);
+    try std.testing.expect(reader.matchedCount() > 0);
+
+    const payload = "local-ipc-borrow";
+    try writer.write(payload);
+
+    // The reader must not run its event loop here: `takeBorrowed` polls the
+    // shared subscription directly and hands the block back to the caller.
+    var borrowed: ?LocalReader.BorrowedSample = null;
+    const take_deadline = types.monotonicNanos() + 2 * std.time.ns_per_s;
+    while (types.monotonicNanos() < take_deadline) {
+        if (reader.takeBorrowed()) |sample| {
+            borrowed = sample;
+            break;
+        }
+        std.atomic.spinLoopHint();
+    }
+    try std.testing.expect(borrowed != null);
+    var sample = borrowed.?;
+    try std.testing.expectEqualStrings(payload, sample.payload);
+    try std.testing.expectEqual(@as(i64, 1), sample.sn.toI64());
+    sample.release();
+
+    // The regular loan path sees the next sample with full sample info.
+    try writer.write(payload);
+    var loan = try reader.takeLoan(std.testing.allocator, 1);
+    defer loan.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 1), loan.samples.len);
+    try std.testing.expectEqualStrings(payload, loan.samples[0].payload);
+    try std.testing.expectEqual(@as(i64, 2), loan.samples[0].sn.toI64());
+}
+
 test "participant advertises the coercion capabilities" {
     const props = (try Participant.buildDiscoveryProperties(std.testing.allocator, .{})).?;
     defer std.testing.allocator.free(props);

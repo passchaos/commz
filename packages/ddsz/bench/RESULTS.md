@@ -1749,23 +1749,35 @@ Both harnesses now do the same validation work: the ddsz pong validates
 every received ping against a pattern buffer (the iceoryx2 pong does the
 same), and the payload comparison scans 64 bytes per iteration because
 Zig's `std.mem.eql` runs at about 40% of Rust's slice comparison speed on
-aarch64 and would otherwise be charged to the middleware.
+aarch64 and would otherwise be charged to the middleware. The ddsz rows
+use the borrowed-sample API (`LocalReader.takeBorrowed`), which is the
+leanest zero-copy take.
 
 | Payload | ddsz lean p50 / p99 | iceoryx2 p50 / p99 | ddsz / iceoryx2 |
 | --- | --- | --- | --- |
-| 64 B | 1.92-2.13 / 2.3-2.6 us | 1.75-2.16 / 3.1-3.3 us | parity |
-| 4 KiB | 3.03-3.54 / 3.6-5.6 us | 3.36-3.70 / 5.4 us | 1.05-1.2x faster |
-| 64 KiB | 12.45-12.62 / 21.8 us | 11.88-12.37 / 19.1 us | 1.02-1.05x slower |
-| 1 MiB | 188-191 / 184-233 us | 180.7-182.6 / 247-252 us | 1.04-1.06x slower |
-| 30 MiB | 5.84 / 6.05 ms | 14.54 / 15.3 ms | 2.5x faster |
-| 100 MiB | 19.6 / 21.8 ms | 47.79 / 52.1 ms | 2.4x faster |
+| 64 B | 1.90-2.13 / 2.3-2.6 us | 1.44-2.20 / 3.1-3.3 us | parity (ranges overlap) |
+| 4 KiB | 2.61-3.32 / 3.6-5.6 us | 3.36-3.79 / 5.4 us | 1.1-1.3x faster |
+| 64 KiB | 11.86-12.12 / 21.8 us | 11.35-11.70 / 19.1 us | 1.03-1.05x slower |
+| 1 MiB | 185-191 / 184-233 us | 172-182 / 247-252 us | 1.04-1.08x slower |
+| 30 MiB | 5.84-12.9 ms | 13.2-14.5 ms | 1.0-2.5x faster |
+| 100 MiB | 19.6-41.1 ms | 42.1-47.8 ms | 1.0-2.4x faster |
 
-Seven changes were made while collecting this table:
+The 30/100 MiB ratio varies with the host's memory bandwidth: in a quiet
+window ddsz measured 5.84/19.6 ms against 14.5/47.8 ms (2.4-2.5x faster);
+after another workload halved the available bandwidth both stacks moved
+to ~13/41 ms (parity). The payload copies dominate there, and ddsz's
+two-block pool keeps them cache/TLB-friendly.
+
+Eight changes were made while collecting this table:
 
 - A single-threaded participant now polls its local subscription (shared
   ring as well as direct block) without the bus lock; idle polls are one
   ring/block probe instead of a bus lock plus a participant lock. At 1 MiB
   this removed roughly one million wasted spin instructions per sample.
+- `LocalReader.takeBorrowed` returns a borrowed sample without the loan
+  storage pool, ipc-slot pool, arena or participant lock; releasing it is
+  one block release. The checked 4 KiB p50 dropped from 3.2-3.5 to
+  2.6-3.3 us and 64 KiB from 12.5 to 11.9-12.1 us.
 - Lean ring topics (payloads above the 1 MiB direct cutoff) now use a
   two-block pool instead of the QoS depth-derived 16 blocks. The 1 MiB
   p50 dropped from 235-247 us to ~170 us because the pool stays
@@ -1794,8 +1806,9 @@ Seven changes were made while collecting this table:
   field the parser never read.
 
 64 B is at parity with iceoryx2 within host noise (the p50 ranges overlap;
-iox2 fluctuated between 1.45 and 2.16 us across the session), 4 KiB is
-5-20% faster, and the multi-MiB sizes are 2.4-2.5x faster. The remaining
-64 KiB (~2-5%) and 1 MiB (~4-6%) gap is bandwidth-bound copy time plus the
-DDS participant layer (envelope, sequence/timestamp bookkeeping, loan
-construction and release) rather than the shared-memory handoff.
+iox2 fluctuated between 1.44 and 2.20 us across the session), 4 KiB is
+1.1-1.3x faster, and the multi-MiB sizes are faster to 2.5x depending on
+the host's memory bandwidth. The remaining 64 KiB (~3-5%) and 1 MiB
+(~4-8%) gap is bandwidth-bound copy time plus the DDS participant layer
+(envelope, sequence/timestamp bookkeeping) rather than the shared-memory
+handoff.

@@ -1019,6 +1019,60 @@ pub const LocalReader = struct {
         return .{ .taken = loan };
     }
 
+    /// A zero-copy sample borrowed straight from the local subscription.
+    /// The payload stays valid until `release`; no loan storage, arena,
+    /// ipc-slot pool or participant lock is involved. Available only to a
+    /// single-threaded participant (no reactor) with an empty reader queue;
+    /// callers that get null should fall back to `takeLoan` so queued
+    /// samples keep their order.
+    pub const BorrowedSample = struct {
+        received: ipc.shm.topic.Received,
+        payload: []const u8,
+        sn: types.SequenceNumber,
+        writer_guid: types.Guid,
+        timestamp: types.Timestamp,
+        related_identity: ?types.SampleIdentity = null,
+
+        pub fn release(self: *BorrowedSample) void {
+            self.received.release();
+        }
+    };
+
+    /// Take one sample without building a loan. This is the leanest
+    /// zero-copy take: claim the direct block (or pop the shared ring),
+    /// parse the envelope, and hand the payload back. The block is released
+    /// by `BorrowedSample.release`.
+    pub fn takeBorrowed(self: *LocalReader) ?BorrowedSample {
+        if (!self.isEnabled()) return null;
+        if (!self.participant.config.app_thread_data_poll) return null;
+        if (self.qos.isReliable()) return null;
+        if (self.listener != null or self.filter_context != null) return null;
+        if (self.reliable_matched.load(.monotonic) != 0) return null;
+        if (self.participant.reactorRunning()) return null;
+        // Queued samples must go through `takeLoan` first so ordering is
+        // preserved; a single-threaded participant only queues from its own
+        // application polling, so this check cannot change under us.
+        if (self.queue_nonempty.load(.acquire)) return null;
+        const bus = self.participant.local_bus orelse return null;
+        var received = switch (bus.pollLocalUnlocked(self)) {
+            .not_applicable, .empty => return null,
+            .taken => |sample| sample,
+        };
+        const env = bus.parseEnvelope(&received) orelse {
+            received.release();
+            return null;
+        };
+        self.participant.application_poll.noteTake();
+        return .{
+            .received = received,
+            .payload = received.payload[env.payload_offset..][0..env.payload_len],
+            .sn = env.header.sn,
+            .writer_guid = env.header.writer_guid,
+            .timestamp = env.header.timestamp,
+            .related_identity = env.related_identity,
+        };
+    }
+
     pub fn takeLoan(self: *LocalReader, gpa: std.mem.Allocator, max_samples: usize) !Loan {
         if (!self.isEnabled()) return error.NotEnabled;
         if (max_samples == 0) return .{ .reader = self };

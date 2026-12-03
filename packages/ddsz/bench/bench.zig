@@ -72,6 +72,8 @@ var bench_local_ipc_zc_threshold: u32 = 4096;
 /// Use `writer.loan` instead of `writeBatch` in the cross-process publisher.
 var bench_loan_publish: bool = false;
 var bench_loan_take: bool = false;
+/// Take samples with the lean borrowed-sample API instead of a loan.
+var bench_borrow: bool = false;
 /// Fill each loan payload with the benchmark pattern (serialization cost).
 var bench_serialize: bool = false;
 /// Validate payload bytes on the cross-process subscriber (zero-copy read).
@@ -1205,6 +1207,37 @@ fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
     defer gpa.free(expected);
     @memset(expected, 0xab);
     while (true) {
+        if (bench_borrow) {
+            var borrowed_opt = ping_reader.takeBorrowed();
+            if (borrowed_opt) |*borrowed| {
+                idle_spins = 0;
+                const payload = borrowed.payload;
+                const sample_len = payload.len;
+                if (!validPingPayload(payload, expected)) {
+                    borrowed.release();
+                    return error.PayloadMismatch;
+                }
+                if (bench_loan_publish) {
+                    var out = pong_writer.loan(&.{}, sample_len) catch {
+                        borrowed.release();
+                        continue;
+                    };
+                    @memcpy(out.payload, payload);
+                    // Return the ping block before publishing the reply, as in
+                    // the loan path.
+                    borrowed.release();
+                    out.publish(sample_len) catch {};
+                } else {
+                    pong_writer.write(payload) catch {};
+                    borrowed.release();
+                }
+                continue;
+            }
+            idle_spins +%= 1;
+            if ((idle_spins & 0xFF) == 0 and types.monotonicNanos() >= deadline) break;
+            std.atomic.spinLoopHint();
+            continue;
+        }
         if (bench_loan_take) {
             var loan = ping_reader.takeLoan(gpa, 1) catch {
                 idle_spins +%= 1;
@@ -1510,7 +1543,19 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
         const deadline = t0 + 2 * std.time.ns_per_s;
         var spins: u32 = 0;
         while (!got) {
-            if (bench_loan_take) {
+            if (bench_borrow) {
+                var borrowed_opt = pong_reader.takeBorrowed();
+                if (borrowed_opt) |*borrowed| {
+                    got = true;
+                    got_payload = borrowed.payload;
+                    if (!payloadEql(got_payload, payload)) {
+                        std.debug.print("MISMATCH n={d} got_len={d} want_len={d}\n", .{ n, got_payload.len, payload.len });
+                        borrowed.release();
+                        return error.PayloadMismatch;
+                    }
+                    borrowed.release();
+                }
+            } else if (bench_loan_take) {
                 var loan = pong_reader.takeLoan(gpa, 1) catch null;
                 if (loan) |*l| {
                     // Validate while the loan (and its detached arena) is
@@ -1538,7 +1583,7 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
         }
         if (!got) return error.Timeout;
         total_spins += spins;
-        if (!bench_loan_take and !payloadEql(got_payload, payload)) return error.PayloadMismatch;
+        if (!bench_loan_take and !bench_borrow and !payloadEql(got_payload, payload)) return error.PayloadMismatch;
         rtts[n] = @intCast(types.monotonicNanos() - t0);
     }
 
@@ -2137,6 +2182,9 @@ pub fn main(init: std.process.Init.Minimal) !void {
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_LOAN_TAKE")) |text| {
         bench_loan_take = !std.mem.eql(u8, text, "0");
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_BORROW")) |text| {
+        bench_borrow = !std.mem.eql(u8, text, "0");
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_SERIALIZE")) |text| {
         bench_serialize = !std.mem.eql(u8, text, "0");
