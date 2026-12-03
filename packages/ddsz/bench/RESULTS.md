@@ -1695,10 +1695,15 @@ Pinned spin-step A/B (same window, 20000 samples, CPU 10/11):
 | 4 KiB | 5.18 us | 4.35 us | 16% |
 | 64 KiB | 14.72 us | 13.50 us | 8% |
 
-After the follow-up trims (writer bus-entry cache, 1/64 UDP poll interval
-for local-only readers, recycled loan storage) the pinned spin-step lean
-numbers are 64 B 3.2-3.3 us, 4 KiB 4.0-4.1 us and 64 KiB 13.1 us. Against
-the cross-process checked iceoryx2 rows (1.75 / 3.82 / 12.53 us) ddsz lean
-is 1.84x / 1.06x / 1.05x behind at 64 B / 4 KiB / 64 KiB. The remaining gap
-is the DDS participant layer (sequence/timestamp bookkeeping, matched-reader
-snapshot, loan construction), not the IPC transport.
+Lean topics with `block_size <= 1 MiB` use the IPC single-block direct
+handoff (the block state is the queue): publish and take are one release
+store each, and the writer spins briefly if the reader still holds the
+block. Larger lean topics keep the lean ring so the writer never waits for
+a multi-MiB copy. Together with the writer bus-entry cache, the 1/64 UDP
+poll interval and recycled loan storage, the pinned spin-step lean numbers
+are 64 B 2.8-2.9 us, 4 KiB 3.7-3.8 us and 64 KiB 13.2-13.6 us. Against the
+cross-process checked iceoryx2 rows (1.75 / 3.82 / 12.53 us) ddsz lean is
+1.6-1.7x behind at 64 B, at parity at 4 KiB, and 5-9% behind at 64 KiB. The
+remaining 64 B gap is the DDS participant layer (sequence/timestamp
+bookkeeping, matched-reader snapshot, loan construction), not the IPC
+transport.

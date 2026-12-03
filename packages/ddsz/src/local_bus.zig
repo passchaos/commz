@@ -400,22 +400,35 @@ pub const Bus = struct {
         // The ring requires a power-of-two capacity; the block pool does not.
         const ring_capacity: u64 = @max(@as(u64, 2), std.math.floorPowerOfTwo(u64, block_count));
         // A lean topic is a transport buffer with one producer and one
-        // consumer: SPSC cached/compact rings, the flat free list and
-        // single-reference blocks. keep_all + drop_newest are required for
-        // the cached ring; overflow drops the newest sample, which the
-        // writer's free-block pacing keeps rare.
+        // consumer. The single direct block makes the block state the queue:
+        // publish and take are one release store each. keep_all/block/lifespan
+        // none are the direct-handoff eligibility conditions; the writer
+        // spins briefly when the reader still holds the block.
         var ipc_qos = qos;
+        var lean_block_count = block_count;
+        var lean_ring_capacity = ring_capacity;
+        // The single direct block handoff wins for latency-sized payloads;
+        // multi-MiB blocks keep the lean ring so the writer never waits for a
+        // long copy to release the one block.
+        const lean_direct = self.lean and block_size <= 1024 * 1024;
         if (self.lean) {
             ipc_qos.history = .keep_all;
-            ipc_qos.overflow = .drop_newest;
+            ipc_qos.lifespan_ns = null;
+            if (lean_direct) {
+                ipc_qos.overflow = .block;
+                lean_block_count = 1;
+                lean_ring_capacity = 2;
+            } else {
+                ipc_qos.overflow = .drop_newest;
+            }
         }
         const opened = self.registry.createOrOpen(ipc_name, .{
             .name = ipc_name,
             .block_size = block_size,
-            .block_count = block_count,
-            .ring_capacity = ring_capacity,
+            .block_count = lean_block_count,
+            .ring_capacity = lean_ring_capacity,
             .qos = ipc_qos,
-            .spsc = false,
+            .spsc = lean_direct,
             .max_subscribers = if (self.lean) 1 else 8,
             .subscriber_overflow = if (self.lean) .drop_newest else .drop_oldest,
             // The bus keeps its own counters; skip per-loan statistics atomics.
@@ -536,7 +549,21 @@ pub const Bus = struct {
     pub fn beginLoan(self: *Bus, writer: *LocalWriter, inline_qos: []const u8, max_payload: usize) ?Loan {
         const target = self.entryFor(writer) orelse return null;
         var publisher = target.topic.publisher();
-        var sample = publisher.loan() catch return null;
+        var sample = publisher.loan() catch blk: {
+            if (!target.topic.direct) return null;
+            // The single direct block is still held by the reader. Block
+            // briefly (transport-level block policy) instead of falling back
+            // to the heap/UDP path.
+            const deadline = types.monotonicNanos() + 200_000;
+            var spins: u32 = 0;
+            while (true) {
+                spins +%= 1;
+                if ((spins & 0x3FF) == 0 and types.monotonicNanos() >= deadline) return null;
+                std.atomic.spinLoopHint();
+                const retry = publisher.loan() catch continue;
+                break :blk retry;
+            }
+        };
         const available = sample.capacity() -| header_len -| inline_qos.len;
         const want = if (max_payload == 0) available else max_payload;
         if (header_len + inline_qos.len + want > sample.capacity()) {
