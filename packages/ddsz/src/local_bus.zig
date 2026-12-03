@@ -20,7 +20,9 @@ const magic: u32 = 0x43445A31; // "CDZ1"
 /// Batch envelope: one IPC sample carries several consecutive DDS samples.
 const magic_batch: u32 = 0x43445A32; // "CDZ2"
 const version: u16 = 1;
-const header_len: usize = 56;
+/// Envelope header size. Rounded to a cache line so the user payload after it
+/// stays 64-byte aligned in every block; the trailing bytes are padding.
+const header_len: usize = 64;
 const batch_header_len: usize = 64;
 
 /// Result of an application-thread drain of one reader subscription.
@@ -389,7 +391,13 @@ pub const Bus = struct {
         // Prefer the writer's advertised type size. Dynamic/raw writers leave
         // it at zero, so fall back to the participant's payload budget.
         const payload_hint: u64 = if (max_payload != 0) max_payload else self.default_max_payload;
-        const block_size: u64 = @max(@as(u64, 4096), payload_hint + header_len + 256);
+        // A cache-line stride keeps every block's payload 64-byte aligned,
+        // which the multi-KiB copies on the large-payload ring depend on.
+        const block_size: u64 = std.mem.alignForward(
+            u64,
+            @max(@as(u64, 4096), payload_hint + header_len + 256),
+            ipc.abi.cache_line_bytes,
+        );
         // The IPC ring is a transport buffer, not the DDS history; a deep QoS
         // depth must not turn into a huge mapping.
         const depth: u64 = @min(@max(@as(u64, qos.depth), 8), 1024);
@@ -421,9 +429,9 @@ pub const Bus = struct {
             } else {
                 ipc_qos.overflow = .drop_newest;
                 // The lean ring is a latency transport, not a history buffer:
-                // a three-block pool keeps multi-MiB samples cache-resident
+                // a two-block pool keeps multi-MiB samples cache-resident
                 // and stops a 100 MiB topic from reserving gigabytes.
-                lean_block_count = @min(lean_block_count, 3);
+                lean_block_count = @min(lean_block_count, 2);
                 lean_ring_capacity = std.math.floorPowerOfTwo(u64, lean_block_count);
             }
         }
@@ -436,6 +444,9 @@ pub const Bus = struct {
             .spsc = lean_direct,
             .max_subscribers = if (self.lean) 1 else 8,
             .subscriber_overflow = if (self.lean) .drop_newest else .drop_oldest,
+            // Align the payload area to a cache line; the DDS envelope header
+            // is a full line, so user payloads start line-aligned.
+            .payload_alignment = ipc.abi.cache_line_bytes,
             // The bus keeps its own counters; skip per-loan statistics atomics.
             .track_stats = false,
         }) catch return error.LocalIpcUnavailable;
@@ -1024,7 +1035,9 @@ fn writeHeader(
     writeU32(buffer, 36, timestamp.fraction);
     writeU32(buffer, 40, @intCast(inline_len));
     writeU32(buffer, 44, @intCast(payload_len));
-    writeU32(buffer, 48, @intCast(std.os.linux.getpid()));
+    // Reserved. This used to carry the writer pid, which cost a getpid
+    // syscall on every publish and was never read.
+    writeU32(buffer, 48, 0);
     writeU32(buffer, 52, 0);
 }
 

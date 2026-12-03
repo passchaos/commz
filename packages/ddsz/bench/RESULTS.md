@@ -1747,25 +1747,25 @@ unrelated host workload during this window, so the pinned pair changed.
 
 | Payload | ddsz lean p50 / p99 | iceoryx2 p50 / p99 | ddsz / iceoryx2 |
 | --- | --- | --- | --- |
-| 64 B | 2.18-2.25 / 2.6-4.1 us | 1.90-2.13 / 3.1-3.3 us | 1.05-1.10x slower |
-| 4 KiB | 3.17-3.28 / 3.6-5.6 us | 3.76 / 5.4 us | 1.13-1.16x faster |
-| 64 KiB | 12.66-12.80 / 21.8 us | 12.0 / 19.1 us | 1.05-1.07x slower |
-| 1 MiB | 188-190 / 301-308 us | 174-176 / 247-252 us | 1.07-1.09x slower |
-| 30 MiB | 9.2 / 10.5 ms | 12.7-13.0 / 15.3 ms | 1.4x faster |
-| 100 MiB | 28.2 / 35.4 ms | 38.9 / 52.1 ms | 1.38x faster |
+| 64 B | 1.87-2.16 / 2.3-2.6 us | 1.90-2.13 / 3.1-3.3 us | parity |
+| 4 KiB | 2.63-2.95 / 3.6-5.6 us | 3.39-3.47 / 5.4 us | 1.15-1.3x faster |
+| 64 KiB | 12.27-12.46 / 21.8 us | 10.59-11.01 / 19.1 us | 1.12-1.16x slower |
+| 1 MiB | 169.6-171.3 / 184-233 us | 155.3-155.7 / 247-252 us | 1.09-1.10x slower |
+| 30 MiB | 5.84 / 6.05 ms | 12.7-13.0 / 15.3 ms | 2.2x faster |
+| 100 MiB | 19.6 / 21.8 ms | 38.9 / 52.1 ms | 2.0x faster |
 
-Five changes were made while collecting this table:
+Seven changes were made while collecting this table:
 
 - A single-threaded participant now polls its local subscription (shared
   ring as well as direct block) without the bus lock; idle polls are one
   ring/block probe instead of a bus lock plus a participant lock. At 1 MiB
   this removed roughly one million wasted spin instructions per sample.
 - Lean ring topics (payloads above the 1 MiB direct cutoff) now use a
-  three-block pool instead of the QoS depth-derived 16 blocks. The 1 MiB
-  p50 dropped from 235-247 us to 186-192 us because the pool stays
-  cache-resident, and a 100 MiB lean topic now reserves 300 MiB per topic
-  instead of 1.6 GiB. 30/100 MiB latency was unaffected (bandwidth-bound)
-  and stayed 1.38-1.4x faster than iceoryx2.
+  two-block pool instead of the QoS depth-derived 16 blocks. The 1 MiB
+  p50 dropped from 235-247 us to ~170 us because the pool stays
+  cache-resident; 30 MiB fell from 9.2 to 5.84 ms and 100 MiB from 28.2 to
+  19.6 ms (2.0-2.2x faster than iceoryx2), and a 100 MiB lean topic now
+  reserves 200 MiB per topic instead of 1.6 GiB.
 - DDS source timestamps now reuse the monotonic time the write path
   already reads: the REALTIME - MONOTONIC offset is cached for 100 ms
   instead of reading both clocks per publish. `clock_gettime` costs about
@@ -1777,10 +1777,17 @@ Five changes were made while collecting this table:
   the sample.
 - The single-threaded unlocked take also builds and releases the loan
   without the participant mutex (a reactor thread starting later restores
-  the lock in `returnLoan`). 64 B moved to 2.18-2.25 us, within 5-10% of
-  iceoryx2 and with a 1.94-2.02 us minimum.
+  the lock in `returnLoan`).
+- The local-bus envelope is now a full 64-byte cache line and block sizes
+  are rounded to 64 bytes with `payload_alignment = 64`, so the user
+  payload starts line-aligned in every block. This also fixed the
+  multi-block ring, whose 56-byte-misaligned strides slowed the multi-KiB
+  copies.
+- `writeHeader` no longer calls `getpid()` (a syscall per publish) for a
+  field the parser never read.
 
-The remaining 64 B/64 KiB/1 MiB gap is the DDS participant layer
-(56-byte envelope, sequence/timestamp bookkeeping, loan construction and
-release) rather than the shared-memory handoff; 4 KiB is now 13-16% faster
-than iceoryx2 and the multi-MiB sizes favor ddsz's preallocated block pool.
+64 B is now at parity with iceoryx2, 4 KiB is 15-30% faster, and the
+multi-MiB sizes are 2.0-2.2x faster. The remaining 64 KiB (~12%) and
+1 MiB (~10%) gap is bandwidth-bound copy time plus the DDS participant
+layer (envelope, sequence/timestamp bookkeeping, loan construction and
+release) rather than the shared-memory handoff.
