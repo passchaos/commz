@@ -1858,3 +1858,28 @@ per-publish fine clock); with the opt-in coarse-timestamp mode it is
 2.5x faster when the host's memory bandwidth is available. The remaining
 1 MiB spread is page-placement luck in the harness buffers: both stacks
 measure the same ~50 us cold-payload validate and ~37-40 us copy.
+
+### Re-verification against CycloneDDS+iceoryx (2026-12-04)
+
+Checked ping-pong, two processes, separate CPU pins, current ddsz path
+(lean direct topic + `takeBorrowed` + coarse timestamps). RouDi was
+started for the CycloneDDS+iceoryx adapter; both stacks validate every
+delivered payload (`wrong=0` on both sides).
+
+| Payload | ddsz p50 / p99 | CycloneDDS+iceoryx p50 / p99 | ddsz / CycloneDDS |
+| --- | --- | --- | --- |
+| 4 KiB | 2.44 / 2.89 us | 21.17 / 412.5 us | 8.7x / 143x |
+| 64 KiB | 10.61 / 11.32 us | 52.57 / 882.1 us | 5.0x / 78x |
+
+FastDDS 3.6.2 (default SHM, data sharing off) measured 12.0 / 20.0 ms
+p50/p99 at 4 KiB in this window; the values look like a ~10 ms poll
+cadence in the adapter (its earlier run measured 53.3 us), so it is at
+least 21x and currently ~4900x slower than ddsz at 4 KiB.
+
+Commands:
+`CYCLONEDDS_URI=file:///tmp/cyclone-iceoryx.xml cyclone-protocol pong|ping
+<domain> <count> <payload> 0 1 60` and the same shape with
+`fastdds-shm-protocol`; the ddsz rows use
+`DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_LEAN=1 DDSZ_BENCH_LOAN=1
+DDSZ_BENCH_BORROW=1 DDSZ_BENCH_SPIN_STEP=1 DDSZ_BENCH_COARSE_TS=1
+ddsz-bench pong|ping`.
