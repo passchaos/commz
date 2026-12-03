@@ -19,6 +19,14 @@ const LocalWriter = writer_mod.LocalWriter;
 const magic: u32 = 0x43445A31; // "CDZ1"
 /// Batch envelope: one IPC sample carries several consecutive DDS samples.
 const magic_batch: u32 = 0x43445A32; // "CDZ2"
+/// Lean direct-topic envelope: the sample metadata lives in the block
+/// header's scratch fields (32-byte metadata + the unused `next_free` word),
+/// so a take touches only the header line and the payload line.
+const magic_lean: u32 = 0x43445A33; // "CDZ3"
+/// Stamped into the same scratch fields for direct-topic samples that keep
+/// the payload-area envelope (inline QoS or batches), so a stale lean marker
+/// is never misread as the current sample's layout.
+const magic_legacy: u32 = 0x43445A34; // "CDZ4"
 const version: u16 = 1;
 /// Envelope header size. Rounded to a cache line so the user payload after it
 /// stays 64-byte aligned in every block; the trailing bytes are padding.
@@ -524,6 +532,7 @@ pub const Bus = struct {
             publisher.cancel(&loan);
             return false;
         };
+        if (target.topic.direct) stampLegacyLayout(loan.block);
         _ = publisher.publish(&loan) catch {
             publisher.cancel(&loan);
             return false;
@@ -583,9 +592,14 @@ pub const Bus = struct {
                 break :blk retry;
             }
         };
-        const available = sample.capacity() -| header_len -| inline_qos.len;
+        // Direct topics with no inline QoS use the lean header-in-block
+        // envelope: the payload starts at the payload area, so the reader
+        // only touches the block header line and the payload line.
+        const lean = target.topic.direct and inline_qos.len == 0;
+        const prefix: usize = if (lean) 0 else header_len + inline_qos.len;
+        const available = sample.capacity() -| prefix;
         const want = if (max_payload == 0) available else max_payload;
-        if (header_len + inline_qos.len + want > sample.capacity()) {
+        if (prefix + want > sample.capacity()) {
             publisher.cancel(&sample);
             return null;
         }
@@ -596,7 +610,7 @@ pub const Bus = struct {
             .sample = sample,
             .entry = target,
             .inline_qos = inline_copy,
-            .payload = sample.payload[header_len + inline_qos.len ..][0..want],
+            .payload = sample.payload[prefix..][0..want],
         };
     }
 
@@ -612,10 +626,18 @@ pub const Bus = struct {
         timestamp: types.Timestamp,
     ) bool {
         if (payload_len > loan.payload.len) return false;
-        writeHeader(loan.sample.payload[0..header_len], writer.guid, sn, timestamp, loan.inline_qos.len, payload_len);
-        const total = header_len + loan.inline_qos.len + payload_len;
-        loan.sample.setLength(total) catch return false;
-        _ = loan.publisher.publish(&loan.sample) catch return false;
+        if (loan.entry.topic.direct and loan.inline_qos.len == 0) {
+            const block = loan.sample.block orelse return false;
+            writeLeanHeader(block, writer.guid, sn, timestamp);
+            loan.sample.setLength(payload_len) catch return false;
+            _ = loan.publisher.publish(&loan.sample) catch return false;
+        } else {
+            writeHeader(loan.sample.payload[0..header_len], writer.guid, sn, timestamp, loan.inline_qos.len, payload_len);
+            const total = header_len + loan.inline_qos.len + payload_len;
+            loan.sample.setLength(total) catch return false;
+            if (loan.entry.topic.direct) stampLegacyLayout(loan.sample.block);
+            _ = loan.publisher.publish(&loan.sample) catch return false;
+        }
         self.published += 1;
         self.loans_published += 1;
         self.notifyEntryReaders(loan.entry);
@@ -684,6 +706,7 @@ pub const Bus = struct {
             publisher.cancel(&loan);
             return false;
         };
+        if (target.topic.direct) stampLegacyLayout(loan.block);
         _ = publisher.publish(&loan) catch {
             publisher.cancel(&loan);
             return false;
@@ -830,16 +853,23 @@ pub const Bus = struct {
             // rejected before reaching the reader.
             var transferred = false;
             defer if (!transferred) sample.release();
-            if (sample.payload.len < 4) continue;
-            if (readU32(sample.payload, 0) == magic_batch) {
-                const batch = readBatchHeader(sample.payload) orelse continue;
-                const result = self.deliverBatchLocked(slot.reader, sample.payload, batch, &sample);
-                if (result.original_moved) transferred = true;
-                if (result.delivered) {
-                    delivered = true;
-                    recordAck(acks, ack_count, slot.reader, batch.writer_guid);
+            // A lean direct sample carries its envelope in the block header,
+            // so its payload is user data and must not be scanned for the
+            // batch magic.
+            const lean = sample.topic.direct and sample.block != null and
+                readU32(sample.block.?.metadataConst(), 0) == magic_lean;
+            if (!lean) {
+                if (sample.payload.len < 4) continue;
+                if (readU32(sample.payload, 0) == magic_batch) {
+                    const batch = readBatchHeader(sample.payload) orelse continue;
+                    const result = self.deliverBatchLocked(slot.reader, sample.payload, batch, &sample);
+                    if (result.original_moved) transferred = true;
+                    if (result.delivered) {
+                        delivered = true;
+                        recordAck(acks, ack_count, slot.reader, batch.writer_guid);
+                    }
+                    continue;
                 }
-                continue;
             }
             const parsed = parseEnvelopeImpl(&sample) orelse continue;
             const header = parsed.header;
@@ -1058,6 +1088,53 @@ fn readHeader(buffer: []const u8) ?Header {
     };
 }
 
+/// Lean direct-topic envelope, stored in the block header scratch fields:
+/// `metadata[0..32]` carries magic/version/guid/sn and `next_free` carries
+/// the source timestamp. Direct blocks never use the free-list link or the
+/// refcount, so both are free for the transport layer.
+fn writeLeanHeader(block: *ipc.abi.BlockHeader, writer_guid: types.Guid, sn: types.SequenceNumber, timestamp: types.Timestamp) void {
+    const meta = block.metadata();
+    writeU32(meta, 0, magic_lean);
+    writeU16(meta, 4, version);
+    writeU16(meta, 6, 0);
+    const guid = writer_guid.toBytes();
+    @memcpy(meta[8..24], &guid);
+    writeI32(meta, 24, sn.high);
+    writeU32(meta, 28, sn.low);
+    const ts_bits: u64 = (@as(u64, @as(u32, @bitCast(timestamp.seconds))) << 32) | @as(u64, timestamp.fraction);
+    block.next_free.store(ts_bits, .monotonic);
+}
+
+const LeanHeader = struct {
+    writer_guid: types.Guid,
+    sn: types.SequenceNumber,
+    timestamp: types.Timestamp,
+};
+
+fn readLeanHeader(block: *const ipc.abi.BlockHeader) ?LeanHeader {
+    const meta = block.metadataConst();
+    if (readU32(meta, 0) != magic_lean) return null;
+    if (readU16(meta, 4) != version) return null;
+    var guid_bytes: [16]u8 = undefined;
+    @memcpy(&guid_bytes, meta[8..24]);
+    const ts_bits = block.next_free.load(.monotonic);
+    return .{
+        .writer_guid = types.Guid.fromBytes(guid_bytes),
+        .sn = .{ .high = readI32(meta, 24), .low = readU32(meta, 28) },
+        .timestamp = .{
+            .seconds = @bitCast(@as(u32, @truncate(ts_bits >> 32))),
+            .fraction = @truncate(ts_bits),
+        },
+    };
+}
+
+/// Mark a direct-topic sample as using the payload-area envelope so a stale
+/// lean marker in the header scratch is not mistaken for this sample's
+/// layout.
+fn stampLegacyLayout(block: ?*ipc.abi.BlockHeader) void {
+    if (block) |b| writeU32(b.metadata(), 0, magic_legacy);
+}
+
 /// One parsed local-bus user-data envelope.
 pub const ParsedEnvelope = struct {
     payload_offset: usize,
@@ -1069,6 +1146,28 @@ pub const ParsedEnvelope = struct {
 /// Parse a single-sample envelope. Returns null for batch envelopes and
 /// malformed samples so the caller keeps them on the queue path.
 fn parseEnvelopeImpl(sample: *const ipc.shm.topic.Received) ?ParsedEnvelope {
+    // Direct topics may carry the lean envelope in the block header; the
+    // payload then starts at the payload area and the take has already
+    // fetched the header line for the state/length.
+    if (sample.topic.direct) {
+        if (sample.block) |block| {
+            if (readU32(block.metadataConst(), 0) == magic_lean) {
+                const header = readLeanHeader(block) orelse return null;
+                return .{
+                    .payload_offset = 0,
+                    .payload_len = sample.payload.len,
+                    .header = .{
+                        .writer_guid = header.writer_guid,
+                        .sn = header.sn,
+                        .timestamp = header.timestamp,
+                        .inline_qos_len = 0,
+                        .payload_len = @intCast(sample.payload.len),
+                    },
+                    .related_identity = null,
+                };
+            }
+        }
+    }
     if (sample.payload.len < header_len) return null;
     if (readU32(sample.payload, 0) == magic_batch) return null;
     const header = readHeader(sample.payload[0..header_len]) orelse return null;

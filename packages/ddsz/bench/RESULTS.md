@@ -1761,10 +1761,10 @@ ping-pong; the 1 MiB phase profile shows the received payload fetch
 
 | Payload | ddsz lean p50 | iceoryx2 p50 | ddsz / iceoryx2 |
 | --- | --- | --- | --- |
-| 64 B | 1.86-1.94 us | 1.69-2.23 us | parity (ranges overlap) |
-| 4 KiB | 2.61-2.92 us | 3.67-3.96 us | 1.25-1.5x faster |
-| 64 KiB | 11.91-12.37 us | 11.51-12.16 us | parity (ranges overlap) |
-| 1 MiB | 178-198 us (median 182) | 175-186 us (median 179) | parity (ranges overlap, ~2%) |
+| 64 B | 1.64-1.85 us (median 1.73) | 1.52-2.14 us (median 1.74) | parity/slightly ahead |
+| 4 KiB | 2.48-2.53 us | 3.14-3.61 us | 1.24-1.45x faster |
+| 64 KiB | 10.69-11.00 us | 11.25-11.35 us | 1.02-1.05x faster |
+| 1 MiB | 158-182 us (median 178.5) | 156-180 us (median 175.5) | parity (~1.7%) |
 | 30 MiB | 5.84-15.0 ms | 13.2-14.6 ms | 1.0-2.5x faster |
 | 100 MiB | 19.6-47.6 ms | 42.1-44.7 ms | 1.0-2.4x faster |
 
@@ -1776,7 +1776,7 @@ copies dominate there; ddsz's two-block pool extracts more bandwidth when
 the memory subsystem is free but cannot beat the shared floor when it is
 saturated.
 
-Nine changes were made while collecting this table:
+Ten changes were made while collecting this table:
 
 - A single-threaded participant now polls its local subscription (shared
   ring as well as direct block) without the bus lock; idle polls are one
@@ -1815,13 +1815,20 @@ Nine changes were made while collecting this table:
   payload starts line-aligned in every block. This also fixed the
   multi-block ring, whose 56-byte-misaligned strides slowed the multi-KiB
   copies.
+- The lean direct-topic envelope now lives in the block header's scratch
+  fields (the 32-byte metadata plus the unused `next_free` word), so the
+  payload starts at the payload area and a take touches only the header
+  line and the payload line. 64 B moved from 1.86-1.94 to 1.64-1.85 us
+  and 64 KiB from 11.9-12.4 to 10.7-11.0 us. Direct-topic samples that
+  keep the payload-area envelope (inline QoS, batches) stamp a legacy
+  marker so a stale lean header is never misread.
 - `writeHeader` no longer calls `getpid()` (a syscall per publish) for a
   field the parser never read.
 
-64 B, 64 KiB and 1 MiB are at parity with iceoryx2 (the p50 ranges
-overlap; iox2's 64 B p50 fluctuated between 1.44 and 2.23 us across the
-session, and the 1 MiB medians differ by ~2%), 4 KiB is 1.25-1.5x faster,
-and the multi-MiB sizes are up to 2.5x faster when the host's memory
-bandwidth is available. The 1 MiB phase profile measures the same ~55 us
-remote-payload fetch and ~42 us copy on both stacks, so what remains at
-that size is the memory subsystem, not the middleware.
+64 B is parity/slightly ahead of iceoryx2 (medians 1.73 vs 1.74 us; iox2's
+p50 fluctuated between 1.52 and 2.14 us across the session), 4 KiB is
+1.24-1.45x faster, 64 KiB is 1.02-1.05x faster, 1 MiB is parity within
+noise (~1.7%), and the multi-MiB sizes are up to 2.5x faster when the
+host's memory bandwidth is available. The 1 MiB phase profile measures
+the same ~55 us remote-payload fetch and ~42 us copy on both stacks, so
+what remains at that size is the memory subsystem, not the middleware.
