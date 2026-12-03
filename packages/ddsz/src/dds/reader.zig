@@ -119,6 +119,9 @@ pub const LocalReader = struct {
     /// index falls back to the topic-name lookup.
     bus_slot_entry: ?*anyopaque = null,
     bus_slot_index: u32 = 0,
+    /// Recycled one-sample loan storage. Bit i set means entry i is in use.
+    loan_storage: [8]LoanStorage = undefined,
+    loan_storage_used: std.atomic.Value(u8) = std.atomic.Value(u8).init(0),
     /// A waiter is busy-spinning on `queue_nonempty`; the enqueue path can
     /// skip the eventfd wakeup because the spin notices the hint directly.
     /// Counted so a blocked waiter still gets its wakeup.
@@ -901,31 +904,46 @@ pub const LocalReader = struct {
         var received = popped.?;
         const env = envelope.?;
 
-        const samples = gpa.alloc(LoanedSample, 1) catch {
-            received.release();
-            self.participant.mutex.unlock();
-            bus.endDirect();
-            return .empty;
-        };
-        var loan = Loan{ .reader = self, .samples = samples };
+        var storage: ?*LoanStorage = null;
+        var samples: []LoanedSample = undefined;
+        var held: []?*ipc.shm.topic.Received = undefined;
+        if (self.acquireLoanStorage()) |st| {
+            storage = st;
+            st.ipc[0] = null;
+            samples = st.samples[0..1];
+            held = st.ipc[0..1];
+        } else {
+            samples = gpa.alloc(LoanedSample, 1) catch {
+                received.release();
+                self.participant.mutex.unlock();
+                bus.endDirect();
+                return .empty;
+            };
+            held = gpa.alloc(?*ipc.shm.topic.Received, 1) catch {
+                gpa.free(samples);
+                received.release();
+                self.participant.mutex.unlock();
+                bus.endDirect();
+                return .empty;
+            };
+        }
+        var loan = Loan{ .reader = self, .samples = samples, .storage = storage };
         // The direct path already owns the block, so keep it even for small
         // payloads: the loan is zero-copy at every size and the block is
         // released when the loan returns.
         const slot = self.acquireIpcSampleLocked() orelse {
-            gpa.free(samples);
+            if (storage) |st| {
+                self.releaseLoanStorage(st);
+            } else {
+                gpa.free(samples);
+                gpa.free(held);
+            }
             received.release();
             self.participant.mutex.unlock();
             bus.endDirect();
             return .empty;
         };
         slot.* = received;
-        const held = gpa.alloc(?*ipc.shm.topic.Received, 1) catch {
-            self.releaseIpcSampleLocked(slot);
-            gpa.free(samples);
-            self.participant.mutex.unlock();
-            bus.endDirect();
-            return .empty;
-        };
         held[0] = slot;
         loan.ipc_held = held;
         const payload = received.payload[env.payload_offset..][0..env.payload_len];
@@ -989,8 +1007,19 @@ pub const LocalReader = struct {
 
         const available = self.queue.items.len - self.queue_head;
         const count = @min(available, max_samples);
-        const samples = try gpa.alloc(LoanedSample, count);
-        errdefer gpa.free(samples);
+        // One-sample loans reuse per-reader storage instead of allocating two
+        // small arrays per take.
+        var storage: ?*LoanStorage = null;
+        var samples: []LoanedSample = undefined;
+        if (count == 1) storage = self.acquireLoanStorage();
+        errdefer if (storage) |st| self.releaseLoanStorage(st);
+        if (storage) |st| {
+            st.ipc[0] = null;
+            samples = st.samples[0..1];
+        } else {
+            samples = try gpa.alloc(LoanedSample, count);
+        }
+        errdefer if (storage == null) gpa.free(samples);
 
         // The loan owns a private arena for copied payloads; the reader arena
         // stays in place for the remaining queue entries, so concurrent
@@ -1008,10 +1037,14 @@ pub const LocalReader = struct {
         // from the latency path.
         var ipc_held: []?*ipc.shm.topic.Received = &.{};
         if (needs_ipc) {
-            ipc_held = try gpa.alloc(?*ipc.shm.topic.Received, count);
-            @memset(ipc_held, null);
+            if (storage) |st| {
+                ipc_held = st.ipc[0..1];
+            } else {
+                ipc_held = try gpa.alloc(?*ipc.shm.topic.Received, count);
+                @memset(ipc_held, null);
+            }
         }
-        errdefer if (ipc_held.len != 0) gpa.free(ipc_held);
+        errdefer if (ipc_held.len != 0 and storage == null) gpa.free(ipc_held);
 
         var i: usize = 0;
         while (i < count) : (i += 1) {
@@ -1065,7 +1098,7 @@ pub const LocalReader = struct {
             self.publishQueueStateLocked();
         }
         self.participant.application_poll.noteTake();
-        return .{ .reader = self, .samples = samples, .arena = loan_arena, .ipc_held = ipc_held };
+        return .{ .reader = self, .samples = samples, .arena = loan_arena, .ipc_held = ipc_held, .storage = storage };
     }
 
     /// Release a loan returned by `takeLoan`, including any shared-memory
@@ -1087,12 +1120,17 @@ pub const LocalReader = struct {
                 }
                 self.participant.mutex.unlock();
             }
-            gpa.free(loan.ipc_held);
+            if (loan.storage == null) gpa.free(loan.ipc_held);
         }
         loan.ipc_held = &.{};
         loan.arena.deinit(gpa);
         loan.arena = .empty;
-        if (loan.samples.len != 0) gpa.free(loan.samples);
+        if (loan.storage) |st| {
+            self.releaseLoanStorage(st);
+            loan.storage = null;
+        } else if (loan.samples.len != 0) {
+            gpa.free(loan.samples);
+        }
         loan.samples = &.{};
     }
 
@@ -2185,6 +2223,25 @@ pub const LocalReader = struct {
         return self.instance_keys.get(handle);
     }
 
+    fn acquireLoanStorage(self: *LocalReader) ?*LoanStorage {
+        var used = self.loan_storage_used.load(.acquire);
+        while (true) {
+            const free = ~used;
+            if (free == 0) return null;
+            const bit = free & (~free +% 1);
+            if (self.loan_storage_used.cmpxchgWeak(used, used | bit, .acq_rel, .acquire) == null) {
+                return &self.loan_storage[@ctz(bit)];
+            }
+            used = self.loan_storage_used.load(.acquire);
+        }
+    }
+
+    fn releaseLoanStorage(self: *LocalReader, storage: *LoanStorage) void {
+        const base = @intFromPtr(&self.loan_storage);
+        const index = (@intFromPtr(storage) - base) / @sizeOf(LoanStorage);
+        _ = self.loan_storage_used.fetchAnd(~(@as(u8, 1) << @intCast(index)), .release);
+    }
+
     pub fn deinit(self: *LocalReader, gpa: std.mem.Allocator) void {
         for (self.queue.items) |*entry| {
             if (entry.owned) |buf| gpa.free(buf);
@@ -2273,9 +2330,18 @@ pub const LoanedSample = struct {
 
 /// A batch of samples borrowed from a reader. Release it with `deinit` (or
 /// `LocalReader.returnLoan`) before dropping the reader.
+/// Recycled storage for a one-sample loan: the latency path would otherwise
+/// allocate and free two small arrays per take.
+pub const LoanStorage = struct {
+    samples: [1]LoanedSample = undefined,
+    ipc: [1]?*ipc.shm.topic.Received = undefined,
+};
+
 pub const Loan = struct {
     reader: *LocalReader,
     samples: []LoanedSample = &.{},
+    /// Recycled single-sample storage; the arrays must not be freed when set.
+    storage: ?*LoanStorage = null,
     /// Arena detached from the reader while the loan is outstanding.
     arena: std.ArrayListUnmanaged(u8) = .empty,
     /// Shared-memory block references backing zero-copy loan samples. They
