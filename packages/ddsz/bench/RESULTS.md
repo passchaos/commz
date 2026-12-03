@@ -1740,33 +1740,41 @@ single CPU pair for both builds.
 ### Same-window iceoryx2 comparison and lean ring sizing (2026-12-03)
 
 The earlier iceoryx2 rows were measured in a different window; this table
-re-measures both stacks back to back on CPU 2/3 (both processes pinned,
-checked payload copy + validation on every hop, warmup excluded: 500 samples
-for <=64 KiB, 50 for 1 MiB, 5 for 30/100 MiB). CPU 10/11 was degraded by an
-unrelated host workload during this window, so the pinned pair changed.
+re-measures both stacks back to back (checked payload copy + validation on
+every hop, warmup excluded: 500 samples for <=64 KiB, 50 for 1 MiB, 5 for
+30/100 MiB). The two processes are pinned to separate CPUs (pong on CPU 2,
+ping on CPU 3); sharing one CPU pair made both stacks, especially iceoryx2,
+swing by up to 40% between runs. CPU 10/11 was degraded by an unrelated
+host workload during this window, so CPUs 2/3 were used.
 
-Both harnesses now do the same validation work: the ddsz pong validates
-every received ping against a pattern buffer (the iceoryx2 pong does the
-same), and the payload comparison scans 64 bytes per iteration because
-Zig's `std.mem.eql` runs at about 40% of Rust's slice comparison speed on
+Both harnesses do the same validation work: the ddsz pong validates every
+received ping against a pattern buffer (the iceoryx2 pong does the same),
+and the payload comparison scans 64 bytes per iteration because Zig's
+`std.mem.eql` runs at about 40% of Rust's slice comparison speed on
 aarch64 and would otherwise be charged to the middleware. The ddsz rows
-use the borrowed-sample API (`LocalReader.takeBorrowed`), which is the
-leanest zero-copy take.
+use the borrowed-sample API (`LocalReader.takeBorrowed`), the leanest
+zero-copy take. Copy and compare implementations were cross-checked
+(compiler_rt memcpy, glibc memcpy via `dlsym`, glibc memcmp via `dlsym`,
+Rust slice compare) and make no measurable difference in the real
+ping-pong; the 1 MiB phase profile shows the received payload fetch
+(~55 us for 1 MiB of remote-dirty data) dominates both stacks equally.
 
-| Payload | ddsz lean p50 / p99 | iceoryx2 p50 / p99 | ddsz / iceoryx2 |
+| Payload | ddsz lean p50 | iceoryx2 p50 | ddsz / iceoryx2 |
 | --- | --- | --- | --- |
-| 64 B | 1.90-2.13 / 2.3-2.6 us | 1.44-2.20 / 3.1-3.3 us | parity (ranges overlap) |
-| 4 KiB | 2.61-3.32 / 3.6-5.6 us | 3.36-3.79 / 5.4 us | 1.1-1.3x faster |
-| 64 KiB | 11.86-12.12 / 21.8 us | 11.35-11.70 / 19.1 us | 1.03-1.05x slower |
-| 1 MiB | 185-191 / 184-233 us | 172-182 / 247-252 us | 1.04-1.08x slower |
-| 30 MiB | 5.84-12.9 ms | 13.2-14.5 ms | 1.0-2.5x faster |
-| 100 MiB | 19.6-41.1 ms | 42.1-47.8 ms | 1.0-2.4x faster |
+| 64 B | 1.86-1.94 us | 1.69-2.23 us | parity (ranges overlap) |
+| 4 KiB | 2.61-2.92 us | 3.67-3.96 us | 1.25-1.5x faster |
+| 64 KiB | 11.91-12.37 us | 11.51-12.16 us | parity (ranges overlap) |
+| 1 MiB | 190-194 us | 179-182 us | 1.05-1.06x slower |
+| 30 MiB | 5.84-15.0 ms | 13.2-14.6 ms | 1.0-2.5x faster |
+| 100 MiB | 19.6-47.6 ms | 42.1-44.7 ms | 1.0-2.4x faster |
 
-The 30/100 MiB ratio varies with the host's memory bandwidth: in a quiet
-window ddsz measured 5.84/19.6 ms against 14.5/47.8 ms (2.4-2.5x faster);
-after another workload halved the available bandwidth both stacks moved
-to ~13/41 ms (parity). The payload copies dominate there, and ddsz's
-two-block pool keeps them cache/TLB-friendly.
+The 30/100 MiB ratio depends on the host's memory bandwidth: in a quiet
+window ddsz measured 5.84/19.6 ms against 14.5/44.7 ms (2.4-2.5x faster);
+after another workload halved the available bandwidth ddsz moved to
+~15/47.6 ms while iceoryx2 stayed at ~14.6/44.7 ms (parity). The payload
+copies dominate there; ddsz's two-block pool extracts more bandwidth when
+the memory subsystem is free but cannot beat the shared floor when it is
+saturated.
 
 Eight changes were made while collecting this table:
 
@@ -1777,13 +1785,13 @@ Eight changes were made while collecting this table:
 - `LocalReader.takeBorrowed` returns a borrowed sample without the loan
   storage pool, ipc-slot pool, arena or participant lock; releasing it is
   one block release. The checked 4 KiB p50 dropped from 3.2-3.5 to
-  2.6-3.3 us and 64 KiB from 12.5 to 11.9-12.1 us.
+  2.6-2.9 us and 64 KiB from 12.5 to 11.9-12.4 us.
 - Lean ring topics (payloads above the 1 MiB direct cutoff) now use a
   two-block pool instead of the QoS depth-derived 16 blocks. The 1 MiB
-  p50 dropped from 235-247 us to ~170 us because the pool stays
+  p50 dropped from 235-247 us to ~170-190 us because the pool stays
   cache-resident; 30 MiB fell from 9.2 to 5.84 ms and 100 MiB from 28.2 to
-  19.6 ms, and a 100 MiB lean topic now reserves 200 MiB per topic instead
-  of 1.6 GiB.
+  19.6 ms in a quiet window, and a 100 MiB lean topic now reserves 200 MiB
+  per topic instead of 1.6 GiB.
 - DDS source timestamps now reuse the monotonic time the write path
   already reads: the REALTIME - MONOTONIC offset is cached for 100 ms
   instead of reading both clocks per publish. `clock_gettime` costs about
@@ -1805,10 +1813,10 @@ Eight changes were made while collecting this table:
 - `writeHeader` no longer calls `getpid()` (a syscall per publish) for a
   field the parser never read.
 
-64 B is at parity with iceoryx2 within host noise (the p50 ranges overlap;
-iox2 fluctuated between 1.44 and 2.20 us across the session), 4 KiB is
-1.1-1.3x faster, and the multi-MiB sizes are faster to 2.5x depending on
-the host's memory bandwidth. The remaining 64 KiB (~3-5%) and 1 MiB
-(~4-8%) gap is bandwidth-bound copy time plus the DDS participant layer
-(envelope, sequence/timestamp bookkeeping) rather than the shared-memory
-handoff.
+64 B and 64 KiB are at parity with iceoryx2 (the p50 ranges overlap;
+iox2's 64 B p50 fluctuated between 1.44 and 2.23 us across the session),
+4 KiB is 1.25-1.5x faster, and the multi-MiB sizes are up to 2.5x faster
+when the host's memory bandwidth is available. The remaining 1 MiB gap
+(~5%) is bandwidth-bound: the phase profile measures the same ~55 us
+remote-payload fetch and ~42 us copy on both stacks, and neither the copy
+nor the compare implementation changes it.
