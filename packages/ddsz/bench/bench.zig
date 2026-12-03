@@ -93,8 +93,9 @@ var bench_ping_size: usize = 12;
 /// Cross-process ping/pong samples excluded from the percentiles (warmup).
 var bench_warmup: usize = 0;
 var bench_local_ipc_lean: bool = false;
-/// Use the coarse monotonic clock for source timestamps (low-latency mode).
-var bench_coarse_ts: bool = false;
+/// Source-timestamp clock mode: auto (lean local-only writers use the
+/// coarse clock), coarse (force), or exact (force fine).
+var bench_ts_mode: enum { auto, coarse, exact } = .auto;
 
 fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
     config.local_ipc = bench_local_ipc;
@@ -109,7 +110,11 @@ fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
     config.local_ipc_max_payload = bench_local_ipc_max_payload;
     config.local_ipc_zero_copy_threshold = bench_local_ipc_zc_threshold;
     config.local_ipc_lean = bench_local_ipc_lean;
-    config.coarse_source_timestamps = bench_coarse_ts;
+    config.coarse_source_timestamps = switch (bench_ts_mode) {
+        .auto => null,
+        .coarse => true,
+        .exact => false,
+    };
 }
 
 fn printMode() void {
@@ -2213,7 +2218,10 @@ pub fn main(init: std.process.Init.Minimal) !void {
         bench_local_ipc_lean = !std.mem.eql(u8, text, "0");
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_COARSE_TS")) |text| {
-        bench_coarse_ts = !std.mem.eql(u8, text, "0");
+        bench_ts_mode = if (std.mem.eql(u8, text, "0")) .auto else .coarse;
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_EXACT_TS")) |text| {
+        bench_ts_mode = if (std.mem.eql(u8, text, "0")) .auto else .exact;
     }
     if (dlsym(null, "memcmp")) |ptr| libc_memcmp = @ptrCast(@alignCast(ptr));
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_WARMUP")) |text| {

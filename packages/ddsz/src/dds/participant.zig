@@ -318,9 +318,11 @@ pub const Config = struct {
     /// Read the coarse monotonic clock for the per-sample write time and
     /// source timestamp. `clock_gettime(MONOTONIC)` costs 65-70 ns on hosts
     /// without a fast vDSO; the coarse clock costs ~9 ns but quantizes
-    /// timestamps to the kernel tick (milliseconds). Off by default so
-    /// source timestamps stay exact.
-    coarse_source_timestamps: bool = false,
+    /// timestamps to the kernel tick (typically 1-4 ms). `null` (the default)
+    /// means "auto": lean participants use the coarse clock for best-effort
+    /// volatile writers with no remote matched reader, where the timestamp
+    /// only ever reaches local readers. Set `true`/`false` to force a mode.
+    coarse_source_timestamps: ?bool = null,
     /// DDSI domain tag. Participants only discover each other when their tags
     /// are identical; the empty tag only matches other untagged participants.
     /// The slice must outlive the participant.
@@ -9206,6 +9208,20 @@ pub const Participant = struct {
         return self.writeUserInline(writer, &.{}, qos_buf.items, false, key_hash, null);
     }
 
+    /// Whether this write should read the coarse monotonic clock. The
+    /// explicit participant option wins; otherwise lean participants use the
+    /// coarse clock only for best-effort volatile writers with no remote
+    /// matched reader, so the timestamp never reaches a remote subscriber.
+    /// The participant mutex must be held (or the participant must be
+    /// single-threaded).
+    fn useCoarseTimestampLocked(self: *Participant, writer: *LocalWriter) bool {
+        if (self.config.coarse_source_timestamps) |forced| return forced;
+        return self.config.local_ipc_lean and
+            writer.remote_matched == 0 and
+            !writer.qos.isReliable() and
+            writer.qos.durability.kind == .volatile_;
+    }
+
     /// Source timestamp for a write whose monotonic time is already known.
     /// The REALTIME clock is read only when the cached offset is older than
     /// 100 ms, so the hot publish path pays one clock read instead of two.
@@ -9255,7 +9271,7 @@ pub const Participant = struct {
         self.mutex.lock();
         sn = types.SequenceNumber.fromI64(writer.next_sn);
         writer.next_sn += 1;
-        const write_now = if (self.config.coarse_source_timestamps) types.monotonicCoarseNanos() else types.monotonicNanos();
+        const write_now = if (self.useCoarseTimestampLocked(writer)) types.monotonicCoarseNanos() else types.monotonicNanos();
         writer.last_write_ns = write_now;
         self.last_user_write_ns = write_now;
         writer.last_liveliness_assert_ns = write_now;
@@ -9945,7 +9961,7 @@ pub const Participant = struct {
             if (writer.publisher_ref) |publisher| {
                 if (publisher.group_set_first) |group_set| ecs_tags.group_set = group_set;
             }
-            const write_now = if (self.config.coarse_source_timestamps) types.monotonicCoarseNanos() else types.monotonicNanos();
+            const write_now = if (self.useCoarseTimestampLocked(writer)) types.monotonicCoarseNanos() else types.monotonicNanos();
             timestamp = writer.source_timestamp_override orelse self.sourceTimestampLocked(write_now);
             writer.last_write_ns = write_now;
             self.last_user_write_ns = write_now;
@@ -10106,7 +10122,7 @@ pub const Participant = struct {
             if (locked) self.mutex.lock();
             sn = types.SequenceNumber.fromI64(writer.next_sn);
             writer.next_sn += 1;
-            write_now = if (self.config.coarse_source_timestamps) types.monotonicCoarseNanos() else types.monotonicNanos();
+            write_now = if (self.useCoarseTimestampLocked(writer)) types.monotonicCoarseNanos() else types.monotonicNanos();
             writer.last_write_ns = write_now;
             self.last_user_write_ns = write_now;
             writer.last_liveliness_assert_ns = write_now;
@@ -10203,7 +10219,7 @@ pub const Participant = struct {
         self.mutex.lock();
         sn = types.SequenceNumber.fromI64(writer.next_sn);
         writer.next_sn += 1;
-        const write_now = if (self.config.coarse_source_timestamps) types.monotonicCoarseNanos() else types.monotonicNanos();
+        const write_now = if (self.useCoarseTimestampLocked(writer)) types.monotonicCoarseNanos() else types.monotonicNanos();
         writer.last_write_ns = write_now;
         self.last_user_write_ns = write_now;
         writer.last_liveliness_assert_ns = write_now;
@@ -10313,7 +10329,7 @@ pub const Participant = struct {
         self.mutex.lock();
         first_sn = writer.next_sn;
         writer.next_sn += @intCast(payloads.len);
-        const write_now_ns = if (self.config.coarse_source_timestamps) types.monotonicCoarseNanos() else types.monotonicNanos();
+        const write_now_ns = if (self.useCoarseTimestampLocked(writer)) types.monotonicCoarseNanos() else types.monotonicNanos();
         writer.last_write_ns = write_now_ns;
         self.last_user_write_ns = write_now_ns;
         writer.last_liveliness_assert_ns = write_now_ns;

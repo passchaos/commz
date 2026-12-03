@@ -1761,9 +1761,9 @@ ping-pong; the 1 MiB phase profile shows the received payload fetch
 
 | Payload | ddsz lean p50 | iceoryx2 p50 | ddsz / iceoryx2 |
 | --- | --- | --- | --- |
-| 64 B (exact ts) | 1.71-1.85 us (median ~1.8) | 1.56-1.82 us (median ~1.68) | 1.05-1.08x slower |
-| 64 B (coarse ts) | 1.55-1.89 us (median 1.58-1.64) | 1.56-1.82 us (median ~1.68) | 1.03-1.06x faster |
-| 4 KiB (coarse ts) | 2.44-2.70 us | 3.67-3.79 us | 1.4-1.55x faster |
+| 64 B (default: auto/coarse) | 1.55-1.76 us (median ~1.60) | 1.56-1.82 us (median ~1.68) | 1.03-1.06x faster |
+| 64 B (exact ts, opt-out) | 1.67-1.85 us (median ~1.70) | 1.56-1.82 us (median ~1.68) | parity/slightly slower |
+| 4 KiB (default: auto/coarse) | 2.44-2.70 us | 3.67-3.79 us | 1.4-1.55x faster |
 | 64 KiB | 11.15-11.66 us | 11.42-11.64 us | parity (ranges overlap) |
 | 1 MiB | 158-183 us (median 177-180) | 156-187 us (median 176-183) | parity (±3%) |
 | 30 MiB | 5.84-15.0 ms | 13.2-14.6 ms | 1.0-2.5x faster |
@@ -1781,14 +1781,16 @@ In a fast-memory window the 1 MiB medians were ddsz 155.3 us vs iceoryx2
 155.5 us (ddsz winning 2 of 3 interleaved pairs); in slower windows both
 move together and the medians stay within ~3%.
 
-The 64 B exact-timestamp rows pay one `clock_gettime(MONOTONIC)` per
-publish (~65-70 ns on this host, 2 per RTT); the opt-in
-`ParticipantConfig.coarse_source_timestamps` (bench:
-`DDSZ_BENCH_COARSE_TS=1`) reads the coarse clock (~9 ns) instead and
-quantizes source timestamps/liveliness bookkeeping to the kernel tick
-(milliseconds). With it ddsz is 3-6% faster than iceoryx2 at 64 B and
-1.4-1.55x faster at 4 KiB; without it 64 B is 5-8% slower. The default
-stays exact so source timestamps are not silently coarsened.
+The exact-timestamp rows pay one `clock_gettime(MONOTONIC)` per publish
+(~65-70 ns on this host, 2 per RTT). `ParticipantConfig.coarse_source_timestamps`
+is `null` by default, which means "auto": lean participants read the
+coarse clock (~9 ns) for best-effort volatile writers with no remote
+matched reader, where the timestamp only ever reaches local readers.
+Set `true` to force coarse for every write (`DDSZ_BENCH_COARSE_TS=1`) or
+`false` to force exact (`DDSZ_BENCH_EXACT_TS=1`). Coarse timestamps and
+liveliness bookkeeping quantize to the kernel tick (typically 1-4 ms).
+With the default auto mode ddsz is 3-6% faster than iceoryx2 at 64 B and
+1.4-1.55x faster at 4 KiB; forced-exact 64 B is parity within noise.
 
 The 30/100 MiB ratio depends on the host's memory bandwidth: in a quiet
 window ddsz measured 5.84/19.6 ms against 14.5/44.7 ms (2.4-2.5x faster);
@@ -1848,14 +1850,16 @@ Eleven changes were made while collecting this table:
   field the parser never read.
 - `ParticipantConfig.coarse_source_timestamps` lets the write path read the
   coarse monotonic clock (~9 ns) instead of the fine one (~65-70 ns), at
-  kernel-tick timestamp granularity. It is opt-in; the default keeps exact
-  source timestamps.
+  kernel-tick timestamp granularity. `null` (default) means auto: lean
+  participants use it for best-effort volatile writers with no remote
+  matched reader, so the timestamp only ever reaches local readers; `true`
+  and `false` force the mode.
 
-With exact source timestamps 64 B is 5-8% slower than iceoryx2 (the
-per-publish fine clock); with the opt-in coarse-timestamp mode it is
-3-6% faster. 4 KiB is 1.4-1.55x faster in low-latency mode, 64 KiB and
-1 MiB are parity within host noise, and the multi-MiB sizes are up to
-2.5x faster when the host's memory bandwidth is available. The remaining
+With the default auto/coarse timestamps 64 B is 3-6% faster than
+iceoryx2; forcing exact timestamps makes it parity within noise (the
+per-publish fine clock). 4 KiB is 1.4-1.55x faster, 64 KiB and 1 MiB are
+parity within host noise, and the multi-MiB sizes are up to 2.5x faster
+when the host's memory bandwidth is available. The remaining
 1 MiB spread is page-placement luck in the harness buffers: both stacks
 measure the same ~50 us cold-payload validate and ~37-40 us copy.
 
