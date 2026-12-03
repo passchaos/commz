@@ -57,6 +57,8 @@ const Entry = struct {
     wake_targets: [max_wake_targets]WakeTarget = undefined,
     wake_count: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
     wake_scan_ns: i64 = 0,
+    /// Writers registered on this topic (lean topics allow exactly one).
+    writer_count: u32 = 0,
     degraded: bool = false,
 };
 
@@ -74,6 +76,12 @@ pub const Bus = struct {
     default_max_payload: u32,
     /// Upper bound for one topic's data area (block_size * block_count).
     block_budget: u64,
+    /// Single-writer/single-reader fast path: topics use the IPC flat free
+    /// list, single-reference blocks and the non-fanout ring. A second local
+    /// writer or reader, a late-joining reader with queued samples, or a
+    /// reader that leaves and rejoins degrades the topic to the UDP path
+    /// instead of mixing producers or replaying stale samples.
+    lean: bool = false,
     /// Samples at or above this payload size are delivered zero-copy: the
     /// reader queue keeps the shared block instead of copying it into its
     /// arena. Smaller samples are copied because the block refcount and
@@ -97,6 +105,7 @@ pub const Bus = struct {
         default_max_payload: u32,
         block_budget: u64,
         zero_copy_threshold: u32,
+        lean: bool,
     ) !*Bus {
         const dir = if (registry_dir) |value|
             try allocator.dupe(u8, value)
@@ -115,6 +124,7 @@ pub const Bus = struct {
             .default_max_payload = default_max_payload,
             .block_budget = block_budget,
             .zero_copy_threshold = zero_copy_threshold,
+            .lean = lean,
         };
         errdefer allocator.destroy(bus);
         // The wake topic carries no samples; writers bump its shared futex
@@ -179,17 +189,37 @@ pub const Bus = struct {
     }
 
     pub fn registerWriter(self: *Bus, writer: *LocalWriter) void {
-        _ = self.ensureEntry(writer.topic_name, writer.type_name, mapWriterQos(writer.qos), writer.type_max_size) catch return;
+        const entry = self.ensureEntry(writer.topic_name, writer.type_name, mapWriterQos(writer.qos), writer.type_max_size) catch return;
+        self.lock();
+        entry.writer_count += 1;
+        if (self.lean and entry.writer_count > 1) entry.degraded = true;
+        self.mutex.unlock();
     }
 
     pub fn registerReader(self: *Bus, reader: *LocalReader) void {
         const entry = self.ensureEntry(reader.topic_name, reader.type_name, mapReaderQos(reader.qos), reader.type_max_size) catch return;
+        if (self.lean) {
+            // A shared non-fanout ring cannot drop samples published before
+            // this reader joined, and a degraded topic has no bus delivery.
+            // Fall back to UDP in both cases.
+            if (entry.degraded or entry.topic.ring.len() != 0) {
+                entry.degraded = true;
+                return;
+            }
+        }
         var subscriber = entry.topic.subscribe() catch {
             entry.degraded = true;
             return;
         };
         self.lock();
         defer self.mutex.unlock();
+        if (self.lean and entry.reader_slots.items.len != 0) {
+            // One shared ring cannot fan out; keep every local reader on the
+            // UDP path instead of stealing samples from the first reader.
+            subscriber.deinit();
+            entry.degraded = true;
+            return;
+        }
         const first = entry.reader_slots.items.len == 0;
         entry.reader_slots.append(self.allocator, .{ .reader = reader, .subscriber = subscriber }) catch {
             subscriber.deinit();
@@ -211,7 +241,12 @@ pub const Bus = struct {
             slot.subscriber.deinit();
             _ = entry.reader_slots.swapRemove(index);
             reader.bus_slot_entry = null;
-            if (entry.reader_slots.items.len == 0) self.removeReaderRegistration(entry);
+            if (entry.reader_slots.items.len == 0) {
+                // A late re-subscriber must not consume samples published
+                // while the ring had no reader; degrade to UDP instead.
+                if (self.lean) entry.degraded = true;
+                self.removeReaderRegistration(entry);
+            }
             return;
         }
     }
@@ -363,14 +398,25 @@ pub const Bus = struct {
         const block_count: u64 = @min(@max(depth * 2, 8), max_blocks);
         // The ring requires a power-of-two capacity; the block pool does not.
         const ring_capacity: u64 = @max(@as(u64, 2), std.math.floorPowerOfTwo(u64, block_count));
+        // A lean topic is a transport buffer with one producer and one
+        // consumer: SPSC cached/compact rings, the flat free list and
+        // single-reference blocks. keep_all + drop_newest are required for
+        // the cached ring; overflow drops the newest sample, which the
+        // writer's free-block pacing keeps rare.
+        var ipc_qos = qos;
+        if (self.lean) {
+            ipc_qos.history = .keep_all;
+            ipc_qos.overflow = .drop_newest;
+        }
         const opened = self.registry.createOrOpen(ipc_name, .{
             .name = ipc_name,
             .block_size = block_size,
             .block_count = block_count,
             .ring_capacity = ring_capacity,
-            .qos = qos,
-            .max_subscribers = 8,
-            .subscriber_overflow = .drop_oldest,
+            .qos = ipc_qos,
+            .spsc = false,
+            .max_subscribers = if (self.lean) 1 else 8,
+            .subscriber_overflow = if (self.lean) .drop_newest else .drop_oldest,
             // The bus keeps its own counters; skip per-loan statistics atomics.
             .track_stats = false,
         }) catch return error.LocalIpcUnavailable;

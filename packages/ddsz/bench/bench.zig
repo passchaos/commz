@@ -42,6 +42,7 @@ var bench_spin_step: bool = false;
 var bench_ping_size: usize = 12;
 /// Cross-process ping/pong samples excluded from the percentiles (warmup).
 var bench_warmup: usize = 0;
+var bench_local_ipc_lean: bool = false;
 
 fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
     config.local_ipc = bench_local_ipc;
@@ -55,6 +56,7 @@ fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
     }
     config.local_ipc_max_payload = bench_local_ipc_max_payload;
     config.local_ipc_zero_copy_threshold = bench_local_ipc_zc_threshold;
+    config.local_ipc_lean = bench_local_ipc_lean;
 }
 
 fn printMode() void {
@@ -2084,6 +2086,9 @@ pub fn main(init: std.process.Init.Minimal) !void {
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_PING_SIZE")) |text| {
         bench_ping_size = std.fmt.parseInt(usize, text, 10) catch bench_ping_size;
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_LEAN")) |text| {
+        bench_local_ipc_lean = !std.mem.eql(u8, text, "0");
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_WARMUP")) |text| {
         bench_warmup = std.fmt.parseInt(usize, text, 10) catch bench_warmup;

@@ -311,6 +311,10 @@ pub const Config = struct {
     /// are copied because the block bookkeeping costs more than the copy.
     /// Set to 0 to force zero-copy for every sample.
     local_ipc_zero_copy_threshold: u32 = 4096,
+    /// Single-writer/single-reader local fast path: topics use the IPC SPSC
+    /// cached/compact ring, flat free list and single-reference blocks. A
+    /// second local writer or reader on a topic degrades that topic to UDP.
+    local_ipc_lean: bool = false,
     /// DDSI domain tag. Participants only discover each other when their tags
     /// are identical; the empty tag only matches other untagged participants.
     /// The slice must outlive the participant.
@@ -2311,6 +2315,7 @@ pub const Participant = struct {
                 config.local_ipc_max_payload,
                 config.local_ipc_block_budget,
                 config.local_ipc_zero_copy_threshold,
+                config.local_ipc_lean,
             ) catch null;
         }
 

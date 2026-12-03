@@ -1677,3 +1677,26 @@ Notes:
 - The checked CycloneDDS and FastDDS adapters reject payloads above 1 MiB
   (`invalid workload`), and their default RouDi mempools / SHM segments are
   far below 30 MiB, so they are not measured at 30/100 MiB.
+
+### Lean single-writer/single-reader local topics (2026-12-03)
+
+`ParticipantConfig.local_ipc_lean` (bench: `DDSZ_BENCH_LEAN=1`) creates local
+topics with the IPC non-fanout ring, the flat free list and single-reference
+blocks. It requires one local writer and one local reader per topic; a second
+writer/reader, a late-joining reader with queued samples, or a reader that
+leaves and rejoins degrades that topic to the UDP path instead of mixing
+producers or replaying stale samples. The default remains the fanout topic.
+
+Pinned spin-step A/B (same window, 20000 samples, CPU 10/11):
+
+| Payload | default p50 | lean p50 | improvement |
+| --- | --- | --- | --- |
+| 64 B | 3.95 us | 3.41 us | 14% |
+| 4 KiB | 5.18 us | 4.35 us | 16% |
+| 64 KiB | 14.72 us | 13.50 us | 8% |
+
+Reactor mode with lean: 64 B 4.1 us, 4 KiB 4.7 us, 64 KiB 13.7 us. Against
+the cross-process checked iceoryx2 rows (1.75 / 3.82 / 12.53 us) ddsz lean
+is 1.95x / 1.14x / 1.08x behind at 64 B / 4 KiB / 64 KiB. The remaining gap
+is the DDS participant layer (sequence/timestamp bookkeeping, matched-reader
+snapshot, loan construction), not the IPC transport.
