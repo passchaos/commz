@@ -14884,6 +14884,20 @@ test "local ipc grows the segment for larger samples" {
     try writer.write(small);
     try takeExpected(&p2, reader, small, 2 * std.time.ns_per_s);
     try std.testing.expectEqual(@as(u64, 3), p1.local_bus.?.published);
+
+    // A 1 MiB sample grows again; the block exceeds the direct cutoff, so
+    // the new generation is a two-block ring.
+    const huge = try std.testing.allocator.alloc(u8, 1024 * 1024);
+    defer std.testing.allocator.free(huge);
+    for (huge, 0..) |*byte, i| byte.* = @truncate(i *% 13 +% 5);
+    try writer.write(huge);
+    try takeExpected(&p2, reader, huge, 5 * std.time.ns_per_s);
+    try std.testing.expectEqual(@as(u64, 4), p1.local_bus.?.published);
+
+    // The ring generation keeps delivering small samples too.
+    try writer.write(small);
+    try takeExpected(&p2, reader, small, 2 * std.time.ns_per_s);
+    try std.testing.expectEqual(@as(u64, 5), p1.local_bus.?.published);
 }
 
 test "participant advertises the coercion capabilities" {
