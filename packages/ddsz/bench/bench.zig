@@ -93,6 +93,8 @@ var bench_ping_size: usize = 12;
 /// Cross-process ping/pong samples excluded from the percentiles (warmup).
 var bench_warmup: usize = 0;
 var bench_local_ipc_lean: bool = false;
+/// Dynamic local-IPC segment growth for samples larger than the block.
+var bench_grow: bool = false;
 /// Source-timestamp clock mode: auto (lean local-only writers use the
 /// coarse clock), coarse (force), or exact (force fine).
 var bench_ts_mode: enum { auto, coarse, exact } = .auto;
@@ -110,6 +112,7 @@ fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
     config.local_ipc_max_payload = bench_local_ipc_max_payload;
     config.local_ipc_zero_copy_threshold = bench_local_ipc_zc_threshold;
     config.local_ipc_lean = bench_local_ipc_lean;
+    config.local_ipc_grow = bench_grow;
     config.coarse_source_timestamps = switch (bench_ts_mode) {
         .auto => null,
         .coarse => true,
@@ -2216,6 +2219,9 @@ pub fn main(init: std.process.Init.Minimal) !void {
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_LEAN")) |text| {
         bench_local_ipc_lean = !std.mem.eql(u8, text, "0");
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_GROW")) |text| {
+        bench_grow = !std.mem.eql(u8, text, "0");
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_COARSE_TS")) |text| {
         bench_ts_mode = if (std.mem.eql(u8, text, "0")) .auto else .coarse;

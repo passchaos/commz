@@ -1918,3 +1918,29 @@ free, and never slower than parity. Against CycloneDDS+iceoryx it is
 8.7x / 5.0x faster at 4 KiB / 64 KiB (p99 143x / 78x), and FastDDS
 3.6.2 is at least 21x slower at 4 KiB and did not complete the checked
 1 MiB ping-pong.
+
+### Dynamic local-IPC segment growth (2026-12-04)
+
+`ParticipantConfig.local_ipc_grow` (bench: `DDSZ_BENCH_GROW=1`) makes the
+local bus create a new generation of the topic's segment when a sample
+does not fit the configured block, instead of falling back to RTPS:
+
+- the new generation uses the next power-of-two block size that fits the
+  sample (`growTopicLocked`, capped at the IPC's 1 GiB block limit);
+- local readers are re-subscribed in place (their slot index and cached
+  entry stay valid) and the old generation is retired, kept mapped until
+  bus deinit so in-flight loans from it remain valid;
+- readers in other processes follow through a `<base>.cur` registry file
+  (atomic temp+rename write) checked on empty polls, throttled to 100 ms
+  plus an empty-poll counter for the lock-free take path;
+- the retired generation's registry entry and shm name are unlinked after
+  the swap; existing mappings stay valid;
+- growth is limited to single-writer topics (lean mode enforces that).
+
+Verified with the checked ping-pong at 1 MiB while the IPC payload
+budget was only 64 KiB: with `DDSZ_BENCH_GROW=1` all 3000 samples were
+published through the grown shared-memory topic (`local ipc
+published=3000`, p50 188.9 us, matching the regular 1 MiB SHM run);
+without growth the same run times out because the samples only reach
+RTPS. A participant test covers small -> 64 KiB (growth) -> small
+samples, including the cross-process reader migration path.

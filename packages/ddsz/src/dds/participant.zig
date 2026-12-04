@@ -315,6 +315,14 @@ pub const Config = struct {
     /// cached/compact ring, flat free list and single-reference blocks. A
     /// second local writer or reader on a topic degrades that topic to UDP.
     local_ipc_lean: bool = false,
+    /// Dynamic local-IPC segment growth: a sample that does not fit the
+    /// topic's block creates a new generation of the segment with a
+    /// power-of-two block size (iceoryx2 PowerOfTwo semantics), migrates the
+    /// local readers and advertises the new name through the registry so
+    /// readers in other processes follow. Single-writer topics only (lean
+    /// mode enforces that). Off by default; without it oversized samples
+    /// fall back to RTPS.
+    local_ipc_grow: bool = false,
     /// Read the coarse monotonic clock for the per-sample write time and
     /// source timestamp. `clock_gettime(MONOTONIC)` costs 65-70 ns on hosts
     /// without a fast vDSO; the coarse clock costs ~9 ns but quantizes
@@ -2331,6 +2339,7 @@ pub const Participant = struct {
                 config.local_ipc_block_budget,
                 config.local_ipc_zero_copy_threshold,
                 config.local_ipc_lean,
+                config.local_ipc_grow,
             ) catch null;
         }
 
@@ -14796,6 +14805,85 @@ test "local ipc delivers a borrowed sample and a loan" {
     try std.testing.expectEqual(@as(usize, 2), batch_loan.samples.len);
     try std.testing.expectEqualStrings("batch-one", batch_loan.samples[0].payload);
     try std.testing.expectEqualStrings("batch-two", batch_loan.samples[1].payload);
+}
+
+fn takeExpected(p: *Participant, reader: *LocalReader, want: []const u8, timeout_ns: i64) !void {
+    const deadline = types.monotonicNanos() + timeout_ns;
+    while (types.monotonicNanos() < deadline) {
+        try p.step(1);
+        var loan = try reader.takeLoan(std.testing.allocator, 1);
+        if (loan.samples.len != 0) {
+            defer loan.deinit(std.testing.allocator);
+            try std.testing.expectEqual(want.len, loan.samples[0].payload.len);
+            try std.testing.expectEqualSlices(u8, want, loan.samples[0].payload);
+            return;
+        }
+        loan.deinit(std.testing.allocator);
+    }
+    return error.TestTimeout;
+}
+
+test "local ipc grows the segment for larger samples" {
+    var dir_buf: [64]u8 = undefined;
+    const dir = std.fmt.bufPrint(&dir_buf, "/tmp/ddsz-test-grow-{d}", .{std.os.linux.getpid()}) catch return error.SkipZigTest;
+    var threaded: std.Io.Threaded = .init(std.testing.allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+    const cwd = std.Io.Dir.cwd();
+    cwd.deleteTree(io, dir) catch {};
+    try cwd.createDirPath(io, dir);
+    defer cwd.deleteTree(io, dir) catch {};
+
+    const config = Config{
+        .domain_id = 228,
+        .announce_interval_ms = 100,
+        .lease_duration_ms = 3000,
+        .local_ipc = true,
+        .local_ipc_lean = true,
+        .local_ipc_grow = true,
+        .local_ipc_registry_dir = dir,
+        .local_ipc_max_payload = 1024,
+    };
+    var p1 = try Participant.init(std.testing.allocator, config);
+    defer p1.deinit();
+    var p2 = try Participant.init(std.testing.allocator, config);
+    defer p2.deinit();
+
+    const writer = try p1.createWriter("lipc/grow", "GrowType", .{
+        .qos = .{ .reliability = .{ .kind = .best_effort } },
+    });
+    const reader = try p2.createReader("lipc/grow", "GrowType", .{
+        .qos = .{ .reliability = .{ .kind = .best_effort } },
+    });
+
+    const match_deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+    while (types.monotonicNanos() < match_deadline) {
+        try p1.step(5);
+        try p2.step(5);
+        if (writer.matchedCount() > 0 and reader.matchedCount() > 0) break;
+    }
+    try std.testing.expect(writer.matchedCount() > 0);
+    try std.testing.expect(reader.matchedCount() > 0);
+
+    const small = "small-sample";
+    try writer.write(small);
+    try takeExpected(&p2, reader, small, 2 * std.time.ns_per_s);
+    try std.testing.expectEqual(@as(u64, 1), p1.local_bus.?.published);
+
+    // A 64 KiB sample does not fit the 4 KiB block: the topic grows to a new
+    // generation with a larger block and the reader migrates to it.
+    const big = try std.testing.allocator.alloc(u8, 64 * 1024);
+    defer std.testing.allocator.free(big);
+    for (big, 0..) |*byte, i| byte.* = @truncate(i *% 31 +% 7);
+    try writer.write(big);
+    try takeExpected(&p2, reader, big, 5 * std.time.ns_per_s);
+    // Both samples were published into shared memory (no RTPS fallback).
+    try std.testing.expectEqual(@as(u64, 2), p1.local_bus.?.published);
+
+    // The next sample uses the grown generation.
+    try writer.write(small);
+    try takeExpected(&p2, reader, small, 2 * std.time.ns_per_s);
+    try std.testing.expectEqual(@as(u64, 3), p1.local_bus.?.published);
 }
 
 test "participant advertises the coercion capabilities" {

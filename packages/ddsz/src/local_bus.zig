@@ -62,6 +62,22 @@ const Entry = struct {
     type_name: []const u8,
     /// Registry name of the data topic; also the reader registration key.
     ipc_name: []u8,
+    /// Deterministic base name. Growth appends `_g<N>` and points the
+    /// `<base>.cur` registry file at the newest generation.
+    base_ipc_name: []u8,
+    /// IPC QoS and payload budget used to create the topic; a grown
+    /// generation reuses them with a larger block size.
+    qos: ipc.core.qos.Qos,
+    payload_hint: u32,
+    /// Current generation: 0 is the base segment, N is `<base>_g<N>`.
+    generation: u32 = 0,
+    /// Retired generations stay mapped until bus deinit so in-flight loans
+    /// from an older generation remain valid.
+    retired_topics: std.ArrayListUnmanaged(*ipc.shm.topic.Topic) = .empty,
+    /// Unlocked empty polls between reader-side generation checks.
+    gen_check_ticks: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
+    /// Throttle for reader-side generation checks (monotonic ns; bus lock).
+    last_gen_check_ns: i64 = 0,
     reader_slots: std.ArrayListUnmanaged(ReaderSlot) = .empty,
     /// Reader wake topics discovered from the registry directory.
     wake_targets: [max_wake_targets]WakeTarget = undefined,
@@ -74,6 +90,10 @@ const Entry = struct {
 
 /// How often a writer rescans the reader registrations for wake topics.
 const wake_scan_interval_ns = 100 * std.time.ns_per_ms;
+/// Throttle for reader-side generation checks (cross-process growth).
+const gen_check_interval_ns = 100 * std.time.ns_per_ms;
+/// Unlocked empty polls between generation checks (mask + 1 polls).
+const gen_check_poll_mask: u32 = 0xFFFF;
 
 pub const Bus = struct {
     allocator: std.mem.Allocator,
@@ -92,6 +112,11 @@ pub const Bus = struct {
     /// reader that leaves and rejoins degrades the topic to the UDP path
     /// instead of mixing producers or replaying stale samples.
     lean: bool = false,
+    /// Dynamic segment growth: a sample that does not fit the topic's block
+    /// creates a new generation of the segment with a power-of-two block
+    /// size, migrates local readers and advertises it through the registry
+    /// so readers in other processes follow. Opt-in.
+    grow: bool = false,
     /// Samples at or above this payload size are delivered zero-copy: the
     /// reader queue keeps the shared block instead of copying it into its
     /// arena. Smaller samples are copied because the block refcount and
@@ -116,6 +141,7 @@ pub const Bus = struct {
         block_budget: u64,
         zero_copy_threshold: u32,
         lean: bool,
+        grow: bool,
     ) !*Bus {
         const dir = if (registry_dir) |value|
             try allocator.dupe(u8, value)
@@ -135,6 +161,7 @@ pub const Bus = struct {
             .block_budget = block_budget,
             .zero_copy_threshold = zero_copy_threshold,
             .lean = lean,
+            .grow = grow,
         };
         errdefer allocator.destroy(bus);
         // The wake topic carries no samples; writers bump its shared futex
@@ -174,8 +201,11 @@ pub const Bus = struct {
             for (entry.reader_slots.items) |*slot| slot.subscriber.deinit();
             entry.reader_slots.deinit(self.allocator);
             entry.topic.deinit();
+            for (entry.retired_topics.items) |retired| retired.deinit();
+            entry.retired_topics.deinit(self.allocator);
             self.allocator.free(entry.type_name);
             self.allocator.free(entry.ipc_name);
+            self.allocator.free(entry.base_ipc_name);
             self.allocator.destroy(entry);
             self.allocator.free(map_entry.key_ptr.*);
         }
@@ -345,9 +375,11 @@ pub const Bus = struct {
         var iterator = self.entries.valueIterator();
         while (iterator.next()) |entry_ptr| {
             const entry = entry_ptr.*;
-            if (entry.wake_scan_ns != 0 and now - entry.wake_scan_ns < wake_scan_interval_ns) continue;
-            entry.wake_scan_ns = now;
-            self.refreshWakeTargetsLocked(entry);
+            if (entry.wake_scan_ns == 0 or now - entry.wake_scan_ns >= wake_scan_interval_ns) {
+                entry.wake_scan_ns = now;
+                self.refreshWakeTargetsLocked(entry);
+            }
+            self.maybeMigrateLocked(entry);
         }
     }
 
@@ -377,33 +409,24 @@ pub const Bus = struct {
         return self.wake_topic != null;
     }
 
-    fn ensureEntry(
-        self: *Bus,
-        topic_name: []const u8,
-        type_name: []const u8,
+    const TopicPlan = struct {
+        block_size: u64,
+        block_count: u64,
+        ring_capacity: u64,
         qos: ipc.core.qos.Qos,
-        max_payload: u32,
-    ) !*Entry {
-        self.lock();
-        if (self.entries.get(topic_name)) |entry| {
-            self.mutex.unlock();
-            if (!std.mem.eql(u8, entry.type_name, type_name)) return error.TypeMismatch;
-            return entry;
-        }
-        self.mutex.unlock();
+        spsc: bool,
+        max_subscribers: u32,
+        subscriber_overflow: ipc.core.qos.OverflowPolicy,
+    };
 
-        const hash = std.hash.Wyhash.hash(0, topic_name) ^ std.hash.Wyhash.hash(0, type_name);
-        const ipc_name = try std.fmt.allocPrint(self.allocator, "ddsz_{d}_{x}", .{ self.domain_id, hash });
-        defer self.allocator.free(ipc_name);
-
-        // Prefer the writer's advertised type size. Dynamic/raw writers leave
-        // it at zero, so fall back to the participant's payload budget.
-        const payload_hint: u64 = if (max_payload != 0) max_payload else self.default_max_payload;
+    /// Shared topic-geometry computation for creation and growth.
+    fn planTopic(self: *Bus, qos: ipc.core.qos.Qos, payload_hint: u32, block_size_override: ?u64) TopicPlan {
+        const hint: u64 = @max(@as(u64, payload_hint), 1);
         // A cache-line stride keeps every block's payload 64-byte aligned,
         // which the multi-KiB copies on the large-payload ring depend on.
-        const block_size: u64 = std.mem.alignForward(
+        const block_size = block_size_override orelse std.mem.alignForward(
             u64,
-            @max(@as(u64, 4096), payload_hint + header_len + 256),
+            @max(@as(u64, 4096), hint + header_len + 256),
             ipc.abi.cache_line_bytes,
         );
         // The IPC ring is a transport buffer, not the DDS history; a deep QoS
@@ -446,8 +469,7 @@ pub const Bus = struct {
                 lean_ring_capacity = std.math.floorPowerOfTwo(u64, lean_block_count);
             }
         }
-        const opened = self.registry.createOrOpen(ipc_name, .{
-            .name = ipc_name,
+        return .{
             .block_size = block_size,
             .block_count = lean_block_count,
             .ring_capacity = lean_ring_capacity,
@@ -455,12 +477,126 @@ pub const Bus = struct {
             .spsc = lean_direct,
             .max_subscribers = if (self.lean) 1 else 8,
             .subscriber_overflow = if (self.lean) .drop_newest else .drop_oldest,
-            // Align the payload area to a cache line; the DDS envelope header
-            // is a full line, so user payloads start line-aligned.
-            .payload_alignment = ipc.abi.cache_line_bytes,
-            // The bus keeps its own counters; skip per-loan statistics atomics.
-            .track_stats = false,
-        }) catch return error.LocalIpcUnavailable;
+        };
+    }
+
+    /// Path of the current-generation pointer file for a base topic name.
+    fn currentGenPath(self: *Bus, base: []const u8, buf: *[512]u8) ?[:0]u8 {
+        return std.fmt.bufPrintZ(buf, "{s}/{s}.cur", .{ self.registry_dir, base }) catch null;
+    }
+
+    /// Publish the current generation name for same-host readers. The write
+    /// is atomic (temp file + rename) so a reader never observes a partial
+    /// name.
+    fn writeCurrentGeneration(self: *Bus, entry: *Entry) void {
+        var path_buf: [512]u8 = undefined;
+        const path = self.currentGenPath(entry.base_ipc_name, &path_buf) orelse return;
+        var temp_buf: [512]u8 = undefined;
+        const temp = std.fmt.bufPrintZ(&temp_buf, "{s}/.cur-{d}-{x}", .{
+            self.registry_dir,
+            std.os.linux.getpid(),
+            ipc.platform.randomU32(),
+        }) catch return;
+        const flags: std.c.O = .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true };
+        const fd = std.c.open(temp.ptr, flags, @as(c_uint, 0o600));
+        if (fd < 0) return;
+        var offset: usize = 0;
+        while (offset < entry.ipc_name.len) {
+            const written = std.c.write(fd, entry.ipc_name[offset..].ptr, entry.ipc_name.len - offset);
+            if (written <= 0) {
+                _ = std.c.close(fd);
+                _ = std.c.unlink(temp.ptr);
+                return;
+            }
+            offset += @intCast(written);
+        }
+        _ = std.c.close(fd);
+        if (std.c.rename(temp.ptr, path.ptr) != 0) _ = std.c.unlink(temp.ptr);
+    }
+
+    /// Read the current generation name for a base topic name. Returns a
+    /// slice into `buf`.
+    fn readCurrentGeneration(self: *Bus, base: []const u8, buf: []u8) ?[]const u8 {
+        var path_buf: [512]u8 = undefined;
+        const path = self.currentGenPath(base, &path_buf) orelse return null;
+        const flags: std.c.O = .{ .ACCMODE = .RDONLY };
+        const fd = std.c.open(path.ptr, flags, @as(c_uint, 0));
+        if (fd < 0) return null;
+        defer _ = std.c.close(fd);
+        const n = std.c.read(fd, buf.ptr, buf.len);
+        if (n <= 0) return null;
+        return std.mem.trimEnd(u8, buf[0..@intCast(n)], "\n");
+    }
+
+    fn generationFromName(base: []const u8, name: []const u8) u32 {
+        if (name.len <= base.len + 2) return 0;
+        if (!std.mem.startsWith(u8, name, base)) return 0;
+        if (name[base.len] != '_' or name[base.len + 1] != 'g') return 0;
+        return std.fmt.parseInt(u32, name[base.len + 2 ..], 10) catch 0;
+    }
+
+    fn ensureEntry(
+        self: *Bus,
+        topic_name: []const u8,
+        type_name: []const u8,
+        qos: ipc.core.qos.Qos,
+        max_payload: u32,
+    ) !*Entry {
+        self.lock();
+        if (self.entries.get(topic_name)) |entry| {
+            self.mutex.unlock();
+            if (!std.mem.eql(u8, entry.type_name, type_name)) return error.TypeMismatch;
+            return entry;
+        }
+        self.mutex.unlock();
+
+        const hash = std.hash.Wyhash.hash(0, topic_name) ^ std.hash.Wyhash.hash(0, type_name);
+        const base_name = try std.fmt.allocPrint(self.allocator, "ddsz_{d}_{x}", .{ self.domain_id, hash });
+        defer self.allocator.free(base_name);
+
+        // Prefer the writer's advertised type size. Dynamic/raw writers leave
+        // it at zero, so fall back to the participant's payload budget.
+        const payload_hint: u32 = if (max_payload != 0) max_payload else self.default_max_payload;
+        const plan = self.planTopic(qos, payload_hint, null);
+
+        // Follow the newest generation if a writer already grew this topic.
+        var opened: ?discovery.fs_registry.OpenResult = null;
+        var current_copy: ?[]u8 = null;
+        defer if (current_copy) |copy| self.allocator.free(copy);
+        if (self.grow) {
+            var cur_buf: [128]u8 = undefined;
+            if (self.readCurrentGeneration(base_name, &cur_buf)) |current| {
+                if (!std.mem.eql(u8, current, base_name)) {
+                    if (self.registry.open(current) catch null) |topic| {
+                        if (self.allocator.dupe(u8, current)) |copy| {
+                            opened = .{ .topic = topic, .created = false };
+                            current_copy = copy;
+                        } else |_| {
+                            topic.deinit();
+                        }
+                    }
+                }
+            }
+        }
+        if (opened == null) {
+            opened = self.registry.createOrOpen(base_name, .{
+                .name = base_name,
+                .block_size = plan.block_size,
+                .block_count = plan.block_count,
+                .ring_capacity = plan.ring_capacity,
+                .qos = plan.qos,
+                .spsc = plan.spsc,
+                .max_subscribers = plan.max_subscribers,
+                .subscriber_overflow = plan.subscriber_overflow,
+                // Align the payload area to a cache line; the DDS envelope header
+                // is a full line, so user payloads start line-aligned.
+                .payload_alignment = ipc.abi.cache_line_bytes,
+                // The bus keeps its own counters; skip per-loan statistics atomics.
+                .track_stats = false,
+            }) catch return error.LocalIpcUnavailable;
+        }
+        const opened_result = opened.?;
+        const actual_name = current_copy orelse base_name;
 
         const entry = try self.allocator.create(Entry);
         errdefer self.allocator.destroy(entry);
@@ -468,13 +604,19 @@ pub const Bus = struct {
         errdefer self.allocator.free(key);
         const type_copy = try self.allocator.dupe(u8, type_name);
         errdefer self.allocator.free(type_copy);
-        const ipc_name_copy = try self.allocator.dupe(u8, ipc_name);
+        const ipc_name_copy = try self.allocator.dupe(u8, actual_name);
         errdefer self.allocator.free(ipc_name_copy);
-        errdefer opened.topic.deinit();
+        const base_copy = try self.allocator.dupe(u8, base_name);
+        errdefer self.allocator.free(base_copy);
+        errdefer opened_result.topic.deinit();
         entry.* = .{
-            .topic = opened.topic,
+            .topic = opened_result.topic,
             .type_name = type_copy,
             .ipc_name = ipc_name_copy,
+            .base_ipc_name = base_copy,
+            .qos = qos,
+            .payload_hint = payload_hint,
+            .generation = generationFromName(base_name, actual_name),
         };
         self.lock();
         defer self.mutex.unlock();
@@ -484,12 +626,158 @@ pub const Bus = struct {
             entry.topic.deinit();
             self.allocator.free(entry.type_name);
             self.allocator.free(entry.ipc_name);
+            self.allocator.free(entry.base_ipc_name);
             self.allocator.destroy(entry);
             self.allocator.free(key);
             return existing;
         }
         try self.entries.put(self.allocator, key, entry);
+        if (self.grow) self.writeCurrentGeneration(entry);
         return entry;
+    }
+
+    /// Create a new generation of the topic's segment with a block size large
+    /// enough for `needed` payload bytes, migrate the local readers and
+    /// advertise the new name through the registry. The bus lock must be
+    /// held. The old generation is retired (kept mapped) so in-flight loans
+    /// from it remain valid. Growth is limited to single-writer topics: lean
+    /// topics enforce that, and a multi-writer fan-out topic would leave the
+    /// other writers publishing into the old generation.
+    fn growTopicLocked(self: *Bus, entry: *Entry, needed: usize) !void {
+        if (!self.grow) return error.GrowDisabled;
+        if (entry.degraded) return error.Degraded;
+        if (!self.lean and entry.writer_count > 1) return error.MultipleWriters;
+        var block_size: u64 = 4096;
+        while (block_size < @as(u64, @intCast(needed)) + ipc.abi.block_header_bytes) {
+            block_size <<= 1;
+            if (block_size > ipc.abi.max_block_size) return error.PayloadTooLarge;
+        }
+        var generation = entry.generation + 1;
+        var opened: discovery.fs_registry.OpenResult = undefined;
+        var attempt: u8 = 0;
+        while (true) : (attempt += 1) {
+            if (attempt > 8) return error.CreateFailed;
+            const name = try std.fmt.allocPrint(self.allocator, "{s}_g{d}", .{ entry.base_ipc_name, generation });
+            defer self.allocator.free(name);
+            const plan = self.planTopic(entry.qos, entry.payload_hint, block_size);
+            const result = self.registry.createOrOpen(name, .{
+                .name = name,
+                .block_size = plan.block_size,
+                .block_count = plan.block_count,
+                .ring_capacity = plan.ring_capacity,
+                .qos = plan.qos,
+                .spsc = plan.spsc,
+                .max_subscribers = plan.max_subscribers,
+                .subscriber_overflow = plan.subscriber_overflow,
+                .payload_alignment = ipc.abi.cache_line_bytes,
+                .track_stats = false,
+            }) catch return error.LocalIpcUnavailable;
+            if (result.topic.arena.payloadCapacity() >= needed) {
+                opened = result;
+                break;
+            }
+            // A concurrent grower created this generation for a smaller
+            // sample; try the next one.
+            result.topic.deinit();
+            generation += 1;
+        }
+        var keep = false;
+        defer if (!keep) opened.topic.deinit();
+        var new_subs: std.ArrayListUnmanaged(ipc.shm.topic.Subscriber) = .empty;
+        defer {
+            for (new_subs.items) |*sub| sub.deinit();
+            new_subs.deinit(self.allocator);
+        }
+        try new_subs.ensureTotalCapacity(self.allocator, entry.reader_slots.items.len);
+        for (entry.reader_slots.items) |_| {
+            const sub = opened.topic.subscribe() catch return error.SubscribeFailed;
+            new_subs.appendAssumeCapacity(sub);
+        }
+        const new_name = try std.fmt.allocPrint(self.allocator, "{s}_g{d}", .{ entry.base_ipc_name, generation });
+        errdefer self.allocator.free(new_name);
+        try entry.retired_topics.ensureUnusedCapacity(self.allocator, 1);
+        if (entry.reader_slots.items.len != 0) self.removeReaderRegistration(entry);
+        for (entry.reader_slots.items, 0..) |*slot, i| {
+            slot.subscriber.deinit();
+            slot.subscriber = new_subs.items[i];
+        }
+        new_subs.clearRetainingCapacity();
+        entry.retired_topics.appendAssumeCapacity(entry.topic);
+        entry.topic = opened.topic;
+        keep = true;
+        // Unlink the retired generation's registry entry so stale metas and
+        // shm names do not accumulate; mappings stay valid.
+        _ = self.registry.remove(entry.ipc_name);
+        self.allocator.free(entry.ipc_name);
+        entry.ipc_name = new_name;
+        entry.generation = generation;
+        entry.last_gen_check_ns = 0;
+        if (entry.reader_slots.items.len != 0) self.writeReaderRegistration(entry);
+        self.writeCurrentGeneration(entry);
+    }
+
+    fn entryForReader(self: *Bus, reader: *LocalReader) ?*Entry {
+        if (reader.bus_slot_entry) |cached| {
+            const entry: *Entry = @ptrCast(@alignCast(cached));
+            if (reader.bus_slot_index < entry.reader_slots.items.len and
+                entry.reader_slots.items[reader.bus_slot_index].reader == reader) return entry;
+        }
+        return self.entries.get(reader.topic_name);
+    }
+
+    /// Reader side of dynamic growth: if another process grew the topic,
+    /// attach the newest generation and move this reader's subscriptions.
+    /// The bus lock must be held and the check is time-throttled.
+    fn maybeMigrateLocked(self: *Bus, entry: *Entry) void {
+        if (!self.grow) return;
+        if (entry.reader_slots.items.len == 0) return;
+        const now = types.monotonicNanos();
+        if (entry.last_gen_check_ns != 0 and now - entry.last_gen_check_ns < gen_check_interval_ns) return;
+        entry.last_gen_check_ns = now;
+        var cur_buf: [128]u8 = undefined;
+        const current = self.readCurrentGeneration(entry.base_ipc_name, &cur_buf) orelse return;
+        if (std.mem.eql(u8, current, entry.ipc_name)) return;
+        const maybe_topic = self.registry.open(current) catch return;
+        const topic = maybe_topic orelse return;
+        var keep = false;
+        defer if (!keep) topic.deinit();
+        var new_subs: std.ArrayListUnmanaged(ipc.shm.topic.Subscriber) = .empty;
+        defer {
+            for (new_subs.items) |*sub| sub.deinit();
+            new_subs.deinit(self.allocator);
+        }
+        new_subs.ensureTotalCapacity(self.allocator, entry.reader_slots.items.len) catch return;
+        for (entry.reader_slots.items) |_| {
+            const sub = topic.subscribe() catch return;
+            new_subs.appendAssumeCapacity(sub);
+        }
+        const name_copy = self.allocator.dupe(u8, current) catch return;
+        var name_kept = false;
+        defer if (!name_kept) self.allocator.free(name_copy);
+        entry.retired_topics.ensureUnusedCapacity(self.allocator, 1) catch return;
+        self.removeReaderRegistration(entry);
+        for (entry.reader_slots.items, 0..) |*slot, i| {
+            slot.subscriber.deinit();
+            slot.subscriber = new_subs.items[i];
+        }
+        new_subs.clearRetainingCapacity();
+        entry.retired_topics.appendAssumeCapacity(entry.topic);
+        entry.topic = topic;
+        keep = true;
+        self.allocator.free(entry.ipc_name);
+        entry.ipc_name = name_copy;
+        name_kept = true;
+        entry.generation = generationFromName(entry.base_ipc_name, current);
+        self.writeReaderRegistration(entry);
+    }
+
+    /// Unlocked take-path hook: empty polls count down and occasionally run
+    /// the throttled generation check under the bus lock.
+    fn maybeMigrateSlow(self: *Bus, entry: *Entry) void {
+        if (!self.grow) return;
+        self.lock();
+        defer self.mutex.unlock();
+        self.maybeMigrateLocked(entry);
     }
 
     fn entryFor(self: *Bus, writer: *LocalWriter) ?*Entry {
@@ -518,27 +806,34 @@ pub const Bus = struct {
         timestamp: types.Timestamp,
         inline_qos: []const u8,
     ) bool {
-        var publisher = target.topic.publisher();
-        var loan = publisher.loan() catch return false;
-        const total = header_len + inline_qos.len + payload.len;
-        if (total > loan.capacity()) {
-            publisher.cancel(&loan);
-            return false;
+        var attempt: u8 = 0;
+        while (true) : (attempt += 1) {
+            var publisher = target.topic.publisher();
+            var loan = publisher.loan() catch return false;
+            const total = header_len + inline_qos.len + payload.len;
+            if (total > loan.capacity()) {
+                publisher.cancel(&loan);
+                if (attempt != 0 or !self.grow) return false;
+                self.lock();
+                defer self.mutex.unlock();
+                self.growTopicLocked(target, total) catch return false;
+                continue;
+            }
+            writeHeader(loan.payload[0..header_len], writer.guid, sn, timestamp, inline_qos.len, payload.len);
+            @memcpy(loan.payload[header_len .. header_len + inline_qos.len], inline_qos);
+            @memcpy(loan.payload[header_len + inline_qos.len .. total], payload);
+            loan.setLength(total) catch {
+                publisher.cancel(&loan);
+                return false;
+            };
+            if (target.topic.direct) stampLegacyLayout(loan.block);
+            _ = publisher.publish(&loan) catch {
+                publisher.cancel(&loan);
+                return false;
+            };
+            self.published += 1;
+            return true;
         }
-        writeHeader(loan.payload[0..header_len], writer.guid, sn, timestamp, inline_qos.len, payload.len);
-        @memcpy(loan.payload[header_len .. header_len + inline_qos.len], inline_qos);
-        @memcpy(loan.payload[header_len + inline_qos.len .. total], payload);
-        loan.setLength(total) catch {
-            publisher.cancel(&loan);
-            return false;
-        };
-        if (target.topic.direct) stampLegacyLayout(loan.block);
-        _ = publisher.publish(&loan) catch {
-            publisher.cancel(&loan);
-            return false;
-        };
-        self.published += 1;
-        return true;
     }
 
     /// Publish one sample to local readers. Returns false when no local topic
@@ -576,42 +871,49 @@ pub const Bus = struct {
     /// fit, or no block is free; the caller then uses the heap fallback.
     pub fn beginLoan(self: *Bus, writer: *LocalWriter, inline_qos: []const u8, max_payload: usize) ?Loan {
         const target = self.entryFor(writer) orelse return null;
-        var publisher = target.topic.publisher();
-        var sample = publisher.loan() catch blk: {
-            if (!target.topic.direct) return null;
-            // The single direct block is still held by the reader. Block
-            // briefly (transport-level block policy) instead of falling back
-            // to the heap/UDP path.
-            const deadline = types.monotonicNanos() + 200_000;
-            var spins: u32 = 0;
-            while (true) {
-                spins +%= 1;
-                if ((spins & 0x3FF) == 0 and types.monotonicNanos() >= deadline) return null;
-                std.atomic.spinLoopHint();
-                const retry = publisher.loan() catch continue;
-                break :blk retry;
+        var attempt: u8 = 0;
+        while (true) : (attempt += 1) {
+            var publisher = target.topic.publisher();
+            var sample = publisher.loan() catch blk: {
+                if (!target.topic.direct) return null;
+                // The single direct block is still held by the reader. Block
+                // briefly (transport-level block policy) instead of falling back
+                // to the heap/UDP path.
+                const deadline = types.monotonicNanos() + 200_000;
+                var spins: u32 = 0;
+                while (true) {
+                    spins +%= 1;
+                    if ((spins & 0x3FF) == 0 and types.monotonicNanos() >= deadline) return null;
+                    std.atomic.spinLoopHint();
+                    const retry = publisher.loan() catch continue;
+                    break :blk retry;
+                }
+            };
+            // Direct topics with no inline QoS use the lean header-in-block
+            // envelope: the payload starts at the payload area, so the reader
+            // only touches the block header line and the payload line.
+            const lean = target.topic.direct and inline_qos.len == 0;
+            const prefix: usize = if (lean) 0 else header_len + inline_qos.len;
+            const available = sample.capacity() -| prefix;
+            const want = if (max_payload == 0) available else max_payload;
+            if (prefix + want > sample.capacity()) {
+                publisher.cancel(&sample);
+                if (attempt != 0 or !self.grow) return null;
+                self.lock();
+                defer self.mutex.unlock();
+                self.growTopicLocked(target, prefix + want) catch return null;
+                continue;
             }
-        };
-        // Direct topics with no inline QoS use the lean header-in-block
-        // envelope: the payload starts at the payload area, so the reader
-        // only touches the block header line and the payload line.
-        const lean = target.topic.direct and inline_qos.len == 0;
-        const prefix: usize = if (lean) 0 else header_len + inline_qos.len;
-        const available = sample.capacity() -| prefix;
-        const want = if (max_payload == 0) available else max_payload;
-        if (prefix + want > sample.capacity()) {
-            publisher.cancel(&sample);
-            return null;
+            const inline_copy = sample.payload[header_len .. header_len + inline_qos.len];
+            @memcpy(inline_copy, inline_qos);
+            return .{
+                .publisher = publisher,
+                .sample = sample,
+                .entry = target,
+                .inline_qos = inline_copy,
+                .payload = sample.payload[prefix..][0..want],
+            };
         }
-        const inline_copy = sample.payload[header_len .. header_len + inline_qos.len];
-        @memcpy(inline_copy, inline_qos);
-        return .{
-            .publisher = publisher,
-            .sample = sample,
-            .entry = target,
-            .inline_qos = inline_copy,
-            .payload = sample.payload[prefix..][0..want],
-        };
     }
 
     /// Publish a loaned block. Returns false when the block could not be
@@ -686,33 +988,40 @@ pub const Bus = struct {
         timestamp: types.Timestamp,
         inline_qos: []const u8,
     ) bool {
-        var publisher = target.topic.publisher();
-        var loan = publisher.loan() catch return false;
-        const total = batch_header_len + inline_qos.len + batchRecordsSize(payloads);
-        if (total > loan.capacity()) {
-            publisher.cancel(&loan);
-            return false;
+        var attempt: u8 = 0;
+        while (true) : (attempt += 1) {
+            var publisher = target.topic.publisher();
+            var loan = publisher.loan() catch return false;
+            const total = batch_header_len + inline_qos.len + batchRecordsSize(payloads);
+            if (total > loan.capacity()) {
+                publisher.cancel(&loan);
+                if (attempt != 0 or !self.grow) return false;
+                self.lock();
+                defer self.mutex.unlock();
+                self.growTopicLocked(target, total) catch return false;
+                continue;
+            }
+            writeBatchHeader(loan.payload[0..batch_header_len], writer.guid, first_sn, timestamp, payloads.len, inline_qos.len);
+            @memcpy(loan.payload[batch_header_len .. batch_header_len + inline_qos.len], inline_qos);
+            var offset = batch_header_len + inline_qos.len;
+            for (payloads) |payload| {
+                writeU32(loan.payload, offset, @intCast(payload.len));
+                offset += 4;
+                @memcpy(loan.payload[offset .. offset + payload.len], payload);
+                offset += payload.len;
+            }
+            loan.setLength(offset) catch {
+                publisher.cancel(&loan);
+                return false;
+            };
+            if (target.topic.direct) stampLegacyLayout(loan.block);
+            _ = publisher.publish(&loan) catch {
+                publisher.cancel(&loan);
+                return false;
+            };
+            self.published += payloads.len;
+            return true;
         }
-        writeBatchHeader(loan.payload[0..batch_header_len], writer.guid, first_sn, timestamp, payloads.len, inline_qos.len);
-        @memcpy(loan.payload[batch_header_len .. batch_header_len + inline_qos.len], inline_qos);
-        var offset = batch_header_len + inline_qos.len;
-        for (payloads) |payload| {
-            writeU32(loan.payload, offset, @intCast(payload.len));
-            offset += 4;
-            @memcpy(loan.payload[offset .. offset + payload.len], payload);
-            offset += payload.len;
-        }
-        loan.setLength(offset) catch {
-            publisher.cancel(&loan);
-            return false;
-        };
-        if (target.topic.direct) stampLegacyLayout(loan.block);
-        _ = publisher.publish(&loan) catch {
-            publisher.cancel(&loan);
-            return false;
-        };
-        self.published += payloads.len;
-        return true;
     }
 
     /// Drain local IPC topics into their readers. Called from `Participant.step`
@@ -730,6 +1039,7 @@ pub const Bus = struct {
             for (entry.reader_slots.items) |*slot| {
                 if (self.drainSlotLocked(slot, &acks, &ack_count)) delivered = true;
             }
+            if (!delivered) self.maybeMigrateLocked(entry);
         }
         self.mutex.unlock();
 
@@ -756,6 +1066,9 @@ pub const Bus = struct {
         if (self.findReaderSlot(reader)) |slot| {
             has_slot = true;
             if (self.drainSlotLocked(slot, &acks, &ack_count)) delivered = true;
+        }
+        if (!delivered) {
+            if (self.entryForReader(reader)) |entry| self.maybeMigrateLocked(entry);
         }
         self.mutex.unlock();
 
@@ -824,7 +1137,7 @@ pub const Bus = struct {
     /// block state and the shared ring are safe for one consumer. Idle polls
     /// only run the slot checks and one queue probe, so a spinning consumer
     /// keeps this path short.
-    pub fn pollLocalUnlocked(_: *Bus, reader: *LocalReader) LocalPoll {
+    pub fn pollLocalUnlocked(self: *Bus, reader: *LocalReader) LocalPoll {
         const cached = reader.bus_slot_entry orelse return .not_applicable;
         const entry: *Entry = @ptrCast(@alignCast(cached));
         if (entry.degraded) return .not_applicable;
@@ -832,7 +1145,13 @@ pub const Bus = struct {
         if (index >= entry.reader_slots.items.len) return .not_applicable;
         const slot = &entry.reader_slots.items[index];
         if (slot.reader != reader) return .not_applicable;
-        const sample = (slot.subscriber.take() catch null) orelse return .empty;
+        const sample = (slot.subscriber.take() catch null) orelse {
+            if (self.grow) {
+                const polls = entry.gen_check_ticks.fetchAdd(1, .monotonic) +% 1;
+                if ((polls & gen_check_poll_mask) == 0) self.maybeMigrateSlow(entry);
+            }
+            return .empty;
+        };
         return .{ .taken = sample };
     }
 
