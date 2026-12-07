@@ -52,6 +52,9 @@ pub const Arena = struct {
     /// Chunk currently receiving bump allocations, `no_chunk` when none has
     /// room left.
     active: u32 = no_chunk,
+    /// Idle backing memory is bounded independently of the live DDS history.
+    max_cached_bytes: usize = 64 * 1024 * 1024,
+    cached_bytes: usize = 0,
 
     pub const Error = error{OutOfMemory};
 
@@ -70,22 +73,34 @@ pub const Arena = struct {
             }
             self.active = no_chunk;
         }
-        if (self.free_chunks.items.len != 0) {
-            const index = self.free_chunks.items[self.free_chunks.items.len - 1];
+        if (self.takeFreeChunk(aligned)) |index| {
             const chunk = &self.chunks.items[index];
-            if (chunk.data.len >= aligned) {
-                _ = self.free_chunks.pop();
-                chunk.used = aligned;
-                chunk.live = 1;
-                self.active = index;
-                return .{ .bytes = chunk.data[0..len], .chunk = index };
-            }
+            self.cached_bytes -= chunk.data.len;
+            chunk.used = aligned;
+            chunk.live = 1;
+            self.active = index;
+            return .{ .bytes = chunk.data[0..len], .chunk = index };
         }
         const data = gpa.alloc(u8, chunkBytes(len)) catch return error.OutOfMemory;
+        // A trimmed chunk keeps its descriptor so mixed-size workloads do
+        // not accumulate empty entries either.
+        for (self.chunks.items, 0..) |*chunk, i| {
+            if (chunk.data.len != 0) continue;
+            chunk.* = .{ .data = data, .used = aligned, .live = 1 };
+            const index: u32 = @intCast(i);
+            self.active = index;
+            return .{ .bytes = data[0..len], .chunk = index };
+        }
         if (self.chunks.items.len >= std.math.maxInt(u32)) {
             gpa.free(data);
             return error.OutOfMemory;
         }
+        // Release is allocation-free: every descriptor has a reserved
+        // free-list slot before the allocation becomes visible.
+        self.free_chunks.ensureTotalCapacity(gpa, self.chunks.items.len + 1) catch {
+            gpa.free(data);
+            return error.OutOfMemory;
+        };
         const index: u32 = @intCast(self.chunks.items.len);
         self.chunks.append(gpa, .{ .data = data, .used = aligned, .live = 1 }) catch {
             gpa.free(data);
@@ -93,6 +108,20 @@ pub const Arena = struct {
         };
         self.active = index;
         return .{ .bytes = data[0..len], .chunk = index };
+    }
+
+    fn takeFreeChunk(self: *Arena, needed: usize) ?u32 {
+        // The usual fixed-size stream reuses the last chunk in O(1).
+        // Search older chunks only when a smaller one hides a usable block.
+        var i = self.free_chunks.items.len;
+        while (i != 0) {
+            i -= 1;
+            const index = self.free_chunks.items[i];
+            if (self.chunks.items[index].data.len < needed) continue;
+            _ = self.free_chunks.swapRemove(i);
+            return index;
+        }
+        return null;
     }
 
     /// Release one allocation obtained from `alloc`. A chunk whose last live
@@ -105,12 +134,13 @@ pub const Arena = struct {
         if (chunk.live != 0) return;
         chunk.used = 0;
         if (self.active == chunk_index) self.active = no_chunk;
-        self.free_chunks.append(gpa, chunk_index) catch {
-            // The free list is only an optimization. Drop the backing memory
-            // instead of leaking it when its index cannot be recorded.
+        if (chunk.data.len > self.max_cached_bytes -| self.cached_bytes) {
             gpa.free(chunk.data);
             chunk.data = &.{};
-        };
+            return;
+        }
+        self.cached_bytes += chunk.data.len;
+        self.free_chunks.appendAssumeCapacity(chunk_index);
     }
 
     pub fn deinit(self: *Arena, gpa: std.mem.Allocator) void {
@@ -205,6 +235,37 @@ test "history arena skips a free chunk that is too small" {
     const small_again = try arena.alloc(gpa, 64);
     try std.testing.expectEqual(small.chunk, small_again.chunk);
     try std.testing.expectEqual(@as(usize, 0), arena.free_chunks.items.len);
+}
+
+test "history arena mixed payload sizes reuse older large chunks" {
+    var arena: Arena = .{};
+    defer arena.deinit(std.testing.allocator);
+    const gpa = std.testing.allocator;
+    for (0..32) |_| {
+        const large = try arena.alloc(gpa, 5 * 1024 * 1024);
+        const small = try arena.alloc(gpa, 16);
+        arena.free(gpa, large.chunk);
+        arena.free(gpa, small.chunk);
+        try std.testing.expectEqual(@as(usize, 2), arena.chunks.items.len);
+        try std.testing.expectEqual(@as(usize, 5 * 1024 * 1024 + chunk_min_bytes), arena.cached_bytes);
+    }
+}
+
+test "history arena trims idle capacity and reuses trimmed descriptors" {
+    var arena: Arena = .{ .max_cached_bytes = chunk_min_bytes };
+    defer arena.deinit(std.testing.allocator);
+    const gpa = std.testing.allocator;
+    for (0..32) |_| {
+        const large = try arena.alloc(gpa, 5 * 1024 * 1024);
+        const small = try arena.alloc(gpa, 16);
+        arena.free(gpa, large.chunk);
+        // A live allocation must survive trimming another chunk.
+        @memset(small.bytes, 0x5a);
+        try std.testing.expectEqual(@as(u8, 0x5a), small.bytes[15]);
+        arena.free(gpa, small.chunk);
+        try std.testing.expectEqual(@as(usize, 2), arena.chunks.items.len);
+        try std.testing.expectEqual(chunk_min_bytes, arena.cached_bytes);
+    }
 }
 
 test "history arena returns the sentinel for zero-length payloads" {

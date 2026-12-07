@@ -1944,3 +1944,23 @@ published=3000`, p50 188.9 us, matching the regular 1 MiB SHM run);
 without growth the same run times out because the samples only reach
 RTPS. A participant test covers small -> 64 KiB (growth) -> small
 samples, including the cross-process reader migration path.
+
+
+### Mixed-size history reuse and idle capacity (2026-12-08)
+
+The history arena now searches older free chunks when the newest free chunk
+cannot fit a payload. Fixed-size streams retain their O(1) last-chunk reuse.
+Idle backing capacity is bounded by `Arena.max_cached_bytes` (64 MiB by
+default); trimmed descriptors are reused. Free-list capacity is reserved when
+a descriptor is created, making history release allocation-free.
+
+Baseline reproduction alternated 5 MiB and 16 B allocations and released both
+before each next round: after eight rounds, no samples remained live but nine
+chunks retained 42,008,576 bytes. The regression now repeats 32 rounds with
+exactly two chunks and 5,308,416 idle bytes. A separate 64 KiB-cache test
+trims the large allocation without affecting the still-live small payload and
+keeps two reusable descriptors across all 32 rounds. These are pool-capacity
+checks, not RSS or end-to-end throughput measurements.
+
+Validation: `zig test packages/ddsz/src/dds/history_arena.zig -OReleaseFast`
+from the commz root, Zig 0.16.0, aarch64 Linux: all 8 tests passed.
