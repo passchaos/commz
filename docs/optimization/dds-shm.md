@@ -11,7 +11,7 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | Direct loan ownership | Only one outstanding direct loan; cancellation cannot invalidate another loan | Complete: `800ef33`, ReleaseFast/Debug verified, pulled and pushed |
 | Dead borrower cleanup | Forked borrower death returns taken blocks without releasing live readers' references | Fan-out complete: `09a1783`, verified/pulled/re-verified/pushed; single-queue/direct still pending |
 | History arena | Mixed sizes reuse free chunks; idle capacity and descriptors remain bounded | Complete: `6730c79`, verified/pulled/pushed |
-| Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Explicit wake and stale-loan layout/fallback implemented; lifetime pins, retirement and budget still pending |
+| Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Explicit wake, stale-loan layout/fallback and two-stage native transfer implemented; mapping pins, retirement and budget still pending |
 | SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Complete: `1dc208a`, verified/pulled/re-verified/pushed; checked A/B below |
 | Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Pending |
 | Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Pending |
@@ -86,8 +86,8 @@ ordinary refcount and a separate ledger in two writes is insufficient: a
 crash between the writes can leak a block or release a live reader's reference.
 The current fan-out implementation uses a single atomic state/reference word,
 separate queued/held bits, pooled canonical local tokens and quiescent free-list
-repair. It is wired into the ABI/topic path and still undergoing the full
-acceptance sequence. Single-queue/direct recovery remains pending. The exact
+repair. It is wired into the ABI/topic path and completed the full acceptance
+sequence in `09a1783`. Single-queue/direct recovery remains pending. The exact
 implementation and the final-release crash regression are documented in
 `docs/optimization/ownership.md`.
 
@@ -194,7 +194,7 @@ the old loan. Before repair it timed out; after repair it receives `old!`.
 The raw outputs are `evidence/loan-generation-before.log` and
 `evidence/loan-generation-after-1.log`. Debug focused checks passed 2/2;
 ReleaseFast passed 553 DDS unit tests (1 skipped) and 263 integration tests;
-ROS 2 passed 56. Commit/pull/post-pull verification/push is still required.
+ROS 2 passed 56. Commit `aac93dd` was pulled, re-verified and pushed.
 Native mapping pins, retired-generation reclamation and the strict total
 budget remain separate unfinished parts of the same lifecycle item.
 
@@ -204,5 +204,32 @@ ACK was due. The fixture now progresses the client for at most 100 ms while
 observing the blackhole, still requires the ACK and blocked writer, then
 verifies subsequent action completion. The full 56-case suite and 32 repeated
 fault-injection cases passed. All outputs are retained in
-`evidence/action-ack-capture-*`; this fixture follow-up also requires its
-commit/pull/reverification/push sequence.
+`evidence/action-ack-capture-*`; fixture follow-up `bb8bb98` was pulled, re-verified and pushed.
+Post-pull ROS 2 passed all 56 tests and the delayed-ACK injection fixture.
+
+## Native writer-loan transfer and fallback reads
+
+`dds/writer/loan_delivery.zig` partitions the matched-reader snapshot in place.
+RTPS destinations without a confirmed IPC subscription, and any required
+in-process copy, consume the loan while it is still writer-owned. Native
+publication happens last. A successful native transfer performs no subsequent
+payload or inline-QoS reads; a rejected transfer retains the bytes and sends
+the previously skipped routes before cancelling the native loan. The snapshot
+uses the existing 32-reader stack capacity and adds no per-route allocation.
+Direct, flat single-reference and fan-out topics keep their shared ownership
+and ABI unchanged.
+
+The deterministic test overwrites the block immediately inside the native
+publication callback and rejects any later payload read. Rejection sends each
+snapshot route once; a terminal RTPS error closes an unpublished native loan.
+The real socket regression on `bb8bb98` fails because its native sample is
+already published when oversized RTPS fallback returns Overflow. The repaired
+version cancels that loan and leaves the native reader empty. Before/after
+outputs, the initial fixture compile error and all final package outputs are
+retained in `evidence/loan-send-order-*`.
+
+Pre-commit gates passed 3 ReleaseFast sequencing tests, 2 focused Debug checks,
+556 DDS ReleaseFast unit tests (1 skipped), 263 ReleaseFast integration tests
+and 56 ROS 2 Debug tests. Commit/pull/reverification/push is still required.
+No throughput ranking is claimed; mapping pins, generation retirement, total
+budget, direct/single-queue crash recovery and the rest of the audit remain open.

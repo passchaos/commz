@@ -213,7 +213,7 @@ test "large batch write-loan fallback returns errors and closes the loan" {
     const writer = try sender.createWriter("batch/loan-error", "Raw", .{});
     // Keep an IPC subscriber alongside the RTPS-only peer, so the writer
     // exercises a native loan rather than the intentional heap fallback.
-    _ = try sender.createReader("batch/loan-error", "Raw", .{});
+    const local_reader = try sender.createReader("batch/loan-error", "Raw", .{});
     const reader = try receiver.createReader("batch/loan-error", "Raw", .{});
     try match(&sender, &receiver, writer, reader);
     var loan = try writer.loan(&.{}, 4097);
@@ -222,6 +222,9 @@ test "large batch write-loan fallback returns errors and closes the loan" {
     @memset(loan.payload, 0x25);
     try std.testing.expectError(error.Overflow, loan.publish(4097));
     try std.testing.expect(loan.done);
+    try std.testing.expect(loan.bus.?.sample.state == .cancelled);
+    try sender.step(0);
+    try std.testing.expect(local_reader.take(gpa) == null);
 }
 
 test "large batch holder pool supports concurrent direct-loan returns" {

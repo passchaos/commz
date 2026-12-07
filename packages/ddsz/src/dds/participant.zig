@@ -10196,7 +10196,7 @@ pub const Participant = struct {
         const writer = loan.writer;
         if (!writer.isEnabled()) return error.NotEnabled;
         if (payload_len > loan.payload.len) return error.ValueOutOfRange;
-        if (loan.bus) |*bus_loan| {
+        if (loan.bus != null) {
             try self.waitForHistorySpace(writer, 1, payload_len);
             var matched_stack: [32]MatchedReader = undefined;
             var matched_heap: ?[]MatchedReader = null;
@@ -10248,41 +10248,45 @@ pub const Participant = struct {
                 };
             }
             self.refreshWriterIpcRoutesLocked(writer);
-            const remote_matched = writer.remote_matched;
-            var matched: []MatchedReader = &.{};
-            if (remote_matched != 0) {
-                matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
-            }
+            const matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
             if (locked) self.mutex.unlock();
 
-            const bus = self.local_bus.?;
-            const local_published = bus.publishLoan(bus_loan, writer, payload_len, sn, timestamp);
-            defer {
-                if (!local_published) bus.cancelLoan(bus_loan);
-                loan.done = true;
-            }
-            self.deliverInProcessFallback(writer, loan.payload[0..payload_len], sn, timestamp, loan.inline_qos, local_published);
-            if (!local_published and remote_matched == 0) {
-                // The bus rejected the sample; reach the local readers over
-                // UDP instead. Matching may have changed while unlocked, so
-                // take a fresh snapshot for the fallback send.
-                self.mutex.lock();
-                matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
-                self.mutex.unlock();
-            }
-            if (remote_matched != 0 or !local_published) {
-                const payload = loan.payload[0..payload_len];
-                for (matched) |reader| {
-                    if (reader.in_process) continue;
-                    const locator = reader.locator orelse continue;
-                    const dest = self.addressForLocator(locator) orelse continue;
-                    if (local_published and self.localReaderIpcReady(writer, reader)) continue;
-                    try self.sendUserData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, loan.inline_qos, payload, timestamp, reader.protected, write_now, true);
-                    if (reader.reliable) {
-                        self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now);
-                    }
+            const Delivery = struct {
+                participant: *Participant,
+                loan: *WriterLoan,
+                sn: types.SequenceNumber,
+                timestamp: types.Timestamp,
+                now: i64,
+                len: usize,
+
+                pub fn ready(context: *@This(), reader: MatchedReader) bool {
+                    return context.participant.localReaderIpcReady(context.loan.writer, reader);
                 }
-            }
+                pub fn local(context: *@This(), native_possible: bool) void {
+                    const value = context.loan;
+                    context.participant.deliverInProcessFallback(value.writer, value.payload[0..context.len], context.sn, context.timestamp, value.inline_qos, native_possible);
+                }
+                pub fn send(context: *@This(), reader: MatchedReader) Error!void {
+                    if (reader.in_process) return;
+                    const participant = context.participant;
+                    const locator = reader.locator orelse return;
+                    const dest = participant.addressForLocator(locator) orelse return;
+                    const value = context.loan;
+                    try participant.sendUserData(value.writer, dest, reader.guid.prefix, reader.guid.entity, value.writer.guid.entity, context.sn, value.inline_qos, value.payload[0..context.len], context.timestamp, reader.protected, context.now, true);
+                    if (reader.reliable) participant.maybeSendUserHeartbeat(dest, reader.guid.prefix, value.writer, reader.guid.entity, reader.protected, context.now);
+                }
+                pub fn publish(context: *@This()) bool {
+                    const value = context.loan;
+                    return context.participant.local_bus.?.publishLoan(&value.bus.?, value.writer, context.len, context.sn, context.timestamp);
+                }
+                pub fn close(context: *@This(), native: bool) void {
+                    const value = context.loan;
+                    if (!native) context.participant.local_bus.?.cancelLoan(&value.bus.?);
+                    value.done = true;
+                }
+            };
+            var delivery = Delivery{ .participant = self, .loan = loan, .sn = sn, .timestamp = timestamp, .now = write_now, .len = payload_len };
+            try @import("writer/loan_delivery.zig").deliver(matched, &delivery, Delivery);
             return;
         }
 

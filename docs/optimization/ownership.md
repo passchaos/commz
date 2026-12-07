@@ -1,9 +1,11 @@
 # Borrower ownership and recovery invariants
 
 The active implementation is the fan-out topic path in `packages/ipc`.
-Single-queue/direct recovery, generation retirement, immutable DDS writer
-loans and the total memory budget remain open acceptance items. The current
-functional change still requires full verification and commit/pull/push.
+Single-queue/direct recovery, generation retirement, DDS writer-loan
+mapping pins and the total memory budget remain open acceptance items.
+Fan-out recovery completed full verification and commit/pull/push in
+`09a1783`. DDS writer-loan transfer now finishes payload reads before native
+publication; its separate acceptance sequence is recorded in `dds-shm.md`.
 
 ## Shared references and local views
 

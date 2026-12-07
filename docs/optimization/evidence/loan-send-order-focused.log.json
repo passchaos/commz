@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test-integration",
+    "-Dtest-filter=large batch write-loan fallback",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ddsz",
+  "exit": 0,
+  "elapsed_s": 0.4188976287841797,
+  "log_sha256": "e3e5d79e1c9d28c17b75cb3b0b207ba18a09f047e05a05ef8023d778163adb3f"
+}

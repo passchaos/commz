@@ -1,0 +1,12 @@
+{
+  "command": [
+    "zig",
+    "test",
+    "packages/ddsz/src/dds/writer/loan_delivery.zig",
+    "-OReleaseFast"
+  ],
+  "cwd": "/nav_env/project-z/commz",
+  "exit": 0,
+  "elapsed_s": 0.012877702713012695,
+  "log_sha256": "2d9a57e61f0326642c9dbd2a0f4fa7107b028e9a900ea8bd5e2b7c64bbbc7ad4"
+}

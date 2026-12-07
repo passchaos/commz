@@ -2196,3 +2196,22 @@ up to 100 ms while observing the ACK route and continues to require actual
 writer backpressure. The full 56-case suite and all 32 repeated injection cases
 passed; failed and passing outputs are retained in root
 `docs/optimization/evidence/action-ack-capture-*`.
+
+### Writer-loan native transfer ordering (2026-12-08)
+
+The native writer-loan path now completes fallback payload/inline-QoS reads
+before publishing the shared block. Matched destinations are partitioned in
+place: confirmed IPC routes fall back only if native publication rejects the
+still-owned loan. This preserves zero-copy native publication without adding
+shared references to the direct/single-reference layout.
+
+A deterministic immediate-reuse callback passed all 3 sequencing cases. A
+real oversized RTPS fallback regression fails on `bb8bb98` (native state was
+published) and passes after repair (native state cancelled and reader empty).
+Debug focused passed 2 checks, DDS ReleaseFast passed 556 unit tests (1 skipped)
+and 263 integration tests, and ROS 2 Debug passed 56 tests. Commands and full
+outputs are in root `docs/optimization/evidence/loan-send-order-*`, with each
+logged check's command, exit status, elapsed time and log SHA-256. The initial
+fixture compile error is retained separately. This is a correctness gate,
+not a new latency/throughput measurement. Mapping pin/retirement and full
+resource/performance qualification remain pending.

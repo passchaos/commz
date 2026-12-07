@@ -1,0 +1,24 @@
+test-integration
++- run test 1 pass, 1 fail (2 total)
+error: 'reader.batch.test.large batch write-loan fallback returns errors and closes the loan' failed:
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x195d5db in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/.commz-loan-before-resnkwar/packages/ddsz/tests/reader/batch.zig:225:5: 0x195e127 in test.large batch write-loan fallback returns errors and closes the loan (test)
+           try std.testing.expect(loan.bus.?.sample.state == .cancelled);
+           ^
+failed command: ./.zig-cache/o/463c75c6a16e9e56eda7d18582475ee2/test --cache-dir=./.zig-cache --seed=0x87fb9a37 --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 1/2 tests passed (1 failed)
+test-integration transitive failure
++- run test 1 pass, 1 fail (2 total)
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native success 2s MaxRSS:309M
+      +- WriteFile success
+      +- compile obj vort-zstd-huffman-x2 Debug native success 2s MaxRSS:318M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/1f6e93a6b2df196abfff24186880330c/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/.commz-loan-before-resnkwar/packages/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x87fb9a37 -Zbbc92b0f5c9fe636 test-integration -Dtest-filter=large batch write-loan fallback -j1 --summary all

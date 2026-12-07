@@ -1,0 +1,5 @@
+Initial fixture compilation failed because the integration root exposes ddsz,
+not its transitive ipc dependency:
+  tests/reader/batch.zig:225:41: error: no module named ipc available within module root
+The state assertion now uses its inferred enum tag. The corrected focused run
+passes; this was a fixture compilation error before runtime execution.

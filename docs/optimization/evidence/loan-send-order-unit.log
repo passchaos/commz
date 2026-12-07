@@ -1,0 +1,4 @@
+1/3 loan_delivery.test.writer loan delivery finishes payload reads before native reuse...OK
+2/3 loan_delivery.test.writer loan rejection sends each snapshot route once while owned...OK
+3/3 loan_delivery.test.writer loan send failure closes an unpublished native loan...OK
+All 3 tests passed.
