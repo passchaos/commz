@@ -1,0 +1,19 @@
+test
++- run test
+   +- compile test Debug native 1 errors
+src/shm/segment.zig:216:18: error: type 'void' not a function
+        if (std.c.fstat(fd, &status) != 0 or status.size < abi.segment_header_bytes) return error.InvalidHeader;
+            ~~~~~^~~~~~
+referenced by:
+    test.segment: bounded mapping admits exact size and preserves rejected fd: src/shm/segment.zig:835:77
+    test_0: src/tests.zig:11:17
+error: 1 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -ODebug -Mroot=/nav_env/project-z/commz/packages/ipc/src/tests.zig -lc --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+Build Summary: 0/3 steps succeeded (1 failed)
+test transitive failure
++- run test transitive failure
+   +- compile test Debug native 1 errors
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/deb8abd2b9927145fe587ea1902413af/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/commz/packages/ipc .zig-cache /home/passchaos/.cache/zig --seed 0x1c349f29 -Zf1f54e74dd3829ba test -j1 --summary all

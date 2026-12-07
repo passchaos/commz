@@ -11,7 +11,7 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | Direct loan ownership | Only one outstanding direct loan; cancellation cannot invalidate another loan | Complete: `800ef33`, ReleaseFast/Debug verified, pulled and pushed |
 | Dead borrower cleanup | Forked borrower death returns taken blocks without releasing live readers' references | Fan-out complete: `09a1783`, verified/pulled/re-verified/pushed; single-queue/direct still pending |
 | History arena | Mixed sizes reuse free chunks; idle capacity and descriptors remain bounded | Complete: `6730c79`, verified/pulled/pushed |
-| Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Explicit wake, stale-loan layout/fallback and two-stage native transfer implemented; mapping pins, retirement and budget still pending |
+| Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Mapping leases, retirement, exact per-topic/total budgets and cache reuse implemented; full acceptance sequence in progress |
 | SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Complete: `1dc208a`, verified/pulled/re-verified/pushed; checked A/B below |
 | Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Pending |
 | Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Pending |
@@ -252,6 +252,61 @@ valid registry metadata retention and failed QoS descriptor cleanup are covered.
 Mainline gates passed 128 IPC tests (1 skipped) in Debug and ReleaseFast,
 12 discovery tests, 48 root middleware/RPC tests (1 skipped), and 21 Debug DDS
 local-IPC integration tests. Complete outputs and hashes are retained in
-`evidence/bounded-mapping-*`. The primitive requires its own commit/pull/
-reverification/push sequence; generation pins/retirement and total-budget
-integration remain pending.
+`evidence/bounded-mapping-*`. Primitive `de00368` completed commit/pull/reverification/push. The generation
+integration below extends admission to actual VMA page rounding and removes
+the temporary header-probe mapping.
+
+## Generation leases, retirement and complete mapping budgets
+
+Native DDS writer loans pin their captured topic until publication/cancellation.
+Received samples carry an optional process-local mapping pin when growth is
+active; canonical holders retain it until the last queue/loan view returns.
+Native release/free-list work finishes before the pin drops. Migration detaches
+old subscriptions and maintenance unmaps a retired topic only after its local
+pins and borrower tokens are gone. The process-local fields preserve ABI 15
+and the direct shared-header handoff. Growth-enabled direct loans use the
+bound take path; a waiting direct producer releases the bus mutex while a
+short-lived pin keeps its mapping alive.
+
+`local_ipc_block_budget` now bounds the complete per-topic VMA, including
+metadata and host page rounding. `local_ipc_total_budget` defaults to 256 MiB
+per bus and includes active/retired generations, the participant wake topic
+and attached wake targets. Admission charges migration overlap; an insufficient
+budget retains RTPS fallback. `memoryStats()` reports current/peak mapped
+bytes and retired generations. The planner can use one large flat block
+instead of forcing eight blocks. Overflowing reserve sizes reject the native
+loan and return its block. Header admission uses bounded `pread` snapshots
+and a declared-last-byte check before the sole full mmap, eliminating the
+extra probe VMA and rejecting short/truncated fds. The wire layout remains
+unchanged. Host validation uses 4 KiB pages; the arithmetic tests also cover
+16/64 KiB page rounding and integer overflow.
+
+`reader/delivery_cache.zig` reuses target storage across SEDP refresh. Mandatory
+endpoint field allocation completes before replacing the live record; OOM
+preserves its strings, receive window and target cache, and a failed first
+announcement leaves no uninitialized table entry. The new fault fixture
+checks both paths and a successful follow-up refresh. The growth counting
+fixture exposed three old rebuild calls, then one after vector reuse alone;
+retaining that vector across refresh removes all of them. The hot-path check
+covers 32 batches and 32 native writer loans with fixed capacity and after
+migration, with zero allocation/resize/remap calls after warmup.
+
+Debug generation verification passed nine reported tests, including held
+direct/flat/fan-out views, a real forked receiver, old writer loans, per-topic
+and total-budget rejection with correct RTPS delivery, a single large flat
+block and overflowing reserves. Early failures are retained: the initial
+fixture type/pipe compilation issues, the retired-list deinit/reset crash and
+the allocation traces. Completed checks and every output are retained in
+`evidence/generation-lifecycle/`. Final package/SDK validation and the
+commit/pull/reverification/push sequence are still in progress. Single-queue/
+direct borrower death recovery, stale fast-path restart, middleware APIs and
+full comparable performance qualification remain open audit items.
+
+Final pre-commit gates passed 132 IPC tests (1 skipped) in both modes,
+558 DDS unit tests (1 skipped), 268 integration tests, 56 ROS 2 tests,
+12 discovery tests and 48 root tests (1 skipped). The strengthened nine-case
+Debug generation check passed eight rounds (72 reported tests), including
+concurrent last-return/retirement and the forked receiver. The real SDK matrix
+passed 18/18, and its source fingerprints match the current DDS/IPC/discovery
+files. Raw logs, all failures and command/hash manifests are retained. The
+commit/pull/post-pull verification/push sequence remains outstanding.

@@ -2281,3 +2281,38 @@ test "topic: failed QoS attach closes its adopted descriptor" {
     try std.testing.expectError(error.InvalidDepth, Topic.attach(std.testing.allocator, fd, .{ .depth = 0 }));
     try std.testing.expectEqual(@as(c_int, -1), std.c.fcntl(fd, std.c.F.GETFD));
 }
+
+test "topic: retained mapping pins outlive subscriber detach" {
+    const topic = try Topic.create(std.testing.allocator, .{ .name = "mapping-retain", .block_size = 4096, .block_count = 2, .ring_capacity = 2, .max_subscribers = 2 });
+    defer topic.deinit();
+    var publisher = topic.publisher();
+    var subscriber = try topic.subscribe();
+    _ = try publisher.publishSlice("pin");
+    var sample = (try subscriber.take()).?;
+    sample.pinMapping();
+    sample.pinMapping();
+    var retained = try sample.retain();
+    try std.testing.expectEqual(@as(usize, 2), topic.mapping_pins.load(.acquire));
+    subscriber.deinit();
+    sample.release();
+    try std.testing.expectEqual(@as(usize, 1), topic.mapping_pins.load(.acquire));
+    try std.testing.expectEqualStrings("pin", retained.payload);
+    retained.release();
+    retained.release();
+    try std.testing.expectEqual(@as(usize, 0), topic.mapping_pins.load(.acquire));
+}
+
+test "topic: batch release drops mapping pins after returning all blocks" {
+    const topic = try Topic.create(std.testing.allocator, .{ .name = "mapping-batch", .block_size = 4096, .block_count = 2, .ring_capacity = 2 });
+    defer topic.deinit();
+    var publisher = topic.publisher();
+    var subscriber = topic.subscriber();
+    _ = try publisher.publishSlice("one");
+    _ = try publisher.publishSlice("two");
+    var samples = [_]Received{ (try subscriber.take()).?, (try subscriber.take()).? };
+    for (&samples) |*sample| sample.pinMapping();
+    Received.releaseBatch(&samples);
+    try std.testing.expectEqual(@as(usize, 0), topic.mapping_pins.load(.acquire));
+    try std.testing.expectEqual(@as(u64, 2), topic.header.free_count.load(.acquire));
+    Received.releaseBatch(&samples);
+}

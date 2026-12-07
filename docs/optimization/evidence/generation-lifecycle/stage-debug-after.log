@@ -1,0 +1,104 @@
+test-integration
++- run test 3 pass, 3 crash (6 total)
+error: 'reader.generation.test.generation switch preserves an outstanding writer loan and falls back correctly' terminated with signal ABRT with stderr:
+       Segmentation fault at address 0xaaaaaaaaaaaaaaaa
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/local_bus.zig:243:59: 0x1fb6fe4 in pruneRetiredLocked (test)
+                       const topic = entry.*.retired_topics.items[index];
+                                                                 ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/local_bus.zig:468:32: 0x290ba2f in tick (test)
+               self.pruneRetiredLocked();
+                                      ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/participant.zig:3406:21: 0x219921f in step (test)
+                   bus.tick();
+                           ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/generation.zig:32:24: 0x294f2c7 in test.generation switch preserves an outstanding writer loan and falls back correctly (test)
+               try sender.step(1);
+                              ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:140:68: 0x195bed3 in mainServer (test)
+                       const status: TestResults.Status = if (test_fn.func()) |v| s: {
+                                                                          ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:71:26: 0x195c583 in main (test)
+               return mainServer(init) catch |err| panic("internal test runner failure: {t}", .{err});
+                                ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/start.zig:699:88: 0x195a303 in callMain (test)
+           if (fn_info.params[0].type.? == std.process.Init.Minimal) return wrapMain(root.main(.{
+                                                                                              ^
+       ../sysdeps/nptl/libc_start_call_main.h:58:16: 0xffff9e7884c3 in __libc_start_call_main (../sysdeps/aarch64/libc-start.c)
+       ../csu/libc-start.c:360:3: 0xffff9e788597 in __libc_start_main_impl (../sysdeps/aarch64/libc-start.c)
+       ???:?:?: 0x1649f2f in ??? (???)
+error: 'reader.generation.test.generation retirement preserves held direct flat and fanout views' terminated with signal ABRT with stderr:
+       Segmentation fault at address 0xaaaaaaaaaaaaaaaa
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/local_bus.zig:243:59: 0x1fb6fe4 in pruneRetiredLocked (test)
+                       const topic = entry.*.retired_topics.items[index];
+                                                                 ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/local_bus.zig:468:32: 0x290ba2f in tick (test)
+               self.pruneRetiredLocked();
+                                      ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/participant.zig:3406:21: 0x219921f in step (test)
+                   bus.tick();
+                           ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/generation.zig:90:24: 0x293855f in generationMatch (test)
+               try sender.step(1);
+                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/generation.zig:122:24: 0x294338f in heldGeneration (test)
+           try generationMatch(&sender, &receiver, writer, reader);
+                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/generation.zig:163:23: 0x2945e9b in test.generation retirement preserves held direct flat and fanout views (test)
+           try heldGeneration(true, 1024);
+                             ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:140:68: 0x195bed3 in mainServer (test)
+                       const status: TestResults.Status = if (test_fn.func()) |v| s: {
+                                                                          ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:71:26: 0x195c583 in main (test)
+               return mainServer(init) catch |err| panic("internal test runner failure: {t}", .{err});
+                                ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/start.zig:699:88: 0x195a303 in callMain (test)
+           if (fn_info.params[0].type.? == std.process.Init.Minimal) return wrapMain(root.main(.{
+                                                                                              ^
+       ../sysdeps/nptl/libc_start_call_main.h:58:16: 0xffffb09584c3 in __libc_start_call_main (../sysdeps/aarch64/libc-start.c)
+       ../csu/libc-start.c:360:3: 0xffffb0958597 in __libc_start_main_impl (../sysdeps/aarch64/libc-start.c)
+       ???:?:?: 0x1649f2f in ??? (???)
+error: 'reader.generation.test.generation budgets reject growth and preserve RTPS delivery' terminated with signal ABRT with stderr:
+       Segmentation fault at address 0xaaaaaaaaaaaaaaaa
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/local_bus.zig:243:59: 0x1fb6fe4 in pruneRetiredLocked (test)
+                       const topic = entry.*.retired_topics.items[index];
+                                                                 ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/local_bus.zig:468:32: 0x290ba2f in tick (test)
+               self.pruneRetiredLocked();
+                                      ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/participant.zig:3406:21: 0x219921f in step (test)
+                   bus.tick();
+                           ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/generation.zig:90:24: 0x293855f in generationMatch (test)
+               try sender.step(1);
+                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/generation.zig:195:28: 0x293a01f in test.generation budgets reject growth and preserve RTPS delivery (test)
+               try generationMatch(&sender, &receiver, writer, reader);
+                                  ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:140:68: 0x195bed3 in mainServer (test)
+                       const status: TestResults.Status = if (test_fn.func()) |v| s: {
+                                                                          ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:71:26: 0x195c583 in main (test)
+               return mainServer(init) catch |err| panic("internal test runner failure: {t}", .{err});
+                                ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/start.zig:699:88: 0x195a303 in callMain (test)
+           if (fn_info.params[0].type.? == std.process.Init.Minimal) return wrapMain(root.main(.{
+                                                                                              ^
+       ../sysdeps/nptl/libc_start_call_main.h:58:16: 0xffffbc6184c3 in __libc_start_call_main (../sysdeps/aarch64/libc-start.c)
+       ../csu/libc-start.c:360:3: 0xffffbc618597 in __libc_start_main_impl (../sysdeps/aarch64/libc-start.c)
+       ???:?:?: 0x1649f2f in ??? (???)
+failed command: ./.zig-cache/o/6e33bc3ebe4ba9498049c878dabd6bdd/test --cache-dir=./.zig-cache --seed=0x77b26ac0 --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 3/6 tests passed (3 crashed)
+test-integration transitive failure
++- run test 3 pass, 3 crash (6 total)
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 8ms MaxRSS:38M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 8ms MaxRSS:38M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/5e315e22ec302ad473cfe6816da992aa/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x77b26ac0 -Z535fc67204306efd test-integration -Dtest-filter=generation -j1 --summary all

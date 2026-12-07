@@ -474,7 +474,7 @@ test "fs_registry: bounded create and attach retain valid metadata" {
     const created = try registry.createOrOpen("budget/topic", .{ .block_size = 4096, .block_count = 2, .ring_capacity = 2 });
     defer created.topic.deinit();
     defer _ = registry.remove("budget/topic");
-    const limit = created.topic.header.total_size;
+    const limit = created.topic.segment.mappedSize();
     try std.testing.expectError(error.SegmentTooLarge, registry.openBounded("budget/topic", limit - 1));
     try std.testing.expectError(error.SegmentTooLarge, registry.createOrOpen("budget/topic", .{ .max_mapping_bytes = limit - 1 }));
     try std.testing.expectError(error.SegmentTooLarge, registry.createOrOpen("budget/new", .{ .block_size = 4096, .block_count = 2, .ring_capacity = 2, .max_mapping_bytes = limit - 1 }));
@@ -482,5 +482,5 @@ test "fs_registry: bounded create and attach retain valid metadata" {
     const opened = (try registry.openBounded("budget/topic", limit)).?;
     defer opened.deinit();
     try std.testing.expectEqual(created.topic.segmentId(), opened.segmentId());
-    try std.testing.expectEqual(limit, opened.header.total_size);
+    try std.testing.expectEqual(limit, opened.segment.mappedSize());
 }

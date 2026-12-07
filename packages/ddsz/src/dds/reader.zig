@@ -883,7 +883,7 @@ pub const LocalReader = struct {
         // this thread's application polling, so the loan build needs no
         // participant lock either. Non-direct topics fall back to the
         // bus/queue path only when the slot is missing or degraded.
-        if (!self.participant.reactorRunning()) {
+        if (!self.participant.reactorRunning() and !bus.grow) {
             var received = switch (bus.pollLocalUnlocked(self)) {
                 .not_applicable => return .not_applicable,
                 .empty => return .empty,

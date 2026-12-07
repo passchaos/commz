@@ -1,8 +1,9 @@
 # Borrower ownership and recovery invariants
 
 The active implementation is the fan-out topic path in `packages/ipc`.
-Single-queue/direct recovery, generation retirement, DDS writer-loan
-mapping pins and the total memory budget remain open acceptance items.
+Single-queue/direct recovery and stale fast-path restart remain open acceptance
+items. Generation mapping leases/retirement and total-budget integration are
+implemented and undergoing their final acceptance sequence.
 Fan-out recovery completed full verification and commit/pull/push in
 `09a1783`. DDS writer-loan transfer now finishes payload reads before native
 publication; its separate acceptance sequence is recorded in `dds-shm.md`.
@@ -102,3 +103,21 @@ Before closing the complete borrower recovery item:
   safe reclamation of retired mappings under an enforced total memory budget.
 - Qualify the hot-path cost with comparable latency, throughput, CPU, memory
   and allocation evidence; no performance ranking is claimed from this repair.
+
+## Mapping lease and retirement boundary
+
+DDS keeps a process-local `Topic.mapping_pins` count independently of the native
+shared block ownership. `Received.pinMapping` pins before the view leaves the
+bus lock; retain adds a pin and final native release drops it after all shared
+metadata/free-list updates. DDS canonical holders keep one native pin across
+their local record/reader views. A writer loan pins its captured native topic
+until native completion or cancellation. Retired maps are released only while
+new acquisition is excluded by the bus mutex and both pins and borrower-token
+counts are zero. Thus subscriber detach can coexist with a held old view.
+
+A bus budget counts complete VMAs, including actual page rounding, wake maps
+and simultaneous old/new generations. The attach header is read into a stack
+snapshot rather than mapped separately. Rejected admission leaves normal RTPS
+fallback available. These mapping leases do not clear references in a live
+segment owned by a dead direct/work-queue borrower; that ownership recovery
+and automatic stale-segment replacement remain pending.

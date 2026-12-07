@@ -306,10 +306,13 @@ pub const Config = struct {
     /// Payload budget for local IPC topics when the writer does not advertise
     /// an XTypes type size. Bounds the per-sample shared-memory block.
     local_ipc_max_payload: u32 = 64 * 1024,
-    /// Upper bound for one local IPC topic's data area. Deep histories are
-    /// clamped to this budget so a large block size cannot create a huge
-    /// mapping.
+    /// Complete mapping budget for one local IPC topic, including rings,
+    /// headers and page padding. Deep histories are clamped to this limit.
     local_ipc_block_budget: u64 = 64 * 1024 * 1024,
+    /// Total mapped bytes owned by this local bus, including active/retired
+    /// generations and wake topics. Admission includes migration overlap;
+    /// insufficient capacity keeps delivery on RTPS.
+    local_ipc_total_budget: u64 = 256 * 1024 * 1024,
     /// Payloads at or above this size are delivered zero-copy: the reader
     /// queue keeps the shared block instead of copying it. Smaller samples
     /// are copied because the block bookkeeping costs more than the copy.
@@ -1268,6 +1271,10 @@ test "sample feedback completion cancels requests without acknowledging an old h
 test "sample feedback transitions to fragment recovery when reassembly appears" {
     try @import("reader/sample_feedback_tests.zig").verify(Participant, Participant.handleUserHeartbeat, Participant.handleSedpData, .fragmented);
 }
+test "SEDP failed allocation preserves endpoint ownership and delivery cache" {
+    try @import("reader/endpoint_refresh_tests.zig").verify(Participant, Participant.handleSedpData);
+}
+
 test "sample feedback SEDP refresh preserves retry deadlines and budget" {
     try @import("reader/sample_feedback_tests.zig").verify(Participant, Participant.handleUserHeartbeat, Participant.handleSedpData, .refresh);
 }
@@ -2345,6 +2352,7 @@ pub const Participant = struct {
                 config.local_ipc_registry_dir,
                 config.local_ipc_max_payload,
                 config.local_ipc_block_budget,
+                config.local_ipc_total_budget,
                 config.local_ipc_zero_copy_threshold,
                 config.local_ipc_lean,
                 config.local_ipc_grow,
@@ -6521,57 +6529,17 @@ pub const Participant = struct {
     /// local reader or a remote endpoint appears, disappears, or changes QoS.
     /// The participant mutex must be held.
     fn rebuildDeliveryCacheLocked(self: *Participant) void {
+        var complete = true;
         var it = self.remote_endpoints.valueIterator();
-        while (it.next()) |endpoint| self.rebuildEndpointDeliveryLocked(endpoint);
+        while (it.next()) |endpoint| complete = self.rebuildEndpointDeliveryLocked(endpoint) and complete;
         for (self.writers.items) |writer| {
-            if (writer.loopback_endpoint) |endpoint| self.rebuildEndpointDeliveryLocked(endpoint);
+            if (writer.loopback_endpoint) |endpoint| complete = self.rebuildEndpointDeliveryLocked(endpoint) and complete;
         }
-        self.delivery_cache_dirty = false;
+        self.delivery_cache_dirty = !complete;
     }
 
-    fn rebuildEndpointDeliveryLocked(self: *Participant, endpoint: *EndpointRecord) void {
-        if (endpoint.delivery_readers.len != 0) {
-            self.gpa.free(endpoint.delivery_readers);
-            endpoint.delivery_readers = &.{};
-        }
-        endpoint.delivery_reliable = 0;
-        if (endpoint.kind != .writer) return;
-        const writer_qos = qos.WriterQos{
-            .reliability = .{ .kind = endpoint.reliability },
-            .durability = .{ .kind = endpoint.durability },
-            .partition = endpoint.partition,
-            .deadline = endpoint.deadline,
-            .latency_budget = endpoint.latency_budget,
-            .liveliness = endpoint.liveliness,
-            .ownership = endpoint.ownership,
-            .destination_order = endpoint.destination_order,
-            .presentation = endpoint.presentation,
-            .disable_positive_acks = endpoint.disable_positive_acks,
-        };
-        var list: std.ArrayListUnmanaged(*LocalReader) = .empty;
-        for (self.readers.items) |reader| {
-            if (!reader.isEnabled()) continue;
-            if (!std.mem.eql(u8, reader.topic_name, endpoint.topic_name)) continue;
-            if (!qos.writersMatch(writer_qos, reader.qos)) continue;
-            // The matched set is authoritative: it already applied the
-            // type consistency/assignability rules. Using it here keeps
-            // the delivery cache in sync with match/unmatch events and
-            // avoids re-resolving remote TypeObjects on the data path.
-            var matched_writer = false;
-            for (reader.matched.items) |matched| {
-                if (matched.guid.eql(endpoint.guid)) {
-                    matched_writer = true;
-                    break;
-                }
-            }
-            if (!matched_writer) continue;
-            list.append(self.gpa, reader) catch continue;
-            if (reader.qos.isReliable()) endpoint.delivery_reliable += 1;
-        }
-        endpoint.delivery_readers = list.toOwnedSlice(self.gpa) catch blk: {
-            list.deinit(self.gpa);
-            break :blk &.{};
-        };
+    fn rebuildEndpointDeliveryLocked(self: *Participant, endpoint: *EndpointRecord) bool {
+        return @import("reader/delivery_cache.zig").rebuild(endpoint, self.readers.items, self.gpa);
     }
 
     fn notifyWriterFilter(
@@ -8721,32 +8689,6 @@ pub const Participant = struct {
             self.mutex.unlock();
             return;
         }
-        const result = self.remote_endpoints.getOrPut(self.gpa, parsed.guid) catch {
-            self.mutex.unlock();
-            return;
-        };
-        if (!result.found_existing) self.clearEndpointCache();
-        // Periodic SEDP announcements re-publish the same endpoint. Preserve
-        // the receive state (duplicate detection, ACK window) across the
-        // refresh; resetting it makes already-delivered samples look new and
-        // replays the writer history into the reader queue. The window is a
-        // pointer, so the refresh neither copies nor frees it.
-        const previous_rx = if (result.found_existing) result.value_ptr.rx else null;
-        if (result.found_existing) result.value_ptr.rx = null;
-        const previous_nack_frag_count = if (result.found_existing) result.value_ptr.nack_frag_count else 0;
-        const previous_nack_frag_emitted = if (result.found_existing) result.value_ptr.nack_frag_emitted else null;
-        const previous_whole_feedback = if (result.found_existing) result.value_ptr.whole_feedback else @import("reader/sample_feedback_retry.zig").State{};
-        const previous_ack_ns = if (result.found_existing) result.value_ptr.last_ack_ns else 0;
-        var reindex_remote = !result.found_existing;
-        if (result.found_existing) {
-            const same_topic = std.mem.eql(u8, result.value_ptr.topic_name, parsed.topic_name);
-            const same_kind = result.value_ptr.kind == kind;
-            reindex_remote = !same_topic or !same_kind;
-            if (reindex_remote) {
-                self.unindexRemoteEndpointLocked(parsed.guid, result.value_ptr.kind, result.value_ptr.topic_name);
-            }
-            result.value_ptr.deinit(self.gpa);
-        }
         const topic_copy = self.gpa.dupe(u8, parsed.topic_name) catch {
             self.mutex.unlock();
             return;
@@ -8840,6 +8782,49 @@ pub const Participant = struct {
             self.mutex.unlock();
             return;
         };
+        // Allocate the replacement's owned fields before modifying the live
+        // record or publishing a new hash-map entry. Failure preserves it.
+        const result = self.remote_endpoints.getOrPut(self.gpa, parsed.guid) catch {
+            self.gpa.free(topic_copy);
+            self.gpa.free(type_copy);
+            self.gpa.free(partition_copy);
+            self.gpa.free(user_data_copy);
+            self.gpa.free(topic_data_copy);
+            self.gpa.free(group_data_copy);
+            if (type_info_copy.len != 0) self.gpa.free(type_info_copy);
+            self.mutex.unlock();
+            return;
+        };
+        if (!result.found_existing) self.clearEndpointCache();
+        // Periodic SEDP announcements re-publish the same endpoint. Preserve
+        // the receive state (duplicate detection, ACK window) across the
+        // refresh; resetting it makes already-delivered samples look new and
+        // replays the writer history into the reader queue. The window is a
+        // pointer, so the refresh neither copies nor frees it.
+        const previous_rx = if (result.found_existing) result.value_ptr.rx else null;
+        var previous_delivery_storage = if (result.found_existing) result.value_ptr.delivery_storage else std.ArrayListUnmanaged(*LocalReader).empty;
+        if (result.found_existing) {
+            if (previous_delivery_storage.capacity == 0 and result.value_ptr.delivery_readers.len != 0) {
+                previous_delivery_storage = .{ .items = result.value_ptr.delivery_readers, .capacity = result.value_ptr.delivery_readers.len };
+            }
+            result.value_ptr.rx = null;
+            result.value_ptr.delivery_storage = .empty;
+            result.value_ptr.delivery_readers = &.{};
+        }
+        const previous_nack_frag_count = if (result.found_existing) result.value_ptr.nack_frag_count else 0;
+        const previous_nack_frag_emitted = if (result.found_existing) result.value_ptr.nack_frag_emitted else null;
+        const previous_whole_feedback = if (result.found_existing) result.value_ptr.whole_feedback else @import("reader/sample_feedback_retry.zig").State{};
+        const previous_ack_ns = if (result.found_existing) result.value_ptr.last_ack_ns else 0;
+        var reindex_remote = !result.found_existing;
+        if (result.found_existing) {
+            const same_topic = std.mem.eql(u8, result.value_ptr.topic_name, parsed.topic_name);
+            const same_kind = result.value_ptr.kind == kind;
+            reindex_remote = !same_topic or !same_kind;
+            if (reindex_remote) {
+                self.unindexRemoteEndpointLocked(parsed.guid, result.value_ptr.kind, result.value_ptr.topic_name);
+            }
+            result.value_ptr.deinit(self.gpa);
+        }
         var record_content_filter = content_filter.Owned{};
         if (parsed.content_filter) |cf| {
             record_content_filter = content_filter.Owned.init(self.gpa, cf.property()) catch .{};
@@ -8850,6 +8835,7 @@ pub const Participant = struct {
         }
         result.value_ptr.* = .{
             .guid = parsed.guid,
+            .delivery_storage = previous_delivery_storage,
             .participant_guid = types.Guid.init(parsed.guid.prefix, types.EntityId.participant),
             .kind = kind,
             .topic_name = topic_copy,

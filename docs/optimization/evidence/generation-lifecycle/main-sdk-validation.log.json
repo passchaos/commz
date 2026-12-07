@@ -1,0 +1,21 @@
+{
+  "command": [
+    "env",
+    "DDSZ_BENCH_LOCAL_IPC=1",
+    "PYTHONDONTWRITEBYTECODE=1",
+    "python3",
+    "bench/protocol/benchmark.py",
+    "--skip-build",
+    "--validate-only",
+    "--domain",
+    "207",
+    "--cpus",
+    "12,13",
+    "--output",
+    "../../docs/optimization/evidence/generation-lifecycle/dds-interop.json"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ddsz",
+  "exit": 0,
+  "elapsed_s": 8.106003999710083,
+  "log_sha256": "21a4412dc4ca9ce2d15c49c02e14e3564643324183b0f364d000233eb20b20f5"
+}

@@ -1,0 +1,34 @@
+test-integration
++- run test
+   +- compile test Debug native 2 errors
+tests/reader/generation.zig:119:28: error: root source file struct 'dds.qos' has no member named 'Qos'
+    const qos: ddsz.dds.qos.Qos = .{ .reliability = .{ .kind = .best_effort } };
+               ~~~~~~~~~~~~^~~~
+src/dds/qos.zig:1:1: note: struct declared here
+//! DDS QoS policies used by endpoint discovery and matching.
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+referenced by:
+    test.generation retirement preserves held direct flat and fanout views: tests/reader/generation.zig:163:23
+    comptime: tests/integration.zig:6:17
+tests/reader/generation.zig:192:32: error: root source file struct 'dds.qos' has no member named 'Qos'
+        const qos: ddsz.dds.qos.Qos = .{ .reliability = .{ .kind = .best_effort } };
+                   ~~~~~~~~~~~~^~~~
+src/dds/qos.zig:1:1: note: struct declared here
+//! DDS QoS policies used by endpoint discovery and matching.
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+error: 2 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -ODebug --dep ddsz -Mroot=/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/integration.zig -ODebug --dep vail --dep ipc --dep discovery -Mddsz=/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/ddsz.zig -ODebug --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig -ODebug -Mipc=/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ipc/src/root.zig -ODebug --dep ipc -Mdiscovery=/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/discovery/src/root.zig .zig-cache/o/47d597d6f164817a78c1e653f7aa73ae/vort-br-record-optimal.o .zig-cache/o/b9ad8e890267de7552275819dcb06dad/vort-zstd-huffman-x2.o -ODebug -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -ODebug -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig -lc --test-filter generation --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+Build Summary: 4/7 steps succeeded (1 failed)
+test-integration transitive failure
++- run test transitive failure
+   +- compile test Debug native 2 errors
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native success 2s MaxRSS:304M
+      +- WriteFile success
+      +- compile obj vort-zstd-huffman-x2 Debug native success 2s MaxRSS:315M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/5e315e22ec302ad473cfe6816da992aa/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0xe63884db -Z4231d667c9d67ac7 test-integration -Dtest-filter=generation -j1 --summary all

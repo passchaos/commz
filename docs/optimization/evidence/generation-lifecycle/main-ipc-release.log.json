@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "-Doptimize=ReleaseFast",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ipc",
+  "exit": 0,
+  "elapsed_s": 25.76181650161743,
+  "log_sha256": "de4eacc5406fa048bd42a5173954e0a88590b96dd0e1d5e982bc447722775597"
+}

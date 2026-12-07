@@ -100,11 +100,18 @@ pub const EndpointRecord = struct {
     /// reader topology changes so the data path does not scan every reader
     /// and compare topic/type/QoS strings per sample.
     delivery_readers: []*participant_mod.LocalReader = &.{},
+    delivery_storage: std.ArrayListUnmanaged(*participant_mod.LocalReader) = .empty,
     delivery_reliable: usize = 0,
 
     pub fn deinit(self: *EndpointRecord, gpa: std.mem.Allocator) void {
+        if (self.delivery_storage.capacity != 0) {
+            self.delivery_storage.deinit(gpa);
+        } else if (self.delivery_readers.len != 0) {
+            gpa.free(self.delivery_readers);
+        }
+        self.delivery_readers = &.{};
+        self.delivery_storage = .empty;
         if (self.in_process) {
-            if (self.delivery_readers.len != 0) gpa.free(self.delivery_readers);
             if (self.rx) |state| gpa.destroy(state);
             return;
         }
@@ -118,7 +125,6 @@ pub const EndpointRecord = struct {
         self.properties.deinit(gpa);
         self.content_filter.deinit(gpa);
         self.data_tags.deinit(gpa);
-        if (self.delivery_readers.len != 0) gpa.free(self.delivery_readers);
         if (self.rx) |state| gpa.destroy(state);
     }
 

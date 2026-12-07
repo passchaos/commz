@@ -10,6 +10,7 @@ const posix = std.posix;
 const abi = @import("../abi.zig");
 const platform = @import("../platform.zig");
 const operation = @import("operation.zig");
+const mapping = @import("mapping.zig");
 
 pub const Config = struct {
     /// Maximum complete mapping, including headers, rings and page padding.
@@ -205,29 +206,41 @@ pub const Segment = struct {
         return attachBounded(fd, std.math.maxInt(u64));
     }
 
-    /// Probe only the header before admitting the complete mapping. Failure
+    /// Read only the header before admitting the complete mapping. Failure
     /// retains the caller's descriptor, as with `attach`.
     pub fn attachBounded(fd: posix.fd_t, max_mapping_bytes: u64) Error!Segment {
         if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.UnsupportedPlatform;
 
-        const header_memory = try posix.mmap(
-            null,
-            abi.segment_header_bytes,
-            .{ .READ = true, .WRITE = false },
-            .{ .TYPE = .SHARED },
-            fd,
-            0,
-        );
-        defer posix.munmap(header_memory);
-
-        const probe: *const abi.SegmentHeader = @ptrCast(@alignCast(header_memory.ptr));
+        if (max_mapping_bytes < std.heap.pageSize()) return error.SegmentTooLarge;
+        // A stack snapshot avoids simultaneously mapping a header probe and
+        // the complete segment. Short/truncated descriptors fail as input.
+        var probe: abi.SegmentHeader = undefined;
+        const bytes = std.mem.asBytes(&probe);
+        var offset: usize = 0;
+        while (offset < bytes.len) {
+            const read = std.c.pread(fd, bytes.ptr + offset, bytes.len - offset, @intCast(offset));
+            if (read <= 0) {
+                if (read < 0 and posix.errno(read) == .INTR) continue;
+                return error.InvalidHeader;
+            }
+            offset += @intCast(read);
+        }
         if (probe.magic != abi.magic) return error.InvalidHeader;
         if (probe.abi_version != abi.abi_version) return error.VersionMismatch;
         if (!probe.isValid()) return error.InvalidHeader;
-        if (!layoutMatches(probe)) return error.InvalidHeader;
+        if (!layoutMatches(&probe)) return error.InvalidHeader;
 
         const total_size = probe.total_size;
-        if (total_size > max_mapping_bytes) return error.SegmentTooLarge;
+        if (try mapping.systemSize(total_size) > max_mapping_bytes) return error.SegmentTooLarge;
+        // Verify the declared last byte without changing the shared file
+        // offset. This also rejects a valid header over a truncated body.
+        var last_byte: u8 = 0;
+        while (true) {
+            const read = std.c.pread(fd, @ptrCast(&last_byte), 1, @intCast(total_size - 1));
+            if (read < 0 and posix.errno(read) == .INTR) continue;
+            if (read != 1) return error.InvalidHeader;
+            break;
+        }
         const memory = try posix.mmap(
             null,
             @intCast(total_size),
@@ -499,6 +512,16 @@ pub const Segment = struct {
         return raw[0..len];
     }
 
+    /// Actual VMA footprint; the ABI's declared/file size can be smaller on
+    /// a host whose runtime pages exceed the target's minimum page size.
+    pub fn mappedSize(self: *const Segment) u64 {
+        return mapping.systemSize(self.memory.len) catch unreachable;
+    }
+
+    pub fn mappingSizeFor(length: u64) Error!u64 {
+        return mapping.systemSize(length);
+    }
+
     pub fn totalSize(self: *const Segment) u64 {
         return self.header.total_size;
     }
@@ -523,7 +546,7 @@ pub const Segment = struct {
             error.LayoutOverflow => return error.SegmentTooLarge,
             else => return error.InvalidConfiguration,
         };
-        if (layout.total_size > config.max_mapping_bytes) return error.SegmentTooLarge;
+        if (try mapping.systemSize(layout.total_size) > config.max_mapping_bytes) return error.SegmentTooLarge;
         return layout;
     }
 
@@ -807,7 +830,7 @@ test "segment: reclaim keeps the shared flag and clears a crashed latch lock" {
 test "segment: bounded mapping admits exact size and preserves rejected fd" {
     var original = try Segment.create(.{ .name = "commz-map-budget", .block_size = 4096, .block_count = 2, .ring_capacity = 2 });
     defer original.deinit();
-    var config: Config = .{ .name = "commz-map-budget", .block_size = 4096, .block_count = 2, .ring_capacity = 2, .max_mapping_bytes = original.totalSize() - 1 };
+    var config: Config = .{ .name = "commz-map-budget", .block_size = 4096, .block_count = 2, .ring_capacity = 2, .max_mapping_bytes = original.mappedSize() - 1 };
     try std.testing.expectError(error.SegmentTooLarge, Segment.create(config));
     config.max_mapping_bytes += 1;
     var admitted = try Segment.create(config);
@@ -815,9 +838,21 @@ test "segment: bounded mapping admits exact size and preserves rejected fd" {
     const fd = std.c.dup(original.fd);
     if (fd < 0) return error.DupFailed;
     defer _ = std.c.close(fd);
-    try std.testing.expectError(error.SegmentTooLarge, Segment.attachBounded(fd, original.totalSize() - 1));
-    var attached = try Segment.attachBounded(fd, original.totalSize());
+    try std.testing.expectError(error.SegmentTooLarge, Segment.attachBounded(fd, original.mappedSize() - 1));
+    var attached = try Segment.attachBounded(fd, original.mappedSize());
     attached.owns_fd = false;
     defer attached.deinit();
     try std.testing.expectEqual(original.totalSize(), attached.totalSize());
+}
+
+test "segment: attach rejects short and truncated files without mapping them" {
+    var segment = try Segment.create(.{ .name = "attach-truncated", .block_size = 4096, .block_count = 2, .ring_capacity = 2 });
+    defer segment.deinit();
+    const declared = segment.totalSize();
+    defer _ = std.c.ftruncate(segment.fd, @intCast(declared));
+    if (std.c.ftruncate(segment.fd, abi.segment_header_bytes - 1) != 0) return error.TruncateFailed;
+    try std.testing.expectError(error.InvalidHeader, Segment.attachBorrowed(segment.fd));
+    if (std.c.ftruncate(segment.fd, @intCast(declared)) != 0) return error.TruncateFailed;
+    if (std.c.ftruncate(segment.fd, @intCast(declared - 1)) != 0) return error.TruncateFailed;
+    try std.testing.expectError(error.InvalidHeader, Segment.attachBorrowed(segment.fd));
 }

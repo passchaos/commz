@@ -1,0 +1,12 @@
+Build Summary: 8/8 steps succeeded
+protocol-bench success
++- install ddsz-protocol-bench success
+   +- compile exe ddsz-protocol-bench ReleaseFast native success 4m MaxRSS:5G
+      +- options cached
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal ReleaseFast native cached 8ms MaxRSS:38M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native cached 9ms MaxRSS:38M
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+

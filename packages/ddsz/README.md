@@ -14,9 +14,8 @@ path through the sibling `packages/ipc` and `packages/discovery` packages.
 
 Set `Config.local_ipc = true` on both peers (and optionally
 `local_ipc_registry_dir`) to publish user data into a per-topic shared-memory
-IPC topic. Matched readers whose locator is on this host receive the sample
-through `packages/ipc` and skip the UDP/TCP data path; remote peers keep normal
-RTPS. Both ends must enable the option and share the IPC registry directory
+IPC topic. Matched readers with a confirmed same-host IPC subscription receive
+the sample through `packages/ipc`; other destinations use normal RTPS. Both ends must enable the option and share the IPC registry directory
 (default `/tmp/commz-ddsz-<uid>-<domain>`).
 
 - The fast path covers single writes (`writeUserSample` / `writeUserInline`,
@@ -28,8 +27,16 @@ RTPS. Both ends must enable the option and share the IPC registry directory
   same receive window.
 - Block size follows the writer's XTypes `type_max_size` when known;
   otherwise `Config.local_ipc_max_payload` (default 64 KiB) is used.
-  `Config.local_ipc_block_budget` (default 64 MiB) caps one topic's data area,
-  and the IPC ring depth is capped independently of the DDS history depth.
+  `Config.local_ipc_block_budget` (default 64 MiB) caps one complete topic
+  mapping, including headers/rings and actual page rounding. The IPC ring
+  depth is capped independently of DDS history. `local_ipc_total_budget`
+  (default 256 MiB per bus) includes all active/retired mappings and wake
+  targets; rejected admission keeps RTPS fallback available.
+- `local_ipc_grow = true` enables power-of-two segment growth for single-writer
+  topics. Loans/views keep their captured mapping alive across migration;
+  maintenance releases retired maps after their last local pin/token returns.
+  `Bus.memoryStats()` reports current/peak VMA bytes and retired generations.
+  The admission budget includes simultaneous old/new generations.
 - Protected writers (DDS-Security) stay on the encrypted RTPS path; the local
   bus is plaintext.
 - A participant with `local_ipc` creates a tiny wake topic. Readers register
@@ -59,7 +66,9 @@ RTPS. Both ends must enable the option and share the IPC registry directory
   arena copy because block bookkeeping costs more than the copy.
 - `writer.loan(inline_qos, max_payload)` reserves a shared block up front:
   serialize into `WriterLoan.payload` and call `publish(len)` to send without
-  copying the payload; `discard()` cancels an unused loan. When the local bus
+  copying the payload; `discard()` cancels an unused loan. Fallback payload
+  reads finish before the native block transfers to readers. An old-generation
+  loan retains its original bytes for RTPS fallback and cancellation. When the local bus
   is inactive or the sample does not fit, the loan falls back to a heap buffer
   and the normal write path. `throughput-loan` measured 64 KiB publishes at
   985k samples/s versus 261k for `write` (3.8x), and 1 MiB transport overhead

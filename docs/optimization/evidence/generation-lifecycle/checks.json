@@ -1,0 +1,527 @@
+[
+  {
+    "file": "main-adapter.log",
+    "command": [
+      "zig",
+      "build",
+      "protocol-bench",
+      "-Doptimize=ReleaseFast",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 244.28314924240112,
+    "log_sha256": "fcdfa955fd7a65035199062622b900c138904b4d8170d27c7a4f04f9e56b4288"
+  },
+  {
+    "file": "main-concurrent-focused.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Dtest-filter=generation",
+      "-j1",
+      "--summary",
+      "all",
+      "--verbose"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 84.99971723556519,
+    "log_sha256": "fd25c6c93ee3872b95987176064b949bdd5fdabc58506af8673da28345ce903f"
+  },
+  {
+    "file": "main-dds-integration.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Doptimize=ReleaseFast",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 410.30368733406067,
+    "log_sha256": "fc8ee91fbc565ea7f008d24e873c71c88ab70e2e5b0a9853ca1e2316e8aeb3bf"
+  },
+  {
+    "file": "main-dds-unit.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-Doptimize=ReleaseFast",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 328.0342824459076,
+    "log_sha256": "42a1ead663f7998eccf568d946cbd5f04acb5edc70215f02f41f4189ddc51b8a"
+  },
+  {
+    "file": "main-discovery.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/discovery",
+    "exit": 0,
+    "elapsed_s": 4.426708698272705,
+    "log_sha256": "242f22ae36fc5e83230a0b23503dfa8e902ceaf7b847ae394ea70d9bd120d3ae"
+  },
+  {
+    "file": "main-focused.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Dtest-filter=generation",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 87.50916647911072,
+    "log_sha256": "447e70fb52ba1e9d8e367f41c033934f45590d7b4c2a030417fad6d3832a00c8"
+  },
+  {
+    "file": "main-ipc-debug.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ipc",
+    "exit": 0,
+    "elapsed_s": 5.333199977874756,
+    "log_sha256": "2b4d8af2b0ab8278c3c87e5db5f9f93a25b08e8ac21907bd5c2d1688fa3705b1"
+  },
+  {
+    "file": "main-ipc-release.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-Doptimize=ReleaseFast",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ipc",
+    "exit": 0,
+    "elapsed_s": 25.76181650161743,
+    "log_sha256": "de4eacc5406fa048bd42a5173954e0a88590b96dd0e1d5e982bc447722775597"
+  },
+  {
+    "file": "main-page-adapter.log",
+    "command": [
+      "zig",
+      "build",
+      "protocol-bench",
+      "-Doptimize=ReleaseFast",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 246.94356966018677,
+    "log_sha256": "6c3d5a1824154ff23fc8eb6533c75cfa8746484c63f095854a7980eaa2bbeeda"
+  },
+  {
+    "file": "main-page-dds-integration.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Doptimize=ReleaseFast",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 420.64575481414795,
+    "log_sha256": "616e60eebca28f39463bc4c1d3d5889d67b53030dbceac2d5bda97226b2e82fb"
+  },
+  {
+    "file": "main-page-dds-unit.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-Doptimize=ReleaseFast",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 337.8578689098358,
+    "log_sha256": "399277a6eeaf432bd2f7c150752fb7fd73888078612de7a1fb16b0b8df022649"
+  },
+  {
+    "file": "main-page-discovery-fixed.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/discovery",
+    "exit": 0,
+    "elapsed_s": 3.8840126991271973,
+    "log_sha256": "72cf2a49c5a7b360fad1a4c2da7c885fd6384d5555cda170f637e87b27bfa5ab"
+  },
+  {
+    "file": "main-page-discovery.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/discovery",
+    "exit": 1,
+    "elapsed_s": 0.9496145248413086,
+    "log_sha256": "3610e967cdabe5df28ae79861d748706fd98b73cb32c7a39bc79d30f88b00711"
+  },
+  {
+    "file": "main-page-ipc-debug-fixed.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ipc",
+    "exit": 0,
+    "elapsed_s": 5.142160177230835,
+    "log_sha256": "fc96bc944fe83bcb8f93bf564c84fd9cb2bf257be280d5214728c4fba07f2826"
+  },
+  {
+    "file": "main-page-ipc-debug.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ipc",
+    "exit": 1,
+    "elapsed_s": 1.1257848739624023,
+    "log_sha256": "e6fae67935d62941fa7df91588e6adc1118f8d799c7630b228c8cabc197d3dcb"
+  },
+  {
+    "file": "main-page-ipc-release.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-Doptimize=ReleaseFast",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ipc",
+    "exit": 0,
+    "elapsed_s": 27.868840217590332,
+    "log_sha256": "2fb3e47b538517cdd2b741946f1aa04c6314512facdd4011100098f207aace8c"
+  },
+  {
+    "file": "main-page-root.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz",
+    "exit": 0,
+    "elapsed_s": 98.24263644218445,
+    "log_sha256": "1586a1e47ef0d4b82bb9a98a8983f36f13a01092443215ea3e7c37f6f2b7314a"
+  },
+  {
+    "file": "main-page-ros2.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ros2-client",
+    "exit": 0,
+    "elapsed_s": 158.69635581970215,
+    "log_sha256": "36ecc91b1ad231386d5578887705bbba38a0163975de3e0a6c6fa8b4fb426cf3"
+  },
+  {
+    "file": "main-page-zero-alloc.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Dtest-filter=large batch publish",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 86.87274408340454,
+    "log_sha256": "2a123c353ede72987700e222d5a9b72aadb02805d2d0b3bff92943e384c3880b"
+  },
+  {
+    "file": "main-refresh-failure.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-Dtest-filter=SEDP failed allocation",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 61.81391143798828,
+    "log_sha256": "9848ae488fc43979ba6765f548412117e6f3abc2d8f6335b56754eb10fc254b6"
+  },
+  {
+    "file": "main-root.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz",
+    "exit": 0,
+    "elapsed_s": 95.86736702919006,
+    "log_sha256": "74217a85255cf349c8cc65b7f8756cd47fafeaa25ea1b1a85a4dd9d77d29570d"
+  },
+  {
+    "file": "main-ros2.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ros2-client",
+    "exit": 0,
+    "elapsed_s": 155.14814925193787,
+    "log_sha256": "c88b81a2465d74693eb8a2d77d5b744477c47cd999f1ca5d167e8f149e0eff8a"
+  },
+  {
+    "file": "main-sdk-validation.log",
+    "command": [
+      "env",
+      "DDSZ_BENCH_LOCAL_IPC=1",
+      "PYTHONDONTWRITEBYTECODE=1",
+      "python3",
+      "bench/protocol/benchmark.py",
+      "--skip-build",
+      "--validate-only",
+      "--domain",
+      "207",
+      "--cpus",
+      "12,13",
+      "--output",
+      "../../docs/optimization/evidence/generation-lifecycle/dds-interop.json"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 8.106003999710083,
+    "log_sha256": "21a4412dc4ca9ce2d15c49c02e14e3564643324183b0f364d000233eb20b20f5"
+  },
+  {
+    "file": "main-unit-final.log",
+    "command": [
+      "zig",
+      "build",
+      "test",
+      "-Doptimize=ReleaseFast",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/commz/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 331.78723406791687,
+    "log_sha256": "0fcf911650c0b4a8ec59ff200af7275cb059e6da01de54c12099b48745fa12ff"
+  },
+  {
+    "file": "stage-debug-after.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Dtest-filter=generation",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz",
+    "exit": 1,
+    "elapsed_s": 98.4294502735138,
+    "log_sha256": "25ef9083a727844379160b7da0b1e025da2fe876607045feddea2e69cd596411"
+  },
+  {
+    "file": "stage-debug-fork-syntax-fixed.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Dtest-filter=generation",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz",
+    "exit": 1,
+    "elapsed_s": 50.915793657302856,
+    "log_sha256": "fad892de06c6f1ec9a864f2e92d26e1ec21796437c0fc47b9e571bcf123c7ad2"
+  },
+  {
+    "file": "stage-debug-pipe-fixed.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Dtest-filter=generation",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 85.03572392463684,
+    "log_sha256": "c1a0d25f5b0d7187c0a77d65df84a2e70bcc8510dd1579dbc4299fdf5d16d5cf"
+  },
+  {
+    "file": "stage-debug-prune-fixed.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Dtest-filter=generation",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz",
+    "exit": 1,
+    "elapsed_s": 50.736032247543335,
+    "log_sha256": "54322f9a9e0c897ee7b351299be623a7d40d31f97f9bab4daacb42671b72bccf"
+  },
+  {
+    "file": "stage-debug.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Dtest-filter=generation",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz",
+    "exit": 1,
+    "elapsed_s": 63.119471073150635,
+    "log_sha256": "d46e2bd148ab7f94ecb23879cde967e9bc108bdc21b18dbd4016534e68fea58f"
+  },
+  {
+    "file": "stage-zero-alloc-cache-fixed.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Dtest-filter=large batch publish",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz",
+    "exit": 1,
+    "elapsed_s": 84.39351463317871,
+    "log_sha256": "092b231c222e0036d9429567b059d5346650fe15966976b374bfd6e0e0358d58"
+  },
+  {
+    "file": "stage-zero-alloc-refresh-fixed.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Dtest-filter=large batch publish",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz",
+    "exit": 0,
+    "elapsed_s": 82.35089993476868,
+    "log_sha256": "9b8049d589b92027352c6939f00d68edbbaeae4dbf363729ad733bddc0ba202e"
+  },
+  {
+    "file": "stage-zero-alloc-trace.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Dtest-filter=large batch publish",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz",
+    "exit": 1,
+    "elapsed_s": 85.6073853969574,
+    "log_sha256": "314c4dd57650a2920b04292da481f5e9ee6ce268488e924aa4f8ed4adaddc09e"
+  },
+  {
+    "file": "stage-zero-alloc.log",
+    "command": [
+      "zig",
+      "build",
+      "test-integration",
+      "-Dtest-filter=large batch publish",
+      "-j1",
+      "--summary",
+      "all"
+    ],
+    "cwd": "/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz",
+    "exit": 1,
+    "elapsed_s": 85.32221841812134,
+    "log_sha256": "d71de0c1bcf77744657e05489798381fdb23f05eae983810e69118072819701e"
+  }
+]

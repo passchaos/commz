@@ -13,6 +13,7 @@ const reader_mod = @import("dds/reader.zig");
 const writer_mod = @import("dds/writer.zig");
 const parameter = @import("rtps/parameter.zig");
 const capability_mod = @import("local_ipc/capability.zig");
+const mapping_budget_mod = @import("local_ipc/mapping_budget.zig");
 
 const LocalReader = reader_mod.LocalReader;
 const LocalWriter = writer_mod.LocalWriter;
@@ -54,8 +55,7 @@ const WakeTarget = struct {
     name: []u8,
 };
 
-/// Fixed capacity keeps the publish-side wake scan lock-free: `tick` writes
-/// entries and then publishes the count with release ordering.
+/// Wake mappings are consumed and maintained under the bus mutex.
 const max_wake_targets = 16;
 
 const Entry = struct {
@@ -72,11 +72,9 @@ const Entry = struct {
     payload_hint: u32,
     /// Current generation: 0 is the base segment, N is `<base>_g<N>`.
     generation: u32 = 0,
-    /// Retired generations stay mapped until bus deinit so in-flight loans
-    /// from an older generation remain valid.
+    /// Retired generations stay mapped while local writer/received pins or
+    /// detached borrower tokens still refer to them.
     retired_topics: std.ArrayListUnmanaged(*ipc.shm.topic.Topic) = .empty,
-    /// Unlocked empty polls between reader-side generation checks.
-    gen_check_ticks: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
     /// Throttle for reader-side generation checks (monotonic ns; bus lock).
     last_gen_check_ns: i64 = 0,
     reader_slots: std.ArrayListUnmanaged(ReaderSlot) = .empty,
@@ -93,8 +91,6 @@ const Entry = struct {
 const wake_scan_interval_ns = 100 * std.time.ns_per_ms;
 /// Throttle for reader-side generation checks (cross-process growth).
 const gen_check_interval_ns = 100 * std.time.ns_per_ms;
-/// Unlocked empty polls between generation checks (mask + 1 polls).
-const gen_check_poll_mask: u32 = 0xFFFF;
 
 pub const Bus = struct {
     allocator: std.mem.Allocator,
@@ -105,8 +101,9 @@ pub const Bus = struct {
     mutex: std.atomic.Mutex = .unlocked,
     /// Payload budget used when the writer does not advertise a type size.
     default_max_payload: u32,
-    /// Upper bound for one topic's data area (block_size * block_count).
+    /// Complete per-topic mapping limit, including metadata and padding.
     block_budget: u64,
+    budget: mapping_budget_mod.Budget,
     /// Single-writer/single-reader fast path: topics use the IPC flat free
     /// list, single-reference blocks and the non-fanout ring. A second local
     /// writer or reader, a late-joining reader with queued samples, or a
@@ -141,6 +138,7 @@ pub const Bus = struct {
         registry_dir: ?[]const u8,
         default_max_payload: u32,
         block_budget: u64,
+        total_budget: u64,
         zero_copy_threshold: u32,
         lean: bool,
         grow: bool,
@@ -161,6 +159,7 @@ pub const Bus = struct {
             .registry_dir = dir,
             .default_max_payload = default_max_payload,
             .block_budget = block_budget,
+            .budget = .{ .limit = total_budget },
             .zero_copy_threshold = zero_copy_threshold,
             .lean = lean,
             .grow = grow,
@@ -176,12 +175,14 @@ pub const Bus = struct {
         if (wake_name) |name| {
             const opened = bus.registry.createOrOpen(name, .{
                 .name = name,
+                .max_mapping_bytes = bus.budget.available(),
                 .block_size = 4096,
                 .block_count = 2,
                 .ring_capacity = 2,
                 .max_subscribers = 1,
             }) catch null;
             if (opened) |result| {
+                bus.budget.charge(result.topic.segment.mappedSize()) catch unreachable;
                 bus.wake_topic = result.topic;
                 bus.wake_name = name;
             } else {
@@ -218,6 +219,38 @@ pub const Bus = struct {
         self.allocator.destroy(self);
     }
 
+    pub const MemoryStats = struct { limit: u64, mapped_bytes: u64, peak_bytes: u64, retired_generations: usize };
+
+    pub fn memoryStats(self: *Bus) MemoryStats {
+        self.lock();
+        defer self.mutex.unlock();
+        var retired: usize = 0;
+        var iterator = self.entries.valueIterator();
+        while (iterator.next()) |entry| retired += entry.*.retired_topics.items.len;
+        return .{ .limit = self.budget.limit, .mapped_bytes = self.budget.mapped, .peak_bytes = self.budget.peak, .retired_generations = retired };
+    }
+
+    fn pruneRetiredLocked(self: *Bus) void {
+        var iterator = self.entries.valueIterator();
+        while (iterator.next()) |entry| {
+            var index: usize = 0;
+            while (index < entry.*.retired_topics.items.len) {
+                const topic = entry.*.retired_topics.items[index];
+                if (topic.mapping_pins.load(.acquire) != 0 or topic.borrower_count.load(.acquire) != 0) {
+                    index += 1;
+                    continue;
+                }
+                _ = entry.*.retired_topics.swapRemove(index);
+                self.budget.release(topic.segment.mappedSize());
+                topic.deinit();
+            }
+            if (entry.*.retired_topics.items.len == 0 and entry.*.retired_topics.capacity != 0) {
+                entry.*.retired_topics.deinit(self.allocator);
+                entry.*.retired_topics = .empty;
+            }
+        }
+    }
+
     fn lock(self: *Bus) void {
         var spins: u32 = 0;
         while (!self.mutex.tryLock()) {
@@ -241,6 +274,8 @@ pub const Bus = struct {
 
     pub fn registerReader(self: *Bus, reader: *LocalReader) void {
         const entry = self.ensureEntry(reader.topic_name, reader.type_name, mapReaderQos(reader.qos), reader.type_max_size) catch return;
+        self.lock();
+        defer self.mutex.unlock();
         if (self.lean) {
             // A shared non-fanout ring cannot drop samples published before
             // this reader joined, and a degraded topic has no bus delivery.
@@ -254,8 +289,6 @@ pub const Bus = struct {
             entry.degraded = true;
             return;
         };
-        self.lock();
-        defer self.mutex.unlock();
         if (self.lean and entry.reader_slots.items.len != 0) {
             // One shared ring cannot fan out; keep every local reader on the
             // UDP path instead of stealing samples from the first reader.
@@ -322,19 +355,27 @@ pub const Bus = struct {
         };
     }
 
-    pub fn readerReady(_: *Bus, writer: *LocalWriter, capability: capability_mod.Capability) bool {
+    pub fn readerReady(self: *Bus, writer: *LocalWriter, capability: capability_mod.Capability) bool {
+        // Route checks may hold the participant mutex; never wait for the
+        // bus, whose receive path can be waiting for that same mutex.
+        if (!self.mutex.tryLock()) return false;
+        defer self.mutex.unlock();
         const opaque_entry = writer.bus_entry orelse return false;
         const entry: *Entry = @ptrCast(@alignCast(opaque_entry));
         return !entry.degraded and capability.matches(entry.topic);
     }
 
-    pub fn writerReady(_: *Bus, reader: *LocalReader, capability: capability_mod.Capability) bool {
+    pub fn writerReady(self: *Bus, reader: *LocalReader, capability: capability_mod.Capability) bool {
+        if (!self.mutex.tryLock()) return false;
+        defer self.mutex.unlock();
         const opaque_entry = reader.bus_slot_entry orelse return false;
         const entry: *Entry = @ptrCast(@alignCast(opaque_entry));
         return !entry.degraded and capability.matchesSegment(entry.topic);
     }
 
-    pub fn hasInProcessReaders(_: *Bus, writer: *LocalWriter) bool {
+    pub fn hasInProcessReaders(self: *Bus, writer: *LocalWriter) bool {
+        if (!self.mutex.tryLock()) return false;
+        defer self.mutex.unlock();
         const opaque_entry = writer.bus_entry orelse return false;
         const entry: *Entry = @ptrCast(@alignCast(opaque_entry));
         return !entry.degraded and entry.reader_slots.items.len != 0;
@@ -402,12 +443,13 @@ pub const Bus = struct {
                 }
             }
             if (known) continue;
-            const maybe_topic = self.registry.open(name) catch null;
+            const maybe_topic = self.registry.openBounded(name, self.budget.available()) catch null;
             const topic = maybe_topic orelse continue;
             const name_copy = self.allocator.dupe(u8, name) catch {
                 topic.deinit();
                 continue;
             };
+            self.budget.charge(topic.segment.mappedSize()) catch unreachable;
             entry.wake_targets[count] = .{ .topic = topic, .name = name_copy };
             count += 1;
             entry.wake_count.store(@intCast(count), .release);
@@ -421,6 +463,7 @@ pub const Bus = struct {
         self.lock();
         defer self.mutex.unlock();
         _ = self.acceptGenerationNoticeLocked();
+        self.pruneRetiredLocked();
         var iterator = self.entries.valueIterator();
         while (iterator.next()) |entry_ptr| {
             const entry = entry_ptr.*;
@@ -433,8 +476,8 @@ pub const Bus = struct {
     }
 
     fn notifyEntryReaders(_: *Bus, entry: *Entry) void {
-        // Lock-free: `tick` stores each target before publishing the count
-        // with release ordering, and targets are never removed until deinit.
+        // Native publishers and maintenance hold the bus mutex while using
+        // these mappings, allowing stale wake targets to be retired safely.
         const count = entry.wake_count.load(.acquire);
         for (entry.wake_targets[0..count]) |target| target.topic.notifyWaiters();
     }
@@ -493,7 +536,7 @@ pub const Bus = struct {
     };
 
     /// Shared topic-geometry computation for creation and growth.
-    fn planTopic(self: *Bus, qos: ipc.core.qos.Qos, payload_hint: u32, block_size_override: ?u64) TopicPlan {
+    fn planTopic(self: *Bus, qos: ipc.core.qos.Qos, payload_hint: u32, block_size_override: ?u64) !TopicPlan {
         const hint: u64 = @max(@as(u64, payload_hint), 1);
         // A cache-line stride keeps every block's payload 64-byte aligned,
         // which the multi-KiB copies on the large-payload ring depend on.
@@ -507,7 +550,8 @@ pub const Bus = struct {
         const depth: u64 = @min(@max(@as(u64, qos.depth), 8), 1024);
         // Keep one topic's data area bounded: a deep reliable history must not
         // turn into a multi-gigabyte mapping when blocks are large.
-        const max_blocks: u64 = @max(@as(u64, 8), self.block_budget / block_size);
+        const max_blocks: u64 = self.block_budget / block_size;
+        if (max_blocks == 0) return error.MemoryBudgetExceeded;
         const block_count: u64 = @min(@max(depth * 2, 8), max_blocks);
         // The ring requires a power-of-two capacity; the block pool does not.
         const ring_capacity: u64 = @max(@as(u64, 2), std.math.floorPowerOfTwo(u64, block_count));
@@ -539,10 +583,10 @@ pub const Bus = struct {
                 // a two-block pool keeps multi-MiB samples cache-resident
                 // and stops a 100 MiB topic from reserving gigabytes.
                 lean_block_count = @min(lean_block_count, 2);
-                lean_ring_capacity = std.math.floorPowerOfTwo(u64, lean_block_count);
+                lean_ring_capacity = @max(2, std.math.floorPowerOfTwo(u64, lean_block_count));
             }
         }
-        return .{
+        var plan: TopicPlan = .{
             .block_size = block_size,
             .block_count = lean_block_count,
             .ring_capacity = lean_ring_capacity,
@@ -551,6 +595,13 @@ pub const Bus = struct {
             .max_subscribers = if (self.lean) 1 else 8,
             .subscriber_overflow = if (self.lean) .drop_newest else .drop_oldest,
         };
+        while (true) {
+            const layout = try ipc.abi.Layout.compute(plan.block_size, plan.block_count, plan.ring_capacity, plan.max_subscribers, 0, 0, ipc.abi.cache_line_bytes, std.heap.page_size_min);
+            if (try ipc.shm.segment.Segment.mappingSizeFor(layout.total_size) <= self.block_budget) return plan;
+            if (plan.block_count <= 1) return error.MemoryBudgetExceeded;
+            plan.block_count -= 1;
+            plan.ring_capacity = @max(2, std.math.floorPowerOfTwo(u64, plan.block_count));
+        }
     }
 
     /// Path of the current-generation pointer file for a base topic name.
@@ -616,12 +667,12 @@ pub const Bus = struct {
         max_payload: u32,
     ) !*Entry {
         self.lock();
+        defer self.mutex.unlock();
+        self.pruneRetiredLocked();
         if (self.entries.get(topic_name)) |entry| {
-            self.mutex.unlock();
             if (!std.mem.eql(u8, entry.type_name, type_name)) return error.TypeMismatch;
             return entry;
         }
-        self.mutex.unlock();
 
         const hash = std.hash.Wyhash.hash(0, topic_name) ^ std.hash.Wyhash.hash(0, type_name);
         const base_name = try std.fmt.allocPrint(self.allocator, "ddsz_{d}_{x}", .{ self.domain_id, hash });
@@ -630,7 +681,7 @@ pub const Bus = struct {
         // Prefer the writer's advertised type size. Dynamic/raw writers leave
         // it at zero, so fall back to the participant's payload budget.
         const payload_hint: u32 = if (max_payload != 0) max_payload else self.default_max_payload;
-        const plan = self.planTopic(qos, payload_hint, null);
+        const plan = try self.planTopic(qos, payload_hint, null);
 
         // Follow the newest generation if a writer already grew this topic.
         var opened: ?discovery.fs_registry.OpenResult = null;
@@ -640,12 +691,17 @@ pub const Bus = struct {
             var cur_buf: [128]u8 = undefined;
             if (self.readCurrentGeneration(base_name, &cur_buf)) |current| {
                 if (!std.mem.eql(u8, current, base_name)) {
-                    if (self.registry.open(current) catch null) |topic| {
+                    const current_topic = self.registry.openBounded(current, @min(self.block_budget, self.budget.available())) catch |err| switch (err) {
+                        error.SegmentTooLarge => return error.LocalIpcUnavailable,
+                        else => null,
+                    };
+                    if (current_topic) |topic| {
                         if (self.allocator.dupe(u8, current)) |copy| {
                             opened = .{ .topic = topic, .created = false };
                             current_copy = copy;
                         } else |_| {
                             topic.deinit();
+                            return error.OutOfMemory;
                         }
                     }
                 }
@@ -655,6 +711,7 @@ pub const Bus = struct {
             opened = self.registry.createOrOpen(base_name, .{
                 .name = base_name,
                 .block_size = plan.block_size,
+                .max_mapping_bytes = @min(self.block_budget, self.budget.available()),
                 .block_count = plan.block_count,
                 .ring_capacity = plan.ring_capacity,
                 .qos = plan.qos,
@@ -669,6 +726,7 @@ pub const Bus = struct {
             }) catch return error.LocalIpcUnavailable;
         }
         const opened_result = opened.?;
+        errdefer opened_result.topic.deinit();
         const actual_name = current_copy orelse base_name;
 
         const entry = try self.allocator.create(Entry);
@@ -681,7 +739,6 @@ pub const Bus = struct {
         errdefer self.allocator.free(ipc_name_copy);
         const base_copy = try self.allocator.dupe(u8, base_name);
         errdefer self.allocator.free(base_copy);
-        errdefer opened_result.topic.deinit();
         entry.* = .{
             .topic = opened_result.topic,
             .type_name = type_copy,
@@ -691,19 +748,8 @@ pub const Bus = struct {
             .payload_hint = payload_hint,
             .generation = generationFromName(base_name, actual_name),
         };
-        self.lock();
-        defer self.mutex.unlock();
-        if (self.entries.get(topic_name)) |existing| {
-            // Another thread won the race; drop the duplicate. This is a
-            // normal return, so the error-only cleanups above do not run.
-            entry.topic.deinit();
-            self.allocator.free(entry.type_name);
-            self.allocator.free(entry.ipc_name);
-            self.allocator.free(entry.base_ipc_name);
-            self.allocator.destroy(entry);
-            self.allocator.free(key);
-            return existing;
-        }
+        try self.budget.charge(entry.topic.segment.mappedSize());
+        errdefer self.budget.release(entry.topic.segment.mappedSize());
         try self.entries.put(self.allocator, key, entry);
         if (self.grow) self.writeCurrentGeneration(entry);
         return entry;
@@ -718,6 +764,7 @@ pub const Bus = struct {
     /// other writers publishing into the old generation.
     fn growTopicLocked(self: *Bus, entry: *Entry, needed: usize, writer: *LocalWriter) !void {
         if (!self.grow) return error.GrowDisabled;
+        self.pruneRetiredLocked();
         if (entry.degraded) return error.Degraded;
         if (!self.lean and entry.writer_count > 1) return error.MultipleWriters;
         // Capture reader wake targets before the old generation is unlinked.
@@ -734,10 +781,11 @@ pub const Bus = struct {
             if (attempt > 8) return error.CreateFailed;
             const name = try std.fmt.allocPrint(self.allocator, "{s}_g{d}", .{ entry.base_ipc_name, generation });
             defer self.allocator.free(name);
-            const plan = self.planTopic(entry.qos, entry.payload_hint, block_size);
+            const plan = try self.planTopic(entry.qos, entry.payload_hint, block_size);
             const result = self.registry.createOrOpen(name, .{
                 .name = name,
                 .block_size = plan.block_size,
+                .max_mapping_bytes = @min(self.block_budget, self.budget.available()),
                 .block_count = plan.block_count,
                 .ring_capacity = plan.ring_capacity,
                 .qos = plan.qos,
@@ -758,6 +806,8 @@ pub const Bus = struct {
         }
         var keep = false;
         defer if (!keep) opened.topic.deinit();
+        try self.budget.charge(opened.topic.segment.mappedSize());
+        errdefer self.budget.release(opened.topic.segment.mappedSize());
         var new_subs: std.ArrayListUnmanaged(ipc.shm.topic.Subscriber) = .empty;
         defer {
             for (new_subs.items) |*sub| sub.deinit();
@@ -792,6 +842,7 @@ pub const Bus = struct {
         if (entry.reader_slots.items.len != 0) self.writeReaderRegistration(entry);
         self.writeCurrentGeneration(entry);
         self.notifyGenerationReaders(entry);
+        self.pruneRetiredLocked();
     }
 
     fn entryForReader(self: *Bus, reader: *LocalReader) ?*Entry {
@@ -815,10 +866,13 @@ pub const Bus = struct {
         var cur_buf: [128]u8 = undefined;
         const current = self.readCurrentGeneration(entry.base_ipc_name, &cur_buf) orelse return;
         if (std.mem.eql(u8, current, entry.ipc_name)) return;
-        const maybe_topic = self.registry.open(current) catch return;
+        self.pruneRetiredLocked();
+        const maybe_topic = self.registry.openBounded(current, @min(self.block_budget, self.budget.available())) catch return;
         const topic = maybe_topic orelse return;
         var keep = false;
         defer if (!keep) topic.deinit();
+        self.budget.charge(topic.segment.mappedSize()) catch return;
+        defer if (!keep) self.budget.release(topic.segment.mappedSize());
         var new_subs: std.ArrayListUnmanaged(ipc.shm.topic.Subscriber) = .empty;
         defer {
             for (new_subs.items) |*sub| sub.deinit();
@@ -850,39 +904,13 @@ pub const Bus = struct {
         self.writeReaderRegistration(entry);
     }
 
-    /// Unlocked take-path hook: empty polls count down and occasionally run
-    /// the throttled generation check under the bus lock.
-    fn maybeMigrateSlow(self: *Bus, entry: *Entry) void {
-        if (!self.grow) return;
-        self.lock();
-        defer self.mutex.unlock();
-        _ = self.acceptGenerationNoticeLocked();
-        self.maybeMigrateLocked(entry);
-    }
-
     fn entryFor(self: *Bus, writer: *LocalWriter) ?*Entry {
-        if (writer.bus_entry) |cached| {
-            const entry: *Entry = @ptrCast(@alignCast(cached));
-            if (!entry.degraded and std.mem.eql(u8, entry.type_name, writer.type_name)) {
-                // A fan-out publication without a subscriber can only drop
-                // its IPC copy. Keep SDK-only routes on RTPS without a loan.
-                if (entry.topic.fanout and entry.topic.header.subscriber_count.load(.acquire) == 0) return null;
-                return entry;
-            }
-        }
-        self.lock();
-        const entry = self.entries.get(writer.topic_name);
-        if (entry) |value| {
-            if (value.degraded or !std.mem.eql(u8, value.type_name, writer.type_name)) {
-                self.mutex.unlock();
-                return null;
-            }
-            if (value.topic.fanout and value.topic.header.subscriber_count.load(.acquire) == 0) {
-                self.mutex.unlock();
-                return null;
-            }
-        }
-        self.mutex.unlock();
+        const entry = if (writer.bus_entry) |cached|
+            @as(*Entry, @ptrCast(@alignCast(cached)))
+        else
+            self.entries.get(writer.topic_name) orelse return null;
+        if (entry.degraded or !std.mem.eql(u8, entry.type_name, writer.type_name)) return null;
+        if (entry.topic.fanout and entry.topic.header.subscriber_count.load(.acquire) == 0) return null;
         return entry;
     }
 
@@ -903,8 +931,6 @@ pub const Bus = struct {
             if (total > loan.capacity()) {
                 publisher.cancel(&loan);
                 if (attempt != 0 or !self.grow) return false;
-                self.lock();
-                defer self.mutex.unlock();
                 self.growTopicLocked(target, total, writer) catch return false;
                 continue;
             }
@@ -936,6 +962,8 @@ pub const Bus = struct {
         timestamp: types.Timestamp,
         inline_qos: []const u8,
     ) bool {
+        self.lock();
+        defer self.mutex.unlock();
         const target = self.entryFor(writer) orelse return false;
         const published = self.publishEntry(target, writer, payload, sn, timestamp, inline_qos);
         if (published) self.notifyEntryReaders(target);
@@ -953,30 +981,49 @@ pub const Bus = struct {
         inline_qos: []u8,
         /// Caller-writable payload area inside the block.
         payload: []u8,
+        mapping_pinned: bool = false,
+
+        fn unpin(self: *Loan) void {
+            if (!self.mapping_pinned) return;
+            self.mapping_pinned = false;
+            self.sample.topic.unpinMapping();
+        }
     };
 
     /// Loan a shared block for `max_payload` bytes (0 requests the whole
     /// block). Returns null when there is no local topic, the sample does not
     /// fit, or no block is free; the caller then uses the heap fallback.
     pub fn beginLoan(self: *Bus, writer: *LocalWriter, inline_qos: []const u8, max_payload: usize) ?Loan {
+        self.lock();
+        defer self.mutex.unlock();
         const target = self.entryFor(writer) orelse return null;
         var attempt: u8 = 0;
         while (true) : (attempt += 1) {
             var publisher = target.topic.publisher();
             var sample = publisher.loan() catch blk: {
-                if (!target.topic.direct) return null;
-                // The single direct block is still held by the reader. Block
-                // briefly (transport-level block policy) instead of falling back
-                // to the heap/UDP path.
+                const waiting_topic = publisher.topic;
+                if (!waiting_topic.direct) return null;
+                // Keep this mapping stable while allowing a consumer on the
+                // same bus to take/release the single block during the wait.
+                waiting_topic.pinMapping();
+                self.mutex.unlock();
                 const deadline = types.monotonicNanos() + 200_000;
+                var retry_sample: ?ipc.shm.topic.Loan = null;
                 var spins: u32 = 0;
                 while (true) {
                     spins +%= 1;
-                    if ((spins & 0x3FF) == 0 and types.monotonicNanos() >= deadline) return null;
+                    if ((spins & 0x3FF) == 0 and types.monotonicNanos() >= deadline) break;
                     std.atomic.spinLoopHint();
-                    const retry = publisher.loan() catch continue;
-                    break :blk retry;
+                    retry_sample = publisher.loan() catch continue;
+                    break;
                 }
+                self.lock();
+                defer waiting_topic.unpinMapping();
+                if (waiting_topic != target.topic or target.degraded) {
+                    if (retry_sample) |*pending| publisher.cancel(pending);
+                    return null;
+                }
+                break :blk retry_sample orelse return null;
             };
             // Direct topics with no inline QoS use the lean header-in-block
             // envelope: the payload starts at the payload area, so the reader
@@ -985,22 +1032,23 @@ pub const Bus = struct {
             const prefix: usize = if (lean) 0 else header_len + inline_qos.len;
             const available = sample.capacity() -| prefix;
             const want = if (max_payload == 0) available else max_payload;
-            if (prefix + want > sample.capacity()) {
+            if (prefix > sample.capacity() or want > available) {
                 publisher.cancel(&sample);
                 if (attempt != 0 or !self.grow) return null;
-                self.lock();
-                defer self.mutex.unlock();
-                self.growTopicLocked(target, prefix + want, writer) catch return null;
+                const needed = std.math.add(usize, prefix, want) catch return null;
+                self.growTopicLocked(target, needed, writer) catch return null;
                 continue;
             }
             const inline_copy = sample.payload[header_len .. header_len + inline_qos.len];
             @memcpy(inline_copy, inline_qos);
+            if (self.grow) sample.topic.pinMapping();
             return .{
                 .publisher = publisher,
                 .sample = sample,
                 .entry = target,
                 .inline_qos = inline_copy,
                 .payload = sample.payload[prefix..][0..want],
+                .mapping_pinned = self.grow,
             };
         }
     }
@@ -1037,12 +1085,14 @@ pub const Bus = struct {
         }
         self.published += 1;
         self.loans_published += 1;
+        loan.unpin();
         self.notifyEntryReaders(loan.entry);
         return true;
     }
 
     pub fn cancelLoan(_: *Bus, loan: *Loan) void {
         loan.publisher.cancel(&loan.sample);
+        loan.unpin();
     }
 
     /// Publish a contiguous sequence number range. Returns the number of
@@ -1060,6 +1110,8 @@ pub const Bus = struct {
         inline_qos: []const u8,
     ) usize {
         if (payloads.len == 0) return 0;
+        self.lock();
+        defer self.mutex.unlock();
         const target = self.entryFor(writer) orelse return 0;
         var published: usize = 0;
         while (published < payloads.len) {
@@ -1076,9 +1128,7 @@ pub const Bus = struct {
                     wanted += add;
                 }
                 if (wanted == batch_header_len + inline_qos.len) break;
-                self.lock();
                 const growth = self.growTopicLocked(target, wanted, writer);
-                self.mutex.unlock();
                 growth catch break;
                 continue;
             }
@@ -1107,8 +1157,6 @@ pub const Bus = struct {
             if (total > loan.capacity()) {
                 publisher.cancel(&loan);
                 if (attempt != 0 or !self.grow) return false;
-                self.lock();
-                defer self.mutex.unlock();
                 self.growTopicLocked(target, total, writer) catch return false;
                 continue;
             }
@@ -1259,6 +1307,9 @@ pub const Bus = struct {
     /// only run the slot checks and one queue probe, so a spinning consumer
     /// keeps this path short.
     pub fn pollLocalUnlocked(self: *Bus, reader: *LocalReader) LocalPoll {
+        // Growth may detach slots and unmap retired topics. Use beginDirect
+        // or pollReader so taking and pinning a sample are serialized with it.
+        if (self.grow) return .not_applicable;
         const cached = reader.bus_slot_entry orelse return .not_applicable;
         const entry: *Entry = @ptrCast(@alignCast(cached));
         if (entry.degraded) return .not_applicable;
@@ -1266,20 +1317,16 @@ pub const Bus = struct {
         if (index >= entry.reader_slots.items.len) return .not_applicable;
         const slot = &entry.reader_slots.items[index];
         if (slot.reader != reader) return .not_applicable;
-        const sample = (slot.subscriber.take() catch null) orelse {
-            if (self.grow) {
-                const polls = entry.gen_check_ticks.fetchAdd(1, .monotonic) +% 1;
-                if (self.generationNoticePending() or (polls & gen_check_poll_mask) == 0) self.maybeMigrateSlow(entry);
-            }
-            return .empty;
-        };
+        const sample = (slot.subscriber.take() catch null) orelse return .empty;
         return .{ .taken = sample };
     }
 
     /// Pop one sample from a bound slot. The caller holds the bus lock (via
     /// `beginDirect`) and the participant mutex, matching `poll`'s lock order.
-    pub fn popDirect(_: *Bus, bound: DirectSlot) ?ipc.shm.topic.Received {
-        return bound.slot.subscriber.take() catch null;
+    pub fn popDirect(self: *Bus, bound: DirectSlot) ?ipc.shm.topic.Received {
+        var sample = (bound.slot.subscriber.take() catch null) orelse return null;
+        if (self.grow) sample.pinMapping();
+        return sample;
     }
 
     /// Drain one registered reader slot. The bus lock must be held.
@@ -1288,6 +1335,7 @@ pub const Bus = struct {
         var drained: usize = 0;
         while (drained < 256) : (drained += 1) {
             var sample = (slot.subscriber.take() catch break) orelse break;
+            if (self.grow) sample.pinMapping();
             delivered = self.deliverTakenLocked(slot.reader, &sample, acks, ack_count) or delivered;
         }
         return delivered;

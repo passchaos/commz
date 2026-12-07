@@ -1,0 +1,31 @@
+test-integration
++- run test 1 pass, 1 fail (2 total)
+error: 'reader.batch.test.large batch publish and loan paths allocate nothing after setup' failed:
+       expected 0, found 3
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x196246b in expectEqualInner__anon_44124 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x196ad3b in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/batch.zig:114:9: 0x196af57 in largeBatch (test)
+               try std.testing.expectEqual(@as(usize, 0), value.calls.load(.acquire));
+               ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/batch.zig:129:5: 0x196b12f in test.large batch publish and loan paths allocate nothing after setup (test)
+           try largeBatch(176, 1024, true, &counter);
+           ^
+failed command: ./.zig-cache/o/2798d924b443f65705bcafcb29644df0/test --cache-dir=./.zig-cache --seed=0x9a84f98 --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 1/2 tests passed (1 failed)
+test-integration transitive failure
++- run test 1 pass, 1 fail (2 total)
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 8ms MaxRSS:38M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 8ms MaxRSS:38M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/5e315e22ec302ad473cfe6816da992aa/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x9a84f98 -Zcf01eafcded22cb7 test-integration -Dtest-filter=large batch publish -j1 --summary all

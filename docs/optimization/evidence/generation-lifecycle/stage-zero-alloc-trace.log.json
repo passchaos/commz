@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test-integration",
+    "-Dtest-filter=large batch publish",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz",
+  "exit": 1,
+  "elapsed_s": 85.6073853969574,
+  "log_sha256": "314c4dd57650a2920b04292da481f5e9ee6ce268488e924aa4f8ed4adaddc09e"
+}

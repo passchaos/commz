@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "-Dtest-filter=SEDP failed allocation",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ddsz",
+  "exit": 0,
+  "elapsed_s": 61.81391143798828,
+  "log_sha256": "9848ae488fc43979ba6765f548412117e6f3abc2d8f6335b56754eb10fc254b6"
+}

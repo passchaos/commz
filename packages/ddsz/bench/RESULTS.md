@@ -2228,3 +2228,51 @@ local IPC passed 21 integration tests. Commands, complete outputs and exact
 source hashes are in root `docs/optimization/evidence/bounded-mapping-*`.
 DDS generation/mapping-pin and total-budget integration are separate pending
 steps; these checks are not throughput measurements.
+
+### Generation mapping leases and complete budgets (2026-12-08)
+
+DDS loans/views pin their captured mappings while generation migration changes
+the active topic. Retirement maintenance releases old mappings after local
+pins and borrower tokens reach zero. The per-topic budget now includes the
+complete VMA; a new 256 MiB default total budget includes current/retired data
+maps, wake targets and migration overlap. Admission reads the header and final
+declared byte before one mmap and counts actual host page rounding. Short fds
+and overflow reserves fail without losing a native block. ABI 15 is unchanged.
+
+Generation announcements retain delivery-cache storage across refresh; stable
+or shrinking match sets rebuild without allocation. Required endpoint fields
+are allocated before the old record changes. Failure preserves its strings,
+receive window and target cache; a failed initial announcement inserts no
+uninitialized record. The warmed regression now covers fixed capacity and
+growth, each with 32 batches followed by 32 native writer loans: allocator
+allocation/resize/remap count is zero. Earlier 3-call and 1-call failures and
+their source call traces remain in the evidence directory.
+
+Final pre-commit verification on Linux aarch64 / Zig 0.16.0 / 4 KiB host pages:
+IPC Debug/ReleaseFast each passed 132 tests (1 skipped); DDS ReleaseFast passed
+558 unit tests (1 skipped) and 268 integration tests; ROS 2 passed 56;
+discovery passed 12; root middleware/RPC passed 48 (1 skipped). Page arithmetic
+also exercises 16/64 KiB rounding and overflow. Nine focused Debug generation
+checks include a real fork and held direct/flat/fan-out views with retirement
+maintenance running concurrently with their last return. The filtered binary
+passed 8 consecutive rounds (72 reported tests); source/binary hashes, every
+return code and every output are retained.
+
+The current ReleaseFast adapter passed all 18 reliable SDK pub/ping cases
+between ddsz, FastDDS 3.6.2 and CycloneDDS 0.10.5 with zero payload errors, loss,
+duplicates and send errors. Its 115 DDS, 26 IPC and 10 discovery source hashes
+were checked against the current tree. Exact command from `packages/ddsz`:
+
+```sh
+DDSZ_BENCH_LOCAL_IPC=1 PYTHONDONTWRITEBYTECODE=1 \
+  python3 bench/protocol/benchmark.py --skip-build --validate-only \
+  --domain 207 --cpus 12,13 \
+  --output ../../docs/optimization/evidence/generation-lifecycle/dds-interop.json
+```
+
+All logs/manifests are in root `docs/optimization/evidence/generation-lifecycle/`.
+The SDK run used performance governors on CPUs 12/13 with host load around 15;
+its timings are correctness evidence, not comparable performance qualification.
+Full latency/CPU/RSS/allocation comparisons and direct/work-queue borrower
+recovery remain open. This function still requires commit/pull/post-pull
+verification/push before its acceptance sequence is complete.

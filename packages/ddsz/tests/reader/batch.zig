@@ -4,32 +4,7 @@ const ddsz = @import("ddsz");
 const types = ddsz.rtps.types;
 const gpa = std.testing.allocator;
 
-const Counter = struct {
-    backing: std.mem.Allocator,
-    calls: std.atomic.Value(usize) = std.atomic.Value(usize).init(0),
-    fn allocator(self: *Counter) std.mem.Allocator {
-        return .{ .ptr = self, .vtable = &.{ .alloc = allocate, .resize = resize, .remap = remap, .free = free } };
-    }
-    fn allocate(ctx: *anyopaque, len: usize, alignment: std.mem.Alignment, ra: usize) ?[*]u8 {
-        const self: *Counter = @ptrCast(@alignCast(ctx));
-        _ = self.calls.fetchAdd(1, .monotonic);
-        return self.backing.rawAlloc(len, alignment, ra);
-    }
-    fn resize(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, len: usize, ra: usize) bool {
-        const self: *Counter = @ptrCast(@alignCast(ctx));
-        _ = self.calls.fetchAdd(1, .monotonic);
-        return self.backing.rawResize(memory, alignment, len, ra);
-    }
-    fn remap(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, len: usize, ra: usize) ?[*]u8 {
-        const self: *Counter = @ptrCast(@alignCast(ctx));
-        _ = self.calls.fetchAdd(1, .monotonic);
-        return self.backing.rawRemap(memory, alignment, len, ra);
-    }
-    fn free(ctx: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ra: usize) void {
-        const self: *Counter = @ptrCast(@alignCast(ctx));
-        self.backing.rawFree(memory, alignment, ra);
-    }
-};
+const Counter = @import("../support/counting_allocator.zig").Counter;
 
 fn match(sender: *ddsz.Participant, receiver: *ddsz.Participant, writer: anytype, reader: anytype) !void {
     const deadline = types.monotonicNanos() + 3 * std.time.ns_per_s;
@@ -107,6 +82,15 @@ fn largeBatch(domain: u32, initial_payload: u32, grow: bool, counter: ?*Counter)
     try std.testing.expect(available.bus != null);
     available.discard();
     if (counter) |value| {
+        if (grow) {
+            // Warm generation announcements and any initial RTPS fallback
+            // before measuring the steady native path.
+            const announce = types.monotonicNanos() + 150 * std.time.ns_per_ms;
+            while (types.monotonicNanos() < announce) {
+                try sender.step(1);
+                try receiver.step(1);
+            }
+        }
         value.calls.store(0, .release);
         for (0..32) |_| {
             try writer.writeBatch(&.{ first_payload, second_payload });
@@ -116,6 +100,16 @@ fn largeBatch(domain: u32, initial_payload: u32, grow: bool, counter: ?*Counter)
             try std.testing.expectEqual(@as(usize, 1), b.samples.len);
             reader.returnLoan(&a, task_allocator);
             reader.returnLoan(&b, task_allocator);
+        }
+        for (0..32) |_| {
+            var native = try writer.loan(&.{}, 4);
+            try std.testing.expect(native.bus != null);
+            @memcpy(native.payload, "pin!");
+            try native.publish(4);
+            var view = try reader.takeLoan(task_allocator, 1);
+            try std.testing.expectEqual(@as(usize, 1), view.samples.len);
+            try std.testing.expectEqualStrings("pin!", view.samples[0].payload);
+            reader.returnLoan(&view, task_allocator);
         }
         try std.testing.expectEqual(@as(usize, 0), value.calls.load(.acquire));
     }
@@ -132,6 +126,7 @@ test "large batch grows when its first record exceeds the initial block" {
 test "large batch publish and loan paths allocate nothing after setup" {
     var counter = Counter{ .backing = gpa };
     try largeBatch(166, 128 * 1024, false, &counter);
+    try largeBatch(176, 1024, true, &counter);
 }
 
 test "large batch RTPS fallback propagates unsupported sample errors" {

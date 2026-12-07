@@ -156,6 +156,9 @@ pub const Received = struct {
     flags: u32,
     timestamp_ns: u64,
     released: bool = false,
+    /// Optional process-local mapping lease, used by generation managers.
+    /// It has no effect on the shared block's ownership or ABI.
+    mapping_pinned: bool = false,
     /// Block header for block-backed samples; lets release skip validation.
     block: ?*abi.BlockHeader = null,
     token: ?*borrower_mod.Token = null,
@@ -170,7 +173,23 @@ pub const Received = struct {
         }
         var view = self.*;
         view.released = false;
+        if (view.mapping_pinned) view.topic.pinMapping();
         return view;
+    }
+
+    /// Pin this sample's original mapping before handing it to an owner
+    /// that can outlive generation migration. Repeated pinning is a no-op.
+    pub fn pinMapping(self: *Received) void {
+        std.debug.assert(!self.released);
+        if (self.mapping_pinned) return;
+        self.topic.pinMapping();
+        self.mapping_pinned = true;
+    }
+
+    fn unpinMapping(self: *Received) void {
+        if (!self.mapping_pinned) return;
+        self.mapping_pinned = false;
+        self.topic.unpinMapping();
     }
 
     /// Release the sample. Inline samples are copied into the subscriber's
@@ -178,6 +197,9 @@ pub const Received = struct {
     pub fn release(self: *Received) void {
         if (self.released) return;
         self.released = true;
+        // Reclaim may unmap the topic as soon as this decrement reaches zero.
+        // Finish all native reference/free-list work before dropping the pin.
+        defer self.unpinMapping();
         if (self.kind == .inline_payload) return;
         if (self.token) |token| {
             token.release(self.handle);
@@ -205,6 +227,9 @@ pub const Received = struct {
     /// when possible. Inline samples are no-ops.
     pub fn releaseBatch(samples: []Received) void {
         if (samples.len == 0) return;
+        defer for (samples) |*sample| {
+            if (sample.released) sample.unpinMapping();
+        };
         const topic = samples[0].topic;
         if (topic.arena.recoverable) {
             for (samples) |*sample| sample.release();
@@ -282,6 +307,9 @@ pub const Stats = struct {
 pub const Topic = struct {
     allocator: std.mem.Allocator,
     borrower_count: std.atomic.Value(usize) = .init(0),
+    /// Process-local leases only; a manager must exclude new leases before
+    /// using zero as permission to deinit a retired mapping.
+    mapping_pins: std.atomic.Value(usize) = .init(0),
     implicit_borrower: ?*borrower_mod.Borrower = null,
     implicit_mutex: std.atomic.Mutex = .unlocked,
     segment: Segment,
@@ -387,6 +415,7 @@ pub const Topic = struct {
         topic.* = undefined;
         topic.allocator = allocator;
         topic.borrower_count = .init(0);
+        topic.mapping_pins = .init(0);
         topic.implicit_borrower = null;
         topic.implicit_mutex = .unlocked;
         topic.wake_event = null;
@@ -475,6 +504,7 @@ pub const Topic = struct {
         topic.* = undefined;
         topic.allocator = allocator;
         topic.borrower_count = .init(0);
+        topic.mapping_pins = .init(0);
         topic.implicit_borrower = null;
         topic.implicit_mutex = .unlocked;
         topic.wake_event = null;
@@ -520,7 +550,17 @@ pub const Topic = struct {
         return topic;
     }
 
+    pub fn pinMapping(self: *Topic) void {
+        _ = self.mapping_pins.fetchAdd(1, .monotonic);
+    }
+
+    pub fn unpinMapping(self: *Topic) void {
+        const previous = self.mapping_pins.fetchSub(1, .release);
+        std.debug.assert(previous != 0);
+    }
+
     pub fn deinit(self: *Topic) void {
+        std.debug.assert(self.mapping_pins.load(.acquire) == 0);
         if (self.implicit_borrower) |borrower| {
             self.implicit_borrower = null;
             borrower.close();

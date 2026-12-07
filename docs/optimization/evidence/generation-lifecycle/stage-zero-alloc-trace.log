@@ -1,0 +1,160 @@
+test-integration
++- run test 1 pass, 1 fail (2 total)
+error: 'reader.batch.test.large batch publish and loan paths allocate nothing after setup' failed:
+       allocator call len=136 address=0x1f31700
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/array_list.zig:1235:56: 0x1f316ff in ensureTotalCapacityPrecise (test)
+                       const new_memory = try gpa.alignedAlloc(T, alignment, new_capacity);
+                                                              ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/array_list.zig:1211:51: 0x1f3120b in ensureTotalCapacity (test)
+                   return self.ensureTotalCapacityPrecise(gpa, growCapacity(new_capacity));
+                                                         ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/array_list.zig:1265:41: 0x1f3090f in addOne (test)
+                   try self.ensureTotalCapacity(gpa, newlen);
+                                               ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/array_list.zig:904:49: 0x1f307c7 in append (test)
+                   const new_item_ptr = try self.addOne(gpa);
+                                                       ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/participant.zig:6572:24: 0x1f2fa6b in rebuildEndpointDeliveryLocked (test)
+                   list.append(self.gpa, reader) catch continue;
+                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/participant.zig:6529:72: 0x1f2f123 in rebuildDeliveryCacheLocked (test)
+               while (it.next()) |endpoint| self.rebuildEndpointDeliveryLocked(endpoint);
+                                                                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/participant.zig:11737:71: 0x2126b5f in simpleLocalReaderLocked (test)
+               if (self.delivery_cache_dirty) self.rebuildDeliveryCacheLocked();
+                                                                             ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/reader.zig:847:56: 0x2126997 in canBypassLocalAcceptance (test)
+               return self.participant.simpleLocalReaderLocked(self);
+                                                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/reader.zig:876:50: 0x2124217 in tryDirectLoan (test)
+               } else if (!self.canBypassLocalAcceptance()) return .not_applicable;
+                                                        ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/reader.zig:1011:61: 0x1961353 in takeLoan (test)
+                   const local_checked = switch (self.tryDirectLoan(gpa)) {
+                                                                   ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/batch.zig:99:40: 0x1969243 in largeBatch (test)
+                   var a = try reader.takeLoan(task_allocator, 1);
+                                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/batch.zig:131:19: 0x196b1b7 in test.large batch publish and loan paths allocate nothing after setup (test)
+           try largeBatch(176, 1024, true, &counter);
+                         ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:140:68: 0x19314d3 in mainServer (test)
+                       const status: TestResults.Status = if (test_fn.func()) |v| s: {
+                                                                          ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:71:26: 0x1931b83 in main (test)
+               return mainServer(init) catch |err| panic("internal test runner failure: {t}", .{err});
+                                ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/start.zig:699:88: 0x192f903 in callMain (test)
+           if (fn_info.params[0].type.? == std.process.Init.Minimal) return wrapMain(root.main(.{
+                                                                                              ^
+       ../sysdeps/nptl/libc_start_call_main.h:58:16: 0xffff9a9484c3 in __libc_start_call_main (../sysdeps/aarch64/libc-start.c)
+       ../csu/libc-start.c:360:3: 0xffff9a948597 in __libc_start_main_impl (../sysdeps/aarch64/libc-start.c)
+       ???:?:?: 0x161f52f in ??? (???)
+       allocator call len=8 address=0x1f2ff28
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/array_list.zig:656:26: 0x1f2ff27 in toOwnedSlice (test)
+                   if (gpa.remap(old_memory, self.items.len)) |new_items| {
+                                ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/participant.zig:6575:54: 0x1f2f853 in rebuildEndpointDeliveryLocked (test)
+               endpoint.delivery_readers = list.toOwnedSlice(self.gpa) catch blk: {
+                                                            ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/participant.zig:6529:72: 0x1f2f123 in rebuildDeliveryCacheLocked (test)
+               while (it.next()) |endpoint| self.rebuildEndpointDeliveryLocked(endpoint);
+                                                                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/participant.zig:11737:71: 0x2126b5f in simpleLocalReaderLocked (test)
+               if (self.delivery_cache_dirty) self.rebuildDeliveryCacheLocked();
+                                                                             ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/reader.zig:847:56: 0x2126997 in canBypassLocalAcceptance (test)
+               return self.participant.simpleLocalReaderLocked(self);
+                                                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/reader.zig:876:50: 0x2124217 in tryDirectLoan (test)
+               } else if (!self.canBypassLocalAcceptance()) return .not_applicable;
+                                                        ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/reader.zig:1011:61: 0x1961353 in takeLoan (test)
+                   const local_checked = switch (self.tryDirectLoan(gpa)) {
+                                                                   ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/batch.zig:99:40: 0x1969243 in largeBatch (test)
+                   var a = try reader.takeLoan(task_allocator, 1);
+                                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/batch.zig:131:19: 0x196b1b7 in test.large batch publish and loan paths allocate nothing after setup (test)
+           try largeBatch(176, 1024, true, &counter);
+                         ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:140:68: 0x19314d3 in mainServer (test)
+                       const status: TestResults.Status = if (test_fn.func()) |v| s: {
+                                                                          ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:71:26: 0x1931b83 in main (test)
+               return mainServer(init) catch |err| panic("internal test runner failure: {t}", .{err});
+                                ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/start.zig:699:88: 0x192f903 in callMain (test)
+           if (fn_info.params[0].type.? == std.process.Init.Minimal) return wrapMain(root.main(.{
+                                                                                              ^
+       ../sysdeps/nptl/libc_start_call_main.h:58:16: 0xffff9a9484c3 in __libc_start_call_main (../sysdeps/aarch64/libc-start.c)
+       ../csu/libc-start.c:360:3: 0xffff9a948597 in __libc_start_main_impl (../sysdeps/aarch64/libc-start.c)
+       ???:?:?: 0x161f52f in ??? (???)
+       allocator call len=8 address=0x1f2ff58
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/array_list.zig:661:52: 0x1f2ff57 in toOwnedSlice (test)
+                   const new_memory = try gpa.alignedAlloc(T, alignment, self.items.len);
+                                                          ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/participant.zig:6575:54: 0x1f2f853 in rebuildEndpointDeliveryLocked (test)
+               endpoint.delivery_readers = list.toOwnedSlice(self.gpa) catch blk: {
+                                                            ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/participant.zig:6529:72: 0x1f2f123 in rebuildDeliveryCacheLocked (test)
+               while (it.next()) |endpoint| self.rebuildEndpointDeliveryLocked(endpoint);
+                                                                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/participant.zig:11737:71: 0x2126b5f in simpleLocalReaderLocked (test)
+               if (self.delivery_cache_dirty) self.rebuildDeliveryCacheLocked();
+                                                                             ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/reader.zig:847:56: 0x2126997 in canBypassLocalAcceptance (test)
+               return self.participant.simpleLocalReaderLocked(self);
+                                                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/reader.zig:876:50: 0x2124217 in tryDirectLoan (test)
+               } else if (!self.canBypassLocalAcceptance()) return .not_applicable;
+                                                        ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/src/dds/reader.zig:1011:61: 0x1961353 in takeLoan (test)
+                   const local_checked = switch (self.tryDirectLoan(gpa)) {
+                                                                   ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/batch.zig:99:40: 0x1969243 in largeBatch (test)
+                   var a = try reader.takeLoan(task_allocator, 1);
+                                              ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/batch.zig:131:19: 0x196b1b7 in test.large batch publish and loan paths allocate nothing after setup (test)
+           try largeBatch(176, 1024, true, &counter);
+                         ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:140:68: 0x19314d3 in mainServer (test)
+                       const status: TestResults.Status = if (test_fn.func()) |v| s: {
+                                                                          ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:71:26: 0x1931b83 in main (test)
+               return mainServer(init) catch |err| panic("internal test runner failure: {t}", .{err});
+                                ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/start.zig:699:88: 0x192f903 in callMain (test)
+           if (fn_info.params[0].type.? == std.process.Init.Minimal) return wrapMain(root.main(.{
+                                                                                              ^
+       ../sysdeps/nptl/libc_start_call_main.h:58:16: 0xffff9a9484c3 in __libc_start_call_main (../sysdeps/aarch64/libc-start.c)
+       ../csu/libc-start.c:360:3: 0xffff9a948597 in __libc_start_main_impl (../sysdeps/aarch64/libc-start.c)
+       ???:?:?: 0x161f52f in ??? (???)
+       expected 0, found 3
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x196246b in expectEqualInner__anon_44124 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x196ae57 in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/batch.zig:116:9: 0x196b0a3 in largeBatch (test)
+               try std.testing.expectEqual(@as(usize, 0), value.calls.load(.acquire));
+               ^
+       /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz/tests/reader/batch.zig:131:5: 0x196b27b in test.large batch publish and loan paths allocate nothing after setup (test)
+           try largeBatch(176, 1024, true, &counter);
+           ^
+failed command: ./.zig-cache/o/dec37dd70bb2329bdd6914bbc5244179/test --cache-dir=./.zig-cache --seed=0x70c2b083 --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 1/2 tests passed (1 failed)
+test-integration transitive failure
++- run test 1 pass, 1 fail (2 total)
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:38M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:38M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/5e315e22ec302ad473cfe6816da992aa/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/.commz-budget-stage-7e1himr7/packages/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x70c2b083 -Z2576b0902cce58f7 test-integration -Dtest-filter=large batch publish -j1 --summary all
