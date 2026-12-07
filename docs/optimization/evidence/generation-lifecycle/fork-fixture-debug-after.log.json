@@ -1,0 +1,16 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test-integration",
+    "-Dtest-filter=generation migration across processes",
+    "-j1",
+    "--summary",
+    "all",
+    "--verbose"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ddsz",
+  "exit": 0,
+  "elapsed_s": 81.96519112586975,
+  "log_sha256": "d017ec4754d0799ad850c01a27f14aaf672a9c8bbffd98519b07eb352686850d"
+}

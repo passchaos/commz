@@ -319,3 +319,18 @@ unchanged. The corrected root suite passed 48 tests (1 skipped). Failed and
 passing logs are retained beside the lifecycle evidence, and the focused codec
 binary passed 32 repeated runs. This follow-up must finish its own commit/pull/
 reverification/push sequence before the lifecycle commits are pushed.
+
+The final ReleaseFast post-pull run exposed another fixture assumption: the
+forked receiver checked retirement immediately after large payload delivery,
+although RTPS fallback may arrive before its native subscription migrates.
+The parent now confirms the intended IPC capability before the first loan;
+the child requires a native held reference and observes the segment capability
+change before checking retired maps. Debug and ReleaseFast focused checks each
+passed 2 reported tests and 32 repeated runs (128 reported tests combined).
+The failed full run and corrected runs are retained. Full integration and this
+fixture's commit/pull/reverification/push sequence are still in progress.
+
+The corrected fork fixture also passed the complete 268-case ReleaseFast
+integration run. Its final full output is `fork-fixture-full-release.log`.
+The remaining acceptance step for this follow-up is commit/pull/post-pull
+verification/push.

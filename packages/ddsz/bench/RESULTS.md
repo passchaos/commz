@@ -2284,3 +2284,15 @@ expired under the loaded host. The fixture now uses a bounded 1 s window;
 DeadlineExceeded cases. Root passed 48 tests (1 skipped), and the focused codec
 binary passed 32/32 runs. Both failure and success outputs and the stability
 source/binary hashes are retained under `generation-lifecycle/`.
+
+Fork fixture follow-up: payload arrival can precede native migration when RTPS
+fallback wins. The fixture now requires a confirmed IPC route before the first
+writer loan, requires that the child's held sample is actually native, and
+waits for its segment capability to change before checking retired mappings.
+Debug and ReleaseFast focused checks each passed 2 reported tests and all
+32 repeated runs. The original full-suite failure and every passing output
+are retained under `generation-lifecycle/`.
+
+The corrected fixture passed the full 268-case ReleaseFast integration run;
+its complete log and command/hash metadata are retained as
+`fork-fixture-full-release.log` and `.json`.

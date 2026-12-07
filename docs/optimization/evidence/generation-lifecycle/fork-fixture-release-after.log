@@ -1,0 +1,15 @@
+/nav_env/Temp/zig-aarch64-linux-0.16.0/zig build-obj -OReleaseFast -Mroot=/nav_env/project-z/vort/src/zstd_huffman_x2_object.zig --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name vort-zstd-huffman-x2 --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+/nav_env/Temp/zig-aarch64-linux-0.16.0/zig build-obj -OReleaseFast -Mroot=/nav_env/project-z/vort/src/br/encoder/record_optimal_object.zig --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name vort-br-record-optimal --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+/nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -OReleaseFast --dep ddsz -Mroot=/nav_env/project-z/commz/packages/ddsz/tests/integration.zig -OReleaseFast --dep vail --dep ipc --dep discovery -Mddsz=/nav_env/project-z/commz/packages/ddsz/src/ddsz.zig -OReleaseFast --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig -OReleaseFast -Mipc=/nav_env/project-z/commz/packages/ipc/src/root.zig -OReleaseFast --dep ipc -Mdiscovery=/nav_env/project-z/commz/packages/discovery/src/root.zig .zig-cache/o/acaf995c5456238870fa4e60981b83be/vort-br-record-optimal.o .zig-cache/o/3721d9fba8fa8589e89cf7be9dfd1f50/vort-zstd-huffman-x2.o -OReleaseFast -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -OReleaseFast -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig -lc --test-filter "generation migration across processes" --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+./.zig-cache/o/8cbc3c6c8785323d4ec90a23eddb1485/test --cache-dir=./.zig-cache --seed=0x88804a63 --listen=-
+Build Summary: 7/7 steps succeeded; 2/2 tests passed
+test-integration success
++- run test 2 pass (2 total) 17ms MaxRSS:10M
+   +- compile test ReleaseFast native success 4m MaxRSS:5G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal ReleaseFast native cached 9ms MaxRSS:38M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native cached 9ms MaxRSS:38M
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+

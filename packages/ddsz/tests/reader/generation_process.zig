@@ -47,6 +47,10 @@ fn childReceiver(config: ddsz.ParticipantConfig, topic: []const u8, report: c_in
     var held = retained orelse return error.FirstSampleTimeout;
     defer reader.returnLoan(&held, gpa);
     try std.testing.expectEqual(@as(usize, 1), held.samples.len);
+    if (held.ipc_held.len != 1 or held.ipc_held[0] == null) return error.InitialSampleNotNative;
+    const original_topic = held.ipc_held[0].?.sample.topic;
+    const original_id = original_topic.segmentId();
+    const original_generation = original_topic.header.generation;
     try std.testing.expectEqualStrings("stay", held.samples[0].payload);
     try sendPhase(report, 'H');
     var got_large = false;
@@ -62,6 +66,19 @@ fn childReceiver(config: ddsz.ParticipantConfig, topic: []const u8, report: c_in
         }
     }
     try std.testing.expect(got_large);
+    // RTPS fallback can complete before the native subscription migrates.
+    // Observe the actual route transition while the old native pin is held.
+    var migrated = false;
+    while (types.monotonicNanos() < large_deadline) {
+        if (receiver.local_bus.?.endpointCapability(topic, reader.guid, true)) |capability| {
+            if (capability.segment_id != original_id or capability.segment_generation != original_generation) {
+                migrated = true;
+                break;
+            }
+        }
+        try receiver.step(1);
+    }
+    if (!migrated) return error.GenerationNotMigrated;
     try std.testing.expectEqualStrings("stay", held.samples[0].payload);
     const pinned = receiver.local_bus.?.memoryStats();
     try std.testing.expectEqual(@as(usize, 1), pinned.retired_generations);
@@ -84,6 +101,7 @@ test "generation migration across processes preserves and reclaims a held native
     }
     const config: ddsz.ParticipantConfig = .{
         .domain_id = 173,
+        .interface_ip = .{ 127, 0, 0, 1 },
         .local_ipc = true,
         .local_ipc_lean = true,
         .local_ipc_grow = true,
@@ -126,8 +144,17 @@ test "generation migration across processes preserves and reclaims a held native
     report[1] = -1;
     try waitPhase(&sender, report[0], 'R');
     const matched_until = types.monotonicNanos() + 2 * std.time.ns_per_s;
-    while (writer.matchedCount() == 0 and types.monotonicNanos() < matched_until) try sender.step(1);
-    try std.testing.expect(writer.matchedCount() > 0);
+    var native_ready = false;
+    while (types.monotonicNanos() < matched_until) {
+        try sender.step(1);
+        for (writer.matched.items) |peer| {
+            if (peer.in_process or peer.protected) continue;
+            const capability = peer.ipc_capability orelse continue;
+            if (sender.local_bus.?.readerReady(writer, capability)) native_ready = true;
+        }
+        if (native_ready) break;
+    }
+    if (!native_ready) return error.NativeSubscriptionNotReady;
     var initial = try writer.loan(&.{}, 4);
     defer initial.discard();
     try std.testing.expect(initial.bus != null and initial.bus.?.sample.topic.direct);

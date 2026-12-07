@@ -1,0 +1,20 @@
+test-integration
++- run test 267 pass, 1 fail (268 total)
+error: 'reader.generation_process.test.generation migration across processes preserves and reclaims a held native view' failed:
+       expected 1, found 0
+       generation child failed: TestExpectedEqual
+failed command: ./.zig-cache/o/f4c9090bf4a75ff70d07e2548022f41a/test --cache-dir=./.zig-cache --seed=0x1848a7a8 --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 267/268 tests passed (1 failed)
+test-integration transitive failure
++- run test 267 pass, 1 fail (268 total)
+   +- compile test ReleaseFast native success 5m MaxRSS:6G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal ReleaseFast native cached 8ms MaxRSS:38M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native cached 7ms MaxRSS:38M
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/0beefeac6327d00ba00c5b29df228486/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/commz/packages/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x1848a7a8 -Z388199e28b430de6 test-integration -Doptimize=ReleaseFast -j1 --summary all
