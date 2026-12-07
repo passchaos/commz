@@ -2048,3 +2048,68 @@ Verification: DDS ReleaseFast 553 unit tests passed (1 skipped), 255 integration
 tests passed; ROS 2 56 tests passed. Raw before/after and all stability attempts
 are in repository-root `docs/optimization/evidence/`. This is a progress and
 correctness repair; no new cross-engine performance ranking is claimed.
+
+
+### Large SHM batches and shared views (2026-12-08)
+
+Large records remain in an IPC batch even when RTPS must fragment them.
+First-record growth considers up to 64 leading records. Native single-reference
+topics support multiple queued/loaned record views through a participant-wide
+holder; its last local view releases the native block. The envelope processing
+guard also protects records against earlier-view eviction. Fallback send errors
+are returned to the writer, including shared-memory write-loan fallback; that
+terminal error also closes the loan and cancels an unpublished native sample.
+
+Checked A/B: baseline `c875692`, current batch implementation, Zig 0.16.0,
+aarch64 Linux, CPUs 12/13, three alternating repetitions, 1,000 records per
+run, reliable 32-record batches, 64 KiB application payloads. Both programs
+used `DDSZ_BENCH_LOCAL_IPC=1`, `DDSZ_BENCH_LEAN=1`,
+`DDSZ_BENCH_IPC_PAYLOAD=4194304` and `DDSZ_BENCH_GROW=0`; every run used
+an isolated registry directory. Both adapters and DDS libraries were built
+with `-Doptimize=ReleaseFast -j1`.
+
+| Version | Delivered records/s, all repetitions | Median records/s | Median MiB/s |
+| --- | --- | --- | --- |
+| Before | 2,619 / 2,254 / 2,169 | 2,254 | 140.9 |
+| After | 55,511 / 46,190 / 50,366 | 50,366 | 3,147.9 |
+
+The ratio of medians is 22.35 for this configuration. All six checked runs
+returned received=1,000, lost=0, duplicates=0, wrong=0, sample_rejected=0,
+sender errors=0 and acked=true. Receiver application-polled UDP datagrams
+were 17,380 / 21,231 / 21,854 before and 161 / 314 / 1 after; the change
+greatly reduces fallback in this workload. Datagram counts include control
+traffic and cannot be read as an exact count of IPC records. Three runs on
+a loaded host do not establish an industry comparison or replace the pending
+full latency/CPU/memory qualification.
+
+Reproduce from `packages/ddsz` after extracting baseline `c875692` to a sibling
+reference tree and applying the same two adapter environment options:
+
+```sh
+zig build protocol-bench -Doptimize=ReleaseFast -j1 --summary all
+python3 bench/protocol/batch_ab.py \
+  --baseline /nav_env/project-z/.commz-batch-baseline-7c_86cby \
+  --before-revision c875692 --count 1000 --payload 65536 --repeats 3 \
+  --domain 186 --cpus 12,13 \
+  --output ../../docs/optimization/evidence/shm-large-batch-ab.json
+```
+
+The manifest records host/load/governors, environment, source and executable
+hashes, build modes and the current source diff. All raw logs and the empty
+failure list are retained beside it. Measurements started after this work's
+build processes retired; unrelated host work was left running.
+
+Pre-commit validation: 553 DDS ReleaseFast unit tests passed (1 skipped),
+260 ReleaseFast integration tests passed, 56 ROS 2 Debug tests passed, and
+8 Debug large-batch cases passed. The Debug cases include two shared 64 KiB
+records, first-record growth, no premature block reuse, unsupported RTPS errors,
+real fragmented delivery and write-loan fallback errors to an IPC-disabled
+peer, zero allocator calls across
+32 warmed batch iterations and 32 concurrent-return rounds across two readers.
+Post-pull validation must include the new fallback cases in the full suite.
+The write-loan fixture's two initial failed attempts are retained: one had
+no IPC subscriber, and one matched the local reader before the intended peer.
+The corrected fixture requires that peer's exact GUID; the final 8/8 Debug
+output is in `docs/optimization/evidence/shm-write-loan-debug.log`. The A/B
+manifest fingerprints the measured `writeBatch` implementation; the subsequent
+write-loan error correction leaves that call path unchanged.

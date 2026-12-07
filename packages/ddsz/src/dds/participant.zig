@@ -1712,6 +1712,9 @@ pub const Participant = struct {
     writers: std.ArrayListUnmanaged(*LocalWriter),
     /// Same-host shared-memory fast path, when `Config.local_ipc` is set.
     local_bus: ?*local_bus_mod.Bus = null,
+    ipc_pool: std.ArrayListUnmanaged(*acceptance_mod.Holder) = .empty,
+    ipc_free: std.ArrayListUnmanaged(*acceptance_mod.Holder) = .empty,
+    ipc_pool_mutex: SpinLock = .{},
     ipc_announcement_pending: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     /// Dedicated thread that turns local-bus futex notifications into
     /// participant wakeups while the reactor is blocked in `ppoll`.
@@ -2443,6 +2446,12 @@ pub const Participant = struct {
         self.writers.deinit(self.gpa);
         for (self.readers.items) |reader| reader.deinit(self.gpa);
         self.readers.deinit(self.gpa);
+        for (self.ipc_pool.items) |holder| {
+            std.debug.assert(holder.references.load(.acquire) == 0);
+            self.gpa.destroy(holder);
+        }
+        self.ipc_pool.deinit(self.gpa);
+        self.ipc_free.deinit(self.gpa);
         if (self.local_bus) |bus| {
             bus.deinit();
             self.local_bus = null;
@@ -10248,6 +10257,10 @@ pub const Participant = struct {
 
             const bus = self.local_bus.?;
             const local_published = bus.publishLoan(bus_loan, writer, payload_len, sn, timestamp);
+            defer {
+                if (!local_published) bus.cancelLoan(bus_loan);
+                loan.done = true;
+            }
             self.deliverInProcessFallback(writer, loan.payload[0..payload_len], sn, timestamp, loan.inline_qos, local_published);
             if (!local_published and remote_matched == 0) {
                 // The bus rejected the sample; reach the local readers over
@@ -10264,14 +10277,12 @@ pub const Participant = struct {
                     const locator = reader.locator orelse continue;
                     const dest = self.addressForLocator(locator) orelse continue;
                     if (local_published and self.localReaderIpcReady(writer, reader)) continue;
-                    self.sendUserData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, loan.inline_qos, payload, timestamp, reader.protected, write_now, true) catch {};
+                    try self.sendUserData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, loan.inline_qos, payload, timestamp, reader.protected, write_now, true);
                     if (reader.reliable) {
                         self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now);
                     }
                 }
             }
-            if (!local_published) bus.cancelLoan(bus_loan);
-            loan.done = true;
             return;
         }
 
@@ -10358,7 +10369,7 @@ pub const Participant = struct {
             const locator = reader.locator orelse continue;
             const dest = self.addressForLocator(locator) orelse continue;
             if (local_published and self.localReaderIpcReady(writer, reader)) continue;
-            self.sendUserData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, inline_qos, payload, timestamp, reader.protected, write_now, true) catch {};
+            try self.sendUserData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, inline_qos, payload, timestamp, reader.protected, write_now, true);
             if (reader.reliable) {
                 self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now);
             }
@@ -10369,7 +10380,7 @@ pub const Participant = struct {
                 .ip = transport.DEFAULT_MULTICAST_GROUP,
                 .port = self.ports.multicast_user,
             };
-            self.sendUserData(writer, dest, types.GuidPrefix.unknown, types.EntityId.unknown, writer.guid.entity, sn, inline_qos, payload, timestamp, false, write_now, false) catch {};
+            try self.sendUserData(writer, dest, types.GuidPrefix.unknown, types.EntityId.unknown, writer.guid.entity, sn, inline_qos, payload, timestamp, false, write_now, false);
         }
         return .{ .writer_guid = writer.guid, .sequence_number = sn };
     }
@@ -10387,7 +10398,6 @@ pub const Participant = struct {
     ) Error!void {
         if (payloads.len == 0) return;
         if (!writer.isEnabled()) return error.NotEnabled;
-        if (payloads.len == 0) return;
         // A publisher coherent set assigns one group sequence number per
         // sample, which a single batched inline QoS cannot express.
         if (writer.coherent_depth > 0) {
@@ -10395,19 +10405,13 @@ pub const Participant = struct {
             const grouped = if (writer.publisher_ref) |publisher| publisher.coherent_depth > 0 else false;
             self.mutex.unlock();
             if (grouped) {
-                for (payloads) |payload| _ = self.writeUserSampleInner(writer, payload, allow_wait, null) catch {};
+                for (payloads) |payload| _ = try self.writeUserSampleInner(writer, payload, allow_wait, null);
                 return;
             }
         }
         var incoming_bytes: usize = 0;
         for (payloads) |payload| incoming_bytes +|= payload.len;
         if (allow_wait) try self.waitForHistorySpace(writer, payloads.len, incoming_bytes);
-        for (payloads) |payload| {
-            if (payload.len + 24 > self.config.max_datagram_bytes) {
-                for (payloads) |single| _ = self.writeUserSampleInner(writer, single, allow_wait, null) catch {};
-                return;
-            }
-        }
         var matched_stack: [32]MatchedReader = undefined;
         var matched_heap: ?[]MatchedReader = null;
         defer if (matched_heap) |buf| self.gpa.free(buf);
@@ -10480,7 +10484,7 @@ pub const Participant = struct {
             const locator = reader.locator orelse continue;
             const dest = self.addressForLocator(locator) orelse continue;
             if (local_published and self.localReaderIpcReady(writer, reader)) continue;
-            self.sendUserBatchTo(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, first_sn, inline_qos, payloads, timestamp, reader.protected) catch {};
+            try self.sendUserBatchTo(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, first_sn, inline_qos, payloads, timestamp, reader.protected);
             if (reader.reliable) {
                 self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now_ns);
             }
@@ -10490,7 +10494,7 @@ pub const Participant = struct {
                 .ip = transport.DEFAULT_MULTICAST_GROUP,
                 .port = self.ports.multicast_user,
             };
-            self.sendUserBatchTo(writer, dest, types.GuidPrefix.unknown, types.EntityId.unknown, writer.guid.entity, first_sn, inline_qos, payloads, timestamp, false) catch {};
+            try self.sendUserBatchTo(writer, dest, types.GuidPrefix.unknown, types.EntityId.unknown, writer.guid.entity, first_sn, inline_qos, payloads, timestamp, false);
         }
     }
 
@@ -10507,6 +10511,17 @@ pub const Participant = struct {
         timestamp: types.Timestamp,
         protect: bool,
     ) Error!void {
+        for (payloads) |payload| {
+            const size = if (protect and writer.security != null) sec_crypto.payloadLen(payload.len, .aes256_gcm) else payload.len;
+            if (size + 24 <= self.config.max_datagram_bytes) continue;
+            // IPC batching is already complete. Fragment only this reader's
+            // RTPS path while preserving the batch sequence/timestamp.
+            const now = types.monotonicNanos();
+            for (payloads, 0..) |single, index| {
+                try self.sendUserData(writer, dest, prefix, reader_id, writer_id, types.SequenceNumber.fromI64(first_sn + @as(i64, @intCast(index))), inline_qos, single, timestamp, protect, now, true);
+            }
+            return;
+        }
         writer.send_lock.lock();
         defer writer.send_lock.unlock();
         var builder = try wire.Builder.init(self.gpa, &writer.tx_buf, self.guid_prefix, .little);
@@ -11761,22 +11776,84 @@ pub const Participant = struct {
         return queued;
     }
 
-    /// Takes ownership of every incoming IPC reference, including rejected
-    /// samples and entries following an allocation failure.
+    pub fn acquireIpcSampleLocked(self: *Participant) ?*acceptance_mod.Holder {
+        self.ipc_pool_mutex.lock();
+        defer self.ipc_pool_mutex.unlock();
+        if (self.ipc_free.pop()) |holder| {
+            holder.references.store(1, .release);
+            return holder;
+        }
+        self.ipc_free.ensureTotalCapacity(self.gpa, self.ipc_pool.items.len + 1) catch return null;
+        const holder = self.gpa.create(acceptance_mod.Holder) catch return null;
+        holder.* = .{};
+        self.ipc_pool.append(self.gpa, holder) catch {
+            self.gpa.destroy(holder);
+            return null;
+        };
+        return holder;
+    }
+
+    pub fn releaseIpcSampleLocked(self: *Participant, holder: *acceptance_mod.Holder) void {
+        const previous = holder.references.fetchSub(1, .acq_rel);
+        std.debug.assert(previous != 0);
+        if (previous != 1) return;
+        holder.sample.release();
+        self.ipc_pool_mutex.lock();
+        defer self.ipc_pool_mutex.unlock();
+        self.ipc_free.appendAssumeCapacity(holder);
+    }
+
+    /// Every incoming native reference is owned by a participant-wide holder.
+    /// All matching readers can share it, including single-reference topics.
     pub fn deliverLocalReceived(self: *Participant, samples: []const LocalReader.LocalReceived) usize {
         self.mutex.lock();
         defer self.mutex.unlock();
         var queued: usize = 0;
         for (samples) |item| {
             var sample = item.sample;
-            var shared = acceptance_mod.SharedPayload{ .sample = &sample, .offset = item.offset, .len = item.len };
             if (item.offset > sample.payload.len or item.len > sample.payload.len - item.offset) {
                 sample.release();
                 continue;
             }
+            const holder = self.acquireIpcSampleLocked() orelse {
+                sample.release();
+                continue;
+            };
+            holder.sample = sample;
+            var shared = acceptance_mod.SharedPayload{ .holder = holder, .offset = item.offset, .len = item.len };
             const payload = sample.payload[item.offset..][0..item.len];
             queued += self.deliverLocalPayloadLocked(payload, item.writer_guid, item.sn, item.timestamp, item.inline_qos, item.has_key, item.related_identity, &shared);
-            if (!shared.moved) sample.release();
+            self.releaseIpcSampleLocked(holder);
+        }
+        return queued;
+    }
+
+    pub fn deliverLocalBatchReceived(self: *Participant, sample_in: @import("ipc").shm.topic.Received, header: anytype, zero_copy_threshold: u32) usize {
+        self.mutex.lock();
+        defer self.mutex.unlock();
+        var sample = sample_in;
+        const holder = self.acquireIpcSampleLocked() orelse {
+            sample.release();
+            return 0;
+        };
+        holder.sample = sample;
+        defer self.releaseIpcSampleLocked(holder);
+        const payload = sample.payload;
+        const inline_end = 64 + @as(usize, header.inline_qos_len);
+        if (inline_end > payload.len) return 0;
+        const inline_qos = payload[64..inline_end];
+        var offset = inline_end;
+        var queued: usize = 0;
+        var index: u32 = 0;
+        while (index < header.count) : (index += 1) {
+            if (offset > payload.len or payload.len - offset < 4) break;
+            const len: usize = std.mem.readInt(u32, payload[offset..][0..4], .little);
+            offset += 4;
+            if (len > payload.len - offset) break;
+            const sn = types.SequenceNumber.fromI64(std.math.add(i64, header.first_sn.toI64(), index) catch break);
+            var shared = acceptance_mod.SharedPayload{ .holder = holder, .offset = offset, .len = len };
+            queued += self.deliverLocalPayloadLocked(payload[offset..][0..len], header.writer_guid, sn, header.timestamp, inline_qos, false, null, if (len >= zero_copy_threshold) &shared else null);
+            offset += len;
         }
         return queued;
     }

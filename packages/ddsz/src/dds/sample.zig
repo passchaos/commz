@@ -151,10 +151,9 @@ pub const QueuedSample = struct {
     /// ownership to the caller; clearing or dropping the entry recycles it.
     owned: ?[]u8 = null,
     /// Zero-copy shared-memory sample owned by this queue entry. `offset` and
-    /// `len` select the DDS payload inside `ipc.payload`; dropping or taking
-    /// the entry releases the block reference. The value lives in the
-    /// reader's recycled slot pool so the queue entry stays small.
-    ipc: ?*ipc.shm.topic.Received = null,
+    /// `len` select the DDS payload inside `ipc.sample.payload`. Entries share
+    /// a participant-pooled holder; the last view releases its native block.
+    ipc: ?*@import("reader/shared_payload.zig").Holder = null,
 };
 
 pub fn queuedSampleMatches(entry: QueuedSample, sample_states: u8, view_states: u8, instance_states: u8) bool {

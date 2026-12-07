@@ -72,6 +72,8 @@ pub fn main(init: std.process.Init) !void {
         .local_ipc = if (init.environ_map.get("DDSZ_BENCH_LOCAL_IPC")) |value| std.mem.eql(u8, value, "1") else false,
         .local_ipc_lean = if (init.environ_map.get("DDSZ_BENCH_LEAN")) |value| std.mem.eql(u8, value, "1") else false,
         .local_ipc_registry_dir = init.environ_map.get("DDSZ_BENCH_IPC_REGISTRY"),
+        .local_ipc_max_payload = if (init.environ_map.get("DDSZ_BENCH_IPC_PAYLOAD")) |value| try std.fmt.parseInt(u32, value, 10) else 64 * 1024,
+        .local_ipc_grow = if (init.environ_map.get("DDSZ_BENCH_GROW")) |value| std.mem.eql(u8, value, "1") else false,
         .drop_every_n = drop_every_n,
         .debug_packets = debug_packets,
     });

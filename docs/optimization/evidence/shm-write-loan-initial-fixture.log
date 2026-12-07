@@ -1,0 +1,21 @@
+Captured tool-output excerpt.
+Command: zig build test-integration -Dtest-filter='large batch' -j1 --summary all
+Working directory: /nav_env/project-z/commz/packages/ddsz
+
+test-integration
++- run test 7 pass, 1 fail (8 total)
+error: 'reader.batch.test.large batch write-loan fallback returns errors and closes the loan' failed:
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x196072f in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/commz/packages/ddsz/tests/reader/batch.zig:214:5: 0x28ca6e7 in test.large batch write-loan fallback returns errors and closes the loan (test)
+           try std.testing.expect(loan.bus != null);
+           ^
+failed command: ./.zig-cache/o/a2e091fa9e2d5004559dc63729838de0/test --cache-dir=./.zig-cache --seed=0xc111603 --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 7/8 tests passed (1 failed)
+
+Diagnosis: the fixture had only an IPC-disabled peer. The optimized writer
+correctly bypassed the native loan because the fan-out subscriber count was
+zero. The corrected fixture adds a local IPC subscriber alongside that peer;
+it must still verify bus != null before testing the fallback error.

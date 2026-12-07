@@ -1,6 +1,5 @@
 //! Shared DDS acceptance for RTPS bytes and IPC-backed payloads.
 const std = @import("std");
-const ipc = @import("ipc");
 const types = @import("../../rtps/types.zig");
 const key_mod = @import("../key.zig");
 const status = @import("../status.zig");
@@ -8,6 +7,7 @@ const content_filter = @import("../content_filter.zig");
 const LocalReader = @import("../reader.zig").LocalReader;
 const InstanceState = @import("../sample.zig").InstanceState;
 pub const SharedPayload = @import("shared_payload.zig").SharedPayload;
+pub const Holder = @import("shared_payload.zig").Holder;
 
 pub const Input = struct {
     writer_guid: types.Guid,
@@ -192,7 +192,7 @@ pub fn accept(participant: anytype, reader: *LocalReader, endpoint: anytype, inp
     var offset: usize = 0;
     var sample_len = effective_payload.len;
     var owned: ?[]u8 = null;
-    var ipc_slot: ?*ipc.shm.topic.Received = null;
+    var ipc_slot: ?*Holder = null;
     if (coerced) |buf| {
         owned = buf;
         sample_len = buf.len;
@@ -200,30 +200,9 @@ pub fn accept(participant: anytype, reader: *LocalReader, endpoint: anytype, inp
         owned = buf;
         sample_len = buf.len;
     } else if (input.shared) |shared| {
-        const slot = reader.acquireIpcSampleLocked() orelse return false;
-        slot.* = shared.sample.*;
-        slot.released = false;
-        var can_share = true;
-        if (shared.moved) {
-            if (shared.sample.topic.arena.single_ref) {
-                can_share = false;
-            } else {
-                shared.sample.topic.arena.retain(shared.sample.handle) catch {
-                    can_share = false;
-                };
-            }
-        }
-        if (can_share) {
-            ipc_slot = slot;
-            offset = shared.offset;
-        } else {
-            // A direct/single-reference block can only be handed to one
-            // reader; additional matches retain DDS semantics by copying.
-            slot.released = true;
-            reader.releaseIpcSampleLocked(slot);
-            offset = reader.arena.items.len;
-            reader.arena.appendSlice(participant.gpa, effective_payload) catch return false;
-        }
+        _ = shared.holder.references.fetchAdd(1, .monotonic);
+        ipc_slot = shared.holder;
+        offset = shared.offset;
     } else {
         offset = reader.arena.items.len;
         reader.arena.appendSlice(participant.gpa, effective_payload) catch return false;
@@ -250,14 +229,12 @@ pub fn accept(participant: anytype, reader: *LocalReader, endpoint: anytype, inp
         .ipc = ipc_slot,
     }) catch {
         if (ipc_slot) |slot| {
-            if (!input.shared.?.moved) slot.released = true;
             reader.releaseIpcSampleLocked(slot);
         } else if (owned == null) {
             reader.arena.items.len = offset;
         }
         return false;
     };
-    if (ipc_slot != null) input.shared.?.moved = true;
     if (coerced != null) coerced = null;
     reader.enqueued_total +%= 1;
     reader.noteQueued(effective_key);

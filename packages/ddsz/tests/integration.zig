@@ -2,6 +2,7 @@ const std = @import("std");
 comptime {
     _ = @import("reader/local_ipc.zig");
     _ = @import("reader/backpressure.zig");
+    _ = @import("reader/batch.zig");
 }
 const ddsz = @import("ddsz");
 

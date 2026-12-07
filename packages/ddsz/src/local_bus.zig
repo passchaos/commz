@@ -1055,11 +1055,27 @@ pub const Bus = struct {
     ) usize {
         if (payloads.len == 0) return 0;
         const target = self.entryFor(writer) orelse return 0;
-        const capacity = target.topic.arena.payloadCapacity();
         var published: usize = 0;
         while (published < payloads.len) {
+            const capacity = target.topic.arena.payloadCapacity();
             const chunk = fitBatchChunk(payloads[published..], inline_qos.len, capacity);
-            if (chunk == 0) break;
+            if (chunk == 0) {
+                if (!self.grow) break;
+                var wanted: usize = batch_header_len + inline_qos.len;
+                if (wanted > ipc.abi.max_block_size - ipc.abi.block_header_bytes) break;
+                const limit = @min(payloads.len - published, 64);
+                for (payloads[published..][0..limit]) |payload| {
+                    const add = std.math.add(usize, payload.len, 4) catch break;
+                    if (add > ipc.abi.max_block_size - ipc.abi.block_header_bytes - wanted) break;
+                    wanted += add;
+                }
+                if (wanted == batch_header_len + inline_qos.len) break;
+                self.lock();
+                const growth = self.growTopicLocked(target, wanted, writer);
+                self.mutex.unlock();
+                growth catch break;
+                continue;
+            }
             const chunk_sn = types.SequenceNumber.fromI64(first_sn.toI64() + @as(i64, @intCast(published)));
             if (!self.publishBatchChunk(target, writer, payloads[published .. published + chunk], chunk_sn, timestamp, inline_qos)) break;
             published += chunk;
@@ -1266,65 +1282,76 @@ pub const Bus = struct {
         var drained: usize = 0;
         while (drained < 256) : (drained += 1) {
             var sample = (slot.subscriber.take() catch break) orelse break;
-            // The reader takes ownership of the block when a sample is
-            // queued; only release it here when the envelope was
-            // rejected before reaching the reader.
-            var transferred = false;
-            defer if (!transferred) sample.release();
-            // A lean direct sample carries its envelope in the block header,
-            // so its payload is user data and must not be scanned for the
-            // batch magic.
-            const lean = sample.topic.direct and sample.block != null and
-                readU32(sample.block.?.metadataConst(), 0) == magic_lean;
-            if (!lean) {
-                if (sample.payload.len < 4) continue;
-                if (readU32(sample.payload, 0) == magic_batch) {
-                    const batch = readBatchHeader(sample.payload) orelse continue;
-                    const result = self.deliverBatchLocked(slot.reader, sample.payload, batch, &sample);
-                    if (result.original_moved) transferred = true;
-                    recordWriterAcks(acks, ack_count, slot.reader, batch.writer_guid);
-                    if (result.delivered) {
-                        delivered = true;
-                    }
-                    continue;
-                }
-            }
-            const parsed = parseEnvelopeImpl(&sample) orelse continue;
-            const header = parsed.header;
-            var queued: usize = 0;
-            if (parsed.payload_len >= self.zero_copy_threshold) {
-                const incoming = [_]LocalReader.LocalReceived{.{
-                    .sample = sample,
-                    .offset = parsed.payload_offset,
-                    .len = parsed.payload_len,
-                    .sn = header.sn,
-                    .writer_guid = header.writer_guid,
-                    .timestamp = header.timestamp,
-                    .related_identity = parsed.related_identity,
-                    .inline_qos = parsed.inline_qos,
-                }};
-                queued = slot.reader.enqueueLocalReceivedBatch(&incoming);
-                transferred = true;
-            } else {
-                const payload = sample.payload[parsed.payload_offset..][0..parsed.payload_len];
-                const incoming = [_]reader_mod.LocalSample{.{
-                    .payload = payload,
-                    .sn = header.sn,
-                    .writer_guid = header.writer_guid,
-                    .timestamp = header.timestamp,
-                    .related_identity = parsed.related_identity,
-                    .inline_qos = parsed.inline_qos,
-                }};
-                queued = slot.reader.enqueueLocalBatch(&incoming);
-            }
-            // A rejected or held sample still advances the writer receive
-            // window and needs cumulative ACKs from every reliable reader.
-            recordWriterAcks(acks, ack_count, slot.reader, header.writer_guid);
-            if (queued == 0) continue;
-            self.received += queued;
-            delivered = true;
+            delivered = self.deliverTakenLocked(slot.reader, &sample, acks, ack_count) or delivered;
         }
         return delivered;
+    }
+
+    pub fn enqueueTaken(self: *Bus, reader: *LocalReader, sample_in: ipc.shm.topic.Received) void {
+        var sample = sample_in;
+        var acks: [32]AckTarget = undefined;
+        var ack_count: usize = 0;
+        self.lock();
+        _ = self.deliverTakenLocked(reader, &sample, &acks, &ack_count);
+        self.mutex.unlock();
+        self.flushAcks(acks[0..ack_count]);
+    }
+
+    fn deliverTakenLocked(self: *Bus, reader: *LocalReader, sample: *ipc.shm.topic.Received, acks: *[32]AckTarget, ack_count: *usize) bool {
+        // The reader takes ownership of the block when a sample is
+        // queued; only release it here when the envelope was
+        // rejected before reaching the reader.
+        var transferred = false;
+        defer if (!transferred) sample.release();
+        // A lean direct sample carries its envelope in the block header,
+        // so its payload is user data and must not be scanned for the
+        // batch magic.
+        const lean = sample.topic.direct and sample.block != null and
+            readU32(sample.block.?.metadataConst(), 0) == magic_lean;
+        if (!lean) {
+            if (sample.payload.len < 4) return false;
+            if (readU32(sample.payload, 0) == magic_batch) {
+                const batch = readBatchHeader(sample.payload) orelse return false;
+                const result = self.deliverBatchLocked(reader, sample.payload, batch, sample);
+                if (result.original_moved) transferred = true;
+                recordWriterAcks(acks, ack_count, reader, batch.writer_guid);
+                return result.delivered;
+            }
+        }
+        const parsed = parseEnvelopeImpl(sample) orelse return false;
+        const header = parsed.header;
+        var queued: usize = 0;
+        if (parsed.payload_len >= self.zero_copy_threshold) {
+            const incoming = [_]LocalReader.LocalReceived{.{
+                .sample = sample.*,
+                .offset = parsed.payload_offset,
+                .len = parsed.payload_len,
+                .sn = header.sn,
+                .writer_guid = header.writer_guid,
+                .timestamp = header.timestamp,
+                .related_identity = parsed.related_identity,
+                .inline_qos = parsed.inline_qos,
+            }};
+            queued = reader.enqueueLocalReceivedBatch(&incoming);
+            transferred = true;
+        } else {
+            const payload = sample.payload[parsed.payload_offset..][0..parsed.payload_len];
+            const incoming = [_]reader_mod.LocalSample{.{
+                .payload = payload,
+                .sn = header.sn,
+                .writer_guid = header.writer_guid,
+                .timestamp = header.timestamp,
+                .related_identity = parsed.related_identity,
+                .inline_qos = parsed.inline_qos,
+            }};
+            queued = reader.enqueueLocalBatch(&incoming);
+        }
+        // A rejected or held sample still advances the writer receive
+        // window and needs cumulative ACKs from every reliable reader.
+        recordWriterAcks(acks, ack_count, reader, header.writer_guid);
+        if (queued == 0) return false;
+        self.received += queued;
+        return true;
     }
 
     fn flushAcks(self: *Bus, acks: []AckTarget) void {
@@ -1352,88 +1379,10 @@ pub const Bus = struct {
         header: BatchHeader,
         sample: *ipc.shm.topic.Received,
     ) BatchDelivery {
-        var result: BatchDelivery = .{};
-        const inline_len: usize = header.inline_qos_len;
-        const inline_qos = payload[batch_header_len .. batch_header_len + inline_len];
-        const related = parseRelatedIdentity(inline_qos);
-        var offset = batch_header_len + inline_len;
-        var index: u32 = 0;
-        // All records in one envelope share the delivery mode, chosen from
-        // the first record so ordering is preserved.
-        var zero_copy: ?bool = null;
-        var first_zero_copy = true;
-        // Queue in chunks so a large envelope takes one participant lock per
-        // chunk instead of one per sample.
-        var received_chunk: [64]LocalReader.LocalReceived = undefined;
-        var copied_chunk: [64]reader_mod.LocalSample = undefined;
-        var received_pending: usize = 0;
-        var copied_pending: usize = 0;
-        while (index < header.count) : (index += 1) {
-            if (offset + 4 > payload.len) break;
-            const record_len: usize = readU32(payload, offset);
-            offset += 4;
-            if (offset + record_len > payload.len) break;
-            const record_offset = offset;
-            offset += record_len;
-            if (zero_copy == null) zero_copy = record_len >= self.zero_copy_threshold;
-            const sn = types.SequenceNumber.fromI64(header.first_sn.toI64() + @as(i64, @intCast(index)));
-            if (zero_copy.?) {
-                var child = sample.*;
-                child.released = false;
-                if (first_zero_copy) {
-                    result.original_moved = true;
-                    first_zero_copy = false;
-                } else {
-                    // Fan-out topics are never `single_ref`, so retaining the
-                    // published block for another queue entry is valid.
-                    sample.topic.arena.retain(sample.handle) catch break;
-                }
-                received_chunk[received_pending] = .{
-                    .sample = child,
-                    .offset = record_offset,
-                    .len = record_len,
-                    .sn = sn,
-                    .writer_guid = header.writer_guid,
-                    .timestamp = header.timestamp,
-                    .related_identity = related,
-                    .inline_qos = inline_qos,
-                };
-                received_pending += 1;
-                if (received_pending == received_chunk.len) {
-                    const queued = reader.enqueueLocalReceivedBatch(received_chunk[0..received_pending]);
-                    if (queued != 0) result.delivered = true;
-                    self.received += queued;
-                    received_pending = 0;
-                }
-            } else {
-                copied_chunk[copied_pending] = .{
-                    .payload = payload[record_offset..][0..record_len],
-                    .sn = sn,
-                    .writer_guid = header.writer_guid,
-                    .timestamp = header.timestamp,
-                    .related_identity = related,
-                    .inline_qos = inline_qos,
-                };
-                copied_pending += 1;
-                if (copied_pending == copied_chunk.len) {
-                    const queued = reader.enqueueLocalBatch(copied_chunk[0..copied_pending]);
-                    if (queued != 0) result.delivered = true;
-                    self.received += queued;
-                    copied_pending = 0;
-                }
-            }
-        }
-        if (received_pending != 0) {
-            const queued = reader.enqueueLocalReceivedBatch(received_chunk[0..received_pending]);
-            if (queued != 0) result.delivered = true;
-            self.received += queued;
-        }
-        if (copied_pending != 0) {
-            const queued = reader.enqueueLocalBatch(copied_chunk[0..copied_pending]);
-            if (queued != 0) result.delivered = true;
-            self.received += queued;
-        }
-        return result;
+        _ = payload;
+        const queued = reader.participant.deliverLocalBatchReceived(sample.*, header, self.zero_copy_threshold);
+        self.received += queued;
+        return .{ .delivered = queued != 0, .original_moved = true };
     }
 };
 

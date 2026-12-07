@@ -12,7 +12,7 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | Dead borrower cleanup | Forked borrower death returns taken blocks without releasing live readers' references | Pending |
 | History arena | Mixed sizes reuse free chunks; idle capacity and descriptors remain bounded | Complete: `6730c79`, verified/pulled/pushed |
 | Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Explicit wake notice implemented; retirement, immutable loans and budget still pending |
-| SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Pending |
+| SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Verified implementation: full suites, Debug batch regressions and checked A/B below; commit/pull/push required |
 | Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Pending |
 | Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Pending |
 | Structure and validation | Cohesive modules; unit, real-process, DDS interop and comparable performance evidence | Pending |
@@ -121,6 +121,56 @@ All initial failures are retained. The corrected 20-round stability run
 passed 40/40 normal/fault-injection action cases. Final validation passed
 553 DDS unit tests (1 skipped), 255 DDS integration tests and 56 ROS 2 tests.
 Follow-up commit `9db1893` was verified, pulled, re-verified and pushed.
-Actual borrower recovery is the next active item; generation retirement/budget,
-batching, middleware APIs, endpoint lifecycle and final performance qualification
-remain pending.
+Actual borrower recovery, generation retirement/budget, middleware APIs,
+endpoint lifecycle and final performance qualification remain pending.
+
+## Large shared-memory batches and view lifetime
+
+SHM batches no longer split into individual sends merely because a record
+exceeds the RTPS datagram limit. RTPS destinations fragment individually after
+the IPC batch is published. The first oversized record requests growth before
+chunk fitting gives up; up to 64 leading records inform that growth target.
+Grouped writes, scalar sends, batch fallback and shared-memory write-loan
+fallback propagate send errors. Terminal write-loan fallback failures close
+the loan, while an unpublished native sample is cancelled.
+
+Each native received reference belongs to a participant-pooled holder.
+Queue entries and loans retain local holder references, including several
+records on a single-reference native topic. One processing guard keeps the
+entire envelope alive while subsequent records pass DDS acceptance. The last
+view releases the native block. The holder count is atomic and its free list
+has a dedicated mutex, allowing direct loans from different readers to return
+concurrently. Single-sample direct takes route batch envelopes to this common
+delivery path instead of dropping them.
+
+Pre-commit verification on Zig 0.16.0 / aarch64 Linux: 553 DDS ReleaseFast
+unit tests passed (1 skipped), 260 ReleaseFast integration tests passed,
+56 ROS 2 Debug tests passed, and 8 Debug large-batch tests passed. The last
+set adds real-socket RTPS fragmentation and write-loan failure regressions
+with IPC disabled on the peer. The final post-pull integration run must
+include those new cases.
+The batch regressions check shared holder identity, delayed block reuse,
+first-record growth, unsupported-size errors, zero allocator calls across
+32 warmed iterations and concurrent returns across two readers for 32 rounds.
+
+The checked two-process A/B compares `c875692` with this change using the
+same 4 MiB IPC blocks, lean mode, disabled growth, CPUs 12/13 and reliable
+32-record batches of 64 KiB payloads. All six runs delivered 1,000 samples
+with zero loss, duplicates, wrong payloads, rejected samples or sender errors;
+all senders completed their ACK check. Median delivered rates were 2,254/s
+before and 50,366/s after (22.35 times for this workload). Before ranged
+2,169–2,619/s and after 46,190–55,511/s. Receiver application-polled datagrams
+fell from 17,380–21,854 to 1–314, consistent with much less RTPS fallback.
+These three alternating repetitions qualify this workload on a loaded host;
+they do not establish a cross-engine ranking or replace the pending full
+latency/CPU/memory qualification. The manifest and every raw log are retained
+in `evidence/shm-large-batch-ab.json` and its `.logs` directory. See
+`packages/ddsz/bench/RESULTS.md` for the exact reproduction command.
+
+The additional write-loan fixture initially had no IPC subscriber and correctly
+obtained a heap loan. After adding a local subscriber it exposed a second
+fixture issue: a matched-count check could succeed on the local reader before
+the intended RTPS peer matched the writer. The fixture now checks the peer's
+exact GUID. Both failed attempts and the corrected 8/8 Debug output are
+retained in `evidence/shm-write-loan-*`. The A/B uses `writeBatch`; the later
+write-loan fallback correction does not change that measured call path.

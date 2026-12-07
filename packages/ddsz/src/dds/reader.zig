@@ -28,6 +28,7 @@ const queuedSampleMatches = sample_mod.queuedSampleMatches;
 const MatchedWriter = endpoint_record_mod.MatchedWriter;
 const Participant = participant_mod.Participant;
 const notifyReaderStatus = participant_mod.notifyReaderStatus;
+const IpcHolder = @import("reader/shared_payload.zig").Holder;
 const application_poll_mod = @import("reader/application_poll.zig");
 const reactor_loop_mod = @import("reactor_loop.zig");
 
@@ -89,12 +90,6 @@ pub const LocalReader = struct {
     /// Payload bytes for queued samples. Keeping payloads in one arena makes
     /// the receive path allocation-free in steady state.
     arena: std.ArrayListUnmanaged(u8) = .empty,
-    /// Recycled shared-memory sample slots backing zero-copy queue entries.
-    /// Keeping them out of line keeps `QueuedSample` small for the copied
-    /// fast path, and the free list makes zero-copy steady-state allocation
-    /// free.
-    ipc_pool: std.ArrayListUnmanaged(*ipc.shm.topic.Received) = .empty,
-    ipc_free: std.ArrayListUnmanaged(*ipc.shm.topic.Received) = .empty,
     /// Samples held back while their coherent set is incomplete. Only used
     /// when the reader's PRESENTATION QoS requests `coherent_access`.
     coherent: coherent.Hold = .{},
@@ -539,31 +534,12 @@ pub const LocalReader = struct {
     }
 
     /// Obtain a recycled zero-copy slot. The participant mutex must be held.
-    pub fn acquireIpcSampleLocked(self: *LocalReader) ?*ipc.shm.topic.Received {
-        if (self.ipc_free.pop()) |slot| return slot;
-        const gpa = self.participant.gpa;
-        const slot = gpa.create(ipc.shm.topic.Received) catch return null;
-        self.ipc_pool.append(gpa, slot) catch {
-            gpa.destroy(slot);
-            return null;
-        };
-        return slot;
+    pub fn acquireIpcSampleLocked(self: *LocalReader) ?*IpcHolder {
+        return self.participant.acquireIpcSampleLocked();
     }
 
-    /// Release a zero-copy block reference and return its slot to the pool.
-    /// The participant mutex must be held.
-    pub fn releaseIpcSampleLocked(self: *LocalReader, slot: *ipc.shm.topic.Received) void {
-        slot.release();
-        const gpa = self.participant.gpa;
-        self.ipc_free.append(gpa, slot) catch {
-            for (self.ipc_pool.items, 0..) |item, i| {
-                if (item == slot) {
-                    _ = self.ipc_pool.swapRemove(i);
-                    break;
-                }
-            }
-            gpa.destroy(slot);
-        };
+    pub fn releaseIpcSampleLocked(self: *LocalReader, slot: *IpcHolder) void {
+        self.participant.releaseIpcSampleLocked(slot);
     }
 
     /// Release payload storage owned by a queue entry that is being dropped:
@@ -590,7 +566,7 @@ pub const LocalReader = struct {
     /// in a heap buffer owned by the entry, or in a zero-copy shared-memory
     /// block (`offset`/`len` are relative to the IPC envelope).
     fn entryPayload(self: *const LocalReader, entry: QueuedSample) []const u8 {
-        if (entry.ipc) |slot| return slot.payload[entry.offset..][0..entry.len];
+        if (entry.ipc) |slot| return slot.sample.payload[entry.offset..][0..entry.len];
         if (entry.owned) |buf| return buf[0..entry.len];
         return self.arena.items[entry.offset .. entry.offset + entry.len];
     }
@@ -796,7 +772,7 @@ pub const LocalReader = struct {
         var received = received_in;
         var storage: ?*LoanStorage = null;
         var samples: []LoanedSample = undefined;
-        var held: []?*ipc.shm.topic.Received = undefined;
+        var held: []?*IpcHolder = undefined;
         if (self.acquireLoanStorage()) |st| {
             storage = st;
             st.ipc[0] = null;
@@ -807,7 +783,7 @@ pub const LocalReader = struct {
                 received.release();
                 return null;
             };
-            held = gpa.alloc(?*ipc.shm.topic.Received, 1) catch {
+            held = gpa.alloc(?*IpcHolder, 1) catch {
                 gpa.free(samples);
                 received.release();
                 return null;
@@ -827,7 +803,7 @@ pub const LocalReader = struct {
             received.release();
             return null;
         };
-        slot.* = received;
+        slot.sample = received;
         held[0] = slot;
         loan.ipc_held = held;
         const payload = received.payload[env.payload_offset..][0..env.payload_len];
@@ -914,7 +890,7 @@ pub const LocalReader = struct {
                 .taken => |sample| sample,
             };
             const env = bus.parseEnvelope(&received) orelse {
-                received.release();
+                bus.enqueueTaken(self, received);
                 return .empty;
             };
             if (self.queue_head < self.queue.items.len or env.inline_qos.len != 0) {
@@ -937,9 +913,9 @@ pub const LocalReader = struct {
         if (self.queue_head >= self.queue.items.len) popped = bus.popDirect(bound);
         const envelope = if (popped) |*sample| bus.parseEnvelope(sample) else null;
         if (envelope == null) {
-            if (popped) |*sample| sample.release();
             self.participant.mutex.unlock();
             bus.endDirect();
+            if (popped) |sample| bus.enqueueTaken(self, sample);
             return .empty;
         }
         if (envelope.?.inline_qos.len != 0) {
@@ -1002,7 +978,7 @@ pub const LocalReader = struct {
             .taken => |sample| sample,
         };
         const env = bus.parseEnvelope(&received) orelse {
-            received.release();
+            bus.enqueueTaken(self, received);
             return null;
         };
         if (env.inline_qos.len != 0) {
@@ -1082,12 +1058,12 @@ pub const LocalReader = struct {
         // Small copied samples need no block references; allocating the
         // tracking array only for zero-copy loans removes one allocation
         // from the latency path.
-        var ipc_held: []?*ipc.shm.topic.Received = &.{};
+        var ipc_held: []?*IpcHolder = &.{};
         if (needs_ipc) {
             if (storage) |st| {
                 ipc_held = st.ipc[0..1];
             } else {
-                ipc_held = try gpa.alloc(?*ipc.shm.topic.Received, count);
+                ipc_held = try gpa.alloc(?*IpcHolder, count);
                 @memset(ipc_held, null);
             }
         }
@@ -2294,16 +2270,15 @@ pub const LocalReader = struct {
     }
 
     pub fn deinit(self: *LocalReader, gpa: std.mem.Allocator) void {
+        self.participant.mutex.lock();
         for (self.queue.items) |*entry| {
             if (entry.owned) |buf| gpa.free(buf);
             if (entry.ipc) |slot| {
-                slot.release();
+                self.releaseIpcSampleLocked(slot);
                 entry.ipc = null;
             }
         }
-        for (self.ipc_pool.items) |slot| gpa.destroy(slot);
-        self.ipc_pool.deinit(gpa);
-        self.ipc_free.deinit(gpa);
+        self.participant.mutex.unlock();
         self.queue.deinit(gpa);
         self.arena.deinit(gpa);
         self.coherent.deinit(gpa);
@@ -2385,7 +2360,7 @@ pub const LoanedSample = struct {
 /// allocate and free two small arrays per take.
 pub const LoanStorage = struct {
     samples: [1]LoanedSample = undefined,
-    ipc: [1]?*ipc.shm.topic.Received = undefined,
+    ipc: [1]?*IpcHolder = undefined,
 };
 
 pub const Loan = struct {
@@ -2397,7 +2372,7 @@ pub const Loan = struct {
     arena: std.ArrayListUnmanaged(u8) = .empty,
     /// Shared-memory block references backing zero-copy loan samples. They
     /// stay alive until `returnLoan` (or `Loan.deinit`).
-    ipc_held: []?*ipc.shm.topic.Received = &.{},
+    ipc_held: []?*IpcHolder = &.{},
     /// Built by the single-threaded unlocked take path: the participant
     /// mutex was not held while the reader queue was inspected.
     unlocked: bool = false,
