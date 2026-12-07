@@ -1,0 +1,17 @@
+1/16 tests.test_0...OK
+2/16 shm.borrower_test.test.borrower: fork death recovers queued data without touching live views...OK
+3/16 shm.borrower_test.test.borrower: fork death after pop recovers its attributed queue reference...OK
+4/16 shm.borrower_test.test.borrower: fork death after ownership CAS recovers its held reference...OK
+5/16 shm.borrower_test.test.borrower: fork death recovers a taken sample...OK
+6/16 shm.borrower_test.test.borrower: fork death recovers all retained views canonically...OK
+7/16 shm.borrower_test.test.borrower: fork death recovers queued and latched references together...OK
+8/16 shm.borrower_test.test.borrower: detach delays slot reuse until the last held view...OK
+9/16 shm.borrower_test.test.borrower: stale-owner reclaim preserves live subscriber data...OK
+10/16 shm.borrower_test.test.borrower: queued eviction preserves a held latched view...OK
+11/16 shm.borrower_test.test.borrower: inline batch entries keep separate payload storage...OK
+12/16 shm.borrower_test.test.borrower: death during the initial claim CAS is reclaimable...OK
+13/16 shm.borrower_test.test.borrower: concurrent last release and latched acquisition remain valid...OK
+14/16 shm.borrower_test.test.borrower: loan batch publish take retain and release allocate nothing...OK
+15/16 shm.borrower_test.test.borrower: malformed and stale handles cannot modify live ownership...OK
+16/16 shm.borrower_test.test.borrower: pidfd probes do not leak descriptors...OK
+All 16 tests passed.

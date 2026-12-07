@@ -1,0 +1,25 @@
+test
++- run test
+   +- compile test Debug native 1 errors
+src/shm/borrower_test.zig:86:31: error: expected type 'os.linux.SIG__enum_3103', found 'comptime_int'
+        _ = std.c.kill(child, 9);
+                              ^
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/os/linux.zig:4036:8: note: enum declared here
+} else enum(u32) {
+       ^~~~
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/c.zig:10771:41: note: parameter type declared here
+pub extern "c" fn kill(pid: pid_t, sig: SIG) c_int;
+                                        ^~~
+referenced by:
+    test.borrower: fork death recovers queued data without touching live views: src/shm/borrower_test.zig:126:16
+    test_0: src/tests.zig:16:17
+error: 1 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -ODebug -Mroot=/tmp/commz-recovery-qcxqvosw/packages/ipc/src/tests.zig -lc --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+Build Summary: 0/3 steps succeeded (1 failed)
+test transitive failure
++- run test transitive failure
+   +- compile test Debug native 1 errors
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/deb8abd2b9927145fe587ea1902413af/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /tmp/commz-recovery-qcxqvosw/packages/ipc .zig-cache /home/passchaos/.cache/zig --seed 0x50bd163f -Z8e88e8dee2b7061d test -j1 --summary all

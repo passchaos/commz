@@ -1,0 +1,18 @@
+Captured tool-output excerpt.
+Command: zig build test -j1 --summary all
+Working directory: /nav_env/project-z/commz/packages/device
+
+test
++- run test 10 pass, 1 skip, 1 fail (12 total)
+error: 'nvml.test.nvml: probe exposes GPU name and PCI bus id' failed:
+       /nav_env/project-z/commz/packages/device/src/nvml.zig:74:34:
+               if (self.init_fn() != 0) return error.NvmlError;
+                                        ^
+       /nav_env/project-z/commz/packages/device/src/nvml.zig:129:5:
+           try adapter.runtimeInit();
+           ^
+Build Summary: 3/5 steps succeeded (1 failed); 10/12 tests passed (1 skipped, 1 failed)
+
+Independent NVML probe: init code 18, Driver/library version mismatch.
+The unmodified 1dc208a baseline reproduces the same failure; its full output
+is retained in device-baseline.log. nvml-environment.json records source equality.

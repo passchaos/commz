@@ -9,10 +9,10 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | Shared DDS acceptance | Filters, matching, keys/status, coherent/ordered delivery, lifespan and resource limits apply to SHM | Complete: `8536e21`, common acceptance and full gates; backpressure follow-up below |
 | Reliable fan-out | Every matching reader receives each sample once, including SHM/RTPS fallback overlap | Complete: `8536e21`, reliable/best-effort fan-out verified and pushed |
 | Direct loan ownership | Only one outstanding direct loan; cancellation cannot invalidate another loan | Complete: `800ef33`, ReleaseFast/Debug verified, pulled and pushed |
-| Dead borrower cleanup | Forked borrower death returns taken blocks without releasing live readers' references | Pending |
+| Dead borrower cleanup | Forked borrower death returns taken blocks without releasing live readers' references | Fan-out implementation and release/maintenance crash gates under verification; single-queue/direct still pending |
 | History arena | Mixed sizes reuse free chunks; idle capacity and descriptors remain bounded | Complete: `6730c79`, verified/pulled/pushed |
 | Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Explicit wake notice implemented; retirement, immutable loans and budget still pending |
-| SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Verified implementation: full suites, Debug batch regressions and checked A/B below; commit/pull/push required |
+| SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Complete: `1dc208a`, verified/pulled/re-verified/pushed; checked A/B below |
 | Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Pending |
 | Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Pending |
 | Structure and validation | Cohesive modules; unit, real-process, DDS interop and comparable performance evidence | Pending |
@@ -84,10 +84,12 @@ bytes so transport padding is not mistaken for application payload length.
 The existing ring-only reaper cannot observe taken references. Updating an
 ordinary refcount and a separate ledger in two writes is insufficient: a
 crash between the writes can leak a block or release a live reader's reference.
-`ipc/shm/ownership.zig` provides an atomic word combining 16 canonical
-subscriber ownership bits and 16 bits of publisher/queue/history references.
-The numeric core is implemented and unit-tested, but is not wired into the
-shared ABI or topic path yet; borrower recovery remains pending.
+The current fan-out implementation uses a single atomic state/reference word,
+separate queued/held bits, pooled canonical local tokens and quiescent free-list
+repair. It is wired into the ABI/topic path and still undergoing the full
+acceptance sequence. Single-queue/direct recovery remains pending. The exact
+implementation and the final-release crash regression are documented in
+`docs/optimization/ownership.md`.
 
 Integration must keep process-local loan views under a canonical subscriber
 reference, validate block and slot generations, and defer subscriber-slot reuse
@@ -174,3 +176,7 @@ the intended RTPS peer matched the writer. The fixture now checks the peer's
 exact GUID. Both failed attempts and the corrected 8/8 Debug output are
 retained in `evidence/shm-write-loan-*`. The A/B uses `writeBatch`; the later
 write-loan fallback correction does not change that measured call path.
+
+Batch commit `1dc208a` was pulled, re-verified and pushed. Post-pull gates passed
+553 DDS unit tests (1 skipped), 262 DDS integration tests, 56 ROS 2 tests and
+48 root middleware/RPC tests (1 skipped).

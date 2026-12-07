@@ -1,0 +1,5 @@
+Build Summary: 3/3 steps succeeded; 123/124 tests passed (1 skipped)
+test success
++- run test 123 pass, 1 skip (124 total) 505ms MaxRSS:8M
+   +- compile test Debug native success 4s MaxRSS:464M
+

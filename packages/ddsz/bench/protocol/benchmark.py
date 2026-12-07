@@ -142,6 +142,10 @@ def main():
               'build_source_sha256':{name:hashlib.sha256((ROOT/name).read_bytes()).hexdigest() for name in ('build.zig','build.zig.zon')},
               'cpu_governors':{cpu:(pathlib.Path(f'/sys/devices/system/cpu/cpu{cpu}/cpufreq/scaling_governor').read_text().strip()) for cpu in cpus},
               'library_sha256':{str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((ROOT/'src').rglob('*.zig'))},
+              'dependency_library_sha256':{
+                  name:{str(p.relative_to(ROOT.parent/name)):hashlib.sha256(p.read_bytes()).hexdigest()
+                        for p in sorted((ROOT.parent/name/'src').rglob('*.zig'))}
+                  for name in ('ipc','discovery')},
               'transport':('DDS local IPC where negotiated, UDPv4 loopback otherwise' if os.environ.get('DDSZ_BENCH_LOCAL_IPC') == '1' else 'UDPv4 loopback; shared memory and data sharing disabled'),
               'ddsz_local_ipc':os.environ.get('DDSZ_BENCH_LOCAL_IPC') == '1',
               'max_datagram':32768,'fragment_size':31000,

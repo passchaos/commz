@@ -1,0 +1,3 @@
+1/2 tests.test_0...OK
+2/2 shm.borrower_test.test.borrower: death after final reference clear returns its free-list block...OK
+All 2 tests passed.

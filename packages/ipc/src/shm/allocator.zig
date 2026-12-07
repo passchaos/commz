@@ -9,6 +9,8 @@
 const std = @import("std");
 const abi = @import("../abi.zig");
 const Segment = @import("segment.zig").Segment;
+const ownership_mod = @import("ownership.zig");
+const operation = @import("operation.zig");
 
 pub const Error = error{
     Exhausted,
@@ -20,7 +22,7 @@ pub const Error = error{
     StaleHandle,
     InvalidState,
     RefcountUnderflow,
-};
+} || operation.Error;
 
 pub const Allocation = struct {
     handle: abi.MessageHandle,
@@ -33,6 +35,7 @@ pub const Arena = struct {
     segment: *Segment,
     header: *abi.SegmentHeader,
     segment_id: u32,
+    recoverable: bool = false,
     data_offset: u64,
     block_size: u64,
     block_bytes: u64,
@@ -93,6 +96,7 @@ pub const Arena = struct {
             .segment = segment,
             .header = header,
             .segment_id = header.segment_id,
+            .recoverable = header.flags & abi.Flags.recover_borrowers != 0,
             .data_offset = header.data_offset,
             .block_size = header.block_size,
             .block_bytes = header.block_count * header.block_size,
@@ -117,6 +121,38 @@ pub const Arena = struct {
         };
     }
 
+    pub fn blockAtIndex(self: *const Arena, index: u64) Error!*abi.BlockHeader {
+        if (index >= self.block_count) return error.InvalidOffset;
+        return self.blockAtOffset(self.data_offset + index * self.block_size);
+    }
+
+    pub fn references(block: *abi.BlockHeader) *ownership_mod.References {
+        return @ptrCast(@alignCast(&block.refcount));
+    }
+
+    pub fn loadState(self: *const Arena, block: *abi.BlockHeader) u32 {
+        if (self.recoverable) return @intFromEnum(references(block).state());
+        return block.state.load(.acquire);
+    }
+
+    fn initializeLoan(self: *Arena, block: *abi.BlockHeader) void {
+        if (self.recoverable) {
+            references(block).initLoan();
+        } else {
+            if (!self.single_ref) block.refcount.store(1, .monotonic);
+            block.state.store(@intFromEnum(abi.BlockState.loaned), .release);
+        }
+    }
+
+    fn markFree(self: *Arena, block: *abi.BlockHeader) void {
+        if (self.recoverable) {
+            references(block).value.store(0, .release);
+        } else {
+            block.state.store(@intFromEnum(abi.BlockState.free), .release);
+            if (!self.single_ref) block.refcount.store(0, .monotonic);
+        }
+    }
+
     /// Block index for an offset relative to the data region. The hot flat
     /// paths use a shift for power-of-two block sizes.
     fn blockIndex(self: *const Arena, relative: u64) u64 {
@@ -138,6 +174,8 @@ pub const Arena = struct {
     /// Pop one block from the free list. The returned payload is uninitialized
     /// and the block is in the `loaned` state with refcount 1.
     pub fn alloc(self: *Arena) Error!Allocation {
+        var operation_guard = try operation.enter(self.segment);
+        defer operation_guard.deinit();
         if (self.header.flags & abi.Flags.direct != 0) return self.allocDirect();
         if (self.flat) {
             var one: [1]Allocation = undefined;
@@ -151,7 +189,9 @@ pub const Arena = struct {
         if (header.block_count == 1) {
             const offset = header.data_offset;
             const block = self.blockAtOffset(offset);
-            if (header.flags & abi.Flags.spsc != 0) {
+            if (self.recoverable) {
+                if (!references(block).claimLoan()) return error.Exhausted;
+            } else if (header.flags & abi.Flags.spsc != 0) {
                 // SPSC: this thread is the only allocator. The consumer only
                 // writes `free` after it has taken a published block.
                 if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.free)) {
@@ -171,7 +211,7 @@ pub const Arena = struct {
             // block became free, so allocation only needs a plain load. The
             // release-side bump alone makes every previous handle stale.
             const generation = block.generation.load(.monotonic);
-            if (!self.single_ref) block.refcount.store(1, .monotonic);
+            if (!self.single_ref and !self.recoverable) block.refcount.store(1, .monotonic);
             if (header.flags & abi.Flags.no_stats == 0) {
                 _ = header.free_count.fetchSub(1, .acq_rel);
             }
@@ -198,9 +238,8 @@ pub const Arena = struct {
             const new_head = ((head >> abi.free_list_offset_bits) +% 1) << abi.free_list_offset_bits | next;
             if (header.free_head.cmpxchgWeak(head, new_head, .acq_rel, .acquire) == null) {
                 const generation = block.generation.load(.monotonic);
-                if (!self.single_ref) block.refcount.store(1, .monotonic);
                 block.payload_len.store(0, .monotonic);
-                block.state.store(@intFromEnum(abi.BlockState.loaned), .release);
+                self.initializeLoan(block);
 
                 if (header.flags & abi.Flags.no_stats == 0) {
                     _ = header.free_count.fetchSub(1, .acq_rel);
@@ -227,6 +266,8 @@ pub const Arena = struct {
     /// Pop up to `out.len` blocks with one free-list CAS. Returns the number
     /// initialized; the caller may loop when it needs more.
     pub fn allocBatch(self: *Arena, out: []Allocation) usize {
+        var operation_guard = operation.enter(self.segment) catch return 0;
+        defer operation_guard.deinit();
         if (out.len == 0) return 0;
         const header = self.header;
 
@@ -266,8 +307,7 @@ pub const Arena = struct {
                     const offset = offsets[index];
                     const block = self.blockAtOffset(offset);
                     const generation = block.generation.load(.monotonic);
-                    if (!self.single_ref) block.refcount.store(1, .monotonic);
-                    block.state.store(@intFromEnum(abi.BlockState.loaned), .release);
+                    self.initializeLoan(block);
                     out[index] = .{
                         .handle = .{
                             .segment_id = self.segment_id,
@@ -294,6 +334,8 @@ pub const Arena = struct {
     /// for an intermediate `Allocation` array. `out` elements must have
     /// `topic`, `handle`, `payload`, `state` and `block` fields.
     pub fn allocBatchLoans(self: *Arena, topic: anytype, state: anytype, out: anytype, length: u64) usize {
+        var operation_guard = operation.enter(self.segment) catch return 0;
+        defer operation_guard.deinit();
         if (out.len == 0) return 0;
         const max_batch = 64;
         const limit = @min(out.len, max_batch);
@@ -385,9 +427,8 @@ pub const Arena = struct {
                         const offset = offsets[index];
                         const block = self.blockAtOffset(offset);
                         const generation = block.generation.load(.monotonic);
-                        if (!self.single_ref) block.refcount.store(1, .monotonic);
                         block.payload_len.store(0, .monotonic);
-                        block.state.store(@intFromEnum(abi.BlockState.loaned), .release);
+                        self.initializeLoan(block);
                         out[index] = .{
                             .topic = topic,
                             .handle = .{
@@ -748,7 +789,7 @@ pub const Arena = struct {
         }
 
         if (self.check_state) {
-            const state = block.state.load(.acquire);
+            const state = self.loadState(block);
             if (state == @intFromEnum(abi.BlockState.free)) return error.FreedHandle;
         }
         return block;
@@ -756,11 +797,13 @@ pub const Arena = struct {
 
     /// Mark a block that the caller already validated as published.
     pub fn markPublishedBlock(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) Error!void {
+        var operation_guard = try operation.enter(self.segment);
+        defer operation_guard.deinit();
         if (self.flat) {
             self.countPublished();
             return;
         }
-        const state = block.state.load(.acquire);
+        const state = self.loadState(block);
         if (state != @intFromEnum(abi.BlockState.loaned)) return error.InvalidState;
         self.markPublishedAssumeLoaned(block, handle);
     }
@@ -768,6 +811,8 @@ pub const Arena = struct {
     /// Mark a block published when the caller owns the loan and already
     /// checked that it is in the `loaned` state.
     pub fn markPublishedAssumeLoaned(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) void {
+        var operation_guard = operation.enter(self.segment) catch unreachable;
+        defer operation_guard.deinit();
         if (self.flat) {
             // The ring slot is the publication signal; the block header stays
             // owned by the consumer.
@@ -775,7 +820,16 @@ pub const Arena = struct {
             return;
         }
         block.payload_len.store(@truncate(handle.length), .release);
-        block.state.store(@intFromEnum(abi.BlockState.published), .release);
+        if (self.recoverable) references(block).publish() catch unreachable else block.state.store(@intFromEnum(abi.BlockState.published), .release);
+        self.countPublished();
+    }
+
+    pub fn markPublishedWithQueues(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle, owners: u16) void {
+        var operation_guard = operation.enter(self.segment) catch unreachable;
+        defer operation_guard.deinit();
+        std.debug.assert(self.recoverable);
+        block.payload_len.store(@truncate(handle.length), .release);
+        references(block).publishWithQueues(owners);
         self.countPublished();
     }
 
@@ -793,6 +847,8 @@ pub const Arena = struct {
     /// Mark the block published and account it. The queue takes ownership of
     /// the single reference held by the loan.
     pub fn markPublished(self: *Arena, handle: abi.MessageHandle) Error!void {
+        var operation_guard = try operation.enter(self.segment);
+        defer operation_guard.deinit();
         const block = try self.validate(handle);
         return self.markPublishedBlock(block, handle);
     }
@@ -800,24 +856,30 @@ pub const Arena = struct {
     /// Add `count` references to a published block with one atomic RMW. Used by
     /// fan-out delivery to reserve references for several subscribers at once.
     pub fn retainMany(self: *Arena, handle: abi.MessageHandle, count: u32) Error!void {
+        var operation_guard = try operation.enter(self.segment);
+        defer operation_guard.deinit();
         if (count == 0) return;
         if (self.single_ref) return error.InvalidState;
         const block = try self.validate(handle);
-        if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.published)) return error.InvalidState;
-        _ = block.refcount.fetchAdd(count, .acq_rel);
+        if (self.loadState(block) != @intFromEnum(abi.BlockState.published)) return error.InvalidState;
+        if (self.recoverable) references(block).retainProducer(count) catch return error.InvalidState else _ = block.refcount.fetchAdd(count, .acq_rel);
     }
 
     /// Add one reference to a published block (transient-local latch).
     pub fn retain(self: *Arena, handle: abi.MessageHandle) Error!void {
+        var operation_guard = try operation.enter(self.segment);
+        defer operation_guard.deinit();
         if (self.single_ref) return error.InvalidState;
         const block = try self.validate(handle);
-        if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.published)) return error.InvalidState;
-        _ = block.refcount.fetchAdd(1, .acq_rel);
+        if (self.loadState(block) != @intFromEnum(abi.BlockState.published)) return error.InvalidState;
+        if (self.recoverable) references(block).retainProducer(1) catch return error.InvalidState else _ = block.refcount.fetchAdd(1, .acq_rel);
     }
 
     /// Return a published block to the loaned state when the queue rejected it
     /// (QoS `block` policy). The caller still owns the loan and may retry.
     pub fn revertPublished(self: *Arena, handle: abi.MessageHandle) Error!void {
+        var operation_guard = try operation.enter(self.segment);
+        defer operation_guard.deinit();
         if (self.flat) {
             // Nothing was written to the block header at publish, so the loan
             // simply stays retryable.
@@ -835,12 +897,20 @@ pub const Arena = struct {
     /// list and bumps the generation, invalidating every outstanding handle.
     /// Both loaned (cancel) and published (take/drop) blocks use this path.
     pub fn release(self: *Arena, handle: abi.MessageHandle) Error!void {
+        var operation_guard = try operation.enter(self.segment);
+        defer operation_guard.deinit();
         const block = try self.validate(handle);
         return self.releaseBlock(block, handle);
     }
 
     /// Release a block that the caller already validated.
     pub fn releaseBlock(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) Error!void {
+        var operation_guard = try operation.enter(self.segment);
+        defer operation_guard.deinit();
+        if (self.recoverable) {
+            if (!(references(block).releaseProducer() catch return error.RefcountUnderflow)) return;
+            return self.recycleBlock(block, handle);
+        }
         if (!self.single_ref) {
             const old = block.refcount.fetchSub(1, .acq_rel);
             if (old == 0) {
@@ -874,6 +944,12 @@ pub const Arena = struct {
             return;
         }
 
+        return self.recycleBlock(block, handle);
+    }
+
+    pub fn recycleBlock(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) Error!void {
+        var operation_guard = try operation.enter(self.segment);
+        defer operation_guard.deinit();
         // Last owner: invalidate handles, then publish the block to the free
         // list. The generation bump happens before the state store so a
         // concurrent allocator observes a new generation with the block.
@@ -881,8 +957,7 @@ pub const Arena = struct {
         // replaces an atomic RMW.
         const generation = block.generation.load(.monotonic) +% 1;
         block.generation.store(generation, .release);
-        block.state.store(@intFromEnum(abi.BlockState.free), .release);
-        if (!self.single_ref) block.refcount.store(0, .monotonic);
+        self.markFree(block);
 
         const header = self.header;
         if (header.block_count == 1) {
@@ -911,6 +986,8 @@ pub const Arena = struct {
     /// Release several references and push all newly freed blocks with one
     /// free-list CAS. Invalid or still-retained handles are skipped.
     pub fn releaseBatch(self: *Arena, handles: []const abi.MessageHandle) usize {
+        var operation_guard = operation.enter(self.segment) catch return 0;
+        defer operation_guard.deinit();
         if (handles.len == 0) return 0;
         var blocks: [64]*abi.BlockHeader = undefined;
         var kept: [64]abi.MessageHandle = undefined;
@@ -932,6 +1009,8 @@ pub const Arena = struct {
 
     /// Release blocks that the caller already validated.
     pub fn releaseBlocks(self: *Arena, blocks: []const *abi.BlockHeader, handles: []const abi.MessageHandle) usize {
+        var operation_guard = operation.enter(self.segment) catch return 0;
+        defer operation_guard.deinit();
         const limit = @min(blocks.len, handles.len);
         if (limit == 0) return 0;
         const header = self.header;
@@ -983,7 +1062,9 @@ pub const Arena = struct {
         var released: usize = 0;
 
         for (blocks[0..limit], handles[0..limit]) |block, handle| {
-            if (!self.single_ref) {
+            if (self.recoverable) {
+                if (!(references(block).releaseProducer() catch continue)) continue;
+            } else if (!self.single_ref) {
                 const old = block.refcount.fetchSub(1, .acq_rel);
                 if (old == 0) {
                     block.refcount.store(0, .monotonic);
@@ -994,9 +1075,8 @@ pub const Arena = struct {
 
             const generation = block.generation.load(.monotonic);
             block.generation.store(generation +% 1, .release);
-            block.state.store(@intFromEnum(abi.BlockState.free), .release);
+            self.markFree(block);
             block.payload_len.store(0, .monotonic);
-            if (!self.single_ref) block.refcount.store(0, .monotonic);
 
             if (chain_head == 0) {
                 chain_head = handle.offset;
@@ -1028,9 +1108,11 @@ pub const Arena = struct {
 
     /// Discard a loan that was never published.
     pub fn cancel(self: *Arena, handle: abi.MessageHandle) Error!void {
+        var operation_guard = try operation.enter(self.segment);
+        defer operation_guard.deinit();
         const block = try self.validate(handle);
         if (self.check_state) {
-            if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.loaned)) return error.InvalidState;
+            if (self.loadState(block) != @intFromEnum(abi.BlockState.loaned)) return error.InvalidState;
         }
         return self.releaseBlock(block, handle);
     }

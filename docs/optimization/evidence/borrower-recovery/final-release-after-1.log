@@ -1,0 +1,13 @@
+packages/ipc/src/platform.zig:23:37: error: expected type 'os.linux.O__struct_25852', found 'c_int'
+    const fd = std.c.open(path.ptr, flags, @as(c_uint, 0));
+                                    ^~~~~
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/os/linux.zig:357:69: note: struct declared here
+    .aarch64, .aarch64_be, .arm, .armeb, .thumb, .thumbeb => packed struct(u32) {
+                                                             ~~~~~~~^~~~~~
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/c.zig:10647:52: note: parameter type declared here
+pub extern "c" fn open(path: [*:0]const u8, oflag: O, ...) c_int;
+                                                   ^
+referenced by:
+    identityAlive: packages/ipc/src/platform.zig:44:32
+    start: packages/ipc/src/shm/operation.zig:76:55
+    3 reference(s) hidden; use '-freference-trace=5' to see all references

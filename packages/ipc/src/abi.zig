@@ -13,7 +13,16 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 pub const abi_version: u32 = 1;
-pub const abi_version_minor: u32 = 13;
+pub const abi_version_minor: u32 = 15;
+pub const max_processes: u32 = 32;
+
+/// One process owns all unfinished operations counted in this row. A dead
+/// process's count can be cleared before an exclusive maintenance sweep.
+pub const ProcessSlot = extern struct {
+    identity: std.atomic.Value(u64) = .init(0),
+    active: std.atomic.Value(u32) = .init(0),
+    _pad: [52]u8 = [_]u8{0} ** 52,
+};
 
 /// "COMMZSHM" as a little-endian u64. Stored in native byte order, but the
 /// magic is byte-composed so it reads identically in a hex dump.
@@ -95,6 +104,9 @@ pub const Flags = struct {
     /// each subscriber receives every sample instead of competing for one
     /// queue. `max_subscribers` is greater than one when this flag is set.
     pub const fanout: u32 = 1 << 10;
+    /// Refcount/state form one native-endian atomic u64 ownership word.
+    /// Separate queued/held subscriber bits make taken references reapable.
+    pub const recover_borrowers: u32 = 1 << 11;
 };
 
 pub const subscriber_free: u32 = 0;
@@ -106,6 +118,20 @@ pub const subscriber_active: u32 = 2;
 /// waits for in-flight publishers before draining the ring and freeing the
 /// slot.
 pub const subscriber_detaching: u32 = 3;
+/// Drained/detached, but held views still prevent slot reuse.
+pub const subscriber_retired: u32 = 4;
+pub const subscriber_finalizing: u32 = 5;
+
+/// Embed the claimant PID in the very first state CAS. A process that dies
+/// before writing slot.pid can still be identified and reclaimed.
+pub fn claimingState(pid_value: u32) u32 {
+    std.debug.assert(pid_value <= std.math.maxInt(u32) >> 3);
+    return (pid_value << 3) | subscriber_claiming;
+}
+
+pub fn subscriberState(value: u32) u32 {
+    return value & 7;
+}
 
 /// Per-subscriber state for fan-out topics. One cache line per subscriber so
 /// the publisher's snapshot walk and each subscriber's ring indices do not
@@ -128,7 +154,10 @@ pub const SubscriberSlot = extern struct {
     /// detacher flips the state to `subscriber_detaching` and waits for this
     /// to reach zero before draining, which closes the drain/push race.
     inflight: std.atomic.Value(u32),
-    _pad: [20]u8 = [_]u8{0} ** 20,
+    /// Consumers belong to the subscriber PID and can be cleared after death.
+    consumer_inflight: std.atomic.Value(u32) = .init(0),
+    owner_identity: u64 = 0,
+    _pad: [8]u8 = [_]u8{0} ** 8,
 
     pub fn initEmpty() SubscriberSlot {
         return .{
@@ -213,6 +242,9 @@ pub const RingSlot = extern struct {
 pub const BlockHeader = extern struct {
     generation: std.atomic.Value(u64),
     next_free: std.atomic.Value(u64),
+    /// With Flags.recover_borrowers, these adjacent fields form one u64:
+    /// queue/held bits in the refcount half; state + producer count in the
+    /// state half. Only full-word atomics may access them in that mode.
     refcount: std.atomic.Value(u32),
     state: std.atomic.Value(u32),
     payload_len: std.atomic.Value(u32),
@@ -265,7 +297,10 @@ pub const SegmentHeader = extern struct {
     /// carries the creator's per-subscriber overflow policy so attached
     /// fan-out subscribers use the same policy as the creator.
     subscriber_overflow: u32 = 1,
-    _pad_ring: [12]u8 = [_]u8{0} ** 12,
+    _pad_ring: u32 = 0,
+    /// Zero normally; a process identity while maintenance excludes new
+    /// data-plane operations. Kept on the free-head cache line.
+    recovery_gate: std.atomic.Value(u64) = .init(0),
     /// Maximum payload stored inline in a ring slot. Zero disables inline
     /// messages.
     inline_max_bytes: u16 = 0,
@@ -433,6 +468,8 @@ pub const SegmentHeader = extern struct {
         }
         if (!std.math.isPowerOfTwo(self.ring_capacity)) return false;
         if (self.ring_capacity < 2 or self.ring_capacity > max_ring_capacity) return false;
+        if (self.flags & Flags.recover_borrowers != 0 and
+            (self.flags & Flags.fanout == 0 or self.flags & (Flags.direct | Flags.flat_free) != 0)) return false;
         if (self.max_subscribers == 0 or self.max_subscribers > max_fanout_subscribers) return false;
         if (self.subscriber_overflow > 2) return false;
         const fanout = self.flags & Flags.fanout != 0;
@@ -568,7 +605,7 @@ pub const Layout = struct {
         const ring_offset: u64 = if (fanout)
             std.mem.alignForward(
                 u64,
-                std.math.add(u64, segment_header_bytes, subscriber_bytes) catch return error.LayoutOverflow,
+                std.math.add(u64, segment_header_bytes + @sizeOf(ProcessSlot) * max_processes, subscriber_bytes) catch return error.LayoutOverflow,
                 cache_line_bytes,
             )
         else
@@ -640,6 +677,8 @@ comptime {
     std.debug.assert(@offsetOf(SegmentHeader, "inline_max_bytes") == 184);
     std.debug.assert(@sizeOf(BlockHeader) == block_header_bytes);
     std.debug.assert(@alignOf(BlockHeader) == 8);
+    std.debug.assert(@offsetOf(BlockHeader, "refcount") == 16);
+    std.debug.assert(@offsetOf(BlockHeader, "state") == 20);
     std.debug.assert(@sizeOf(SegmentHeader) == segment_header_bytes);
     std.debug.assert(@alignOf(SegmentHeader) == 8);
     std.debug.assert(@offsetOf(SegmentHeader, "ring_offset") == 72);

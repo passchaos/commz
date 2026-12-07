@@ -2113,3 +2113,57 @@ The corrected fixture requires that peer's exact GUID; the final 8/8 Debug
 output is in `docs/optimization/evidence/shm-write-loan-debug.log`. The A/B
 manifest fingerprints the measured `writeBatch` implementation; the subsequent
 write-loan error correction leaves that call path unchanged.
+
+
+### Canonical fan-out references and quiescent borrower recovery (2026-12-08)
+
+IPC ABI minor 15 combines block state, queued/held subscriber bits and
+publisher/history references in one atomic word. Local retained/latched views
+share a generation-checked canonical token. Subscriber slots remain retired
+until held views disappear; queue eviction does not clear held ownership.
+
+The initial real fork release regression exposed a remaining allocator window:
+after the last owner bit was cleared, process exit before the free-list push
+left free_blocks=0 instead of 1. A bounded table of process identities and
+operation counts now lets maintenance drain live operations and rebuild the
+intrusive free list from zero-reference blocks. An interrupted maintenance
+gate can be taken over before allocation resumes. Normal direct/flat paths
+retain their current mode; single-queue/direct borrower recovery remains open.
+
+Debug and ReleaseFast IPC gates passed 126 tests each (1 skipped). Final
+borrower verification repeated 19 targeted cases plus the test aggregation
+entry in 32 rounds: all 640 reported tests passed. Cases include the actual
+queue/ownership exit points, retained/latched overlap, last-reference-clear
+exit, interrupted maintenance, a dead retention lock, and maintenance waiting
+for a live releaser. The counting allocator observed zero allocation, resize
+or remap calls across 32 batches; 128 pidfd probes left the fd count unchanged.
+
+Commands from `packages/ipc`:
+
+```sh
+zig build test -j1 --summary all
+zig build test -Doptimize=ReleaseFast -j1 --summary all
+zig test src/tests.zig -lc -OReleaseFast --test-filter 'borrower:' \
+  -femit-bin=/tmp/commz-recovery-evidence/borrower-maintenance-stress
+```
+
+The filtered executable was run 32 times. Its source hashes, executable hash,
+build command, every output and every return code are in repository-root
+`docs/optimization/evidence/borrower-recovery/final/`. Earlier attempts remain
+beside it, including the failed final-release reproduction. The earlier
+pre-maintenance 32-round run describes only its recorded source snapshot.
+
+Discovery passed 11 tests and root middleware/RPC passed 48 (1 skipped).
+DDS passed 553 unit tests (1 skipped) and 262 integration tests; ROS 2 passed
+56. The real FastDDS/CycloneDDS/ddsz matrix passed 18 checked reliable
+throughput/ping-pong cases with zero wrong payloads, loss or duplicates.
+The manifest's DDS, IPC and discovery source hashes match the current tree.
+These gates precede the commit/pull/reverification/push sequence. The unrelated device
+NVML test fails in both this tree and the unchanged `1dc208a` baseline: NVML
+returns code 18, Driver/library version mismatch. Its source matches the
+baseline byte-for-byte; that host diagnostic and both outcomes are retained.
+No driver, library or unrelated running process was changed.
+
+This is ownership and crash-recovery evidence. It does not establish a new
+latency/throughput ranking; full comparable performance qualification remains
+open, as do generation retirement/budget and single-queue/direct recovery.

@@ -9,6 +9,7 @@ const builtin = @import("builtin");
 const posix = std.posix;
 const abi = @import("../abi.zig");
 const platform = @import("../platform.zig");
+const operation = @import("operation.zig");
 
 pub const Config = struct {
     name: []const u8 = "commz",
@@ -43,6 +44,7 @@ pub const Config = struct {
     /// Fan-out subscriber slots. One keeps the legacy single-ring layout; more
     /// than one allocates a subscriber table and one ring per subscriber.
     max_subscribers: u32 = 1,
+    recover_borrowers: bool = false,
     /// Per-subscriber overflow policy stored in the segment header so attached
     /// fan-out subscribers inherit the creator's policy.
     subscriber_overflow: u32 = 1,
@@ -66,8 +68,9 @@ pub const Error = error{
     VersionMismatch,
     SegmentTooLarge,
     SegmentNotStale,
+    BorrowersAlive,
     OutOfMemory,
-} || posix.MMapError || posix.MemFdCreateError;
+} || operation.Error || posix.MMapError || posix.MemFdCreateError;
 
 pub const Segment = struct {
     fd: posix.fd_t,
@@ -76,6 +79,8 @@ pub const Segment = struct {
     owns_fd: bool,
     owns_mapping: bool,
     locked: bool = false,
+    process_identity: u64 = 0,
+    process_index: std.atomic.Value(u32) = .init(std.math.maxInt(u32)),
 
     const page_size = std.heap.page_size_min;
     /// macOS `shm_open` uses `PSHMNAMLEN` (31 bytes including the leading
@@ -119,6 +124,7 @@ pub const Segment = struct {
 
         var segment = Segment{
             .fd = fd,
+            .process_identity = platform.processIdentity(),
             .memory = memory,
             .header = @ptrCast(@alignCast(memory.ptr)),
             .owns_fd = true,
@@ -159,6 +165,7 @@ pub const Segment = struct {
 
         var segment = Segment{
             .fd = fd,
+            .process_identity = platform.processIdentity(),
             .memory = memory,
             .header = @ptrCast(@alignCast(memory.ptr)),
             .owns_fd = true,
@@ -226,6 +233,7 @@ pub const Segment = struct {
 
         return .{
             .fd = fd,
+            .process_identity = platform.processIdentity(),
             .memory = memory,
             .header = header,
             .owns_fd = true,
@@ -275,9 +283,23 @@ pub const Segment = struct {
     /// Returns `error.SegmentNotStale` when the owner is still alive unless
     /// `force` is set.
     pub fn reclaim(self: *Segment, force: bool) Error!void {
+        var maintenance_guard = try operation.maintenance(self);
+        defer maintenance_guard.deinit();
         if (!force and !self.isStale()) return error.SegmentNotStale;
 
         const header = self.header;
+        // A forced owner takeover still cannot reset data owned by a live
+        // subscriber. The caller must create a replacement generation.
+        if (header.flags & abi.Flags.fanout != 0) {
+            for (self.subscriberSlots()[0..header.max_subscribers]) |*slot| {
+                const raw_state = slot.state.load(.acquire);
+                if (raw_state == abi.subscriber_free) continue;
+                const embedded = if (header.flags & abi.Flags.recover_borrowers != 0 and
+                    abi.subscriberState(raw_state) == abi.subscriber_claiming) raw_state >> 3 else 0;
+                const owner = if (embedded != 0) embedded else slot.pid;
+                if (owner == 0 or platform.processAlive(owner)) return error.BorrowersAlive;
+            }
+        }
         header.generation +%= 1;
         if (header.generation == 0) header.generation = 1;
         header.owner_pid = platform.pid();
@@ -285,7 +307,7 @@ pub const Segment = struct {
         // attacher after the owner died, so peers still exist and must keep
         // using the futex wake path. Dropping the bit would send publishers
         // back to the process-local eventfd and lose cross-process wakeups.
-        const keep_flags = header.flags & (abi.Flags.shared | abi.Flags.spsc | abi.Flags.no_stats | abi.Flags.direct | abi.Flags.flat_free | abi.Flags.cached_ring | abi.Flags.compact_ring | abi.Flags.fanout);
+        const keep_flags = header.flags & (abi.Flags.shared | abi.Flags.spsc | abi.Flags.no_stats | abi.Flags.direct | abi.Flags.flat_free | abi.Flags.cached_ring | abi.Flags.compact_ring | abi.Flags.fanout | abi.Flags.recover_borrowers);
         header.flags = abi.Flags.owner_alive | keep_flags;
 
         header.ring_head.store(0, .release);
@@ -417,6 +439,11 @@ pub const Segment = struct {
         return @ptrCast(@alignCast(self.memory.ptr + self.header.ring_offset + index * stride));
     }
 
+    pub fn processSlots(self: *const Segment) *[abi.max_processes]abi.ProcessSlot {
+        const offset = self.header.subscriber_offset + @as(u64, self.header.max_subscribers) * @sizeOf(abi.SubscriberSlot);
+        return @ptrCast(@alignCast(self.memory.ptr + offset));
+    }
+
     /// Fan-out subscriber table. Only valid when `max_subscribers > 1`.
     pub fn subscriberSlots(self: *const Segment) [*]abi.SubscriberSlot {
         return @ptrCast(@alignCast(self.memory.ptr + self.header.subscriber_offset));
@@ -466,6 +493,8 @@ pub const Segment = struct {
     }
 
     fn computeLayout(config: Config) Error!abi.Layout {
+        if (config.recover_borrowers and
+            (config.max_subscribers <= 1 or config.direct or config.flat_free)) return error.InvalidConfiguration;
         return abi.Layout.compute(
             config.block_size,
             config.block_count,
@@ -572,6 +601,7 @@ pub const Segment = struct {
             (if (config.cached_ring) abi.Flags.cached_ring else 0) |
             (if (config.compact_ring) abi.Flags.compact_ring else 0) |
             (if (config.max_subscribers > 1) abi.Flags.fanout else 0) |
+            (if (config.recover_borrowers) abi.Flags.recover_borrowers else 0) |
             (if (!config.track_stats) abi.Flags.no_stats else 0);
         header.owner_pid = if (config.owner_pid != 0) config.owner_pid else platform.pid();
         header.generation = randomId64();
@@ -670,6 +700,10 @@ pub const Segment = struct {
                 slots[i] = abi.RingSlot.initEmpty();
                 slots[i].seq.store(i, .monotonic);
             }
+        }
+
+        if (config.max_subscribers > 1) {
+            for (self.processSlots()) |*slot| slot.* = .{};
         }
 
         if (config.history_depth != 0) {

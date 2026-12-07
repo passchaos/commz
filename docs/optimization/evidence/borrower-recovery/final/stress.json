@@ -1,0 +1,182 @@
+{
+  "manifest": {
+    "source_sha256": {
+      "src/abi.zig": "9f586ec9d69f817d47000b6b72bed8dda94f4b9effd1831f28578fd739e4e617",
+      "src/core/endpoint.zig": "d27bd94e63ba3cae4c8d57b490dcfb227bb7977af1c21cb27141ef2133be2e29",
+      "src/core/qos.zig": "a315506801002a832a0a72d847ee05da4431cf0b4bfd0487ce97838f89667d77",
+      "src/core/service.zig": "a08ee71b078c062304e85a3a23c0d7307046f5ee3040dfcd2ef2a812470b0036",
+      "src/core/types.zig": "4c95fe055131fa1078d497df5b40e5e0b7644391a2a8f4a097cb67f05c67e2fb",
+      "src/ipc/control.zig": "477d06d8cc471274586d3a850a83a0f843b73fc65ed6f46f46a89e08b29a23ee",
+      "src/ipc/event.zig": "488bc04a9844f8ae28e9c62894e4e4d19878b77424806988314fcd501073f592",
+      "src/ipc/root.zig": "2121ffc8ff043c14c247c21a21979a58992b1ae35b72c99606865e5beff9551e",
+      "src/ipc/waitword.zig": "381044a5b72498e6e8dd6983814e7eb3a9aa2b213122002bd12757861781f164",
+      "src/ipc/wakeup.zig": "f4c2070ffd115492f3f61da8d6a6d99ae4cd14303f2ac26ee5e00722ecac0961",
+      "src/platform.zig": "6c21685adcd1956c68ad14f6c3fae4a61c394e4317c92c6807cbd6e1f3c8b684",
+      "src/root.zig": "e02e180a357751a702806da15d84665a79dbbcb48b47e252e56abd3c42530ef1",
+      "src/shm/allocator.zig": "5b7c5fd14ebdbb3b86d131beeaad347d52943fc2a9b266d2ae3c4702b6c815da",
+      "src/shm/borrower.zig": "4942cbdfefc4497ecacd273c55e59797a0a919c5865d5274b29bcef02f8c3f93",
+      "src/shm/borrower_test.zig": "2c854c6d74474cd952416a43e1614ed0c228cd4f89caee4547566b07d8cebda4",
+      "src/shm/fanout_ownership.zig": "c2627f45c434e2f22d64ef0fe3494a227e64efc03459dfb0a8d6b978f4403679",
+      "src/shm/operation.zig": "a689872ee4973f0e1f4e4f4b8ceb5e5b0ef215768922163748487a02a8ca8437",
+      "src/shm/ownership.zig": "c3212d04acf80d2b45069fdc3639b3a31ea9874a6c06ea08698cebb4f12c9475",
+      "src/shm/ring.zig": "f640dd5ae92ae790833d9d76336c9ab5143b51e81e7583a14485307612f08a91",
+      "src/shm/root.zig": "11f5c3da89aa0f645beed58633ba69fc0ac445e9cce6c87997b45c4368f0e844",
+      "src/shm/segment.zig": "962f8a06b38f0cf592d46c74aadc25d3733993b1cb647091432aa817b7db1fe3",
+      "src/shm/subscription.zig": "28837785dcb6d26010db1d4ea344d278bfeba7abdf910db5872763ec4ae92afe",
+      "src/shm/topic.zig": "17d6816ebc00ee6c6cb708e3a5e91606a058e5c4ee19fa091a78901ae8239ab4",
+      "src/shm/topic_test.zig": "e75090c9f3d78959269da60748a450221797d97f4aefbc970250c1e200fc0743",
+      "src/tests.zig": "c2bd2cb41f374a2f8f2d9fc8ffc54c7da9deefca5d89c738e6e176200e86e3d5"
+    },
+    "build_command": [
+      "zig",
+      "test",
+      "src/tests.zig",
+      "-lc",
+      "-OReleaseFast",
+      "--test-filter",
+      "borrower:",
+      "-femit-bin=/tmp/commz-recovery-evidence/borrower-maintenance-stress"
+    ],
+    "binary_sha256": "b046cd5b543cfc1e910e70323e11213f9b8eccc88504f0b5f208441a5c26d0c0",
+    "baseline": "1dc208ae832822001d3b88becbec991ec1065764",
+    "date": "2026-12-08T04:12:33+0800",
+    "host": {
+      "system": "Linux",
+      "node": "tegra",
+      "release": "6.8.12-1021-rt-tegra",
+      "version": "#1 SMP PREEMPT_RT Tue Aug 11 17:40:15 CST 2026",
+      "machine": "aarch64",
+      "processor": "aarch64"
+    }
+  },
+  "runs": [
+    {
+      "round": 0,
+      "exit": 0
+    },
+    {
+      "round": 1,
+      "exit": 0
+    },
+    {
+      "round": 2,
+      "exit": 0
+    },
+    {
+      "round": 3,
+      "exit": 0
+    },
+    {
+      "round": 4,
+      "exit": 0
+    },
+    {
+      "round": 5,
+      "exit": 0
+    },
+    {
+      "round": 6,
+      "exit": 0
+    },
+    {
+      "round": 7,
+      "exit": 0
+    },
+    {
+      "round": 8,
+      "exit": 0
+    },
+    {
+      "round": 9,
+      "exit": 0
+    },
+    {
+      "round": 10,
+      "exit": 0
+    },
+    {
+      "round": 11,
+      "exit": 0
+    },
+    {
+      "round": 12,
+      "exit": 0
+    },
+    {
+      "round": 13,
+      "exit": 0
+    },
+    {
+      "round": 14,
+      "exit": 0
+    },
+    {
+      "round": 15,
+      "exit": 0
+    },
+    {
+      "round": 16,
+      "exit": 0
+    },
+    {
+      "round": 17,
+      "exit": 0
+    },
+    {
+      "round": 18,
+      "exit": 0
+    },
+    {
+      "round": 19,
+      "exit": 0
+    },
+    {
+      "round": 20,
+      "exit": 0
+    },
+    {
+      "round": 21,
+      "exit": 0
+    },
+    {
+      "round": 22,
+      "exit": 0
+    },
+    {
+      "round": 23,
+      "exit": 0
+    },
+    {
+      "round": 24,
+      "exit": 0
+    },
+    {
+      "round": 25,
+      "exit": 0
+    },
+    {
+      "round": 26,
+      "exit": 0
+    },
+    {
+      "round": 27,
+      "exit": 0
+    },
+    {
+      "round": 28,
+      "exit": 0
+    },
+    {
+      "round": 29,
+      "exit": 0
+    },
+    {
+      "round": 30,
+      "exit": 0
+    },
+    {
+      "round": 31,
+      "exit": 0
+    }
+  ]
+}

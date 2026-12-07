@@ -13,6 +13,7 @@ test {
     _ = @import("shm/ring.zig");
     _ = @import("shm/topic.zig");
     _ = @import("shm/topic_test.zig");
+    _ = @import("shm/borrower_test.zig");
     _ = @import("ipc/control.zig");
     _ = @import("ipc/wakeup.zig");
     _ = @import("ipc/event.zig");

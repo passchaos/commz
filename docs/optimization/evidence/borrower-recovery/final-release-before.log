@@ -1,0 +1,6 @@
+1/2 tests.test_0...OK
+2/2 shm.borrower_test.test.borrower: death after final reference clear returns its free-list block...expected 1, found 0
+FAIL (TestExpectedEqual)
+1 passed; 0 skipped; 1 failed.
+error: the following test command failed with exit code 1:
+.zig-cache/o/956d2d7faee04a5eac0b8ebfd10ec2d0/test --seed=0x8068de79
