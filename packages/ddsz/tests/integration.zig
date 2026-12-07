@@ -3,6 +3,7 @@ comptime {
     _ = @import("reader/local_ipc.zig");
     _ = @import("reader/backpressure.zig");
     _ = @import("reader/batch.zig");
+    _ = @import("reader/generation.zig");
 }
 const ddsz = @import("ddsz");
 

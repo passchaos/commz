@@ -1017,7 +1017,13 @@ pub const Bus = struct {
         timestamp: types.Timestamp,
     ) bool {
         if (payload_len > loan.payload.len) return false;
-        if (loan.entry.topic.direct and loan.inline_qos.len == 0) {
+        self.lock();
+        defer self.mutex.unlock();
+        // The native loan owns its original topic. A migrated entry must not
+        // choose its envelope layout or claim delivery through a new route.
+        const topic = loan.sample.topic;
+        if (topic != loan.entry.topic or loan.entry.degraded) return false;
+        if (topic.direct and loan.inline_qos.len == 0) {
             const block = loan.sample.block orelse return false;
             writeLeanHeader(block, writer.guid, sn, timestamp);
             loan.sample.setLength(payload_len) catch return false;
@@ -1026,7 +1032,7 @@ pub const Bus = struct {
             writeHeader(loan.sample.payload[0..header_len], writer.guid, sn, timestamp, loan.inline_qos.len, payload_len);
             const total = header_len + loan.inline_qos.len + payload_len;
             loan.sample.setLength(total) catch return false;
-            if (loan.entry.topic.direct) stampLegacyLayout(loan.sample.block);
+            if (topic.direct) stampLegacyLayout(loan.sample.block);
             _ = loan.publisher.publish(&loan.sample) catch return false;
         }
         self.published += 1;

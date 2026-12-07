@@ -9,9 +9,9 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | Shared DDS acceptance | Filters, matching, keys/status, coherent/ordered delivery, lifespan and resource limits apply to SHM | Complete: `8536e21`, common acceptance and full gates; backpressure follow-up below |
 | Reliable fan-out | Every matching reader receives each sample once, including SHM/RTPS fallback overlap | Complete: `8536e21`, reliable/best-effort fan-out verified and pushed |
 | Direct loan ownership | Only one outstanding direct loan; cancellation cannot invalidate another loan | Complete: `800ef33`, ReleaseFast/Debug verified, pulled and pushed |
-| Dead borrower cleanup | Forked borrower death returns taken blocks without releasing live readers' references | Fan-out implementation and release/maintenance crash gates under verification; single-queue/direct still pending |
+| Dead borrower cleanup | Forked borrower death returns taken blocks without releasing live readers' references | Fan-out complete: `09a1783`, verified/pulled/re-verified/pushed; single-queue/direct still pending |
 | History arena | Mixed sizes reuse free chunks; idle capacity and descriptors remain bounded | Complete: `6730c79`, verified/pulled/pushed |
-| Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Explicit wake notice implemented; retirement, immutable loans and budget still pending |
+| Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Explicit wake and stale-loan layout/fallback implemented; lifetime pins, retirement and budget still pending |
 | SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Complete: `1dc208a`, verified/pulled/re-verified/pushed; checked A/B below |
 | Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Pending |
 | Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Pending |
@@ -180,3 +180,20 @@ write-loan fallback correction does not change that measured call path.
 Batch commit `1dc208a` was pulled, re-verified and pushed. Post-pull gates passed
 553 DDS unit tests (1 skipped), 262 DDS integration tests, 56 ROS 2 tests and
 48 root middleware/RPC tests (1 skipped).
+
+## Outstanding loan during generation switch
+
+`Bus.publishLoan` uses `loan.sample.topic` as its immutable native layout and
+checks the current entry under the bus mutex. A loan from a retired generation
+returns false before modifying its envelope, allowing the caller's ordinary
+RTPS fallback to send the original payload and cancel the old native loan.
+
+The regression holds a 4-byte direct writer loan, grows the topic through a
+2 MiB SHM batch into a lean-ring generation, migrates the reader and publishes
+the old loan. Before repair it timed out; after repair it receives `old!`.
+The raw outputs are `evidence/loan-generation-before.log` and
+`evidence/loan-generation-after-1.log`. Debug focused checks passed 2/2;
+ReleaseFast passed 553 DDS unit tests (1 skipped) and 263 integration tests;
+ROS 2 passed 56. Commit/pull/post-pull verification/push is still required.
+Native mapping pins, retired-generation reclamation and the strict total
+budget remain separate unfinished parts of the same lifecycle item.

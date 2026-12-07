@@ -2167,3 +2167,25 @@ No driver, library or unrelated running process was changed.
 This is ownership and crash-recovery evidence. It does not establish a new
 latency/throughput ranking; full comparable performance qualification remains
 open, as do generation retirement/budget and single-queue/direct recovery.
+
+
+### Writer-loan generation/layout check (2026-12-08)
+
+The bus checks a write loan's captured native topic under its mutex and uses
+that topic to choose the envelope layout. A migrated entry rejects the old
+loan before modifying its bytes. RTPS fallback then sends the original payload
+and cancels the old loan. This prevents the current entry's direct/ring layout
+from corrupting or misrouting an outstanding old-generation buffer.
+
+Before/after regression: hold a 4-byte direct loan, grow through a 2 MiB batch,
+migrate to a lean-ring generation and publish the old loan. The old code timed
+out; after the check the reader receives `old!`. Raw outputs are retained in
+repository-root `docs/optimization/evidence/loan-generation-{before,after-1}.log`.
+
+Verification: Debug focused 2/2 checks, DDS ReleaseFast 553 unit tests
+(1 skipped) and 263 integration tests, ROS 2 56 tests passed. Commands:
+`zig build test-integration -Dtest-filter='generation switch preserves' -j1`,
+`zig build test -Doptimize=ReleaseFast -j1`,
+`zig build test-integration -Doptimize=ReleaseFast -j1`, and ROS 2 `zig build test -j1`.
+Mapping pins, retired-segment reclamation and total budget enforcement remain
+pending; no end-to-end performance gain is claimed from this layout guard.
