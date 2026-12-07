@@ -1,0 +1,19 @@
+Post-pull verification of 8536e21, unchanged source:
+ROS 2 package: 54/55 passed, 1 failed.
+Failing test: action client and server exchange goal, feedback, result and cancel
+Failure: second sendGoal(order=20, timeout=10000) returned error.Timeout.
+Stack: service.zig call -> action.zig sendGoal -> tests/integration.zig second goal.
+Earlier run of the same package passed 55/55.
+This failure remains an open gate; no completion is claimed until diagnosed.
+
+Follow-up:
+A deterministic DDS regression reproduced blocked writes waiting on space_fd
+while the ACK was queued on UDP and no reactor could process it.
+The wait now receives UDP/IPC and services ACKs only after real backpressure,
+and its poll is bounded by the next 10 ms heartbeat as well as the deadline.
+The action fault-injection case observes a blocked status writer, restores
+ACK routing, and completes the next goal/cancel/result without worker errors.
+The first 20-round check retained 1 fixture failure (no captured ACK; normal
+action passed all rounds). Exact peer discovery/status matching and per-PID
+action names were added. The second 20-round check passed all 40 action cases;
+see action-backpressure-stability-v2/results.json and all raw logs.

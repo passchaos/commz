@@ -2020,3 +2020,31 @@ adapters are the existing `/tmp/ddsz-protocol-bench/{fastdds,cyclone}-protocol`
 binaries; fingerprints, settings and all raw logs are retained in the
 repository-root evidence directory. These are correctness checks on a loaded
 host, not a new performance ranking.
+
+
+### Step-driven ACK progress during reliable backpressure (2026-12-08)
+
+Post-pull ROS 2 qualification exposed a second-goal timeout. A deterministic
+DDS regression then reproduced the mechanism: after a reliable KEEP_LAST(1)
+write, an ACK was already on the UDP socket, but the next write waited only
+on the history eventfd and timed out because no reactor was running.
+
+The history wait is extracted into `writer/backpressure.zig`. It receives
+UDP/IPC and services ACK work only after actual backpressure, polls user
+sockets alongside the history eventfd, and wakes at its planned 10 ms heartbeat
+deadline. Direct in-process ACKs wake an active history waiter. Unblocked
+writes retain their early return.
+
+The queued-ACK regression failed before the fix and now passes. A real UDP
+blackhole test drops the first ACK and requires a new heartbeat before the
+write deadline. A ROS 2 action fault injection observes the status writer
+blocked, restores ACKs and verifies subsequent goal/cancel/result completion.
+Action fixtures require the intended peer and status endpoints to match and
+use per-PID topic names. The first stability run retained one invalid fault
+injection (no ACK captured); normal action passed all 20 rounds. After fixture
+correction, all 40 action cases in 20 rounds passed.
+
+Verification: DDS ReleaseFast 553 unit tests passed (1 skipped), 255 integration
+tests passed; ROS 2 56 tests passed. Raw before/after and all stability attempts
+are in repository-root `docs/optimization/evidence/`. This is a progress and
+correctness repair; no new cross-engine performance ranking is claimed.

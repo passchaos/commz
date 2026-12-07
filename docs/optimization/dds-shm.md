@@ -5,9 +5,9 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 
 | Work | Acceptance | State |
 | --- | --- | --- |
-| Endpoint IPC capability | Mixed IPC switches, registries and external DDS peers deliver correctly; only a confirmed subscription skips RTPS | Verified: mixed switches/registries and 18 real SDK pair cases; Git sync pending |
-| Shared DDS acceptance | Filters, matching, keys/status, coherent/ordered delivery, lifespan and resource limits apply to SHM | Verified: common acceptance, unit/integration/ROS2 gates; Git sync pending |
-| Reliable fan-out | Every matching reader receives each sample once, including SHM/RTPS fallback overlap | Verified: reliable and best-effort fan-out; Git sync pending |
+| Endpoint IPC capability | Mixed IPC switches, registries and external DDS peers deliver correctly; only a confirmed subscription skips RTPS | Complete: `8536e21`, verified/pulled/pushed; backpressure follow-up below |
+| Shared DDS acceptance | Filters, matching, keys/status, coherent/ordered delivery, lifespan and resource limits apply to SHM | Complete: `8536e21`, common acceptance and full gates; backpressure follow-up below |
+| Reliable fan-out | Every matching reader receives each sample once, including SHM/RTPS fallback overlap | Complete: `8536e21`, reliable/best-effort fan-out verified and pushed |
 | Direct loan ownership | Only one outstanding direct loan; cancellation cannot invalidate another loan | Complete: `800ef33`, ReleaseFast/Debug verified, pulled and pushed |
 | Dead borrower cleanup | Forked borrower death returns taken blocks without releasing live readers' references | Pending |
 | History arena | Mixed sizes reuse free chunks; idle capacity and descriptors remain bounded | Complete: `6730c79`, verified/pulled/pushed |
@@ -68,7 +68,8 @@ changes. Final validation passed: 553 DDS unit tests (1 skipped), 253 DDS integr
 tests, 21 Debug local IPC cases, 7 root middleware/Cap'n Proto checks, and
 55 ROS 2 package tests. The real SDK matrix passed 18/18 cases with IPC enabled,
 zero wrong payloads, zero loss and zero duplicates. The SDK evidence source
-hashes match the current DDS tree. Git synchronization is still pending.
+hashes match the current DDS tree. Commit `8536e21` was pulled and pushed. A post-pull action timeout triggered
+the additional deterministic backpressure repair documented below.
 
 The initial capability run exposed `expected 3, found 2` in the growth gate:
 RTPS fallback arrived before the reader migrated, leaving the direct block
@@ -97,3 +98,26 @@ Retained/latched views and DDS batch views must use the same token ownership.
 Reclaim must not reset a segment still held by a live borrower. ABI/attach,
 counting-allocator, real fork, crash timing and live-owner tests are required
 before integration can be committed as complete.
+
+
+## Step-driven reliable backpressure follow-up
+
+`writer/backpressure.zig` owns history pacing and ACK progress. A blocked
+step-driven writer now drains UDP/IPC and due ACK work while waiting; its
+poll set includes the user sockets, and its timeout stops at the next 10 ms
+heartbeat or the write deadline. In-process ACKs signal a registered history
+waiter. The no-backpressure path still returns before receiving or polling.
+
+A deterministic before/after regression confirmed the old failure with an
+ACK already queued on UDP. A second real-socket regression drops the initial
+ACK and requires a heartbeat before the deadline. Both pass after repair.
+Action tests also force a KEEP_LAST(1) status writer to block, restore ACK
+routing, and complete the next goal/cancel/result without worker failure.
+
+The action fixtures now require discovery of the intended peer, establish
+status matching explicitly, and isolate topics by PID. Their support and
+lifecycle tests moved into `tests/action.zig` and `tests/helpers.zig`.
+All initial failures are retained. The corrected 20-round stability run
+passed 40/40 normal/fault-injection action cases. Final validation passed
+553 DDS unit tests (1 skipped), 255 DDS integration tests and 56 ROS 2 tests.
+This follow-up is verified; its commit/pull/push sequence is pending.

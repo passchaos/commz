@@ -40,6 +40,7 @@ const endpoint_record_mod = @import("endpoint_record.zig");
 const writer_mod = @import("writer.zig");
 const HeartbeatRange = @import("writer/heartbeat.zig").Range;
 const recovery_mod = @import("writer/recovery.zig");
+const backpressure_mod = @import("writer/backpressure.zig");
 const fragment_repair_mod = @import("writer/fragment_repair.zig");
 const sample_repair_mod = @import("writer/sample_repair.zig");
 const datagram_feedback = @import("reader/datagram_feedback.zig");
@@ -9954,98 +9955,23 @@ pub const Participant = struct {
         }
     }
 
-    /// True when appending `incoming` more samples (and `incoming_bytes` of
-    /// payload) stays within the pacing window and can drop only samples that
-    /// every matched reliable reader has already acknowledged.
+    const HistoryWaitOps = struct {
+        pub const historyDepth = Participant.historyDepth;
+        pub const heartbeat = Participant.sendWriterHeartbeat;
+        pub const drain = Participant.drainSocketNonBlocking;
+        pub const acks = Participant.sendDueAcks;
+    };
+
     fn historyCanAccept(writer: *const LocalWriter, incoming: usize, incoming_bytes: usize) bool {
-        const window = writer.inflight_window_bytes;
-        // A batch larger than the window cannot be paced; let it through and
-        // rely on fragmentation/reassembly rather than blocking forever.
-        if (window != 0 and incoming_bytes <= window and
-            writer.inflight_bytes +| incoming_bytes > window)
-        {
-            // Only pace when a reliable reader can acknowledge the bytes. A
-            // writer with no reliable reader has no socket to overrun and
-            // should keep the resource-limit behavior.
-            for (writer.matched.items) |reader| {
-                if (reader.reliable) return false;
-            }
-        }
-        const depth = historyDepth(writer);
-        const live = writer.history.items.len - writer.history_head;
-        if (live + incoming <= depth) return true;
-        const drop = live + incoming - depth;
-        const drop_last_index = writer.history_head + drop - 1;
-        if (drop_last_index >= writer.history.items.len) return true;
-        const drop_last_sn = writer.history.items[drop_last_index].sn.toI64();
-        for (writer.matched.items) |reader| {
-            if (!reader.reliable) continue;
-            // A reader that disabled positive ACKs never acknowledges; waiting
-            // for it would block the writer forever.
-            if (reader.disable_positive_acks) continue;
-            if (reader.acked_through < drop_last_sn) return false;
-        }
-        return true;
+        return backpressure_mod.canAccept(writer, incoming, incoming_bytes, HistoryWaitOps);
     }
 
-    /// Wait until the writer history has room for `incoming` samples and
-    /// `incoming_bytes` of payload without discarding unacknowledged data or
-    /// overrunning the peer's pacing window. Reliable writers apply
-    /// backpressure for at most `max_blocking_time`; the event thread must
-    /// never call this (it would block the thread that processes ACKNACKs).
     pub fn waitForHistorySpace(self: *Participant, writer: *LocalWriter, incoming: usize, incoming_bytes: usize) Error!void {
-        if (!writer.qos.isReliable()) return;
-        // The deadline and heartbeat schedule only matter once the writer
-        // actually has to block. Computing them before the first history
-        // check cost two clock reads on every reliable write.
-        const block_ns = writer.qos.reliability.max_blocking_time.toNanos();
-        var deadline: i64 = 0;
-        var next_hb_ns: i64 = 0;
-        var published = false;
-        defer if (published) writer.wait_incoming.store(0, .release);
-        while (true) {
-            self.mutex.lock();
-            const can_append = historyCanAccept(writer, incoming, incoming_bytes);
-            self.mutex.unlock();
-            if (can_append) return;
-            const now = types.monotonicNanos();
-            if (!published) {
-                published = true;
-                deadline = now +| block_ns;
-                next_hb_ns = now + 10 * std.time.ns_per_ms;
-                writer.wait_incoming.store(@intCast(@min(incoming, std.math.maxInt(u32))), .release);
-            }
-            if (now >= deadline) return error.Timeout;
-            if (now >= next_hb_ns) {
-                // A blocked writer sends no data, so the reader has nothing to
-                // acknowledge; prompt it with a heartbeat.
-                self.sendWriterHeartbeat(writer, false);
-                next_hb_ns = now + 10 * std.time.ns_per_ms;
-            }
-            if (writer.space_fd < 0) {
-                _ = std.os.linux.nanosleep(&std.os.linux.timespec{ .sec = 0, .nsec = 50 * std.time.ns_per_us }, null);
-                continue;
-            }
-            // Drain a stale signal, re-check to close the race, then block
-            // until an ACKNACK frees history space.
-            var counter: u64 = 0;
-            _ = std.posix.read(writer.space_fd, std.mem.asBytes(&counter)) catch {};
-            self.mutex.lock();
-            const can_now = historyCanAccept(writer, incoming, incoming_bytes);
-            self.mutex.unlock();
-            if (can_now) return;
-            const remaining_ns = deadline - types.monotonicNanos();
-            if (remaining_ns <= 0) return error.Timeout;
-            var fds = [_]posix.pollfd{.{ .fd = writer.space_fd, .events = posix.POLL.IN, .revents = 0 }};
-            const remaining_ms: i32 = @intCast(@max(1, @divTrunc(remaining_ns, std.time.ns_per_ms)));
-            _ = posix.poll(&fds, remaining_ms) catch return error.Timeout;
-        }
+        return backpressure_mod.wait(self, writer, incoming, incoming_bytes, HistoryWaitOps);
     }
 
     fn signalHistorySpace(writer: *LocalWriter) void {
-        if (writer.space_fd < 0) return;
-        const one: u64 = 1;
-        _ = std.os.linux.write(writer.space_fd, std.mem.asBytes(&one), @sizeOf(u64));
+        backpressure_mod.signal(writer);
     }
 
     /// Coherent-set identifiers for a sample about to be written. The
@@ -11909,6 +11835,7 @@ pub const Participant = struct {
                             if (matched.guid.eql(reader.guid)) matched.acked_through = @max(matched.acked_through, rx.base - 1);
                         }
                         self.releaseAcknowledgedHistoryLocked(writer);
+                        if (writer.wait_incoming.load(.acquire) != 0) signalHistorySpace(writer);
                         break;
                     }
                 }

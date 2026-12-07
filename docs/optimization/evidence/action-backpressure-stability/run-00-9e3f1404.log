@@ -1,0 +1,9 @@
+1/2 action.test.action client and server exchange goal, feedback, result and cancel...OK
+2/2 action.test.action client continues after delayed status acknowledgments...FAIL (TestUnexpectedResult)
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x19f3ab3 in expect (test)
+    if (!ok) return error.TestUnexpectedResult;
+             ^
+/nav_env/project-z/commz/packages/ros2-client/tests/action.zig:259:9: 0x19fb1c3 in test.action client continues after delayed status acknowledgments (test)
+        try std.testing.expect((try blackhole.recvFrom(&packet, null)) != null);
+        ^
+1 passed; 0 skipped; 1 failed.

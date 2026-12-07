@@ -1,0 +1,7 @@
+Deterministic failure before the ACK-progress fix:
+Test: history backpressure receives queued ACKs without a reactor
+Configuration: two step-driven participants, reliable KEEP_LAST(1), 200 ms max blocking.
+First write and receiver take completed. ACK was on sender's UDP socket;
+writer.matched[0].acked_through was still 0 because no sender step ran.
+Second write returned error.Timeout in Participant.waitForHistorySpace.
+After fix, both queued-ACK and real dropped-ACK/heartbeat tests pass.

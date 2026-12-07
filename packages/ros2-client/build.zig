@@ -3,6 +3,8 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    const test_filter = b.option([]const u8, "test-filter", "Filter integration tests by name");
+    const test_filters: []const []const u8 = if (test_filter) |filter| &.{filter} else &.{};
     const ddsz_dep = b.dependency("ddsz", .{ .target = target, .optimize = optimize });
 
     const mod = b.addModule("ros2_client", .{
@@ -40,9 +42,11 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     integration_mod.addImport("ros2_client", mod);
-    const integration_tests = b.addTest(.{ .root_module = integration_mod });
+    const integration_tests = b.addTest(.{ .root_module = integration_mod, .filters = test_filters });
     const run_integration = b.addRunArtifact(integration_tests);
     test_step.dependOn(&run_integration.step);
+    const integration_step = b.step("test-integration", "Run ROS 2 integration tests");
+    integration_step.dependOn(&run_integration.step);
 
     const msg_gen_cli_mod = b.createModule(.{
         .root_source_file = b.path("tools/ros2_msg_gen.zig"),
