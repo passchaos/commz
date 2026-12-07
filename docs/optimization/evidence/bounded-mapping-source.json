@@ -1,0 +1,6 @@
+{
+  "packages/ipc/src/shm/segment.zig": "6e2464c54f99e88fcb795bb7169acbfac60cfca312c705cc80b334b8e851feff",
+  "packages/ipc/src/shm/topic.zig": "cafedc60d51d26e36e4ce18bd0beda9eeacdafbf674f3850e62ec1d7d9436300",
+  "packages/ipc/src/shm/topic_test.zig": "29ecdbdb796194aaf79acd8e6a0ef318aaaa639977e939a850528f7200f80b50",
+  "packages/discovery/src/fs_registry.zig": "81d0e96add72763a2938421fd072cd6790ea25fddd27f5ae63867491bac02095"
+}

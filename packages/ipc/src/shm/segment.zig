@@ -12,6 +12,9 @@ const platform = @import("../platform.zig");
 const operation = @import("operation.zig");
 
 pub const Config = struct {
+    /// Maximum complete mapping, including headers, rings and page padding.
+    /// Creation is rejected before allocating a descriptor or mapping pages.
+    max_mapping_bytes: u64 = std.math.maxInt(u64),
     name: []const u8 = "commz",
     segment_id: u32 = 0,
     block_size: u64 = 4096,
@@ -178,6 +181,10 @@ pub const Segment = struct {
 
     /// Attach to a named POSIX shared-memory segment.
     pub fn attachNamed(shm_name: []const u8) Error!Segment {
+        return attachNamedBounded(shm_name, std.math.maxInt(u64));
+    }
+
+    pub fn attachNamedBounded(shm_name: []const u8, max_mapping_bytes: u64) Error!Segment {
         if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.UnsupportedPlatform;
         if (shm_name.len == 0 or shm_name.len >= maxShmName() or shm_name[0] != '/') return error.InvalidName;
         var name_buf: [max_shm_name_bytes]u8 = [_]u8{0} ** max_shm_name_bytes;
@@ -186,7 +193,7 @@ pub const Segment = struct {
         const fd = std.c.shm_open(@ptrCast(&name_buf), flags, @as(c_uint, 0));
         if (fd < 0) return error.DoesNotExist;
         setCloexec(fd);
-        return attach(fd) catch |err| {
+        return attachBounded(fd, max_mapping_bytes) catch |err| {
             _ = std.c.close(fd);
             return err;
         };
@@ -195,6 +202,12 @@ pub const Segment = struct {
     /// Attach to a segment received over a control plane. The caller owns `fd`
     /// after this call on success; on failure the fd is left untouched.
     pub fn attach(fd: posix.fd_t) Error!Segment {
+        return attachBounded(fd, std.math.maxInt(u64));
+    }
+
+    /// Probe only the header before admitting the complete mapping. Failure
+    /// retains the caller's descriptor, as with `attach`.
+    pub fn attachBounded(fd: posix.fd_t, max_mapping_bytes: u64) Error!Segment {
         if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.UnsupportedPlatform;
 
         const header_memory = try posix.mmap(
@@ -214,6 +227,7 @@ pub const Segment = struct {
         if (!layoutMatches(probe)) return error.InvalidHeader;
 
         const total_size = probe.total_size;
+        if (total_size > max_mapping_bytes) return error.SegmentTooLarge;
         const memory = try posix.mmap(
             null,
             @intCast(total_size),
@@ -230,6 +244,7 @@ pub const Segment = struct {
         const header: *abi.SegmentHeader = @ptrCast(@alignCast(memory.ptr));
         if (!header.isValid()) return error.InvalidHeader;
         if (!layoutMatches(header)) return error.InvalidHeader;
+        if (header.total_size != total_size) return error.InvalidHeader;
 
         return .{
             .fd = fd,
@@ -495,7 +510,7 @@ pub const Segment = struct {
     fn computeLayout(config: Config) Error!abi.Layout {
         if (config.recover_borrowers and
             (config.max_subscribers <= 1 or config.direct or config.flat_free)) return error.InvalidConfiguration;
-        return abi.Layout.compute(
+        const layout = abi.Layout.compute(
             config.block_size,
             config.block_count,
             config.ring_capacity,
@@ -508,6 +523,8 @@ pub const Segment = struct {
             error.LayoutOverflow => return error.SegmentTooLarge,
             else => return error.InvalidConfiguration,
         };
+        if (layout.total_size > config.max_mapping_bytes) return error.SegmentTooLarge;
+        return layout;
     }
 
     /// Recompute the layout from the header fields and require every offset to
@@ -785,4 +802,22 @@ test "segment: reclaim keeps the shared flag and clears a crashed latch lock" {
 
     try std.testing.expect(created.header.flags & abi.Flags.shared != 0);
     try std.testing.expectEqual(@as(u32, 0), created.header.latch_lock.load(.acquire));
+}
+
+test "segment: bounded mapping admits exact size and preserves rejected fd" {
+    var original = try Segment.create(.{ .name = "commz-map-budget", .block_size = 4096, .block_count = 2, .ring_capacity = 2 });
+    defer original.deinit();
+    var config: Config = .{ .name = "commz-map-budget", .block_size = 4096, .block_count = 2, .ring_capacity = 2, .max_mapping_bytes = original.totalSize() - 1 };
+    try std.testing.expectError(error.SegmentTooLarge, Segment.create(config));
+    config.max_mapping_bytes += 1;
+    var admitted = try Segment.create(config);
+    defer admitted.deinit();
+    const fd = std.c.dup(original.fd);
+    if (fd < 0) return error.DupFailed;
+    defer _ = std.c.close(fd);
+    try std.testing.expectError(error.SegmentTooLarge, Segment.attachBounded(fd, original.totalSize() - 1));
+    var attached = try Segment.attachBounded(fd, original.totalSize());
+    attached.owns_fd = false;
+    defer attached.deinit();
+    try std.testing.expectEqual(original.totalSize(), attached.totalSize());
 }

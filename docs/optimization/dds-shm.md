@@ -230,6 +230,28 @@ retained in `evidence/loan-send-order-*`.
 
 Pre-commit gates passed 3 ReleaseFast sequencing tests, 2 focused Debug checks,
 556 DDS ReleaseFast unit tests (1 skipped), 263 ReleaseFast integration tests
-and 56 ROS 2 Debug tests. Commit/pull/reverification/push is still required.
+and 56 ROS 2 Debug tests. `4bce129` completed commit/pull/reverification/push;
+post-pull counts were unchanged.
 No throughput ranking is claimed; mapping pins, generation retirement, total
 budget, direct/single-queue crash recovery and the rest of the audit remain open.
+
+## Bounded mapping admission primitive
+
+`ipc.shm.segment.Config` and `ipc.shm.topic.CreateConfig` accept
+`max_mapping_bytes`. Creation checks the exact ABI layout before opening a
+shared descriptor; bounded attach probes the header and rejects an oversized
+full mapping before mmap. Re-reading the full header also rejects a size
+change during attach. Filesystem registry create/open and its race-loser path
+honor the same limit. A losing creator releases its temporary mapping before
+attaching the winner, and failed QoS attach releases its adopted descriptor.
+Existing calls retain their default unlimited per-call behavior; the DDS total
+budget is the next integration step.
+
+Exact-size admission and one-byte-too-small rejection, descriptor preservation,
+valid registry metadata retention and failed QoS descriptor cleanup are covered.
+Mainline gates passed 128 IPC tests (1 skipped) in Debug and ReleaseFast,
+12 discovery tests, 48 root middleware/RPC tests (1 skipped), and 21 Debug DDS
+local-IPC integration tests. Complete outputs and hashes are retained in
+`evidence/bounded-mapping-*`. The primitive requires its own commit/pull/
+reverification/push sequence; generation pins/retirement and total-budget
+integration remain pending.

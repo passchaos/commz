@@ -2215,3 +2215,16 @@ logged check's command, exit status, elapsed time and log SHA-256. The initial
 fixture compile error is retained separately. This is a correctness gate,
 not a new latency/throughput measurement. Mapping pin/retirement and full
 resource/performance qualification remain pending.
+
+### Bounded mmap admission primitive (2026-12-08)
+
+IPC creation and named/fd attach can now enforce a complete mmap size before
+allocating the mapping. Registry create/open passes that limit through,
+including competing creators. Invalid QoS attach cleans up its adopted fd.
+No publish/take/release hot-path or shared ABI change is included in this
+primitive. Mainline Debug and ReleaseFast IPC passed 128 tests (1 skipped),
+discovery passed 12, root middleware/RPC passed 48 (1 skipped), and DDS Debug
+local IPC passed 21 integration tests. Commands, complete outputs and exact
+source hashes are in root `docs/optimization/evidence/bounded-mapping-*`.
+DDS generation/mapping-pin and total-budget integration are separate pending
+steps; these checks are not throughput measurements.

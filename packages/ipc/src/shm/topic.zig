@@ -54,6 +54,8 @@ pub const Error = error{
 } || allocator_mod.Error || ring_mod.Error || segment_mod.Error || wakeup.Error;
 
 pub const CreateConfig = struct {
+    /// Complete mmap budget; also honored by filesystem registry attach.
+    max_mapping_bytes: u64 = std.math.maxInt(u64),
     name: []const u8 = "commz.topic",
     segment_id: u32 = 0,
     block_size: u64 = 4096,
@@ -403,6 +405,7 @@ pub const Topic = struct {
         topic.prefetch_block_headers =
             !flat_spsc and config.block_size >= 4096 and config.block_size <= 65536;
         const segment_config = segment_mod.Config{
+            .max_mapping_bytes = config.max_mapping_bytes,
             .name = config.name,
             .segment_id = config.segment_id,
             .block_size = config.block_size,
@@ -454,17 +457,19 @@ pub const Topic = struct {
 
     /// Attach to a named POSIX shared-memory segment.
     pub fn attachNamed(allocator: std.mem.Allocator, shm_name: []const u8, qos: qos_mod.Qos) Error!*Topic {
-        const segment = try Segment.attachNamed(shm_name);
+        return attachNamedBounded(allocator, shm_name, qos, std.math.maxInt(u64));
+    }
+
+    pub fn attachNamedBounded(allocator: std.mem.Allocator, shm_name: []const u8, qos: qos_mod.Qos, max_mapping_bytes: u64) Error!*Topic {
+        const segment = try Segment.attachNamedBounded(shm_name, max_mapping_bytes);
         return attachFromSegment(allocator, segment, qos);
     }
 
     fn attachFromSegment(allocator: std.mem.Allocator, segment_in: Segment, qos: qos_mod.Qos) Error!*Topic {
-        try qos.validate();
         var segment = segment_in;
-        const topic = allocator.create(Topic) catch |err| {
-            segment.deinit();
-            return err;
-        };
+        errdefer segment.deinit();
+        try qos.validate();
+        const topic = try allocator.create(Topic);
         errdefer allocator.destroy(topic);
 
         topic.* = undefined;
@@ -474,7 +479,6 @@ pub const Topic = struct {
         topic.implicit_mutex = .unlocked;
         topic.wake_event = null;
         topic.segment = segment;
-        errdefer topic.segment.deinit();
         topic.header = topic.segment.header;
         topic.direct = topic.header.flags & abi.Flags.direct != 0;
         topic.cached_ring = topic.header.flags & abi.Flags.cached_ring != 0;

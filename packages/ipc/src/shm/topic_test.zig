@@ -2272,3 +2272,12 @@ test "topic: compact fan-out publishBatch validates non-trusted loans" {
     }
     try std.testing.expectEqual(@as(u64, 32), topic.stats().free_blocks);
 }
+
+test "topic: failed QoS attach closes its adopted descriptor" {
+    const topic = try Topic.create(std.testing.allocator, .{ .name = "attach-qos-failure", .block_size = 4096, .block_count = 2, .ring_capacity = 2 });
+    defer topic.deinit();
+    const fd = std.c.dup(topic.segmentFd());
+    if (fd < 0) return error.DupFailed;
+    try std.testing.expectError(error.InvalidDepth, Topic.attach(std.testing.allocator, fd, .{ .depth = 0 }));
+    try std.testing.expectEqual(@as(c_int, -1), std.c.fcntl(fd, std.c.F.GETFD));
+}

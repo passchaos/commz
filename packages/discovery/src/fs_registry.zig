@@ -99,7 +99,7 @@ pub const Registry = struct {
 
     pub fn createOrOpen(self: Registry, name: []const u8, config: topic_mod.CreateConfig) !OpenResult {
         try self.ensureRoot();
-        if (try self.open(name)) |topic| return .{ .topic = topic, .created = false };
+        if (try self.openBounded(name, config.max_mapping_bytes)) |topic| return .{ .topic = topic, .created = false };
 
         var shm_buf: [max_shm_name]u8 = undefined;
         // macOS limits POSIX shm names to 31 bytes including the leading
@@ -134,9 +134,13 @@ pub const Registry = struct {
         if (std.c.link(temp.ptr, meta.ptr) != 0) {
             // Another creator won the race; drop our segment and attach theirs.
             unlinkShm(shm_name);
+            // Release the losing candidate before mapping the winner, so
+            // this call never holds two complete mappings under one budget.
+            topic.deinit();
+            keep_topic = true;
             var attempt: usize = 0;
             while (attempt < 100) : (attempt += 1) {
-                if (try self.open(name)) |existing| return .{ .topic = existing, .created = false };
+                if (try self.openBounded(name, config.max_mapping_bytes)) |existing| return .{ .topic = existing, .created = false };
                 platform.sleepNanos(1_000_000);
             }
             return error.CreateFailed;
@@ -146,6 +150,12 @@ pub const Registry = struct {
     }
 
     pub fn open(self: Registry, name: []const u8) !?*Topic {
+        return self.openBounded(name, std.math.maxInt(u64));
+    }
+
+    /// Enforce the caller's mapping budget against the validated segment
+    /// header before mmap, including when another creator wins the race.
+    pub fn openBounded(self: Registry, name: []const u8, max_mapping_bytes: u64) !?*Topic {
         var meta_buf: [256]u8 = undefined;
         const meta = self.metaPathZ(name, &meta_buf) catch return null;
         var entry: Entry = undefined;
@@ -159,7 +169,7 @@ pub const Registry = struct {
             self.removeEntry(&entry);
             return null;
         };
-        const topic = Topic.attachNamed(self.allocator, entry.shmNameSlice(), qos) catch |err| switch (err) {
+        const topic = Topic.attachNamedBounded(self.allocator, entry.shmNameSlice(), qos, max_mapping_bytes) catch |err| switch (err) {
             error.DoesNotExist => {
                 self.removeEntry(&entry);
                 return null;
@@ -452,4 +462,25 @@ test "fs_registry: a forked process opens the named topic without a broker" {
     var status: c_int = 0;
     _ = std.c.waitpid(pid, &status, 0);
     try std.testing.expectEqual(@as(c_int, 0), status);
+}
+
+test "fs_registry: bounded create and attach retain valid metadata" {
+    var root_buf: [128]u8 = undefined;
+    const root = try std.fmt.bufPrint(&root_buf, "/tmp/commz-fsreg-budget-{d}", .{std.c.getpid()});
+    var root_z_buf: [128]u8 = undefined;
+    const root_z = try std.fmt.bufPrintZ(&root_z_buf, "{s}", .{root});
+    defer _ = std.c.rmdir(root_z.ptr);
+    const registry = Registry.init(std.testing.allocator, root);
+    const created = try registry.createOrOpen("budget/topic", .{ .block_size = 4096, .block_count = 2, .ring_capacity = 2 });
+    defer created.topic.deinit();
+    defer _ = registry.remove("budget/topic");
+    const limit = created.topic.header.total_size;
+    try std.testing.expectError(error.SegmentTooLarge, registry.openBounded("budget/topic", limit - 1));
+    try std.testing.expectError(error.SegmentTooLarge, registry.createOrOpen("budget/topic", .{ .max_mapping_bytes = limit - 1 }));
+    try std.testing.expectError(error.SegmentTooLarge, registry.createOrOpen("budget/new", .{ .block_size = 4096, .block_count = 2, .ring_capacity = 2, .max_mapping_bytes = limit - 1 }));
+    try std.testing.expect((try registry.open("budget/new")) == null);
+    const opened = (try registry.openBounded("budget/topic", limit)).?;
+    defer opened.deinit();
+    try std.testing.expectEqual(created.topic.segmentId(), opened.segmentId());
+    try std.testing.expectEqual(limit, opened.header.total_size);
 }
