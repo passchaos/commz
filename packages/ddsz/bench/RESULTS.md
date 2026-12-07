@@ -2189,3 +2189,10 @@ Verification: Debug focused 2/2 checks, DDS ReleaseFast 553 unit tests
 `zig build test-integration -Doptimize=ReleaseFast -j1`, and ROS 2 `zig build test -j1`.
 Mapping pins, retired-segment reclamation and total budget enforcement remain
 pending; no end-to-end performance gain is claimed from this layout guard.
+
+Post-pull ROS 2 fixture follow-up: the immediate blackhole receive sometimes
+preceded the deferred status ACK. The fault fixture now steps the client for
+up to 100 ms while observing the ACK route and continues to require actual
+writer backpressure. The full 56-case suite and all 32 repeated injection cases
+passed; failed and passing outputs are retained in root
+`docs/optimization/evidence/action-ack-capture-*`.

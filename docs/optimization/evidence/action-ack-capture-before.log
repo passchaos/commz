@@ -1,0 +1,17 @@
+Captured tool-output excerpt from post-pull verification of aac93dd.
+Command: zig build test -j1 --summary all
+Working directory: /nav_env/project-z/commz/packages/ros2-client
+
+test
++- run test 9 pass, 1 fail (10 total)
+error: 'action.test.action client continues after delayed status acknowledgments' failed:
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14:
+           if (!ok) return error.TestUnexpectedResult;
+       /nav_env/project-z/commz/packages/ros2-client/tests/action.zig:272:9:
+           try std.testing.expect((try blackhole.recvFrom(&packet, null)) != null);
+Build Summary: 13/15 steps succeeded (1 failed); 55/56 tests passed (1 failed)
+
+The result response can finish before the deferred status ACK is due. The
+corrected fixture progresses the client for up to 100 ms while observing the
+blackhole, still requires an observed ACK and an actually blocked status writer,
+then restores the route and verifies the next goal/cancel/result.

@@ -269,7 +269,15 @@ test "action client continues after delayed status acknowledgments" {
         const result = try client.requestResult(first.goal_id, 10000);
         defer ddsz.cdr.freeDecoded(@TypeOf(result), &result, gpa);
         var packet: [512]u8 = undefined;
-        try std.testing.expect((try blackhole.recvFrom(&packet, null)) != null);
+        // The result reply can arrive before the deferred status ACK is due.
+        // Keep the client progressing while observing the injected ACK route.
+        const capture_deadline = ddsz.rtps.types.monotonicNanos() + 100 * std.time.ns_per_ms;
+        var captured = false;
+        while (!captured and ddsz.rtps.types.monotonicNanos() < capture_deadline) {
+            try client_context.step(1);
+            captured = (try blackhole.recvFrom(&packet, null)) != null;
+        }
+        try std.testing.expect(captured);
         // The server has sent the result but cannot replace KEEP_LAST(1)
         // status until the first status ACK returns. No reactor can help it.
         const blocked_deadline = ddsz.rtps.types.monotonicNanos() + 50 * std.time.ns_per_ms;

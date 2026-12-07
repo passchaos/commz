@@ -197,3 +197,12 @@ ReleaseFast passed 553 DDS unit tests (1 skipped) and 263 integration tests;
 ROS 2 passed 56. Commit/pull/post-pull verification/push is still required.
 Native mapping pins, retired-generation reclamation and the strict total
 budget remain separate unfinished parts of the same lifecycle item.
+
+The generation fix's post-pull ROS 2 run exposed an ACK-injection fixture
+window: an immediate nonblocking receive could run before the deferred status
+ACK was due. The fixture now progresses the client for at most 100 ms while
+observing the blackhole, still requires the ACK and blocked writer, then
+verifies subsequent action completion. The full 56-case suite and 32 repeated
+fault-injection cases passed. All outputs are retained in
+`evidence/action-ack-capture-*`; this fixture follow-up also requires its
+commit/pull/reverification/push sequence.
