@@ -1,0 +1,38 @@
+/nav_env/Temp/zig-aarch64-linux-0.16.0/zig build-obj -ODebug -Mroot=/nav_env/project-z/vort/src/br/encoder/record_optimal_object.zig --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name vort-br-record-optimal --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+/nav_env/Temp/zig-aarch64-linux-0.16.0/zig build-obj -ODebug -Mroot=/nav_env/project-z/vort/src/zstd_huffman_x2_object.zig --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name vort-zstd-huffman-x2 --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+/nav_env/Temp/zig-aarch64-linux-0.16.0/zig build-exe -ODebug --dep cpz -Mroot=/nav_env/project-z/cpz/tools/cpzc.zig -Mcpz=/nav_env/project-z/cpz/src/cpz.zig --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name cpzc --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+/nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -ODebug --dep commz -Mroot=/nav_env/project-z/commz/test/integration.zig -ODebug --dep cpz --dep ipc --dep discovery --dep device --dep ddsz --dep ros2_client -Mcommz=/nav_env/project-z/commz/src/root.zig -Mcpz=/nav_env/project-z/cpz/src/cpz.zig -ODebug -Mipc=/nav_env/project-z/commz/packages/ipc/src/root.zig -ODebug --dep ipc -Mdiscovery=/nav_env/project-z/commz/packages/discovery/src/root.zig -ODebug --dep ipc -Mdevice=/nav_env/project-z/commz/packages/device/src/root.zig -ODebug --dep vail --dep ipc --dep discovery -Mddsz=/nav_env/project-z/commz/packages/ddsz/src/ddsz.zig -ODebug --dep ddsz -Mros2_client=/nav_env/project-z/commz/packages/ros2-client/src/root.zig -ODebug --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig .zig-cache/o/47d597d6f164817a78c1e653f7aa73ae/vort-br-record-optimal.o .zig-cache/o/b9ad8e890267de7552275819dcb06dad/vort-zstd-huffman-x2.o -ODebug -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -ODebug -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig -lc --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name commz-integration-tests --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+./.zig-cache/o/2ea9b6faac68e1da3371e890521f3981/commz-integration-tests --cache-dir=./.zig-cache --seed=0x1e320431 --listen=-
+/nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -ODebug --dep commz --dep cpz --dep ping_schema -Mroot=/nav_env/project-z/commz/test/rpc_capnp.zig -ODebug --dep cpz --dep ipc --dep discovery --dep device --dep ddsz --dep ros2_client -Mcommz=/nav_env/project-z/commz/src/root.zig -Mcpz=/nav_env/project-z/cpz/src/cpz.zig -ODebug --dep cpz -Mping_schema=.zig-cache/o/ab5c441e91181eea1fb3b029d8bf3d8c/ping.capnp.zig -ODebug -Mipc=/nav_env/project-z/commz/packages/ipc/src/root.zig -ODebug --dep ipc -Mdiscovery=/nav_env/project-z/commz/packages/discovery/src/root.zig -ODebug --dep ipc -Mdevice=/nav_env/project-z/commz/packages/device/src/root.zig -ODebug --dep vail --dep ipc --dep discovery -Mddsz=/nav_env/project-z/commz/packages/ddsz/src/ddsz.zig -ODebug --dep ddsz -Mros2_client=/nav_env/project-z/commz/packages/ros2-client/src/root.zig -ODebug --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig .zig-cache/o/47d597d6f164817a78c1e653f7aa73ae/vort-br-record-optimal.o .zig-cache/o/b9ad8e890267de7552275819dcb06dad/vort-zstd-huffman-x2.o -ODebug -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -ODebug -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig -lc --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name commz-rpc-capnp-tests --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+./.zig-cache/o/5085f85faded85c8633fec50fa457ee7/commz-rpc-capnp-tests --cache-dir=./.zig-cache --seed=0x1e320431 --listen=-
+/nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -ODebug --dep cpz --dep ipc --dep discovery --dep device --dep ddsz --dep ros2_client -Mroot=/nav_env/project-z/commz/src/tests.zig -Mcpz=/nav_env/project-z/cpz/src/cpz.zig -ODebug -Mipc=/nav_env/project-z/commz/packages/ipc/src/root.zig -ODebug --dep ipc -Mdiscovery=/nav_env/project-z/commz/packages/discovery/src/root.zig -ODebug --dep ipc -Mdevice=/nav_env/project-z/commz/packages/device/src/root.zig -ODebug --dep vail --dep ipc --dep discovery -Mddsz=/nav_env/project-z/commz/packages/ddsz/src/ddsz.zig -ODebug --dep ddsz -Mros2_client=/nav_env/project-z/commz/packages/ros2-client/src/root.zig -ODebug --dep vort -Mvail=/nav_env/project-z/vail/src/root.zig .zig-cache/o/47d597d6f164817a78c1e653f7aa73ae/vort-br-record-optimal.o .zig-cache/o/b9ad8e890267de7552275819dcb06dad/vort-zstd-huffman-x2.o -ODebug -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d -I .zig-cache/o/2fb5824d4233e9fe32370ab196a5b16d --dep vail_archive_crypto -Mvort=/nav_env/project-z/vort/src/root.zig -ODebug -Mvail_archive_crypto=/nav_env/project-z/vail/archive_crypto/src/root.zig -lc --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name commz-unit-tests --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+./.zig-cache/o/14ba2945cb4b481d296d1e20e17c46af/commz-unit-tests --cache-dir=./.zig-cache --seed=0x1e320431 --listen=-
+Build Summary: 13/13 steps succeeded; 48/49 tests passed (1 skipped)
+test success
++- run test commz-rpc-capnp-tests 1 pass (1 total) 19ms MaxRSS:11M
+|  +- compile test commz-rpc-capnp-tests Debug native success 3s MaxRSS:524M
+|     +- run exe cpzc cached
+|     |  +- compile exe cpzc Debug native cached 8ms MaxRSS:38M
+|     +- WriteFile cached
+|     +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:38M
+|     +- WriteFile cached
+|     +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:38M
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test commz-unit-tests 37 pass (37 total) 86ms MaxRSS:18M
+|  +- compile test commz-unit-tests Debug native cached 28ms MaxRSS:39M
+|     +- WriteFile (reused)
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- WriteFile (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test commz-integration-tests 10 pass, 1 skip (11 total) 1s MaxRSS:11M
+   +- compile test commz-integration-tests Debug native cached 27ms MaxRSS:39M
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+

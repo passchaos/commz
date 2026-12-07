@@ -2276,3 +2276,11 @@ its timings are correctness evidence, not comparable performance qualification.
 Full latency/CPU/RSS/allocation comparisons and direct/work-queue borrower
 recovery remain open. This function still requires commit/pull/post-pull
 verification/push before its acceptance sequence is complete.
+
+Post-pull validation follow-up: the root generated Cap'n Proto schema fixture
+used a 1 ms request deadline across the entire handler/codec round trip and
+expired under the loaded host. The fixture now uses a bounded 1 s window;
+`src/rpc/local_test.zig` retains the independent expired-request and receive
+DeadlineExceeded cases. Root passed 48 tests (1 skipped), and the focused codec
+binary passed 32/32 runs. Both failure and success outputs and the stability
+source/binary hashes are retained under `generation-lifecycle/`.

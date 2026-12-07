@@ -38,6 +38,7 @@ fn pingHandler(
 const handlers = [_]commz.rpc.HandlerEntry{.{ .method = methods[0], .handler = pingHandler }};
 
 test "rpc: generated cpz schema round trip" {
+    const codec_timeout_ns: u64 = std.time.ns_per_s;
     const server = try commz.rpc.Server.create(std.testing.allocator, descriptor, &handlers, null, .{
         .block_size = 1024,
         .block_count = 16,
@@ -46,7 +47,7 @@ test "rpc: generated cpz schema round trip" {
     defer server.deinit();
     const client = try commz.rpc.Client.initFromServer(std.testing.allocator, server, .{
         .codec = .capnp,
-        .timeout_ns = 1_000_000,
+        .timeout_ns = codec_timeout_ns,
     });
     defer client.deinit();
 
@@ -59,10 +60,10 @@ test "rpc: generated cpz schema round trip" {
     defer std.testing.allocator.free(request_bytes);
 
     const id = try client.sendRequest(1, request_bytes);
-    _ = try server.serveOnce(1_000_000);
+    _ = try server.serveOnce(codec_timeout_ns);
 
     var reply_bytes: [256]u8 = undefined;
-    const result = try client.receiveReply(id, &reply_bytes, 1_000_000);
+    const result = try client.receiveReply(id, &reply_bytes, codec_timeout_ns);
     try std.testing.expectEqual(commz.rpc.wire.Status.ok, result.status);
 
     var reader = try cpz.OwnedMessageReader.initFlat(std.testing.allocator, reply_bytes[0..result.written], .{});

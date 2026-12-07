@@ -310,3 +310,12 @@ concurrent last-return/retirement and the forked receiver. The real SDK matrix
 passed 18/18, and its source fingerprints match the current DDS/IPC/discovery
 files. Raw logs, all failures and command/hash manifests are retained. The
 commit/pull/post-pull verification/push sequence remains outstanding.
+
+The post-pull root gate exposed the generated Cap'n Proto round-trip fixture's
+1 ms absolute request deadline, which also covered handler allocation/encoding
+and scheduling. That codec fixture now uses a bounded 1 s window; independent
+expired-request/server rejection and client receive-timeout tests remain
+unchanged. The corrected root suite passed 48 tests (1 skipped). Failed and
+passing logs are retained beside the lifecycle evidence, and the focused codec
+binary passed 32 repeated runs. This follow-up must finish its own commit/pull/
+reverification/push sequence before the lifecycle commits are pushed.
