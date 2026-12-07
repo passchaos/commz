@@ -120,4 +120,7 @@ lifecycle tests moved into `tests/action.zig` and `tests/helpers.zig`.
 All initial failures are retained. The corrected 20-round stability run
 passed 40/40 normal/fault-injection action cases. Final validation passed
 553 DDS unit tests (1 skipped), 255 DDS integration tests and 56 ROS 2 tests.
-This follow-up is verified; its commit/pull/push sequence is pending.
+Follow-up commit `9db1893` was verified, pulled, re-verified and pushed.
+Actual borrower recovery is the next active item; generation retirement/budget,
+batching, middleware APIs, endpoint lifecycle and final performance qualification
+remain pending.
