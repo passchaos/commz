@@ -74,6 +74,9 @@ pub const Arena = struct {
     /// moment the segment becomes cross-process. Only set this through
     /// `Topic.CreateConfig.trusted_local`; attached topics always validate.
     trusted_local: bool = false,
+    /// SPSC producer ownership is local to the arena. The shared direct
+    /// block remains free until publish, but only one loan may own it.
+    direct_loan_generation: ?u32 = null,
 
     pub fn init(segment: *Segment) Arena {
         const header = segment.header;
@@ -135,6 +138,7 @@ pub const Arena = struct {
     /// Pop one block from the free list. The returned payload is uninitialized
     /// and the block is in the `loaned` state with refcount 1.
     pub fn alloc(self: *Arena) Error!Allocation {
+        if (self.header.flags & abi.Flags.direct != 0) return self.allocDirect();
         if (self.flat) {
             var one: [1]Allocation = undefined;
             if (self.allocFlat(&one) == 0) return error.Exhausted;
@@ -622,6 +626,7 @@ pub const Arena = struct {
     /// handoff chain, and `take` cannot observe the block until it is
     /// published.
     pub fn allocDirect(self: *Arena) Error!Allocation {
+        if (self.direct_loan_generation != null) return error.Exhausted;
         const header = self.header;
         std.debug.assert(header.block_count == 1);
         const offset = header.data_offset;
@@ -629,6 +634,7 @@ pub const Arena = struct {
         if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.free)) return error.Exhausted;
 
         const generation = block.generation.load(.monotonic);
+        self.direct_loan_generation = @truncate(generation);
         if (header.flags & abi.Flags.no_stats == 0) {
             _ = header.free_count.fetchSub(1, .acq_rel);
         }
@@ -646,9 +652,11 @@ pub const Arena = struct {
 
     /// Publish the direct-handoff block. The release store on `state` is the
     /// handoff signal; the payload length is visible before it.
-    pub fn publishDirect(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) void {
+    pub fn publishDirect(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) Error!void {
+        if (block != self.directBlock() or !self.ownsDirect(handle)) return error.InvalidState;
         block.payload_len.store(@truncate(handle.length), .release);
         block.state.store(@intFromEnum(abi.BlockState.published), .release);
+        self.direct_loan_generation = null;
         const header = self.header;
         if (header.flags & abi.Flags.no_stats == 0) {
             const count = header.published_count.load(.monotonic);
@@ -658,14 +666,23 @@ pub const Arena = struct {
 
     /// Discard a direct loan that was never published. The generation bump
     /// invalidates the handle issued by `allocDirect`.
-    pub fn cancelDirect(self: *Arena, block: *abi.BlockHeader) void {
+    pub fn cancelDirect(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) Error!void {
+        if (block != self.directBlock() or !self.ownsDirect(handle)) return error.InvalidState;
         const generation = block.generation.load(.monotonic);
         block.generation.store(generation +% 1, .release);
         block.state.store(@intFromEnum(abi.BlockState.free), .release);
+        self.direct_loan_generation = null;
         const header = self.header;
         if (header.flags & abi.Flags.no_stats == 0) {
             _ = header.free_count.fetchAdd(1, .acq_rel);
         }
+    }
+
+    fn ownsDirect(self: *const Arena, handle: abi.MessageHandle) bool {
+        const generation = self.direct_loan_generation orelse return false;
+        return handle.segment_id == self.segment_id and
+            handle.offset == self.data_offset and handle.generation == generation and
+            @as(u32, @truncate(self.directBlock().generation.load(.monotonic))) == generation;
     }
 
     /// Block header used by direct single-block topics.

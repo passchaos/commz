@@ -1407,9 +1407,10 @@ pub const Publisher = struct {
 
     pub fn cancel(self: *Publisher, sample: *Loan) void {
         if (sample.state != .loaned) return;
+        if (sample.topic != self.topic) return;
         if (self.topic.direct) {
             if (sample.block) |block| {
-                self.topic.arena.cancelDirect(block);
+                self.topic.arena.cancelDirect(block, sample.handle) catch {};
             } else {
                 self.topic.arena.cancel(sample.handle) catch {};
             }
@@ -1423,6 +1424,7 @@ pub const Publisher = struct {
     /// must retry or cancel it.
     pub fn publish(self: *Publisher, sample: *Loan) Error!PublishResult {
         if (sample.state != .loaned) return error.InvalidState;
+        if (sample.topic != self.topic) return error.InvalidState;
         if (sample.handle.length > self.topic.arena.payloadCapacity()) return error.PayloadTooLarge;
 
         const timestamp_ns: u64 = if (self.topic.needsTimestamp()) platform.monotonicNanos() else 0;
@@ -1431,13 +1433,7 @@ pub const Publisher = struct {
         // no overflow outcome.
         if (self.topic.direct) {
             const block = sample.block orelse return error.InvalidState;
-            if (builtin.mode == .Debug) {
-                std.debug.assert(block == self.topic.arena.directBlock());
-                std.debug.assert(sample.handle.offset == self.topic.header.data_offset);
-                std.debug.assert(@as(u32, @truncate(block.generation.load(.monotonic))) ==
-                    sample.handle.generation);
-            }
-            self.topic.arena.publishDirect(block, sample.handle);
+            try self.topic.arena.publishDirect(block, sample.handle);
             sample.state = .published;
             self.topic.notePublished(sample.handle, timestamp_ns);
             return .published;
@@ -1505,6 +1501,17 @@ pub const Publisher = struct {
 
     fn publishBatchInner(self: *Publisher, loans: []Loan, comptime trusted: bool) Error!usize {
         if (loans.len == 0) return 0;
+        if (self.topic.direct) {
+            // A direct topic has one outstanding loan, so its batch path
+            // must use the same ownership checks and block handoff.
+            var count: usize = 0;
+            for (loans) |*pending| {
+                const result = try self.publish(pending);
+                if (result != .published) break;
+                count += 1;
+            }
+            return count;
+        }
 
         // Fan-out pushes each sample into every subscriber ring. SPSC fan-out
         // with no eviction can push a whole batch to every subscriber with one

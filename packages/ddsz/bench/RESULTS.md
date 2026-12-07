@@ -1964,3 +1964,18 @@ checks, not RSS or end-to-end throughput measurements.
 
 Validation: `zig test packages/ddsz/src/dds/history_arena.zig -OReleaseFast`
 from the commz root, Zig 0.16.0, aarch64 Linux: all 8 tests passed.
+
+
+### Exclusive direct loans across scalar and batch APIs (2026-12-08)
+
+The direct IPC arena now records the outstanding generation in producer-local
+state. A second scalar or batch loan fails while the block is already loaned;
+stale copied loans cannot cancel or publish the newer generation. Direct
+batch publication uses the same block handoff as scalar publication. This
+adds no shared-memory store to loan and leaves the ABI layout unchanged.
+
+Validation: IPC ReleaseFast and Debug package tests passed (102 pass, 1 skip
+in each mode), including
+mixed scalar/batch allocation, stale cancellation/publication, take/release
+and block reuse. Performance will be measured with the cumulative DDS/SHM
+qualification; no end-to-end gain is claimed from this ownership change.

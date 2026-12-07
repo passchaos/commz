@@ -1004,6 +1004,41 @@ test "topic: direct cancel invalidates the loan handle" {
     publisher.cancel(&next);
 }
 
+test "topic: direct loans are exclusive across scalar and batch APIs" {
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "topic-direct-exclusive",
+        .block_size = 256,
+        .block_count = 1,
+        .ring_capacity = 2,
+        .spsc = true,
+        .qos = .{ .history = .keep_all, .overflow = .block },
+    });
+    defer topic.deinit();
+    var publisher = topic.publisher();
+    var subscriber = topic.subscriber();
+    var loan = try publisher.loan();
+    var stale = loan;
+    try std.testing.expectError(error.Exhausted, publisher.loan());
+    var batch: [2]Loan = undefined;
+    try std.testing.expectEqual(@as(usize, 0), publisher.loanBatch(&batch));
+    publisher.cancel(&loan);
+
+    try std.testing.expectEqual(@as(usize, 1), try publisher.loanBatchSized(&batch, 1));
+    // A stale copy cannot cancel or publish the current loan.
+    publisher.cancel(&stale);
+    try std.testing.expectError(error.Exhausted, publisher.loan());
+    stale.state = .loaned;
+    try std.testing.expectError(error.InvalidState, publisher.publish(&stale));
+    batch[0].payload[0] = 0x5a;
+    try std.testing.expectEqual(@as(usize, 1), try publisher.publishBatch(batch[0..1]));
+    var received = (try subscriber.take()).?;
+    try std.testing.expectEqual(@as(u8, 0x5a), received.payload[0]);
+    received.release();
+    var next = try publisher.loan();
+    publisher.cancel(&next);
+    try std.testing.expectEqual(@as(u64, 1), topic.stats().free_blocks);
+}
+
 test "topic: direct stats report the queued sample" {
     var topic = try Topic.create(std.testing.allocator, .{
         .name = "topic-direct-stats",
