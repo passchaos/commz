@@ -1,4 +1,7 @@
 const std = @import("std");
+comptime {
+    _ = @import("reader/local_ipc.zig");
+}
 const ddsz = @import("ddsz");
 
 test {

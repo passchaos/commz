@@ -38,6 +38,8 @@ pub const LocalSample = struct {
     writer_guid: types.Guid,
     timestamp: types.Timestamp,
     related_identity: ?types.SampleIdentity,
+    inline_qos: []const u8 = &.{},
+    has_key: bool = false,
 };
 
 pub const InstanceOwner = struct {
@@ -99,6 +101,8 @@ pub const LocalReader = struct {
     /// Out-of-order samples held for PRESENTATION.ordered_access.
     ordered: ordered.Hold = .{},
     queue_head: usize = 0,
+    enqueued_total: u64 = 0,
+    ipc_announcement_pending: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     /// High-water mark of queued samples, for `get_datareader_cache_status`.
     queue_peak: u64 = 0,
     /// Lock-free emptiness hint for the take fast path. Updated under the
@@ -402,49 +406,12 @@ pub const LocalReader = struct {
     /// Queue several local samples with one participant lock. Returns the
     /// number queued; reliable duplicates are skipped individually.
     pub fn enqueueLocalBatch(self: *LocalReader, samples: []const LocalSample) usize {
-        const participant = self.participant;
-        participant.mutex.lock();
-        defer participant.mutex.unlock();
-        if (!self.isEnabled()) return 0;
-        self.maybePurgeExpiredLocked(null);
-        // Resolve the reliable receive window once per batch; every envelope
-        // carries one writer GUID.
-        const batch_guid = samples[0].writer_guid;
-        const batch_rx = participant.localReliableRxLocked(batch_guid);
-        var queued: usize = 0;
-        for (samples) |sample| {
-            // Reliable writers keep an RTPS receive window; reuse it so a
-            // sample that also arrived over UDP is not delivered twice.
-            if (sample.writer_guid.eql(batch_guid)) {
-                if (batch_rx) |rx| {
-                    if (!rx.note(sample.sn.toI64())) continue;
-                }
-            } else if (!participant.noteLocalSampleLocked(sample.writer_guid, sample.sn)) continue;
-            const offset = self.arena.items.len;
-            self.arena.appendSlice(participant.gpa, sample.payload) catch break;
-            const view_new = !self.unkeyed_seen;
-            self.unkeyed_seen = true;
-            self.queue.append(participant.gpa, .{
-                .offset = offset,
-                .len = sample.payload.len,
-                .sn = sample.sn,
-                .writer_guid = sample.writer_guid,
-                .timestamp = sample.timestamp,
-                .view_new = view_new,
-                .related_identity = sample.related_identity,
-            }) catch {
-                self.arena.items.len = offset;
-                break;
-            };
-            self.noteQueued(null);
-            queued += 1;
-        }
-        if (queued == 0) return 0;
-        self.publishQueueStateLocked();
-        if (self.data_fd >= 0 and self.waiters > self.spinning_waiters.load(.acquire)) {
-            self.wake_pending = true;
-        }
-        return queued;
+        return self.participant.deliverLocalSamples(samples);
+    }
+
+    pub fn requestIpcAnnouncement(self: *LocalReader) void {
+        self.ipc_announcement_pending.store(true, .release);
+        self.participant.ipc_announcement_pending.store(true, .release);
     }
 
     /// One zero-copy sample taken from the shared-memory fast path. `sample`
@@ -458,6 +425,8 @@ pub const LocalReader = struct {
         writer_guid: types.Guid,
         timestamp: types.Timestamp,
         related_identity: ?types.SampleIdentity,
+        inline_qos: []const u8 = &.{},
+        has_key: bool = false,
     };
 
     /// Queue one zero-copy sample. The reader takes ownership of `sample`:
@@ -489,65 +458,7 @@ pub const LocalReader = struct {
     /// ownership of every entry: queued samples keep the block alive until
     /// they are taken, skipped ones are released here.
     pub fn enqueueLocalReceivedBatch(self: *LocalReader, samples: []const LocalReceived) usize {
-        if (samples.len == 0) return 0;
-        const participant = self.participant;
-        participant.mutex.lock();
-        defer participant.mutex.unlock();
-        if (!self.isEnabled()) {
-            for (samples) |item| {
-                var sample = item.sample;
-                sample.release();
-            }
-            return 0;
-        }
-        self.maybePurgeExpiredLocked(null);
-        // Resolve the reliable receive window once per batch; every envelope
-        // carries one writer GUID.
-        const batch_guid = samples[0].writer_guid;
-        const batch_rx = participant.localReliableRxLocked(batch_guid);
-        var queued: usize = 0;
-        for (samples) |item| {
-            var sample = item.sample;
-            if (item.writer_guid.eql(batch_guid)) {
-                if (batch_rx) |rx| {
-                    if (!rx.note(item.sn.toI64())) {
-                        sample.release();
-                        continue;
-                    }
-                }
-            } else if (!participant.noteLocalSampleLocked(item.writer_guid, item.sn)) {
-                sample.release();
-                continue;
-            }
-            const slot = self.acquireIpcSampleLocked() orelse {
-                sample.release();
-                break;
-            };
-            slot.* = sample;
-            const view_new = !self.unkeyed_seen;
-            self.queue.append(participant.gpa, .{
-                .offset = item.offset,
-                .len = item.len,
-                .sn = item.sn,
-                .writer_guid = item.writer_guid,
-                .timestamp = item.timestamp,
-                .view_new = view_new,
-                .related_identity = item.related_identity,
-                .ipc = slot,
-            }) catch {
-                self.releaseIpcSampleLocked(slot);
-                break;
-            };
-            self.unkeyed_seen = true;
-            self.noteQueued(null);
-            queued += 1;
-        }
-        if (queued == 0) return 0;
-        self.publishQueueStateLocked();
-        if (self.data_fd >= 0 and self.waiters > self.spinning_waiters.load(.acquire)) {
-            self.wake_pending = true;
-        }
-        return queued;
+        return self.participant.deliverLocalReceived(samples);
     }
 
     pub fn noteQueued(self: *LocalReader, key: ?[16]u8) void {
@@ -628,7 +539,7 @@ pub const LocalReader = struct {
     }
 
     /// Obtain a recycled zero-copy slot. The participant mutex must be held.
-    fn acquireIpcSampleLocked(self: *LocalReader) ?*ipc.shm.topic.Received {
+    pub fn acquireIpcSampleLocked(self: *LocalReader) ?*ipc.shm.topic.Received {
         if (self.ipc_free.pop()) |slot| return slot;
         const gpa = self.participant.gpa;
         const slot = gpa.create(ipc.shm.topic.Received) catch return null;
@@ -641,7 +552,7 @@ pub const LocalReader = struct {
 
     /// Release a zero-copy block reference and return its slot to the pool.
     /// The participant mutex must be held.
-    fn releaseIpcSampleLocked(self: *LocalReader, slot: *ipc.shm.topic.Received) void {
+    pub fn releaseIpcSampleLocked(self: *LocalReader, slot: *ipc.shm.topic.Received) void {
         slot.release();
         const gpa = self.participant.gpa;
         self.ipc_free.append(gpa, slot) catch {
@@ -948,6 +859,32 @@ pub const LocalReader = struct {
         return loan;
     }
 
+    fn canBypassLocalAcceptance(self: *LocalReader) bool {
+        if (self.with_key or self.qos.isReliable() or self.matched.items.len != 1) return false;
+        if (self.listener != null or self.filter_fn != null or self.participant.config.listener != null) return false;
+        if (self.subscriber_ref) |subscriber| if (subscriber.listener != null) return false;
+        if (self.qos.presentation.coherent_access or self.qos.presentation.ordered_access or
+            self.qos.ownership != .shared or self.qos.destination_order != .reception or
+            self.qos.time_based_filter.toNanos() > 0 or !self.qos.deadline.isInfinite() or
+            !self.qos.liveliness.lease_duration.isInfinite()) return false;
+        if (self.reliable_matched.load(.monotonic) != 0) return false;
+        return self.participant.simpleLocalReaderLocked(self);
+    }
+
+    fn enqueueEnvelope(self: *LocalReader, received: ipc.shm.topic.Received, env: anytype) void {
+        const incoming = [_]LocalReceived{.{
+            .sample = received,
+            .offset = env.payload_offset,
+            .len = env.payload_len,
+            .sn = env.header.sn,
+            .writer_guid = env.header.writer_guid,
+            .timestamp = env.header.timestamp,
+            .related_identity = env.related_identity,
+            .inline_qos = env.inline_qos,
+        }};
+        _ = self.enqueueLocalReceivedBatch(&incoming);
+    }
+
     /// Best-effort application-thread fast path: pop one sample straight from
     /// the local-bus subscription and return it as a loan without
     /// round-tripping through the reader queue. Reliable readers/writers,
@@ -955,9 +892,12 @@ pub const LocalReader = struct {
     /// bookkeeping lives.
     fn tryDirectLoan(self: *LocalReader, gpa: std.mem.Allocator) DirectLoan {
         if (!self.participant.config.app_thread_data_poll) return .not_applicable;
-        if (self.qos.isReliable()) return .not_applicable;
-        if (self.listener != null or self.filter_context != null) return .not_applicable;
-        if (self.reliable_matched.load(.monotonic) != 0) return .not_applicable;
+        if (self.participant.reactorRunning()) {
+            self.participant.mutex.lock();
+            const simple = self.canBypassLocalAcceptance();
+            self.participant.mutex.unlock();
+            if (!simple) return .not_applicable;
+        } else if (!self.canBypassLocalAcceptance()) return .not_applicable;
         const bus = self.participant.local_bus orelse return .not_applicable;
 
         // A single-threaded participant has no wake thread competing for the
@@ -977,19 +917,12 @@ pub const LocalReader = struct {
                 received.release();
                 return .empty;
             };
-            if (self.queue_head < self.queue.items.len) {
-                // An older sample is queued; hand this one to the queue and
-                // let the queue path preserve ordering. The enqueue takes the
-                // participant lock itself.
-                _ = self.enqueueLocalReceived(
-                    received,
-                    env.payload_offset,
-                    env.payload_len,
-                    env.header.sn,
-                    env.header.writer_guid,
-                    env.header.timestamp,
-                    env.related_identity,
-                );
+            if (self.queue_head < self.queue.items.len or env.inline_qos.len != 0) {
+                self.enqueueEnvelope(received, env);
+                return .empty;
+            }
+            if (!self.participant.noteDirectLocalLocked(self, env.header.writer_guid, env.header.sn)) {
+                received.release();
                 return .empty;
             }
             var loan = self.buildDirectLoanLocked(gpa, received, env) orelse return .empty;
@@ -1004,6 +937,18 @@ pub const LocalReader = struct {
         if (self.queue_head >= self.queue.items.len) popped = bus.popDirect(bound);
         const envelope = if (popped) |*sample| bus.parseEnvelope(sample) else null;
         if (envelope == null) {
+            if (popped) |*sample| sample.release();
+            self.participant.mutex.unlock();
+            bus.endDirect();
+            return .empty;
+        }
+        if (envelope.?.inline_qos.len != 0) {
+            self.participant.mutex.unlock();
+            bus.endDirect();
+            self.enqueueEnvelope(popped.?, envelope.?);
+            return .empty;
+        }
+        if (!self.participant.noteDirectLocalLocked(self, envelope.?.header.writer_guid, envelope.?.header.sn)) {
             if (popped) |*sample| sample.release();
             self.participant.mutex.unlock();
             bus.endDirect();
@@ -1045,10 +990,8 @@ pub const LocalReader = struct {
     pub fn takeBorrowed(self: *LocalReader) ?BorrowedSample {
         if (!self.isEnabled()) return null;
         if (!self.participant.config.app_thread_data_poll) return null;
-        if (self.qos.isReliable()) return null;
-        if (self.listener != null or self.filter_context != null) return null;
-        if (self.reliable_matched.load(.monotonic) != 0) return null;
         if (self.participant.reactorRunning()) return null;
+        if (!self.canBypassLocalAcceptance()) return null;
         // Queued samples must go through `takeLoan` first so ordering is
         // preserved; a single-threaded participant only queues from its own
         // application polling, so this check cannot change under us.
@@ -1062,6 +1005,14 @@ pub const LocalReader = struct {
             received.release();
             return null;
         };
+        if (env.inline_qos.len != 0) {
+            self.enqueueEnvelope(received, env);
+            return null;
+        }
+        if (!self.participant.noteDirectLocalLocked(self, env.header.writer_guid, env.header.sn)) {
+            received.release();
+            return null;
+        }
         self.participant.application_poll.noteTake();
         return .{
             .received = received,

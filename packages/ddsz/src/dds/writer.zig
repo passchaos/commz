@@ -45,6 +45,8 @@ pub const LocalWriter = struct {
     with_key: bool,
     /// Cached local-bus entry (opaque; the bus validates the type name).
     bus_entry: ?*anyopaque = null,
+    loopback_endpoint: ?*endpoint_record_mod.EndpointRecord = null,
+    ipc_announcement_pending: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     /// False until `enable()` when EntityFactory.autoenable is disabled.
     enabled: std.atomic.Value(bool) = std.atomic.Value(bool).init(true),
     /// Topic entity this writer was created on, if any.
@@ -464,6 +466,11 @@ pub const LocalWriter = struct {
         return self.participant.loanWriter(self, inline_qos, max_payload);
     }
 
+    pub fn requestIpcAnnouncement(self: *LocalWriter) void {
+        self.ipc_announcement_pending.store(true, .release);
+        self.participant.ipc_announcement_pending.store(true, .release);
+    }
+
     /// Write one sample synchronously and return the RTPS identity used on
     /// the wire. DDS-RPC and ROS 2 service clients need it to correlate the
     /// reply's `related_sample_identity`. The adaptive coalescing queue
@@ -725,6 +732,11 @@ pub const LocalWriter = struct {
     }
 
     pub fn deinit(self: *LocalWriter, gpa: std.mem.Allocator) void {
+        if (self.loopback_endpoint) |endpoint| {
+            endpoint.deinit(gpa);
+            gpa.destroy(endpoint);
+            self.loopback_endpoint = null;
+        }
         self.flush_lock.lock();
         if (self.persistence) |log| {
             log.close(self.historySlice());

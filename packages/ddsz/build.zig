@@ -3,6 +3,8 @@ const std = @import("std");
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    const test_filter = b.option([]const u8, "test-filter", "Run tests whose name contains this text");
+    const test_filters: []const []const u8 = if (test_filter) |filter| &.{filter} else &.{};
 
     const vail_dep = b.dependency("vail", .{ .target = target, .optimize = optimize });
     const ipc_dep = b.dependency("ipc", .{ .target = target, .optimize = optimize });
@@ -28,7 +30,7 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(lib);
 
-    const tests = b.addTest(.{ .root_module = root_mod });
+    const tests = b.addTest(.{ .root_module = root_mod, .filters = test_filters });
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_tests.step);
@@ -80,7 +82,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
     integration_mod.addImport("ddsz", root_mod);
-    const integration_tests = b.addTest(.{ .root_module = integration_mod });
+    const integration_tests = b.addTest(.{ .root_module = integration_mod, .filters = test_filters });
     const run_integration = b.addRunArtifact(integration_tests);
     const integration_step = b.step("test-integration", "Run integration tests");
     integration_step.dependOn(&run_integration.step);

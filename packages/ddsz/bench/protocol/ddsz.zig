@@ -68,6 +68,10 @@ pub fn main(init: std.process.Init) !void {
         .spin_us = spin_us,
         .ack_interval_us = ack_us,
         .app_thread_data_poll = app_poll_override orelse true,
+        // Also exercises negotiation against SDK peers without this IPC path.
+        .local_ipc = if (init.environ_map.get("DDSZ_BENCH_LOCAL_IPC")) |value| std.mem.eql(u8, value, "1") else false,
+        .local_ipc_lean = if (init.environ_map.get("DDSZ_BENCH_LEAN")) |value| std.mem.eql(u8, value, "1") else false,
+        .local_ipc_registry_dir = init.environ_map.get("DDSZ_BENCH_IPC_REGISTRY"),
         .drop_every_n = drop_every_n,
         .debug_packets = debug_packets,
     });

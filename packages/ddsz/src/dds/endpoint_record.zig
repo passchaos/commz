@@ -10,10 +10,15 @@ const data_tags = @import("data_tags.zig");
 const reliable_mod = @import("reliable.zig");
 const security_endpoint = @import("security_endpoint.zig");
 const participant_mod = @import("participant.zig");
+const ipc_capability = @import("../local_ipc/capability.zig");
 
 const ReliableRxState = reliable_mod.ReliableRxState;
 
 pub const EndpointRecord = struct {
+    /// In-process views borrow strings/type information from the endpoint.
+    in_process: bool = false,
+    /// Next local writer sequence, used for volatile in-process reader joins.
+    local_next_sn: i64 = 1,
     guid: types.Guid,
     participant_guid: types.Guid,
     kind: sedp.EndpointKind,
@@ -98,6 +103,11 @@ pub const EndpointRecord = struct {
     delivery_reliable: usize = 0,
 
     pub fn deinit(self: *EndpointRecord, gpa: std.mem.Allocator) void {
+        if (self.in_process) {
+            if (self.delivery_readers.len != 0) gpa.free(self.delivery_readers);
+            if (self.rx) |state| gpa.destroy(state);
+            return;
+        }
         gpa.free(self.topic_name);
         gpa.free(self.type_name);
         if (self.partition.len != 0) gpa.free(self.partition);
@@ -124,9 +134,11 @@ pub const EndpointRecord = struct {
 };
 
 pub const MatchedReader = struct {
+    in_process: bool = false,
     guid: types.Guid,
     locator: ?types.Locator,
     reliable: bool,
+    ipc_capability: ?ipc_capability.Capability = null,
     /// The reader does not send positive ACKs; history backpressure and
     /// wait_for_acknowledgments must not wait on it.
     disable_positive_acks: bool = false,
@@ -154,9 +166,12 @@ pub const MatchedReader = struct {
 };
 
 pub const MatchedWriter = struct {
+    in_process: bool = false,
+    first_sn: i64 = 1,
     guid: types.Guid,
     locator: ?types.Locator,
     reliable: bool,
+    ipc_capability: ?ipc_capability.Capability = null,
     /// Writer durability is stronger than volatile; historical replay applies.
     durable: bool = false,
     last_liveliness_ns: i64 = 0,

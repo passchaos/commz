@@ -161,6 +161,9 @@ const xtypes = @import("xtypes.zig");
 const coercion = @import("xtypes/coercion.zig");
 const transport = @import("../transport/socket.zig");
 const local_bus_mod = @import("../local_bus.zig");
+const acceptance_mod = @import("reader/acceptance.zig");
+const ipc_capability_mod = @import("../local_ipc/capability.zig");
+const in_process_mod = @import("in_process.zig");
 const tcp_transport = @import("../transport/tcp.zig");
 
 pub const Error = error{
@@ -1708,6 +1711,7 @@ pub const Participant = struct {
     writers: std.ArrayListUnmanaged(*LocalWriter),
     /// Same-host shared-memory fast path, when `Config.local_ipc` is set.
     local_bus: ?*local_bus_mod.Bus = null,
+    ipc_announcement_pending: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     /// Dedicated thread that turns local-bus futex notifications into
     /// participant wakeups while the reactor is blocked in `ppoll`.
     local_wake_thread: ?std.Thread = null,
@@ -2619,7 +2623,14 @@ pub const Participant = struct {
         if (self.endpoint_cache[slot]) |endpoint| {
             if (endpoint.guid.eql(guid)) return endpoint;
         }
-        const endpoint = self.remote_endpoints.getPtr(guid) orelse return null;
+        const endpoint = self.remote_endpoints.getPtr(guid) orelse blk: {
+            if (guid.prefix.eql(self.guid_prefix)) {
+                for (self.writers.items) |writer| {
+                    if (writer.guid.eql(guid)) break :blk writer.loopback_endpoint orelse return null;
+                }
+            }
+            return null;
+        };
         self.endpoint_cache[slot] = endpoint;
         return endpoint;
     }
@@ -3337,6 +3348,41 @@ pub const Participant = struct {
         }
     }
 
+    fn flushIpcAnnouncements(self: *Participant) void {
+        if (!self.ipc_announcement_pending.load(.acquire)) return;
+        if (!self.ipc_announcement_pending.swap(false, .acq_rel)) return;
+        var readers: [32]*LocalReader = undefined;
+        var writers: [32]*LocalWriter = undefined;
+        var reader_count: usize = 0;
+        var writer_count: usize = 0;
+        self.mutex.lock();
+        for (self.readers.items) |reader| {
+            if (reader_count == readers.len) {
+                self.ipc_announcement_pending.store(true, .release);
+                break;
+            }
+            if (reader.ipc_announcement_pending.swap(false, .acq_rel)) {
+                self.refreshReaderIpcRoutesLocked(reader);
+                readers[reader_count] = reader;
+                reader_count += 1;
+            }
+        }
+        for (self.writers.items) |writer| {
+            if (writer_count == writers.len) {
+                self.ipc_announcement_pending.store(true, .release);
+                break;
+            }
+            if (writer.ipc_announcement_pending.swap(false, .acq_rel)) {
+                self.refreshWriterIpcRoutesLocked(writer);
+                writers[writer_count] = writer;
+                writer_count += 1;
+            }
+        }
+        self.mutex.unlock();
+        for (readers[0..reader_count]) |reader| self.reannounceReader(reader);
+        for (writers[0..writer_count]) |writer| self.reannounceWriter(writer);
+    }
+
     /// Process pending datagrams and timers. `timeout_ms` is the maximum time
     /// to block when no work is pending.
     pub fn step(self: *Participant, timeout_ms: i32) Error!void {
@@ -3344,6 +3390,7 @@ pub const Participant = struct {
         if (self.local_bus) |bus| {
             _ = bus.poll();
             bus.tick();
+            self.flushIpcAnnouncements();
         }
         if (self.tcp_connect_pending.load(.acquire)) self.connectPendingTcpPeers();
         defer if (self.pending_free_count.load(.acquire) != 0) self.reapPendingEntities();
@@ -5191,10 +5238,13 @@ pub const Participant = struct {
         self.mutex.unlock();
 
         self.replayHistoryToNewReaders();
+        if (self.local_bus) |bus| bus.registerWriter(writer);
+        self.mutex.lock();
+        self.refreshWriterIpcRoutesLocked(writer);
+        self.mutex.unlock();
         if (writer.isEnabled()) {
             self.announceEndpoint(.writer, writer.guid, topic_name, type_name, options.qos, options.entity_name, writer.type_information, .{}, options.qos.disable_positive_acks, null, options.qos.data_tags, writer.type_max_size) catch {};
         }
-        if (self.local_bus) |bus| bus.registerWriter(writer);
         return writer;
     }
 
@@ -5287,6 +5337,10 @@ pub const Participant = struct {
         }
         self.mutex.unlock();
 
+        if (self.local_bus) |bus| bus.registerReader(reader);
+        self.mutex.lock();
+        self.refreshReaderIpcRoutesLocked(reader);
+        self.mutex.unlock();
         if (reader.isEnabled()) {
             self.announceEndpoint(
                 .reader,
@@ -5303,7 +5357,7 @@ pub const Participant = struct {
                 reader.type_max_size,
             ) catch {};
         }
-        if (self.local_bus) |bus| bus.registerReader(reader);
+        reader.ipc_announcement_pending.store(false, .release);
         return reader;
     }
 
@@ -5724,8 +5778,11 @@ pub const Participant = struct {
         updated.partition = partition_copy;
         updated.data_tags = writer.owned_data_tags.slice();
         writer.qos = updated;
+        if (writer.loopback_endpoint) |endpoint| in_process_mod.syncWriter(endpoint, writer);
         self.matchLocalWriterLocked(writer);
         self.reconcileWriterMatchesLocked(writer);
+        for (self.readers.items) |reader| self.reconcileReaderMatchesLocked(reader);
+        self.delivery_cache_dirty = true;
         self.mutex.unlock();
         self.announceEndpoint(.writer, writer.guid, writer.topic_name, writer.type_name, writer.qos, "", writer.type_information, .{}, writer.qos.disable_positive_acks, null, writer.qos.data_tags, writer.type_max_size) catch {};
     }
@@ -5743,6 +5800,8 @@ pub const Participant = struct {
         reader.qos = updated;
         self.matchLocalReaderLocked(reader);
         self.reconcileReaderMatchesLocked(reader);
+        for (self.writers.items) |writer| self.reconcileWriterMatchesLocked(writer);
+        self.delivery_cache_dirty = true;
         self.delivery_cache_dirty = true;
         self.mutex.unlock();
         self.announceEndpoint(
@@ -5933,6 +5992,8 @@ pub const Participant = struct {
             self.mutex.unlock();
             return;
         }
+        self.clearEndpointCache();
+        for (self.readers.items) |reader| self.reconcileReaderMatchesLocked(reader);
         const guid = writer.guid;
         const topic_copy = self.gpa.dupe(u8, writer.topic_name) catch null;
         self.pending_writer_frees.append(self.gpa, writer) catch {
@@ -6053,6 +6114,15 @@ pub const Participant = struct {
             }
         }
         if (found) {
+            for (self.writers.items) |writer| {
+                var matched_index: usize = 0;
+                while (matched_index < writer.matched.items.len) {
+                    if (writer.matched.items[matched_index].guid.eql(reader.guid)) {
+                        self.removeMatchedReaderLocked(writer, matched_index);
+                        notifyWriterStatus(writer, .publication_matched);
+                    } else matched_index += 1;
+                }
+            }
             if (reader.cft_ref) |cft| {
                 for (cft.readers.items, 0..) |attached, index| {
                     if (attached == reader) {
@@ -6316,8 +6386,32 @@ pub const Participant = struct {
         return verdict;
     }
 
+    fn matchInProcessReaderLocked(self: *Participant, reader: *LocalReader) void {
+        if (!reader.isEnabled()) return;
+        const local = self.local_topic_endpoints.getPtr(reader.topic_name) orelse return;
+        var reader_endpoint = in_process_mod.readerEndpoint(reader);
+        for (local.writers.items) |writer| {
+            if (!writer.isEnabled()) continue;
+            if (!qos.writersMatch(writer.qos, reader.qos)) continue;
+            const endpoint = writer.loopback_endpoint orelse blk: {
+                const created = self.gpa.create(EndpointRecord) catch continue;
+                created.* = in_process_mod.writerEndpoint(writer);
+                writer.loopback_endpoint = created;
+                break :blk created;
+            };
+            in_process_mod.syncWriter(endpoint, writer);
+            if (!self.endpointTypeMatchesLocked(reader.type_name, reader.type_hash, reader.type_scc_length, reader.type_scc_index, endpoint, true, assignabilityOptions(reader.qos.type_consistency), reader.qos.type_consistency.effective().kind == .disallow_type_coercion)) continue;
+            self.addMatchedWriterLocked(reader, endpoint);
+            self.addMatchedReaderLocked(writer, &reader_endpoint);
+            self.delivery_cache_dirty = true;
+        }
+    }
+
     fn matchLocalWriterLocked(self: *Participant, writer: *LocalWriter) void {
         if (!writer.isEnabled()) return;
+        if (self.local_topic_endpoints.getPtr(writer.topic_name)) |local| {
+            for (local.readers.items) |reader| self.matchInProcessReaderLocked(reader);
+        }
         const topic_entry = self.remote_topic_endpoints.getPtr(writer.topic_name) orelse return;
         for (topic_entry.readers.items) |guid| {
             const endpoint = self.remote_endpoints.getPtr(guid) orelse continue;
@@ -6371,6 +6465,7 @@ pub const Participant = struct {
 
     fn matchLocalReaderLocked(self: *Participant, reader: *LocalReader) void {
         if (!reader.isEnabled()) return;
+        self.matchInProcessReaderLocked(reader);
         const topic_entry = self.remote_topic_endpoints.getPtr(reader.topic_name) orelse return;
         for (topic_entry.writers.items) |guid| {
             const endpoint = self.remote_endpoints.getPtr(guid) orelse continue;
@@ -6417,51 +6512,56 @@ pub const Participant = struct {
     /// The participant mutex must be held.
     fn rebuildDeliveryCacheLocked(self: *Participant) void {
         var it = self.remote_endpoints.valueIterator();
-        while (it.next()) |endpoint| {
-            if (endpoint.delivery_readers.len != 0) {
-                self.gpa.free(endpoint.delivery_readers);
-                endpoint.delivery_readers = &.{};
-            }
-            endpoint.delivery_reliable = 0;
-            if (endpoint.kind != .writer) continue;
-            const writer_qos = qos.WriterQos{
-                .reliability = .{ .kind = endpoint.reliability },
-                .durability = .{ .kind = endpoint.durability },
-                .partition = endpoint.partition,
-                .deadline = endpoint.deadline,
-                .latency_budget = endpoint.latency_budget,
-                .liveliness = endpoint.liveliness,
-                .ownership = endpoint.ownership,
-                .destination_order = endpoint.destination_order,
-                .presentation = endpoint.presentation,
-                .disable_positive_acks = endpoint.disable_positive_acks,
-            };
-            var list: std.ArrayListUnmanaged(*LocalReader) = .empty;
-            for (self.readers.items) |reader| {
-                if (!reader.isEnabled()) continue;
-                if (!std.mem.eql(u8, reader.topic_name, endpoint.topic_name)) continue;
-                if (!qos.writersMatch(writer_qos, reader.qos)) continue;
-                // The matched set is authoritative: it already applied the
-                // type consistency/assignability rules. Using it here keeps
-                // the delivery cache in sync with match/unmatch events and
-                // avoids re-resolving remote TypeObjects on the data path.
-                var matched_writer = false;
-                for (reader.matched.items) |matched| {
-                    if (matched.guid.eql(endpoint.guid)) {
-                        matched_writer = true;
-                        break;
-                    }
-                }
-                if (!matched_writer) continue;
-                list.append(self.gpa, reader) catch continue;
-                if (reader.qos.isReliable()) endpoint.delivery_reliable += 1;
-            }
-            endpoint.delivery_readers = list.toOwnedSlice(self.gpa) catch blk: {
-                list.deinit(self.gpa);
-                break :blk &.{};
-            };
+        while (it.next()) |endpoint| self.rebuildEndpointDeliveryLocked(endpoint);
+        for (self.writers.items) |writer| {
+            if (writer.loopback_endpoint) |endpoint| self.rebuildEndpointDeliveryLocked(endpoint);
         }
         self.delivery_cache_dirty = false;
+    }
+
+    fn rebuildEndpointDeliveryLocked(self: *Participant, endpoint: *EndpointRecord) void {
+        if (endpoint.delivery_readers.len != 0) {
+            self.gpa.free(endpoint.delivery_readers);
+            endpoint.delivery_readers = &.{};
+        }
+        endpoint.delivery_reliable = 0;
+        if (endpoint.kind != .writer) return;
+        const writer_qos = qos.WriterQos{
+            .reliability = .{ .kind = endpoint.reliability },
+            .durability = .{ .kind = endpoint.durability },
+            .partition = endpoint.partition,
+            .deadline = endpoint.deadline,
+            .latency_budget = endpoint.latency_budget,
+            .liveliness = endpoint.liveliness,
+            .ownership = endpoint.ownership,
+            .destination_order = endpoint.destination_order,
+            .presentation = endpoint.presentation,
+            .disable_positive_acks = endpoint.disable_positive_acks,
+        };
+        var list: std.ArrayListUnmanaged(*LocalReader) = .empty;
+        for (self.readers.items) |reader| {
+            if (!reader.isEnabled()) continue;
+            if (!std.mem.eql(u8, reader.topic_name, endpoint.topic_name)) continue;
+            if (!qos.writersMatch(writer_qos, reader.qos)) continue;
+            // The matched set is authoritative: it already applied the
+            // type consistency/assignability rules. Using it here keeps
+            // the delivery cache in sync with match/unmatch events and
+            // avoids re-resolving remote TypeObjects on the data path.
+            var matched_writer = false;
+            for (reader.matched.items) |matched| {
+                if (matched.guid.eql(endpoint.guid)) {
+                    matched_writer = true;
+                    break;
+                }
+            }
+            if (!matched_writer) continue;
+            list.append(self.gpa, reader) catch continue;
+            if (reader.qos.isReliable()) endpoint.delivery_reliable += 1;
+        }
+        endpoint.delivery_readers = list.toOwnedSlice(self.gpa) catch blk: {
+            list.deinit(self.gpa);
+            break :blk &.{};
+        };
     }
 
     fn notifyWriterFilter(
@@ -6477,10 +6577,8 @@ pub const Participant = struct {
     fn removeMatchedReaderLocked(self: *Participant, writer: *LocalWriter, index: usize) void {
         self.repair_queue.cancelReader(writer.guid, writer.matched.items[index].guid);
         self.publishRepairDeadlineLocked();
-        if (writer.matched.items[index].locator) |loc| {
-            if (!self.isLocalLocator(loc) and writer.remote_matched != 0) writer.remote_matched -= 1;
-        }
         _ = writer.matched.orderedRemove(index);
+        self.refreshWriterIpcRoutesLocked(writer);
     }
 
     fn addMatchedReaderLocked(self: *Participant, writer: *LocalWriter, endpoint: *const EndpointRecord) void {
@@ -6490,15 +6588,15 @@ pub const Participant = struct {
         const locator = self.locatorForEndpointLocked(endpoint);
         writer.matched.append(self.gpa, .{
             .guid = endpoint.guid,
+            .in_process = endpoint.in_process,
             .locator = locator,
             .reliable = endpoint.reliability == .reliable,
+            .ipc_capability = parseEndpointIpcCapability(endpoint, ipc_capability_mod.property_name),
             .initial_heartbeat_sn = if (endpoint.reliability == .reliable and endpoint.durability == .volatile_) writer.next_sn else 0,
             .disable_positive_acks = endpoint.disable_positive_acks,
             .protected = endpoint.has_security_info and endpoint.security_info.hasProtection(),
         }) catch return;
-        if (locator) |loc| {
-            if (!self.isLocalLocator(loc)) writer.remote_matched += 1;
-        }
+        self.refreshWriterIpcRoutesLocked(writer);
         if (endpoint.content_filter.filter_expression.len != 0) {
             notifyWriterFilter(writer, endpoint.guid, endpoint.content_filter.view());
         }
@@ -6512,19 +6610,23 @@ pub const Participant = struct {
             if (existing.guid.eql(endpoint.guid)) return;
         }
         const locator = self.locatorForEndpointLocked(endpoint);
+        // Allocate mixed SHM/RTPS duplicate tracking during discovery, so
+        // direct borrowed takes never allocate on their steady-state path.
+        if (self.local_bus != null) {
+            if (self.endpointForWriterLocked(endpoint.guid)) |record| _ = record.ensureRx(self.gpa) catch {};
+        }
         reader.matched.append(self.gpa, .{
             .guid = endpoint.guid,
+            .in_process = endpoint.in_process,
+            .first_sn = if (endpoint.in_process and reader.qos.durability.kind == .volatile_) endpoint.local_next_sn else 1,
             .locator = locator,
             .reliable = endpoint.reliability == .reliable,
+            .ipc_capability = parseEndpointIpcCapability(endpoint, ipc_capability_mod.publisher_property_name),
             .durable = endpoint.durability != .volatile_,
             .last_liveliness_ns = types.monotonicNanos(),
             .protected = endpoint.has_security_info and endpoint.security_info.hasProtection(),
         }) catch return;
-        if (locator) |loc| {
-            if (!self.isLocalLocator(loc)) _ = reader.remote_matched.fetchAdd(1, .monotonic);
-        } else {
-            _ = reader.remote_matched.fetchAdd(1, .monotonic);
-        }
+        self.refreshReaderIpcRoutesLocked(reader);
         if (endpoint.reliability == .reliable) _ = reader.reliable_matched.fetchAdd(1, .monotonic);
         // A reliable TCP writer may be waiting for this side to dial (FastDDS
         // treats the lower listening port as the passive side). Open the
@@ -6552,10 +6654,19 @@ pub const Participant = struct {
     /// satisfies the local QoS. The participant mutex must be held.
     fn reconcileWriterMatchesLocked(self: *Participant, writer: *LocalWriter) void {
         if (!writer.isEnabled()) return;
+        defer self.refreshWriterIpcRoutesLocked(writer);
         var i: usize = 0;
         while (i < writer.matched.items.len) {
             const guid = writer.matched.items[i].guid;
             var keep = false;
+            if (writer.matched.items[i].in_process) {
+                for (self.readers.items) |reader| {
+                    if (!reader.guid.eql(guid)) continue;
+                    const local_endpoint = in_process_mod.readerEndpoint(reader);
+                    keep = reader.isEnabled() and qos.writersMatch(writer.qos, reader.qos) and
+                        self.endpointTypeMatchesLocked(writer.type_name, writer.type_hash, writer.type_scc_length, writer.type_scc_index, &local_endpoint, false, assignabilityOptions(reader.qos.type_consistency), reader.qos.type_consistency.effective().kind == .disallow_type_coercion);
+                }
+            }
             if (self.remote_endpoints.getPtr(guid)) |endpoint| {
                 if (endpoint.kind == .reader and
                     std.mem.eql(u8, endpoint.topic_name, writer.topic_name) and
@@ -6588,6 +6699,9 @@ pub const Participant = struct {
                 }
             }
             if (keep) {
+                if (self.remote_endpoints.getPtr(guid)) |endpoint| {
+                    writer.matched.items[i].ipc_capability = parseEndpointIpcCapability(endpoint, ipc_capability_mod.property_name);
+                }
                 i += 1;
             } else {
                 self.removeMatchedReaderLocked(writer, i);
@@ -6602,10 +6716,19 @@ pub const Participant = struct {
 
     fn reconcileReaderMatchesLocked(self: *Participant, reader: *LocalReader) void {
         if (!reader.isEnabled()) return;
+        defer self.refreshReaderIpcRoutesLocked(reader);
         var i: usize = 0;
         while (i < reader.matched.items.len) {
             const guid = reader.matched.items[i].guid;
             var keep = false;
+            if (reader.matched.items[i].in_process) {
+                for (self.writers.items) |writer| {
+                    if (!writer.guid.eql(guid)) continue;
+                    const local_endpoint = in_process_mod.writerEndpoint(writer);
+                    keep = writer.isEnabled() and qos.writersMatch(writer.qos, reader.qos) and
+                        self.endpointTypeMatchesLocked(reader.type_name, reader.type_hash, reader.type_scc_length, reader.type_scc_index, &local_endpoint, true, assignabilityOptions(reader.qos.type_consistency), reader.qos.type_consistency.effective().kind == .disallow_type_coercion);
+                }
+            }
             if (self.remote_endpoints.getPtr(guid)) |endpoint| {
                 if (endpoint.kind == .writer and
                     std.mem.eql(u8, endpoint.topic_name, reader.topic_name) and
@@ -6638,14 +6761,12 @@ pub const Participant = struct {
                 }
             }
             if (keep) {
+                if (self.remote_endpoints.getPtr(guid)) |endpoint| {
+                    reader.matched.items[i].ipc_capability = parseEndpointIpcCapability(endpoint, ipc_capability_mod.publisher_property_name);
+                }
                 i += 1;
             } else {
                 const removed = reader.matched.items[i];
-                if (removed.locator) |loc| {
-                    if (!self.isLocalLocator(loc)) _ = reader.remote_matched.fetchSub(1, .monotonic);
-                } else {
-                    _ = reader.remote_matched.fetchSub(1, .monotonic);
-                }
                 if (removed.reliable) _ = reader.reliable_matched.fetchSub(1, .monotonic);
                 _ = reader.matched.orderedRemove(i);
                 self.delivery_cache_dirty = true;
@@ -6756,13 +6877,34 @@ pub const Participant = struct {
                 endpoint_extra[i] = types.Locator.udpV4(ip, self.ports.unicast_user);
             }
         }
+        var effective_qos = endpoint_qos;
+        var properties: std.ArrayList(property.Property) = .empty;
+        defer properties.deinit(self.gpa);
+        for (endpoint_qos.properties.properties) |prop| {
+            if (std.mem.eql(u8, prop.name, ipc_capability_mod.property_name) or
+                std.mem.eql(u8, prop.name, ipc_capability_mod.publisher_property_name)) continue;
+            properties.append(self.gpa, prop) catch return error.OutOfMemory;
+        }
+        var capability_buffer: [96]u8 = undefined;
+        if (self.security == null) {
+            if (self.local_bus) |bus| {
+                if (bus.endpointCapability(topic_name, guid, kind == .reader)) |capability| {
+                    const value = capability.format(&capability_buffer) catch return error.InvalidConfig;
+                    properties.append(self.gpa, .{
+                        .name = if (kind == .reader) ipc_capability_mod.property_name else ipc_capability_mod.publisher_property_name,
+                        .value = value,
+                    }) catch return error.OutOfMemory;
+                }
+            }
+        }
+        effective_qos.properties.properties = properties.items;
         try sedp.writeEndpointData(self.gpa, &payload, .{
             .guid = guid,
             .participant_guid = types.Guid.init(self.guid_prefix, types.EntityId.participant),
             .kind = kind,
             .topic_name = topic_name,
             .type_name = type_name,
-            .qos = endpoint_qos,
+            .qos = effective_qos,
             .type_consistency = type_consistency,
             .disable_positive_acks = disable_positive_acks,
             .unicast_locator = if (!udp_endpoint)
@@ -9224,6 +9366,7 @@ pub const Participant = struct {
     /// The participant mutex must be held (or the participant must be
     /// single-threaded).
     fn useCoarseTimestampLocked(self: *Participant, writer: *LocalWriter) bool {
+        self.refreshWriterIpcRoutesLocked(writer);
         if (self.config.coarse_source_timestamps) |forced| return forced;
         return self.config.local_ipc_lean and
             writer.remote_matched == 0 and
@@ -9333,10 +9476,12 @@ pub const Participant = struct {
             break :blk bus.publish(writer, payload, sn, timestamp, effective_qos);
         } else false;
 
+        self.deliverInProcessFallback(writer, payload, sn, timestamp, effective_qos, local_published);
         for (matched) |reader| {
+            if (reader.in_process) continue;
             const locator = reader.locator orelse continue;
             const dest = self.addressForLocator(locator) orelse continue;
-            if (local_published and self.isLocalLocator(locator)) continue;
+            if (local_published and self.localReaderIpcReady(writer, reader)) continue;
             self.sendUserInlineData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, effective_qos, payload, key, timestamp, reader.protected) catch {};
             if (reader.reliable) {
                 self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now);
@@ -9455,11 +9600,15 @@ pub const Participant = struct {
         reader_id: types.EntityId,
         writer_id: types.EntityId,
         sn: types.SequenceNumber,
-        inline_qos: ?[]const u8,
+        inline_qos_in: ?[]const u8,
         payload: []const u8,
         key: bool,
         protect: bool,
     ) Error!void {
+        const inline_qos: ?[]const u8 = if (inline_qos_in) |value|
+            (if (value.len == 0) null else value)
+        else
+            null;
         // Dispose/unregister control samples carry no payload and no D/K
         // flag; FastDDS drops a D-flagged DATA with a zero-length payload.
         const control = !key and payload.len == 0;
@@ -10163,6 +10312,7 @@ pub const Participant = struct {
                     return err;
                 };
             }
+            self.refreshWriterIpcRoutesLocked(writer);
             const remote_matched = writer.remote_matched;
             var matched: []MatchedReader = &.{};
             if (remote_matched != 0) {
@@ -10172,6 +10322,7 @@ pub const Participant = struct {
 
             const bus = self.local_bus.?;
             const local_published = bus.publishLoan(bus_loan, writer, payload_len, sn, timestamp);
+            self.deliverInProcessFallback(writer, loan.payload[0..payload_len], sn, timestamp, loan.inline_qos, local_published);
             if (!local_published and remote_matched == 0) {
                 // The bus rejected the sample; reach the local readers over
                 // UDP instead. Matching may have changed while unlocked, so
@@ -10183,9 +10334,10 @@ pub const Participant = struct {
             if (remote_matched != 0 or !local_published) {
                 const payload = loan.payload[0..payload_len];
                 for (matched) |reader| {
+                    if (reader.in_process) continue;
                     const locator = reader.locator orelse continue;
                     const dest = self.addressForLocator(locator) orelse continue;
-                    if (local_published and self.isLocalLocator(locator)) continue;
+                    if (local_published and self.localReaderIpcReady(writer, reader)) continue;
                     self.sendUserData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, loan.inline_qos, payload, timestamp, reader.protected, write_now, true) catch {};
                     if (reader.reliable) {
                         self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now);
@@ -10274,10 +10426,12 @@ pub const Participant = struct {
             break :blk bus.publish(writer, payload, sn, timestamp, if (inline_qos) |qos_bytes| qos_bytes else &.{});
         } else false;
 
+        self.deliverInProcessFallback(writer, payload, sn, timestamp, inline_qos orelse &.{}, local_published);
         for (matched) |reader| {
+            if (reader.in_process) continue;
             const locator = reader.locator orelse continue;
             const dest = self.addressForLocator(locator) orelse continue;
-            if (local_published and self.isLocalLocator(locator)) continue;
+            if (local_published and self.localReaderIpcReady(writer, reader)) continue;
             self.sendUserData(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, sn, inline_qos, payload, timestamp, reader.protected, write_now, true) catch {};
             if (reader.reliable) {
                 self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now);
@@ -10394,10 +10548,12 @@ pub const Participant = struct {
             break :blk published == payloads.len;
         } else false;
 
+        for (payloads, 0..) |payload, index| self.deliverInProcessFallback(writer, payload, types.SequenceNumber.fromI64(first_sn + @as(i64, @intCast(index))), timestamp, inline_qos orelse &.{}, local_published);
         for (matched) |reader| {
+            if (reader.in_process) continue;
             const locator = reader.locator orelse continue;
             const dest = self.addressForLocator(locator) orelse continue;
-            if (local_published and self.isLocalLocator(locator)) continue;
+            if (local_published and self.localReaderIpcReady(writer, reader)) continue;
             self.sendUserBatchTo(writer, dest, reader.guid.prefix, reader.guid.entity, writer.guid.entity, first_sn, inline_qos, payloads, timestamp, reader.protected) catch {};
             if (reader.reliable) {
                 self.maybeSendUserHeartbeat(dest, reader.guid.prefix, writer, reader.guid.entity, reader.protected, write_now_ns);
@@ -11286,6 +11442,7 @@ pub const Participant = struct {
     }
 
     const DeliveryResult = struct {
+        queued_count: usize = 0,
         endpoint: ?*EndpointRecord = null,
         matches: []*LocalReader = &.{},
         writer_guid: types.Guid = .{},
@@ -11380,6 +11537,29 @@ pub const Participant = struct {
         content_filter_info: ?content_filter.FilterInfoView,
         owned_payload: ?[]u8,
     ) DeliveryResult {
+        return self.deliverUserPayloadOwnedLocked(writer_guid, sn, payload, src, prefix, status_info, key_hash, has_key, timestamp, rx_now, coherent_set_first, coherent_group_set, coherent_group_sn, related_identity, content_filter_info, owned_payload, null);
+    }
+
+    fn deliverUserPayloadOwnedLocked(
+        self: *Participant,
+        writer_guid: types.Guid,
+        sn: types.SequenceNumber,
+        payload: []const u8,
+        src: transport.Address,
+        prefix: types.GuidPrefix,
+        status_info: u32,
+        key_hash: ?[16]u8,
+        has_key: bool,
+        timestamp: types.Timestamp,
+        rx_now: i64,
+        coherent_set_first: ?i64,
+        coherent_group_set: ?i64,
+        coherent_group_sn: ?i64,
+        related_identity: ?types.SampleIdentity,
+        content_filter_info: ?content_filter.FilterInfoView,
+        owned_payload: ?[]u8,
+        shared_payload: ?*acceptance_mod.SharedPayload,
+    ) DeliveryResult {
         if ((self.ignored_endpoints.count() != 0 and self.ignored_endpoints.contains(writer_guid)) or
             (self.ignored_prefixes.count() != 0 and self.ignored_prefixes.contains(prefix)))
         {
@@ -11400,15 +11580,28 @@ pub const Participant = struct {
         // writers. Allocate it on the first sample instead of reserving
         // 8 KiB for every discovered endpoint.
         var is_duplicate = false;
-        if (endpoint.reliability == .reliable) {
+        if (endpoint.reliability == .reliable or self.local_bus != null) {
             const rx = endpoint.ensureRx(self.gpa) catch return .{};
             is_duplicate = !rx.note(sn_value);
         }
         const is_ecs = coherent_set_first != null and coherent_set_first.? == coherent.SEQUENCENUMBER_UNKNOWN;
         const is_member = coherent_set_first != null and !is_ecs;
         var remaining_owned = owned_payload;
+        var queued_count: usize = 0;
         if (!is_duplicate) {
             for (matches) |reader| {
+                if (endpoint.in_process) {
+                    var before_join = false;
+                    for (reader.matched.items) |matched| {
+                        if (matched.guid.eql(writer_guid) and sn_value < matched.first_sn) {
+                            before_join = true;
+                            break;
+                        }
+                    }
+                    if (before_join) continue;
+                }
+                const queued_before = reader.enqueued_total;
+                defer queued_count += @intCast(reader.enqueued_total -% queued_before);
                 if (is_ecs) {
                     // End-of-coherent-set marker: release the set, queue nothing.
                     if (reader.qos.presentation.coherent_access) {
@@ -11449,7 +11642,23 @@ pub const Participant = struct {
                     }
                     if (!group_handled) self.releaseCoherentLocked(reader, writer_guid, rx_now, false);
                 }
-                const consumed = self.acceptSampleLocked(reader, endpoint, writer_guid, sn, payload, status_info, key_hash, has_key, timestamp, rx_now, related_identity, content_filter_info, remaining_owned);
+                const consumed = if (shared_payload != null and !reader.qos.presentation.ordered_access)
+                    acceptance_mod.accept(self, reader, endpoint, .{
+                        .writer_guid = writer_guid,
+                        .sn = sn,
+                        .payload = payload,
+                        .status_info = status_info,
+                        .key_hash = key_hash,
+                        .has_key = has_key,
+                        .timestamp = timestamp,
+                        .rx_now = rx_now,
+                        .related_identity = related_identity,
+                        .content_filter_info = content_filter_info,
+                        .owned_payload = remaining_owned,
+                        .shared = shared_payload,
+                    }, AcceptanceOps)
+                else
+                    self.acceptSampleLocked(reader, endpoint, writer_guid, sn, payload, status_info, key_hash, has_key, timestamp, rx_now, related_identity, content_filter_info, remaining_owned);
                 if (consumed) remaining_owned = null;
             }
         }
@@ -11457,7 +11666,7 @@ pub const Participant = struct {
         var ack_count: i32 = 0;
         var ack_final = true;
         var should_ack = false;
-        if (reliable_count > 0) {
+        if (reliable_count > 0 and !endpoint.in_process) {
             // `advance()` leaves `base` on the first unreceived sequence
             // number, so an empty missing set is exactly `base > highest`.
             // Building the ACK bitmap for every received sample was a
@@ -11543,12 +11752,19 @@ pub const Participant = struct {
             .ack_count = ack_count,
             .ack_final = ack_final,
             .consumed_owned = owned_payload != null and remaining_owned == null,
+            .queued_count = queued_count,
         };
     }
 
     /// Run the deferred work of a delivery outside the participant mutex.
     fn finishDelivery(self: *Participant, result: DeliveryResult) void {
         self.notifyReaders(result.matches);
+        if (result.writer_guid.prefix.eql(self.guid_prefix)) {
+            for (result.matches) |reader| {
+                if (reader.qos.isReliable()) self.ackLocalDelivery(reader, result.writer_guid);
+            }
+            return;
+        }
         if (!result.should_ack) return;
         const fallback = result.src orelse return;
         const dest = self.userDestForWriter(result.writer_guid, fallback);
@@ -11567,6 +11783,90 @@ pub const Participant = struct {
                 result.ack_final,
             ) catch {};
         }
+    }
+
+    /// Fast borrowed/loaned takes require the same match and payload layout.
+    /// Caller holds the participant mutex, or owns a single-threaded participant.
+    pub fn simpleLocalReaderLocked(self: *Participant, reader: *LocalReader) bool {
+        if (reader.matched.items.len != 1) return false;
+        if (self.delivery_cache_dirty) self.rebuildDeliveryCacheLocked();
+        const matched = reader.matched.items[0];
+        const endpoint = self.endpointForWriterLocked(matched.guid) orelse return false;
+        return endpoint.delivery_readers.len == 1 and endpoint.delivery_readers[0] == reader and
+            endpoint.lifespan.isInfinite() and !endpoint.presentation.coherent_access and
+            std.mem.eql(u8, reader.type_name, endpoint.type_name) and
+            std.meta.eql(reader.type_hash, endpoint.type_hash);
+    }
+
+    pub fn noteDirectLocalLocked(self: *Participant, reader: *LocalReader, writer_guid: types.Guid, sn: types.SequenceNumber) bool {
+        if (reader.matched.items.len != 1 or !reader.matched.items[0].guid.eql(writer_guid)) return false;
+        if (sn.toI64() < reader.matched.items[0].first_sn) return false;
+        if (self.ignored_endpoints.contains(writer_guid) or self.ignored_prefixes.contains(writer_guid.prefix)) return false;
+        const endpoint = self.endpointForWriterLocked(writer_guid) orelse return false;
+        const rx = endpoint.ensureRx(self.gpa) catch return false;
+        if (!rx.note(sn.toI64())) return false;
+        const now = types.monotonicCoarseNanos();
+        reader.last_receive_ns = now;
+        reader.matched.items[0].last_liveliness_ns = now;
+        reader.enqueued_total +%= 1;
+        return true;
+    }
+
+    fn deliverInProcessFallback(self: *Participant, writer: *LocalWriter, payload: []const u8, sn: types.SequenceNumber, timestamp: types.Timestamp, inline_qos: []const u8, local_published: bool) void {
+        if (writer.loopback_endpoint == null) return;
+        if (local_published) {
+            if (self.local_bus) |bus| if (bus.hasInProcessReaders(writer)) return;
+        }
+        self.mutex.lock();
+        const parsed = parseInlineQos(if (inline_qos.len == 0) null else inline_qos, .little);
+        const result = self.deliverUserPayloadOwnedLocked(writer.guid, sn, payload, .{ .ip = .{ 127, 0, 0, 1 }, .port = 0 }, writer.guid.prefix, parsed.status_info, parsed.key_hash, false, timestamp, types.monotonicNanos(), parsed.coherent_set_first, parsed.coherent_group_set, parsed.coherent_group_sn, parsed.related_identity, parsed.content_filter_info, null, null);
+        self.mutex.unlock();
+        self.finishDelivery(result);
+    }
+
+    /// Caller holds the bus lock; batches take the participant mutex once.
+    pub fn deliverLocalSamples(self: *Participant, samples: []const @import("reader.zig").LocalSample) usize {
+        self.mutex.lock();
+        defer self.mutex.unlock();
+        var queued: usize = 0;
+        for (samples) |sample| {
+            queued += self.deliverLocalPayloadLocked(sample.payload, sample.writer_guid, sample.sn, sample.timestamp, sample.inline_qos, sample.has_key, sample.related_identity, null);
+        }
+        return queued;
+    }
+
+    /// Takes ownership of every incoming IPC reference, including rejected
+    /// samples and entries following an allocation failure.
+    pub fn deliverLocalReceived(self: *Participant, samples: []const LocalReader.LocalReceived) usize {
+        self.mutex.lock();
+        defer self.mutex.unlock();
+        var queued: usize = 0;
+        for (samples) |item| {
+            var sample = item.sample;
+            var shared = acceptance_mod.SharedPayload{ .sample = &sample, .offset = item.offset, .len = item.len };
+            if (item.offset > sample.payload.len or item.len > sample.payload.len - item.offset) {
+                sample.release();
+                continue;
+            }
+            const payload = sample.payload[item.offset..][0..item.len];
+            queued += self.deliverLocalPayloadLocked(payload, item.writer_guid, item.sn, item.timestamp, item.inline_qos, item.has_key, item.related_identity, &shared);
+            if (!shared.moved) sample.release();
+        }
+        return queued;
+    }
+
+    fn deliverLocalPayloadLocked(self: *Participant, payload: []const u8, writer_guid: types.Guid, sn: types.SequenceNumber, timestamp: types.Timestamp, inline_qos: []const u8, has_key: bool, related: ?types.SampleIdentity, shared: ?*acceptance_mod.SharedPayload) usize {
+        const parsed = parseInlineQos(if (inline_qos.len == 0) null else inline_qos, .little);
+        const result = self.deliverUserPayloadOwnedLocked(writer_guid, sn, payload, .{ .ip = .{ 127, 0, 0, 1 }, .port = 0 }, writer_guid.prefix, parsed.status_info, parsed.key_hash, has_key, timestamp, types.monotonicNanos(), parsed.coherent_set_first, parsed.coherent_group_set, parsed.coherent_group_sn, parsed.related_identity orelse related, parsed.content_filter_info, null, shared);
+        return result.queued_count;
+    }
+
+    /// The bus uses the actual DDS match set for cumulative local ACKs.
+    pub fn localDeliveryReadersLocked(self: *Participant, writer_guid: types.Guid) []*LocalReader {
+        if (self.ignored_endpoints.contains(writer_guid) or self.ignored_prefixes.contains(writer_guid.prefix)) return &.{};
+        if (self.delivery_cache_dirty) self.rebuildDeliveryCacheLocked();
+        const endpoint = self.endpointForWriterLocked(writer_guid) orelse return &.{};
+        return endpoint.delivery_readers;
     }
 
     /// Record a locally delivered sample in the writer's receive window.
@@ -11599,6 +11899,23 @@ pub const Participant = struct {
         var send = false;
         var protected = false;
         self.mutex.lock();
+        if (writer_guid.prefix.eql(self.guid_prefix)) {
+            const endpoint = self.endpointForWriterLocked(writer_guid);
+            if (endpoint) |record| {
+                if (record.rx) |rx| {
+                    for (self.writers.items) |writer| {
+                        if (!writer.guid.eql(writer_guid)) continue;
+                        for (writer.matched.items) |*matched| {
+                            if (matched.guid.eql(reader.guid)) matched.acked_through = @max(matched.acked_through, rx.base - 1);
+                        }
+                        self.releaseAcknowledgedHistoryLocked(writer);
+                        break;
+                    }
+                }
+            }
+            self.mutex.unlock();
+            return;
+        }
         if (self.endpointForWriterLocked(writer_guid)) |endpoint| {
             if (endpoint.kind == .writer and endpoint.reliability == .reliable) {
                 if (endpoint.rx) |rx| {
@@ -11986,9 +12303,12 @@ pub const Participant = struct {
         );
     }
 
-    /// Run the per-reader acceptance pipeline (lifespan, ownership, ordering,
-    /// filtering, resource limits) and queue a sample. The participant mutex
-    /// must be held.
+    const AcceptanceOps = struct {
+        pub const coerce = Participant.coercePayloadLocked;
+        pub const filter = passesContentFilter;
+        pub const notify = notifyReaderStatus;
+    };
+
     fn acceptPipelineLocked(
         self: *Participant,
         reader: *LocalReader,
@@ -12005,237 +12325,19 @@ pub const Participant = struct {
         content_filter_info: ?content_filter.FilterInfoView,
         owned_payload: ?[]u8,
     ) bool {
-        reader.maybePurgeExpiredLocked(rx_now);
-        // The queue entry is large and the queue can exceed L2 during a
-        // burst; start the write-allocate for the next slot early.
-        if (reader.queue.items.len < reader.queue.capacity) {
-            @prefetch(reader.queue.items.ptr + reader.queue.items.len, .{ .rw = .write, .locality = 3 });
-        }
-        const instance_state: InstanceState = if ((status_info & 0x1) != 0)
-            .disposed
-        else if ((status_info & 0x2) != 0)
-            .unregistered
-        else
-            .alive;
-        const is_control = (status_info & 0x3) != 0 or has_key;
-        // Primitive widening: rewrite a writer-typed payload into the reader
-        // layout before filters, key extraction and queueing see it.
-        var coerced: ?[]u8 = null;
-        defer if (coerced) |buf| self.gpa.free(buf);
-        var effective_payload = payload;
-        if (!is_control) {
-            if (self.coercePayloadLocked(reader, endpoint, payload) catch return false) |buf| {
-                coerced = buf;
-                effective_payload = buf;
-            }
-        }
-        // Content filters run before instance/key bookkeeping so a filtered
-        // sample is indistinguishable from one that never arrived. A writer
-        // that evaluated the filter for us provides the result through
-        // PID_CONTENT_FILTER_INFO; otherwise the local callback runs.
-        if (!is_control and !passesContentFilter(reader, effective_payload, content_filter_info)) return false;
-        // Keyed topics written without an inline KeyHash (plain write())
-        // still carry the key fields in the payload; derive the instance
-        // handle when the typed reader installed a key extractor.
-        var derived_key_buf: std.ArrayList(u8) = .empty;
-        defer derived_key_buf.deinit(self.gpa);
-        var effective_key = key_hash;
-        if (effective_key == null and !is_control and reader.with_key) {
-            if (reader.key_extractor) |extract| {
-                if (extract(reader.key_context, effective_payload, &derived_key_buf, self.gpa)) {
-                    effective_key = key_mod.hashBytes(derived_key_buf.items);
-                }
-            }
-        }
-        // Late packets whose source timestamp is older than the writer's
-        // lifespan are not delivered.
-        if (!is_control and !endpoint.lifespan.isInfinite()) {
-            const lifespan_ns = endpoint.lifespan.toNanos();
-            if (lifespan_ns > 0 and timestamp.seconds != 0 and
-                types.Timestamp.now().elapsedNanosSince(timestamp) > lifespan_ns)
-            {
-                return false;
-            }
-        }
-        var view_new = false;
-        var generation: u32 = 0;
-        var disposed_generations: u32 = 0;
-        var no_writers_generations: u32 = 0;
-        if (effective_key) |hash| {
-            const previous = reader.instances.get(hash);
-            view_new = previous == null or (instance_state == .alive and previous.? != .alive);
-            if (previous == null and reader.key_extractor != null and
-                !reader.instance_keys.contains(hash) and
-                reader.instance_keys.count() < LocalReader.MAX_CACHED_INSTANCE_KEYS)
-            {
-                if (derived_key_buf.items.len > 0) {
-                    if (self.gpa.dupe(u8, derived_key_buf.items)) |owned| {
-                        reader.instance_keys.put(self.gpa, hash, owned) catch self.gpa.free(owned);
-                    } else |_| {}
-                } else {
-                    var key_buf: std.ArrayList(u8) = .empty;
-                    defer key_buf.deinit(self.gpa);
-                    const extract = reader.key_extractor.?;
-                    if (extract(reader.key_context, effective_payload, &key_buf, self.gpa)) {
-                        if (self.gpa.dupe(u8, key_buf.items)) |owned| {
-                            reader.instance_keys.put(self.gpa, hash, owned) catch self.gpa.free(owned);
-                        } else |_| {}
-                    }
-                }
-            }
-            if (previous == null) {
-                reader.instance_generation.put(self.gpa, hash, 0) catch {};
-            } else if (view_new) {
-                const next = (reader.instance_generation.get(hash) orelse 0) + 1;
-                reader.instance_generation.put(self.gpa, hash, next) catch {};
-                generation = next;
-            } else {
-                generation = reader.instance_generation.get(hash) orelse 0;
-            }
-            if (previous == null or previous.? != instance_state) {
-                reader.instance_state_since.put(self.gpa, hash, rx_now) catch {};
-                if (instance_state == .disposed) {
-                    const count = (reader.instance_disposed_generations.get(hash) orelse 0) + 1;
-                    reader.instance_disposed_generations.put(self.gpa, hash, count) catch {};
-                } else if (instance_state == .unregistered) {
-                    const count = (reader.instance_no_writers_generations.get(hash) orelse 0) + 1;
-                    reader.instance_no_writers_generations.put(self.gpa, hash, count) catch {};
-                }
-            }
-            disposed_generations = reader.instance_disposed_generations.get(hash) orelse 0;
-            no_writers_generations = reader.instance_no_writers_generations.get(hash) orelse 0;
-            reader.instances.put(self.gpa, hash, instance_state) catch {};
-            if (!is_control and reader.qos.ownership == .exclusive) {
-                const strength = endpoint.ownership_strength;
-                if (reader.instance_owner.get(hash)) |owner| {
-                    if (strength < owner.strength or
-                        (strength == owner.strength and writer_guid.order(owner.writer) == .lt))
-                    {
-                        return false;
-                    }
-                }
-                reader.instance_owner.put(self.gpa, hash, .{
-                    .writer = writer_guid,
-                    .strength = strength,
-                }) catch {};
-            }
-        }
-        if (!is_control and reader.qos.destination_order == .source and timestamp.seconds != 0) {
-            if (effective_key) |hash| {
-                if (reader.instance_last_source.get(hash)) |last_source| {
-                    if (types.Timestamp.order(timestamp, last_source) == .lt) return false;
-                }
-                reader.instance_last_source.put(self.gpa, hash, timestamp) catch {};
-            } else {
-                if (types.Timestamp.order(timestamp, reader.last_source_timestamp) == .lt) return false;
-                reader.last_source_timestamp = timestamp;
-            }
-        }
-        const filter_ns = reader.qos.time_based_filter.toNanos();
-        if (!is_control and filter_ns > 0) {
-            if (effective_key) |hash| {
-                const last_delivery = reader.instance_last_delivery_ns.get(hash) orelse 0;
-                if (rx_now - last_delivery < filter_ns) return false;
-                reader.instance_last_delivery_ns.put(self.gpa, hash, rx_now) catch {};
-            } else {
-                if (rx_now - reader.last_delivery_ns < filter_ns) return false;
-                reader.last_delivery_ns = rx_now;
-            }
-        }
-        if (!is_control) {
-            if (effective_key) |hash| reader.instance_last_receive_ns.put(self.gpa, hash, rx_now) catch {};
-            for (reader.matched.items) |*matched| {
-                if (matched.guid.eql(writer_guid)) matched.last_liveliness_ns = rx_now;
-            }
-            reader.last_receive_ns = rx_now;
-        }
-        const reject_reason = reader.rejectionReasonLocked(effective_key);
-        if (reject_reason != .not_rejected) {
-            reader.sample_rejected += 1;
-            reader.sample_rejected_last_reason = reject_reason;
-            reader.sample_rejected_last_handle = effective_key orelse [_]u8{0} ** 16;
-            notifyReaderStatus(reader, .sample_rejected);
-            return false;
-        }
-        var offset: usize = 0;
-        var sample_len = effective_payload.len;
-        var owned: ?[]u8 = null;
-        if (coerced) |buf| {
-            owned = buf;
-            sample_len = buf.len;
-        } else if (owned_payload) |buf| {
-            owned = buf;
-            sample_len = buf.len;
-        } else {
-            offset = reader.arena.items.len;
-            reader.arena.appendSlice(self.gpa, effective_payload) catch return false;
-        }
-        if (effective_key == null) {
-            view_new = !reader.unkeyed_seen;
-            reader.unkeyed_seen = true;
-        }
-        reader.queue.append(self.gpa, .{
-            .offset = offset,
-            .len = sample_len,
-            .sn = sn,
+        return acceptance_mod.accept(self, reader, endpoint, .{
             .writer_guid = writer_guid,
-            .valid = !is_control,
-            .instance_state = instance_state,
-            .key_hash = effective_key,
+            .sn = sn,
+            .payload = payload,
+            .status_info = status_info,
+            .key_hash = key_hash,
+            .has_key = has_key,
             .timestamp = timestamp,
-            .view_new = view_new,
-            .generation = generation,
-            .disposed_generations = disposed_generations,
-            .no_writers_generations = no_writers_generations,
+            .rx_now = rx_now,
             .related_identity = related_identity,
-            .owned = owned,
-        }) catch {
-            if (owned == null) reader.arena.items.len = offset;
-            return false;
-        };
-        if (coerced != null) coerced = null;
-        reader.noteQueued(effective_key);
-        reader.publishQueueStateLocked();
-        // Notify and wake only after the sample is actually queued. A waiter
-        // that is busy-spinning on the queue hint notices the sample without
-        // the eventfd write; only blocked waiters need the wakeup.
-        if (reader.data_fd >= 0 and reader.waiters > 0 and
-            reader.waiters > reader.spinning_waiters.load(.acquire)) reader.wake_pending = true;
-        var has_data_listener = false;
-        if (reader.listener) |listener| has_data_listener = listener.on_data_available != null;
-        if (!has_data_listener) {
-            if (reader.subscriber_ref) |subscriber| {
-                if (subscriber.listener) |listener| {
-                    has_data_listener = listener.on_data_on_readers != null or
-                        listener.on_data_available != null;
-                }
-            }
-        }
-        if (!has_data_listener) {
-            if (self.config.listener) |listener| {
-                has_data_listener = listener.on_data_on_readers != null or
-                    listener.on_data_available != null;
-            }
-        }
-        if (has_data_listener) reader.notify_pending = true;
-        const max_samples: usize = @intCast(@max(reader.qos.resource_limits.max_samples, 1));
-        if (reader.queue.items.len - reader.queue_head > max_samples) {
-            const rejected = reader.queue.items.len - reader.queue_head - max_samples;
-            var drop_i: usize = 0;
-            while (drop_i < rejected) : (drop_i += 1) {
-                reader.noteRemoved(reader.queue.items[reader.queue_head + drop_i].key_hash);
-            }
-            reader.discardQueuePrefixLocked(rejected);
-            reader.sample_rejected += @intCast(rejected);
-            reader.sample_rejected_last_reason = .rejected_by_samples_limit;
-            notifyReaderStatus(reader, .sample_rejected);
-        }
-        if (reader.queue_head == reader.queue.items.len) {
-            reader.clearQueueLocked();
-        } else {
-            reader.maybeCompactLocked();
-        }
-        return owned != null;
+            .content_filter_info = content_filter_info,
+            .owned_payload = owned_payload,
+        }, AcceptanceOps);
     }
 
     /// Buffer a coherent-set member for a coherent-access reader. The
@@ -14048,6 +14150,43 @@ pub const Participant = struct {
 
     /// Deduplicated extra IPv4 interfaces from the configuration, excluding
     /// 0.0.0.0 and the primary `local_ip`. The result points into `out`.
+    fn parseEndpointIpcCapability(endpoint: *const EndpointRecord, name: []const u8) ?ipc_capability_mod.Capability {
+        const value = endpoint.properties.find(name) orelse return null;
+        return ipc_capability_mod.Capability.parse(value);
+    }
+
+    fn localReaderIpcReady(self: *Participant, writer: *LocalWriter, reader: MatchedReader) bool {
+        if (reader.in_process) return true;
+        if (reader.protected) return false;
+        const locator = reader.locator orelse return false;
+        if (!self.isLocalLocator(locator)) return false;
+        const capability = reader.ipc_capability orelse return false;
+        const bus = self.local_bus orelse return false;
+        return bus.readerReady(writer, capability);
+    }
+
+    fn refreshWriterIpcRoutesLocked(self: *Participant, writer: *LocalWriter) void {
+        var rtps_count: u32 = 0;
+        for (writer.matched.items) |reader| {
+            if (!self.localReaderIpcReady(writer, reader)) rtps_count += 1;
+        }
+        writer.remote_matched = rtps_count;
+    }
+
+    fn refreshReaderIpcRoutesLocked(self: *Participant, reader: *LocalReader) void {
+        var rtps_count: u32 = 0;
+        for (reader.matched.items) |writer| {
+            if (writer.in_process) continue;
+            const bus = self.local_bus;
+            const ready = if (bus != null and writer.ipc_capability != null and !writer.protected)
+                bus.?.writerReady(reader, writer.ipc_capability.?)
+            else
+                false;
+            if (!ready) rtps_count += 1;
+        }
+        reader.remote_matched.store(rtps_count, .release);
+    }
+
     /// True when a matched reader's locator is on this host. Such readers
     /// receive user data through the local IPC fast path instead of UDP/TCP.
     fn isLocalLocator(self: *Participant, locator: types.Locator) bool {

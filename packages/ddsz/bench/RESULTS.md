@@ -1979,3 +1979,44 @@ in each mode), including
 mixed scalar/batch allocation, stale cancellation/publication, take/release
 and block reuse. Performance will be measured with the cumulative DDS/SHM
 qualification; no end-to-end gain is claimed from this ownership change.
+
+
+### Negotiated IPC routes and shared DDS acceptance (2026-12-08)
+
+Writers only skip a reader's RTPS send when its actual IPC subscription
+matches the segment/slot generation. Mixed IPC switches and different
+registries preserve delivery for copy and loan APIs. Empty inline QoS is
+encoded as absent QoS, fixing the heap-loan fallback DATA frame. Fan-out
+entries with no subscribers skip their unused IPC copy.
+
+RTPS and IPC now share `reader/acceptance.zig` for matching, filters,
+key/status information, lifespan, ordering and resource limits. Ingress
+deduplication precedes the DDS reader fan-out; direct borrowed/loaned takes
+require one eligible reader. Shared references remain zero-copy for ordinary
+queue delivery. In-process endpoint views use the same acceptance rules and
+direct ACKs; local volatile joins keep their start sequence. A generation
+change bumps an explicit notice on reader wake topics, removing the 100 ms /
+65,536-empty-poll delay from healthy migration. Retired-generation reclamation,
+immutable outstanding loans and the total memory budget are separate pending
+work, tracked in `docs/optimization/dds-shm.md` at the repository root.
+
+Verification on Zig 0.16.0 / aarch64 Linux:
+
+- DDS ReleaseFast unit suite: 553 passed, 1 skipped.
+- DDS ReleaseFast integration suite: 253 passed.
+- Debug local IPC regressions: 21 passed.
+- Root middleware/Cap'n Proto selection: 7 passed.
+- ROS 2 package suite: 55 passed.
+- Real FastDDS/CycloneDDS/ddsz matrix with `DDSZ_BENCH_LOCAL_IPC=1`: all nine
+  engine pairs passed checked reliable throughput and ping-pong (18 cases),
+  with wrong=0, lost=0 and duplicates=0. The source hashes in the manifest
+  were checked against the current DDS tree.
+
+Command: `DDSZ_BENCH_LOCAL_IPC=1 python3 bench/protocol/benchmark.py
+--skip-build --validate-only --domain 205 --cpus 12,13 --output
+../../docs/optimization/evidence/dds-ipc-interop.json` from `packages/ddsz`,
+after `zig build protocol-bench -Doptimize=ReleaseFast -j1`. The reference
+adapters are the existing `/tmp/ddsz-protocol-bench/{fastdds,cyclone}-protocol`
+binaries; fingerprints, settings and all raw logs are retained in the
+repository-root evidence directory. These are correctness checks on a loaded
+host, not a new performance ranking.

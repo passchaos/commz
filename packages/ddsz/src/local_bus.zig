@@ -12,6 +12,7 @@ const qos_mod = @import("dds/qos.zig");
 const reader_mod = @import("dds/reader.zig");
 const writer_mod = @import("dds/writer.zig");
 const parameter = @import("rtps/parameter.zig");
+const capability_mod = @import("local_ipc/capability.zig");
 
 const LocalReader = reader_mod.LocalReader;
 const LocalWriter = writer_mod.LocalWriter;
@@ -126,6 +127,7 @@ pub const Bus = struct {
     /// Per-participant wake topic shared with same-host writers.
     wake_topic: ?*ipc.shm.topic.Topic = null,
     wake_name: ?[]u8 = null,
+    generation_notice: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
     /// Samples published into local IPC topics.
     published: u64 = 0,
     /// Samples published from a caller-provided write loan (zero-copy send).
@@ -269,6 +271,7 @@ pub const Bus = struct {
         };
         reader.bus_slot_entry = entry;
         reader.bus_slot_index = @intCast(entry.reader_slots.items.len - 1);
+        reader.requestIpcAnnouncement();
         // Tell same-host writers which shared futex wakes this participant.
         if (first) self.writeReaderRegistration(entry);
     }
@@ -290,6 +293,51 @@ pub const Bus = struct {
             }
             return;
         }
+    }
+
+    /// Called from endpoint discovery before it takes the participant mutex.
+    pub fn endpointCapability(self: *Bus, topic_name: []const u8, guid: types.Guid, is_reader: bool) ?capability_mod.Capability {
+        self.lock();
+        defer self.mutex.unlock();
+        const entry = self.entries.get(topic_name) orelse return null;
+        if (entry.degraded) return null;
+        if (is_reader) {
+            for (entry.reader_slots.items) |slot| {
+                if (!slot.reader.guid.eql(guid)) continue;
+                return .{
+                    .segment_id = slot.subscriber.topic.segmentId(),
+                    .segment_generation = slot.subscriber.topic.header.generation,
+                    .slot_index = if (slot.subscriber.fanout) slot.subscriber.slot_index else capability_mod.legacy_slot,
+                    .slot_generation = if (slot.subscriber.fanout) slot.subscriber.slot_generation else 0,
+                };
+            }
+            return null;
+        }
+        if (entry.writer_count == 0) return null;
+        return .{
+            .segment_id = entry.topic.segmentId(),
+            .segment_generation = entry.topic.header.generation,
+            .slot_index = capability_mod.legacy_slot,
+            .slot_generation = 0,
+        };
+    }
+
+    pub fn readerReady(_: *Bus, writer: *LocalWriter, capability: capability_mod.Capability) bool {
+        const opaque_entry = writer.bus_entry orelse return false;
+        const entry: *Entry = @ptrCast(@alignCast(opaque_entry));
+        return !entry.degraded and capability.matches(entry.topic);
+    }
+
+    pub fn writerReady(_: *Bus, reader: *LocalReader, capability: capability_mod.Capability) bool {
+        const opaque_entry = reader.bus_slot_entry orelse return false;
+        const entry: *Entry = @ptrCast(@alignCast(opaque_entry));
+        return !entry.degraded and capability.matchesSegment(entry.topic);
+    }
+
+    pub fn hasInProcessReaders(_: *Bus, writer: *LocalWriter) bool {
+        const opaque_entry = writer.bus_entry orelse return false;
+        const entry: *Entry = @ptrCast(@alignCast(opaque_entry));
+        return !entry.degraded and entry.reader_slots.items.len != 0;
     }
 
     fn makeDir(path: [*:0]const u8) void {
@@ -372,6 +420,7 @@ pub const Bus = struct {
         const now = types.monotonicNanos();
         self.lock();
         defer self.mutex.unlock();
+        _ = self.acceptGenerationNoticeLocked();
         var iterator = self.entries.valueIterator();
         while (iterator.next()) |entry_ptr| {
             const entry = entry_ptr.*;
@@ -388,6 +437,30 @@ pub const Bus = struct {
         // with release ordering, and targets are never removed until deinit.
         const count = entry.wake_count.load(.acquire);
         for (entry.wake_targets[0..count]) |target| target.topic.notifyWaiters();
+    }
+
+    fn generationNoticePending(self: *Bus) bool {
+        if (!self.grow) return false;
+        const topic = self.wake_topic orelse return false;
+        return topic.header.membership_epoch.load(.acquire) != self.generation_notice.load(.acquire);
+    }
+
+    fn acceptGenerationNoticeLocked(self: *Bus) bool {
+        if (!self.generationNoticePending()) return false;
+        const topic = self.wake_topic.?;
+        self.generation_notice.store(topic.header.membership_epoch.load(.acquire), .release);
+        var iterator = self.entries.valueIterator();
+        while (iterator.next()) |entry| entry.*.last_gen_check_ns = 0;
+        return true;
+    }
+
+    fn notifyGenerationReaders(_: *Bus, entry: *Entry) void {
+        // Wake topics carry no data or subscribers. Their membership word
+        // is a generation-change notice, followed by the existing futex.
+        for (entry.wake_targets[0..entry.wake_count.load(.acquire)]) |target| {
+            _ = target.topic.header.membership_epoch.fetchAdd(1, .acq_rel);
+            target.topic.notifyWaiters();
+        }
     }
 
     pub fn wakeSequence(self: *Bus) u32 {
@@ -643,10 +716,12 @@ pub const Bus = struct {
     /// from it remain valid. Growth is limited to single-writer topics: lean
     /// topics enforce that, and a multi-writer fan-out topic would leave the
     /// other writers publishing into the old generation.
-    fn growTopicLocked(self: *Bus, entry: *Entry, needed: usize) !void {
+    fn growTopicLocked(self: *Bus, entry: *Entry, needed: usize, writer: *LocalWriter) !void {
         if (!self.grow) return error.GrowDisabled;
         if (entry.degraded) return error.Degraded;
         if (!self.lean and entry.writer_count > 1) return error.MultipleWriters;
+        // Capture reader wake targets before the old generation is unlinked.
+        self.refreshWakeTargetsLocked(entry);
         var block_size: u64 = 4096;
         while (block_size < @as(u64, @intCast(needed)) + ipc.abi.block_header_bytes) {
             block_size <<= 1;
@@ -700,6 +775,7 @@ pub const Bus = struct {
         for (entry.reader_slots.items, 0..) |*slot, i| {
             slot.subscriber.deinit();
             slot.subscriber = new_subs.items[i];
+            slot.reader.requestIpcAnnouncement();
         }
         new_subs.clearRetainingCapacity();
         entry.retired_topics.appendAssumeCapacity(entry.topic);
@@ -711,9 +787,11 @@ pub const Bus = struct {
         self.allocator.free(entry.ipc_name);
         entry.ipc_name = new_name;
         entry.generation = generation;
+        writer.requestIpcAnnouncement();
         entry.last_gen_check_ns = 0;
         if (entry.reader_slots.items.len != 0) self.writeReaderRegistration(entry);
         self.writeCurrentGeneration(entry);
+        self.notifyGenerationReaders(entry);
     }
 
     fn entryForReader(self: *Bus, reader: *LocalReader) ?*Entry {
@@ -759,6 +837,7 @@ pub const Bus = struct {
         for (entry.reader_slots.items, 0..) |*slot, i| {
             slot.subscriber.deinit();
             slot.subscriber = new_subs.items[i];
+            slot.reader.requestIpcAnnouncement();
         }
         new_subs.clearRetainingCapacity();
         entry.retired_topics.appendAssumeCapacity(entry.topic);
@@ -777,18 +856,28 @@ pub const Bus = struct {
         if (!self.grow) return;
         self.lock();
         defer self.mutex.unlock();
+        _ = self.acceptGenerationNoticeLocked();
         self.maybeMigrateLocked(entry);
     }
 
     fn entryFor(self: *Bus, writer: *LocalWriter) ?*Entry {
         if (writer.bus_entry) |cached| {
             const entry: *Entry = @ptrCast(@alignCast(cached));
-            if (!entry.degraded and std.mem.eql(u8, entry.type_name, writer.type_name)) return entry;
+            if (!entry.degraded and std.mem.eql(u8, entry.type_name, writer.type_name)) {
+                // A fan-out publication without a subscriber can only drop
+                // its IPC copy. Keep SDK-only routes on RTPS without a loan.
+                if (entry.topic.fanout and entry.topic.header.subscriber_count.load(.acquire) == 0) return null;
+                return entry;
+            }
         }
         self.lock();
         const entry = self.entries.get(writer.topic_name);
         if (entry) |value| {
             if (value.degraded or !std.mem.eql(u8, value.type_name, writer.type_name)) {
+                self.mutex.unlock();
+                return null;
+            }
+            if (value.topic.fanout and value.topic.header.subscriber_count.load(.acquire) == 0) {
                 self.mutex.unlock();
                 return null;
             }
@@ -816,7 +905,7 @@ pub const Bus = struct {
                 if (attempt != 0 or !self.grow) return false;
                 self.lock();
                 defer self.mutex.unlock();
-                self.growTopicLocked(target, total) catch return false;
+                self.growTopicLocked(target, total, writer) catch return false;
                 continue;
             }
             writeHeader(loan.payload[0..header_len], writer.guid, sn, timestamp, inline_qos.len, payload.len);
@@ -901,7 +990,7 @@ pub const Bus = struct {
                 if (attempt != 0 or !self.grow) return null;
                 self.lock();
                 defer self.mutex.unlock();
-                self.growTopicLocked(target, prefix + want) catch return null;
+                self.growTopicLocked(target, prefix + want, writer) catch return null;
                 continue;
             }
             const inline_copy = sample.payload[header_len .. header_len + inline_qos.len];
@@ -998,7 +1087,7 @@ pub const Bus = struct {
                 if (attempt != 0 or !self.grow) return false;
                 self.lock();
                 defer self.mutex.unlock();
-                self.growTopicLocked(target, total) catch return false;
+                self.growTopicLocked(target, total, writer) catch return false;
                 continue;
             }
             writeBatchHeader(loan.payload[0..batch_header_len], writer.guid, first_sn, timestamp, payloads.len, inline_qos.len);
@@ -1033,13 +1122,17 @@ pub const Bus = struct {
         var delivered = false;
 
         self.lock();
+        const changed = self.acceptGenerationNoticeLocked();
         var iterator = self.entries.valueIterator();
         while (iterator.next()) |entry_ptr| {
             const entry = entry_ptr.*;
+            if (changed) self.maybeMigrateLocked(entry);
+            var entry_delivered = false;
             for (entry.reader_slots.items) |*slot| {
-                if (self.drainSlotLocked(slot, &acks, &ack_count)) delivered = true;
+                if (self.drainSlotLocked(slot, &acks, &ack_count)) entry_delivered = true;
             }
-            if (!delivered) self.maybeMigrateLocked(entry);
+            delivered = delivered or entry_delivered;
+            if (!entry_delivered) self.maybeMigrateLocked(entry);
         }
         self.mutex.unlock();
 
@@ -1058,6 +1151,9 @@ pub const Bus = struct {
     /// sample, so skipping avoids priority inversion on a loaded host.
     pub fn pollReader(self: *Bus, reader: *LocalReader) ReaderPoll {
         if (!self.mutex.tryLock()) return .empty;
+        if (self.acceptGenerationNoticeLocked()) {
+            if (self.entryForReader(reader)) |entry| self.maybeMigrateLocked(entry);
+        }
         var acks: [32]AckTarget = undefined;
         var ack_count: usize = 0;
         var delivered = false;
@@ -1111,6 +1207,9 @@ pub const Bus = struct {
     /// Returns null when the bus is busy or the reader has no subscription.
     pub fn beginDirect(self: *Bus, reader: *LocalReader) ?DirectSlot {
         if (!self.mutex.tryLock()) return null;
+        if (self.acceptGenerationNoticeLocked()) {
+            if (self.entryForReader(reader)) |entry| self.maybeMigrateLocked(entry);
+        }
         if (self.findReaderSlot(reader)) |slot| return .{ .slot = slot };
         self.mutex.unlock();
         return null;
@@ -1148,7 +1247,7 @@ pub const Bus = struct {
         const sample = (slot.subscriber.take() catch null) orelse {
             if (self.grow) {
                 const polls = entry.gen_check_ticks.fetchAdd(1, .monotonic) +% 1;
-                if ((polls & gen_check_poll_mask) == 0) self.maybeMigrateSlow(entry);
+                if (self.generationNoticePending() or (polls & gen_check_poll_mask) == 0) self.maybeMigrateSlow(entry);
             }
             return .empty;
         };
@@ -1183,9 +1282,9 @@ pub const Bus = struct {
                     const batch = readBatchHeader(sample.payload) orelse continue;
                     const result = self.deliverBatchLocked(slot.reader, sample.payload, batch, &sample);
                     if (result.original_moved) transferred = true;
+                    recordWriterAcks(acks, ack_count, slot.reader, batch.writer_guid);
                     if (result.delivered) {
                         delivered = true;
-                        recordAck(acks, ack_count, slot.reader, batch.writer_guid);
                     }
                     continue;
                 }
@@ -1194,28 +1293,36 @@ pub const Bus = struct {
             const header = parsed.header;
             var queued: usize = 0;
             if (parsed.payload_len >= self.zero_copy_threshold) {
-                queued = slot.reader.enqueueLocalReceived(
-                    sample,
-                    parsed.payload_offset,
-                    parsed.payload_len,
-                    header.sn,
-                    header.writer_guid,
-                    header.timestamp,
-                    parsed.related_identity,
-                );
+                const incoming = [_]LocalReader.LocalReceived{.{
+                    .sample = sample,
+                    .offset = parsed.payload_offset,
+                    .len = parsed.payload_len,
+                    .sn = header.sn,
+                    .writer_guid = header.writer_guid,
+                    .timestamp = header.timestamp,
+                    .related_identity = parsed.related_identity,
+                    .inline_qos = parsed.inline_qos,
+                }};
+                queued = slot.reader.enqueueLocalReceivedBatch(&incoming);
                 transferred = true;
             } else {
                 const payload = sample.payload[parsed.payload_offset..][0..parsed.payload_len];
-                slot.reader.enqueueLocal(payload, header.sn, header.writer_guid, header.timestamp, parsed.related_identity) catch continue;
-                queued = 1;
+                const incoming = [_]reader_mod.LocalSample{.{
+                    .payload = payload,
+                    .sn = header.sn,
+                    .writer_guid = header.writer_guid,
+                    .timestamp = header.timestamp,
+                    .related_identity = parsed.related_identity,
+                    .inline_qos = parsed.inline_qos,
+                }};
+                queued = slot.reader.enqueueLocalBatch(&incoming);
             }
+            // A rejected or held sample still advances the writer receive
+            // window and needs cumulative ACKs from every reliable reader.
+            recordWriterAcks(acks, ack_count, slot.reader, header.writer_guid);
             if (queued == 0) continue;
-            self.received += 1;
+            self.received += queued;
             delivered = true;
-            // Reliable writers still need an ACKNACK so their history
-            // can be released and `waitForHistorySpace` can unblock.
-            // One cumulative ACK per writer per poll is enough.
-            recordAck(acks, ack_count, slot.reader, header.writer_guid);
         }
         return delivered;
     }
@@ -1289,6 +1396,7 @@ pub const Bus = struct {
                     .writer_guid = header.writer_guid,
                     .timestamp = header.timestamp,
                     .related_identity = related,
+                    .inline_qos = inline_qos,
                 };
                 received_pending += 1;
                 if (received_pending == received_chunk.len) {
@@ -1304,6 +1412,7 @@ pub const Bus = struct {
                     .writer_guid = header.writer_guid,
                     .timestamp = header.timestamp,
                     .related_identity = related,
+                    .inline_qos = inline_qos,
                 };
                 copied_pending += 1;
                 if (copied_pending == copied_chunk.len) {
@@ -1329,6 +1438,14 @@ pub const Bus = struct {
 };
 
 const AckTarget = struct { reader: *LocalReader, writer_guid: types.Guid };
+
+fn recordWriterAcks(acks: []AckTarget, ack_count: *usize, reader: *LocalReader, writer_guid: types.Guid) void {
+    if (!reader.qos.isReliable() and reader.reliable_matched.load(.monotonic) == 0) return;
+    const participant = reader.participant;
+    participant.mutex.lock();
+    defer participant.mutex.unlock();
+    for (participant.localDeliveryReadersLocked(writer_guid)) |matched| recordAck(acks, ack_count, matched, writer_guid);
+}
 
 fn recordAck(acks: []AckTarget, ack_count: *usize, reader: *LocalReader, writer_guid: types.Guid) void {
     if (!reader.qos.isReliable()) return;
@@ -1460,6 +1577,7 @@ pub const ParsedEnvelope = struct {
     payload_len: usize,
     header: Header,
     related_identity: ?types.SampleIdentity,
+    inline_qos: []const u8 = &.{},
 };
 
 /// Parse a single-sample envelope. Returns null for batch envelopes and
@@ -1499,6 +1617,7 @@ fn parseEnvelopeImpl(sample: *const ipc.shm.topic.Received) ?ParsedEnvelope {
         .payload_len = payload_len,
         .header = header,
         .related_identity = parseRelatedIdentity(inline_qos),
+        .inline_qos = inline_qos,
     };
 }
 

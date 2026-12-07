@@ -5,13 +5,13 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 
 | Work | Acceptance | State |
 | --- | --- | --- |
-| Endpoint IPC capability | Mixed IPC switches, registries and external DDS peers deliver correctly; only a confirmed subscription skips RTPS | Pending |
-| Shared DDS acceptance | Filters, matching, keys/status, coherent/ordered delivery, lifespan and resource limits apply to SHM | Pending |
-| Reliable fan-out | Every matching reader receives each sample once, including SHM/RTPS fallback overlap | Pending |
-| Direct loan ownership | Only one outstanding direct loan; cancellation cannot invalidate another loan | Implemented; ReleaseFast and Debug package tests passed |
+| Endpoint IPC capability | Mixed IPC switches, registries and external DDS peers deliver correctly; only a confirmed subscription skips RTPS | Verified: mixed switches/registries and 18 real SDK pair cases; Git sync pending |
+| Shared DDS acceptance | Filters, matching, keys/status, coherent/ordered delivery, lifespan and resource limits apply to SHM | Verified: common acceptance, unit/integration/ROS2 gates; Git sync pending |
+| Reliable fan-out | Every matching reader receives each sample once, including SHM/RTPS fallback overlap | Verified: reliable and best-effort fan-out; Git sync pending |
+| Direct loan ownership | Only one outstanding direct loan; cancellation cannot invalidate another loan | Complete: `800ef33`, ReleaseFast/Debug verified, pulled and pushed |
 | Dead borrower cleanup | Forked borrower death returns taken blocks without releasing live readers' references | Pending |
 | History arena | Mixed sizes reuse free chunks; idle capacity and descriptors remain bounded | Complete: `6730c79`, verified/pulled/pushed |
-| Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Pending |
+| Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Explicit wake notice implemented; retirement, immutable loans and budget still pending |
 | SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Pending |
 | Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Pending |
 | Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Pending |
@@ -42,3 +42,58 @@ the block handoff rather than the ring. The shared-memory layout is unchanged.
 ReleaseFast and Debug package verification: 102 passed, 1 skipped in each mode. The new regression
 mixes scalar and batch APIs, exercises stale cancellation/publication and
 verifies the pool is reusable after release.
+
+## DDS subscription and acceptance work
+
+Endpoint properties now carry the actual segment and subscriber generation.
+All four writer shapes use that identity to decide whether to skip RTPS;
+receiver-side application polling also accounts for peers without an IPC
+route. User-supplied properties cannot impersonate the reserved runtime
+capability fields. Generation changes bump a notice on existing reader wake
+topics, so both background and application-thread polling migrate promptly.
+
+`reader/acceptance.zig` owns filtering, keys/status, lifespan, ordering and
+resource checks for both RTPS and IPC. IPC references can back queue entries
+without copying. Deduplication precedes the DDS match fan-out; the direct
+loan/borrow path is restricted to one eligible reader and preserves that same
+deduplication. In-process endpoint views also enter the common match cache,
+with direct local ACKs and no self-directed user-data packet. Volatile local
+readers track their join sequence. Empty inline QoS normalizes to absent QoS,
+which fixes heap-loan fallback framing.
+
+Tests live in `packages/ddsz/tests/reader/local_ipc.zig`, and package test
+targets accept `-Dtest-filter`. Intermediate Debug validation passed 20 then
+21 local IPC cases, including the existing cases, before the final QoS/join
+changes. Final validation passed: 553 DDS unit tests (1 skipped), 253 DDS integration
+tests, 21 Debug local IPC cases, 7 root middleware/Cap'n Proto checks, and
+55 ROS 2 package tests. The real SDK matrix passed 18/18 cases with IPC enabled,
+zero wrong payloads, zero loss and zero duplicates. The SDK evidence source
+hashes match the current DDS tree. Git synchronization is still pending.
+
+The initial capability run exposed `expected 3, found 2` in the growth gate:
+RTPS fallback arrived before the reader migrated, leaving the direct block
+occupied. Explicit generation notices fixed that gate. The mixed-switch
+loan gate also failed because empty inline QoS emitted an invalid QoS-present
+DATA header; normalization fixed it. Raw RTPS fixtures use aligned serialized
+bytes so transport padding is not mistaken for application payload length.
+
+
+## Borrower recovery implementation constraints
+
+The existing ring-only reaper cannot observe taken references. Updating an
+ordinary refcount and a separate ledger in two writes is insufficient: a
+crash between the writes can leak a block or release a live reader's reference.
+`ipc/shm/ownership.zig` provides an atomic word combining 16 canonical
+subscriber ownership bits and 16 bits of publisher/queue/history references.
+The numeric core is implemented and unit-tested, but is not wired into the
+shared ABI or topic path yet; borrower recovery remains pending.
+
+Integration must keep process-local loan views under a canonical subscriber
+reference, validate block and slot generations, and defer subscriber-slot reuse
+until all held references have gone. A local token's last release must exclude
+new acquisition while it clears the shared owner bit. Work-queue handoff must
+also be recoverable if the process exits between ring pop and token creation.
+Retained/latched views and DDS batch views must use the same token ownership.
+Reclaim must not reset a segment still held by a live borrower. ABI/attach,
+counting-allocator, real fork, crash timing and live-owner tests are required
+before integration can be committed as complete.
