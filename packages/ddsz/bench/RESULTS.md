@@ -2474,6 +2474,7 @@ The default-mode before case failed when a subsequent replacement retired its
 still-live loan. Focused Debug generation checks passed 11 reported tests after
 repair. Complete ReleaseFast DDS passed 560 unit tests (one skip) and
 275 integration tests. Downstream Debug passed 59 root tests (one skip) and
-56 ROS 2 tests. Commit/pull/reverification/push is in progress. No throughput ranking is claimed; before/after logs and
+56 ROS 2 tests. `cc6a47d` completed commit/pull/reverification/push;
+post-pull counts were unchanged. No throughput ranking is claimed; before/after logs and
 source fingerprints are under root
 `docs/optimization/evidence/producer-generation-lease/`.

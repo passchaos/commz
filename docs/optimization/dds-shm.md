@@ -531,15 +531,18 @@ reverification/push; all post-pull counts stayed unchanged; outputs and fingerpr
 
 ## Remaining complete-audit work
 
-The audit is still active. Safe fast-path restart needs producer-generation
-leases in both ordinary and growth modes, plus generation-exhaustion/replacement
-policy for direct/fan-out/work-queue paths. The producer generation-lease implementation is now under verification;
-the completed checkpoint will be recorded below.
+The audit is still active. Producer-generation leases now cover ordinary and
+growth modes. Safe fast-path restart and generation-exhaustion/replacement
+policy for direct/fan-out/work-queue paths remain pending. Producer generation leases completed verification and push in `cc6a47d`;
+safe restart and generation-exhaustion policies remain pending.
 The shared work-queue stage remains outside mainline at
 `/nav_env/project-z/.commz-workqueue-stage-g8dhqdix`. Its new raw-retain fixes
 passed 186 IPC tests with one skip in Debug and ReleaseFast; throughput must
-be requalified because the ownership transitions changed. Earlier roughly
-29 M/s measurements do not apply to this version and failed mainline acceptance.
+be requalified because the ownership transitions changed. The corrected single-CAS version was remeasured on CPUs 6/8 with
+performance governors: thread medians were 61.086 M/s baseline versus
+19.060 M/s candidate; process medians were 62.391 versus 19.121 M/s.
+All 12 alternating runs exited normally. The candidate remains far below
+acceptance; earlier roughly 29 M/s figures describe the unsafe earlier version.
 Full SDK, comparable throughput/latency/CPU/RSS/allocation qualification and
 the remaining changes' commit/pull/reverification/push sequences are pending.
 
@@ -565,5 +568,12 @@ Original growth-mode coverage remains. Focused Debug generation verification
 passed 11 reported tests, including held views, real-process migration and
 budget cases. Complete ReleaseFast DDS validation passed 560 unit tests
 (one skip) and 275 integration tests. Middleware Debug passed 59 tests with one skip and ROS 2 Debug passed all
-56. Commit/pull/reverification/push are in progress. Evidence is under
+56. `cc6a47d` completed commit/pull/reverification/push. Post-pull counts
+were unchanged. Evidence is under
 `evidence/producer-generation-lease/`.
+
+Safe restart regressions have been drafted at
+`/tmp/commz-dds-restart-next/packages/ddsz/tests/reader/restart.zig`; they are
+not applied or verified. They preserve an old native producer loan and an old
+borrowed view across reader recreation, then require fresh native delivery and
+correct retired-generation release. This is the next implementation step.
