@@ -1,0 +1,71 @@
+[
+  {
+    "command": [
+      "./zig-out/bin/commz-ipc-bench",
+      "--payload",
+      "64",
+      "--iterations",
+      "10000",
+      "--warmup",
+      "1000",
+      "--spins",
+      "200000",
+      "--cpu-base",
+      "6",
+      "--blocks",
+      "1",
+      "--ring",
+      "2"
+    ],
+    "exit": 0,
+    "log_sha256": "26cfc10ec8d03cf94d27efcd30465c1514e283b9369d1b784c2361ef3bc81c40",
+    "output": "commz local IPC ping-pong benchmark (2 threads, CPUs 6/8)\npayload=     64B iterations=    10000 avg=  1092ns p50=  1065ns p99=  1296ns p999=   1324ns min=  824ns max=   8908ns oneway_avg=   546ns oneway_p50=   532ns oneway_p99=   648ns throughput=  0.916 Mroundtrips/s\n"
+  },
+  {
+    "command": [
+      "./zig-out/bin/commz-ipc-bench",
+      "--payload",
+      "64",
+      "--iterations",
+      "10000",
+      "--warmup",
+      "1000",
+      "--spins",
+      "200000",
+      "--cpu-base",
+      "6",
+      "--blocks",
+      "1",
+      "--ring",
+      "2",
+      "--processes"
+    ],
+    "exit": 0,
+    "log_sha256": "c4018af69a90f9df3fdbae36ac997d92e0ff9a3bc881a68b7c2b278d0bedef61",
+    "output": "commz local IPC multi-process ping-pong benchmark (parent/child, CPUs 6/8)\nmultiprocess payload=     64B iterations=    10000 avg=  1011ns p50=  1009ns p99=  1157ns p999=   1213ns oneway_avg=   505ns\n"
+  },
+  {
+    "command": [
+      "./zig-out/bin/commz-ipc-bench",
+      "--payload",
+      "64",
+      "--iterations",
+      "10000",
+      "--warmup",
+      "1000",
+      "--spins",
+      "200000",
+      "--cpu-base",
+      "6",
+      "--blocks",
+      "1",
+      "--ring",
+      "2",
+      "--rpc",
+      "--rpc-loan"
+    ],
+    "exit": 0,
+    "log_sha256": "45759656f466d653b3f63ae0ca67e9c56023806871b4083603f96e577de17453",
+    "output": "commz minimal RPC request/reply benchmark (client/server, CPUs 6/8)\nrpc copy=false loan=true seq=false payload=     64B iterations=    10000 avg=  1099ns p50=  1092ns p99=  1361ns p999=   1380ns oneway_avg=   549ns server_avg=  1194ns\n"
+  }
+]

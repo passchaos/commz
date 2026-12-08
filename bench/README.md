@@ -38,6 +38,8 @@ Options:
 - `--iterations <n>`: measured iterations.
 - `--warmup <n>`: warmup iterations.
 - `--spins <ns>`: spin duration before falling back to blocking wait.
+- Latency quantiles use per-mille ranks: p50 = 500/1000, p99 = 990/1000,
+  p999 = 999/1000. Verify the calculation with `zig test bench/latency.zig`.
 - `--inline <bytes>`: inline payload threshold (default 0, block-backed;
   `--inline 32` exercises the inline path).
 - `--batch <n>`: override the batch size for throughput/MPMC/process-throughput

@@ -146,11 +146,7 @@ fn requester(ctx: *Context) void {
     }
 }
 
-fn percentile(sorted: []const u64, p: usize) u64 {
-    if (sorted.len == 0) return 0;
-    const index = @min((sorted.len * p) / 100, sorted.len - 1);
-    return sorted[index];
-}
+const percentile = @import("latency.zig").percentile;
 
 fn nextPowerOfTwo(value: u64) u64 {
     var result: u64 = 1;
@@ -259,14 +255,14 @@ fn runCase(
             case.payload_size,
             case.iterations,
             average,
-            if (total_timing) 0 else percentile(latencies, 50),
-            if (total_timing) 0 else percentile(latencies, 99),
+            if (total_timing) 0 else percentile(latencies, 500),
+            if (total_timing) 0 else percentile(latencies, 990),
             if (total_timing) 0 else percentile(latencies, 999),
             if (total_timing) 0 else latencies[0],
             if (total_timing) 0 else latencies[latencies.len - 1],
             average / 2,
-            if (total_timing) 0 else percentile(latencies, 50) / 2,
-            if (total_timing) 0 else percentile(latencies, 99) / 2,
+            if (total_timing) 0 else percentile(latencies, 500) / 2,
+            if (total_timing) 0 else percentile(latencies, 990) / 2,
             throughput_m,
         },
     );
@@ -622,8 +618,8 @@ fn runMultiProcess(
             case.payload_size,
             case.iterations,
             average,
-            if (total_timing) 0 else percentile(latencies, 50),
-            if (total_timing) 0 else percentile(latencies, 99),
+            if (total_timing) 0 else percentile(latencies, 500),
+            if (total_timing) 0 else percentile(latencies, 990),
             if (total_timing) 0 else percentile(latencies, 999),
             average / 2,
         },
@@ -916,8 +912,8 @@ fn runFanout(
             payload_size,
             iterations,
             average,
-            percentile(latencies, 50),
-            percentile(latencies, 99),
+            percentile(latencies, 500),
+            percentile(latencies, 990),
             average / 2,
         },
     );
@@ -1044,8 +1040,8 @@ fn runRpc(
             payload_size,
             iterations,
             average,
-            if (total_timing) 0 else percentile(latencies, 50),
-            if (total_timing) 0 else percentile(latencies, 99),
+            if (total_timing) 0 else percentile(latencies, 500),
+            if (total_timing) 0 else percentile(latencies, 990),
             if (total_timing) 0 else percentile(latencies, 999),
             average / 2,
             server_avg,

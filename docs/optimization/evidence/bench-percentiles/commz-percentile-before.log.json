@@ -1,0 +1,11 @@
+{
+  "command": [
+    "zig",
+    "test",
+    "/tmp/commz-latency-before.zig"
+  ],
+  "cwd": "/nav_env/project-z/commz",
+  "exit": 1,
+  "elapsed_s": 2.88505482673645,
+  "log_sha256": "f1ebfce4c7002998e064e4e03a481fc611642de2ae66ca263662fd702463b47a"
+}

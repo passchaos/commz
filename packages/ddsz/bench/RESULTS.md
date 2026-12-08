@@ -2324,3 +2324,18 @@ reported the CPU 14 affinity failure. Build output, command/binary hashes and
 both outcomes are retained in root `docs/optimization/evidence/bench-affinity/`.
 An initial check ran before installation finished and executed the old binary;
 its failed expectation and raw outputs are retained separately.
+
+### IPC benchmark p999 calculation (2026-12-08)
+
+The common percentile helper previously divided every argument by 100. Its
+`999` call therefore clamped to the final sample and printed the maximum as
+`p999` in thread, process and RPC benchmarks. The helper now uses explicit
+per-mille ranks (500, 990, 999). The p50/p99 positions are preserved; historical
+IPC benchmark p999 values are maxima and cannot qualify 99.9th-percentile
+latency. The DDS checked protocol adapter has its own calculation.
+
+`bench/latency.zig` owns the calculation and its regression. A sorted 10,000
+sample ramp selects 9990 for p999, while its maximum is 9999. The exact old
+helper failed that expectation; the corrected module passes all rank and
+empty/single-sample checks. Raw outputs and command/hash metadata are retained
+under root `docs/optimization/evidence/bench-percentiles/`.

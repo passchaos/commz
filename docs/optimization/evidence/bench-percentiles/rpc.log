@@ -1,0 +1,2 @@
+commz minimal RPC request/reply benchmark (client/server, CPUs 6/8)
+rpc copy=false loan=true seq=false payload=     64B iterations=    10000 avg=  1099ns p50=  1092ns p99=  1361ns p999=   1380ns oneway_avg=   549ns server_avg=  1194ns

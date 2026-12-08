@@ -1,0 +1,14 @@
+1/1 commz-latency-before.test.p999 must differ from max for a ten-thousand-sample ramp...expected 9990, found 9999
+FAIL (TestExpectedEqual)
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x117db87 in expectEqualInner__anon_42501 (test)
+                return error.TestExpectedEqual;
+                ^
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x117dcfb in expectEqual (test)
+    return expectEqualInner(T, expected, actual);
+    ^
+/tmp/commz-latency-before.zig:10:2: 0x117dd4b in test.p999 must differ from max for a ten-thousand-sample ramp (test)
+ try std.testing.expectEqual(@as(u64, 9990), percentile(&values, 999));
+ ^
+0 passed; 0 skipped; 1 failed.
+error: the following test command failed with exit code 1:
+.zig-cache/o/0abb1864ba0ccc7571acee272d822bb1/test --seed=0x23a59832
