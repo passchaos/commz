@@ -1,0 +1,5 @@
+{
+  "note": "The first validation ran before bench-build finished and therefore executed the old installed binary; it failed the invalid-affinity expectation and is not evidence for the corrected executable. The verified results record the new binary hash.",
+  "cpus_allowed": "0-9,12-13",
+  "cpu_online": "0-13"
+}

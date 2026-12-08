@@ -7,6 +7,8 @@ publish-subscribe benchmark.
 ## Setup
 
 - Two threads pinned to CPUs 2 and 4 by default (`--cpu-base` changes this).
+  Every requested CPU must exist and be allowed by the current cpuset; a
+  failed affinity operation terminates the benchmark with an error.
 - Two topics: `bench/request` and `bench/reply`.
 - Single-producer/single-consumer, one block per topic, statistics counters
   disabled, zero-copy payload (no `memcpy`).

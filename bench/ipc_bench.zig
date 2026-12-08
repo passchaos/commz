@@ -55,8 +55,10 @@ fn pinToCpu(cpu: u32) void {
     var set: std.os.linux.cpu_set_t = [_]usize{0} ** (std.os.linux.CPU_SETSIZE / @sizeOf(usize));
     const bits = @bitSizeOf(usize);
     const word = cpu / bits;
-    if (word < set.len) set[word] = @as(usize, 1) << @intCast(cpu % bits);
-    std.os.linux.sched_setaffinity(0, &set) catch {};
+    if (word >= set.len) std.debug.panic("benchmark CPU {d} exceeds affinity mask", .{cpu});
+    set[word] = @as(usize, 1) << @intCast(cpu % bits);
+    std.os.linux.sched_setaffinity(0, &set) catch |err|
+        std.debug.panic("cannot pin benchmark worker to CPU {d}: {s}", .{ cpu, @errorName(err) });
 }
 
 fn waitForStart(ctx: *Context) void {

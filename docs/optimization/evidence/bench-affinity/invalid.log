@@ -1,0 +1,7 @@
+commz local IPC ping-pong benchmark (2 threads, CPUs 12/14)
+thread 1678280 panic: cannot pin benchmark worker to CPU 14: Unexpected
+/nav_env/project-z/commz/bench/ipc_bench.zig:61:24: 0x1053cdb in pinToCpu (commz-ipc-bench)
+        std.debug.panic("cannot pin benchmark worker to CPU {d}: {s}", .{ cpu, @errorName(err) });
+                       ^
+./nptl/pthread_create.c:447:8: 0xffff8a8b582b in start_thread (pthread_create.c)
+../sysdeps/unix/sysv/linux/aarch64/clone3.S:76: 0xffff8a91bb4b in thread_start (../sysdeps/unix/sysv/linux/aarch64/clone3.S)

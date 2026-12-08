@@ -2308,3 +2308,19 @@ for subsequent alternating A/B runs. Before/after and installation outputs
 are retained under root `docs/optimization/evidence/bench-arguments/`.
 The initial unforwarded timings are smoke outputs and do not qualify the
 selected comparison configuration.
+
+### IPC benchmark CPU affinity enforcement (2026-12-08)
+
+Every Linux worker now requires its requested CPU affinity to succeed. The
+previous implementation silently ignored `sched_setaffinity` errors. This
+host has CPUs 0–13 and the current allowed set is 0–9,12–13, so the earlier
+CPU-base-12 commands requested nonexistent CPU 14. Their printed CPU labels
+did not prove actual placement; those timings are excluded from performance
+qualification. Future comparisons use a verified available pair.
+
+The installed ReleaseFast binary completed the 64 B / 10,000-iteration smoke
+on CPUs 6/8. The otherwise identical CPU-base-12 case exited nonzero and
+reported the CPU 14 affinity failure. Build output, command/binary hashes and
+both outcomes are retained in root `docs/optimization/evidence/bench-affinity/`.
+An initial check ran before installation finished and executed the old binary;
+its failed expectation and raw outputs are retained separately.

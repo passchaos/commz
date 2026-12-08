@@ -1,0 +1,52 @@
+[
+  {
+    "name": "valid",
+    "command": [
+      "/nav_env/project-z/commz/zig-out/bin/commz-ipc-bench",
+      "--payload",
+      "64",
+      "--iterations",
+      "10000",
+      "--warmup",
+      "1000",
+      "--spins",
+      "0",
+      "--cpu-base",
+      "6",
+      "--blocks",
+      "1",
+      "--ring",
+      "2"
+    ],
+    "exit": 0,
+    "elapsed_s": 0.01537322998046875,
+    "binary_sha256": "c462b5132554a63f9c086f33d11e42fcf0f1f2bd21003a838c82b0f95ba4f993",
+    "log_sha256": "0ce5ddd3d4263d007d9e7edb8c9759e6f2b3fc1a8f04e9d460568a2c1f36a361",
+    "output": "commz local IPC ping-pong benchmark (2 threads, CPUs 6/8)\npayload=     64B iterations=    10000 avg=  1161ns p50=  1121ns p99=  1380ns p999= 159290ns min=  834ns max= 159290ns oneway_avg=   580ns oneway_p50=   560ns oneway_p99=   690ns throughput=  0.861 Mroundtrips/s\n"
+  },
+  {
+    "name": "invalid",
+    "command": [
+      "/nav_env/project-z/commz/zig-out/bin/commz-ipc-bench",
+      "--payload",
+      "64",
+      "--iterations",
+      "10000",
+      "--warmup",
+      "1000",
+      "--spins",
+      "0",
+      "--cpu-base",
+      "12",
+      "--blocks",
+      "1",
+      "--ring",
+      "2"
+    ],
+    "exit": -6,
+    "elapsed_s": 1.2261593341827393,
+    "binary_sha256": "c462b5132554a63f9c086f33d11e42fcf0f1f2bd21003a838c82b0f95ba4f993",
+    "log_sha256": "c562338f0e8600af3b9711ab2a1be753c3fab401010bf8e6fb543336446a9c55",
+    "output": "commz local IPC ping-pong benchmark (2 threads, CPUs 12/14)\nthread 1678280 panic: cannot pin benchmark worker to CPU 14: Unexpected\n/nav_env/project-z/commz/bench/ipc_bench.zig:61:24: 0x1053cdb in pinToCpu (commz-ipc-bench)\n        std.debug.panic(\"cannot pin benchmark worker to CPU {d}: {s}\", .{ cpu, @errorName(err) });\n                       ^\n./nptl/pthread_create.c:447:8: 0xffff8a8b582b in start_thread (pthread_create.c)\n../sysdeps/unix/sysv/linux/aarch64/clone3.S:76: 0xffff8a91bb4b in thread_start (../sysdeps/unix/sysv/linux/aarch64/clone3.S)\n"
+  }
+]
