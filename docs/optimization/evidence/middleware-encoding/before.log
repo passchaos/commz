@@ -1,0 +1,69 @@
+test
++- run test commz-unit-tests 2 pass, 1 fail (3 total)
+error: 'middleware.typed_test.test.middleware: typed publish reuses encoding storage after warmup' failed:
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/mem/Allocator.zig:300:82: 0x188b5bf in allocBytesWithAlignment__anon_8071 (commz-unit-tests)
+           const byte_ptr = self.rawAlloc(byte_count, alignment, return_address) orelse return error.OutOfMemory;
+                                                                                        ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/mem/Allocator.zig:286:5: 0x188b40b in allocWithSizeAndAlignment__anon_7971 (commz-unit-tests)
+           return self.allocBytesWithAlignment(alignment, byte_count, return_address);
+           ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/mem/Allocator.zig:274:55: 0x19a0833 in allocAdvancedWithRetAddr (commz-unit-tests)
+           const ptr: [*]align(a.toByteUnits()) T = @ptrCast(try self.allocWithSizeAndAlignment(@sizeOf(T), a, n, return_address));
+                                                             ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/mem/Allocator.zig:262:5: 0x19a08a3 in alignedAlloc__anon_37373 (commz-unit-tests)
+           return self.allocAdvancedWithRetAddr(T, alignment, n, @returnAddress());
+           ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/array_list.zig:1235:36: 0x19a0483 in ensureTotalCapacityPrecise (commz-unit-tests)
+                       const new_memory = try gpa.alignedAlloc(T, alignment, new_capacity);
+                                          ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/array_list.zig:1211:13: 0x19a0223 in ensureTotalCapacity (commz-unit-tests)
+                   return self.ensureTotalCapacityPrecise(gpa, growCapacity(new_capacity));
+                   ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/array_list.zig:1250:13: 0x199fffb in ensureUnusedCapacity (commz-unit-tests)
+                   return self.ensureTotalCapacity(gpa, try addOrOom(self.items.len, additional_count));
+                   ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/array_list.zig:984:13: 0x19d14e3 in appendSlice (commz-unit-tests)
+                   try self.ensureUnusedCapacity(gpa, items.len);
+                   ^
+       /nav_env/project-z/commz/packages/ddsz/src/cdr.zig:412:5: 0x19d13c3 in beginEncapsulated (commz-unit-tests)
+           try buf.appendSlice(gpa, &.{
+           ^
+       /nav_env/project-z/commz/src/middleware.zig:100:17: 0x19cd1cb in publish (commz-unit-tests)
+                   _ = try ddsz.cdr.beginEncapsulated(self.allocator, &buffer, .cdr_le);
+                       ^
+       /nav_env/project-z/commz/src/middleware/typed_test.zig:28:9: 0x19cda97 in test.middleware: typed publish reuses encoding storage after warmup (commz-unit-tests)
+               try topic.publish(.{ .id = @intCast(index), .value = index * 7 });
+               ^
+failed command: ./.zig-cache/o/9df9b319d5fcbe7bf1beeb81cf826c81/commz-unit-tests --cache-dir=./.zig-cache --seed=0xfdb7f60 --listen=-
+
+Build Summary: 11/13 steps succeeded (1 failed); 3/4 tests passed (1 failed)
+test transitive failure
++- run test commz-rpc-capnp-tests 1 pass (1 total) 18ms MaxRSS:11M
+|  +- compile test commz-rpc-capnp-tests Debug native cached 43ms MaxRSS:39M
+|     +- run exe cpzc cached
+|     |  +- compile exe cpzc Debug native cached 9ms MaxRSS:38M
+|     +- WriteFile cached
+|     +- compile obj vort-br-record-optimal Debug native cached 8ms MaxRSS:38M
+|     +- WriteFile cached
+|     +- compile obj vort-zstd-huffman-x2 Debug native cached 8ms MaxRSS:38M
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test commz-unit-tests 2 pass, 1 fail (3 total)
+|  +- compile test commz-unit-tests Debug native success 1m MaxRSS:3G
+|     +- WriteFile (reused)
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- WriteFile (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test commz-integration-tests success 16ms MaxRSS:11M
+   +- compile test commz-integration-tests Debug native success 3s MaxRSS:484M
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/276302b69a33304ca18b1b484e471539/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/commz .zig-cache /home/passchaos/.cache/zig --seed 0xfdb7f60 -Z071516d4a8361ad2 test -Dtest-filter=middleware: typed publish reuses -j1 --summary all

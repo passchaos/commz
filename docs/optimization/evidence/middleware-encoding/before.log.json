@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "-Dtest-filter=middleware: typed publish reuses",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz",
+  "exit": 1,
+  "elapsed_s": 85.8531002998352,
+  "log_sha256": "6ddf1db823492859b3f45a42345fd934b0a4c01083ab641e56ddbb0f563cf845"
+}

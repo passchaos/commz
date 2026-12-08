@@ -377,3 +377,22 @@ and payload lengths without copying/validating the whole payload. It qualifies
 the ownership/handoff workload; it does not rank DDS engines. Every failed
 attempt, current output and command/source/binary hash is retained under
 `evidence/direct-recovery/`. See `packages/ddsz/bench/RESULTS.md` for commands.
+
+## Middleware encoding storage and module boundaries
+
+`TypedTopic.publish` retains its CDR encoding buffer between calls and releases
+it at topic teardown. Repeated fixed-size messages no longer allocate encoding
+storage after warmup. The facade is split into API, typed topics, QoS conversion
+and local/DDS/ROS 2 backends under `src/middleware/`; the public entry points
+remain in `src/middleware.zig`. Calls on one typed publisher are serialized by
+the caller, as required by its mutable encoding buffer.
+
+The regression first failed on the previous implementation with OutOfMemory
+at the second CDR encapsulation. With reuse enabled, allocation and resize are
+disabled after warmup and 64 publishes complete with verified decoded values.
+The test uses a separate allocator for copied receives; it establishes encoding
+reuse, while loan/view and batch APIs remain a separate unfinished part of the
+Middleware item. The focused Debug run passed 8 tests; full root Debug validation passed
+49 tests with one existing skip. Before/after and full logs are retained under
+`evidence/middleware-encoding/`. The commit/pull/reverification/push sequence
+is in progress.

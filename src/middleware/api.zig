@@ -1,0 +1,72 @@
+const std = @import("std");
+const ipc = @import("ipc");
+
+pub const BackendKind = enum { local, dds, ros2 };
+
+pub const Options = struct {
+    backend: BackendKind = .local,
+    /// ROS/DDS domain id.
+    domain_id: u32 = 0,
+    /// Local IPC discovery. `registry_dir` enables cross-process open/create;
+    /// without it topics are process-local.
+    registry_dir: ?[]const u8 = null,
+    /// Optional UDS broker path for local IPC (used by older discovery mode).
+    broker_path: ?[]const u8 = null,
+    /// DDS/ROS 2 network interface.
+    interface_ip: [4]u8 = .{ 0, 0, 0, 0 },
+    receive_buffer_bytes: u32 = 8 * 1024 * 1024,
+    /// ROS 2 node identity.
+    node_namespace: []const u8 = "/",
+    node_name: []const u8 = "commz",
+    /// Enable the DDS local shared-memory fast path.
+    dds_local_ipc: bool = true,
+    /// Enable the same fast path for the ROS 2 backend. Off by default so
+    /// external ROS 2 peers that do not use it still receive UDP/TCP data.
+    ros2_local_ipc: bool = false,
+};
+
+pub const TopicSpec = struct {
+    /// Local IPC name, DDS topic name, or ROS 2 topic name (absolute or
+    /// relative to the ROS 2 node namespace).
+    name: []const u8,
+    /// DDS/ROS 2 type name. The local backend ignores it.
+    type_name: []const u8 = "commz::msg::dds_::Raw_",
+    qos: ipc.core.qos.Qos = .{},
+    block_size: u64 = 4096,
+    block_count: u64 = 256,
+    ring_capacity: u64 = 64,
+    max_subscribers: u32 = 8,
+};
+
+/// One received raw sample. `payload` is allocated with the caller's allocator.
+pub const Received = struct {
+    payload: []u8,
+    timestamp_ns: ?u64 = null,
+    sequence_number: ?i64 = null,
+    publisher_gid: ?[16]u8 = null,
+};
+
+/// Backend-independent raw topic.
+pub const RawTopic = struct {
+    ctx: *anyopaque,
+    vtable: *const VTable,
+
+    pub const VTable = struct {
+        publish: *const fn (ctx: *anyopaque, payload: []const u8) anyerror!void,
+        take: *const fn (ctx: *anyopaque, allocator: std.mem.Allocator) anyerror!?Received,
+        deinit: *const fn (ctx: *anyopaque) void,
+    };
+
+    pub fn publish(self: *RawTopic, payload: []const u8) !void {
+        try self.vtable.publish(self.ctx, payload);
+    }
+
+    pub fn take(self: *RawTopic, allocator: std.mem.Allocator) !?Received {
+        return self.vtable.take(self.ctx, allocator);
+    }
+
+    pub fn deinit(self: *RawTopic) void {
+        self.vtable.deinit(self.ctx);
+        self.* = undefined;
+    }
+};

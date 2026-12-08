@@ -1,0 +1,29 @@
+Build Summary: 13/13 steps succeeded; 8/8 tests passed
+test success
++- run test commz-rpc-capnp-tests 1 pass (1 total) 17ms MaxRSS:11M
+|  +- compile test commz-rpc-capnp-tests Debug native success 3s MaxRSS:532M
+|     +- run exe cpzc cached
+|     |  +- compile exe cpzc Debug native cached 9ms MaxRSS:38M
+|     +- WriteFile cached
+|     +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:38M
+|     +- WriteFile cached
+|     +- compile obj vort-zstd-huffman-x2 Debug native cached 8ms MaxRSS:38M
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test commz-unit-tests 7 pass (7 total) 101ms MaxRSS:18M
+|  +- compile test commz-unit-tests Debug native success 1m MaxRSS:3G
+|     +- WriteFile (reused)
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- WriteFile (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test commz-integration-tests success 15ms MaxRSS:11M
+   +- compile test commz-integration-tests Debug native success 2s MaxRSS:477M
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+

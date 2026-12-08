@@ -14,6 +14,7 @@ test {
     _ = @import("rpc/local.zig");
     _ = @import("rpc/local_test.zig");
     _ = @import("middleware.zig");
+    _ = @import("middleware/typed_test.zig");
     _ = @import("status.zig");
 }
 

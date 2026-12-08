@@ -1,0 +1,14 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz",
+  "exit": 0,
+  "elapsed_s": 89.12289667129517,
+  "log_sha256": "bb952bdf6b0182fc82e98b252fa89ea2093d6f0889c97fcea58b397c1fee7c78"
+}
