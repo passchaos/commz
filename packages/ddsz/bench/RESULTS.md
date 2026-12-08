@@ -2498,7 +2498,8 @@ rename failure and direct/fan-out old queue draining. These are correctness
 checks, with no throughput ranking. Complete ReleaseFast DDS passes 560 unit
 tests (one existing skip) and 285 integration tests. Middleware Debug passes
 59 tests with one existing skip and ROS 2 Debug passes all 56.
-Commit/pull/reverification/push remain in progress. Commands, source hashes,
+`d57b82b` completed commit/pull/reverification/push; post-pull package counts
+stayed unchanged. Commands, source hashes,
 every failed attempt and passing output are under root
 `docs/optimization/evidence/native-restart/`.
 

@@ -14,7 +14,7 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Complete: `ae04184`, with final fixture follow-up `384dfdb`; verified/pulled/re-verified/pushed |
 | SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Complete: `1dc208a`, verified/pulled/re-verified/pushed; checked A/B below |
 | Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Loan/view/batch and encoding complete: `cbae1bf`, `6494939`; Complete: `cbae1bf`, `6494939`, `05c34fe`, `7bc8a63`; final project qualification still pending |
-| Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Writer/wake lifecycle complete: `bd6fe7c`, `0085d86`; safe restart and generation exhaustion pending |
+| Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Writer/wake/restart complete: `bd6fe7c`, `0085d86`, `d57b82b`; generation exhaustion pending |
 | Structure and validation | Cohesive modules; unit, real-process, DDS interop and comparable performance evidence | Pending |
 
 Every functional change must be verified, committed, pulled, reconciled if
@@ -532,9 +532,11 @@ reverification/push; all post-pull counts stayed unchanged; outputs and fingerpr
 ## Remaining complete-audit work
 
 The audit is still active. Producer-generation leases now cover ordinary and
-growth modes. Safe fast-path restart and generation-exhaustion/replacement
-policy for direct/fan-out/work-queue paths remain pending. Producer generation leases completed verification and push in `cc6a47d`;
-safe restart and generation-exhaustion policies remain pending.
+growth modes. Safe fast-path restart completed verification and push in
+`d57b82b`. Generation-exhaustion/replacement policy for direct/fan-out/work-queue
+paths remains pending. Producer generation leases completed verification and
+push in `cc6a47d`. First native-reader slot storage failure still needs a retry
+state; growth preparation failure must remove its newly created registration.
 The shared work-queue stage remains outside mainline at
 `/nav_env/project-z/.commz-workqueue-stage-g8dhqdix`. Its new raw-retain fixes
 passed 186 IPC tests with one skip in Debug and ReleaseFast; throughput must
@@ -576,7 +578,7 @@ Safe restart regressions now live in
 `packages/ddsz/tests/reader/restart.zig`. They preserve an old native producer
 loan and an old borrowed view across reader recreation, then require fresh
 native delivery and correct retired-generation release. Full/downstream
-qualification and the commit/pull/reverification/push sequence are in progress.
+qualification and commit/pull/reverification/push completed in `d57b82b`.
 
 ## Safe native restart after endpoint recreation
 
@@ -600,7 +602,7 @@ loan. The first repaired Debug run passed 3 reported tests, preserving old
 producer payloads and borrowed views. Expanded checks include repeated
 recreation, overlap-budget fallback, cross-participant following and topology
 restoration. Expanded/full package/downstream validation and the required
-commit/pull/reverification/push sequence are in progress. Evidence is under
+commit/pull/reverification/push sequence completed in `d57b82b`. Evidence is under
 `evidence/native-restart/`. Generation-exhaustion policy and shared work-queue
 performance/interop qualification remain separate unfinished audit items.
 
@@ -609,7 +611,7 @@ capacity and doubled again on each new generation. Restart now preserves its
 physical ring capacity and exact mapped size. The topology-restoration case
 also accepts the native loan-view path while processing a generation notice,
 verifying a held IPC reference and payload. Failed diagnostics are retained;
-complete recovery verification is still in progress.
+the final focused and full recovery verification passes below supersede them.
 
 The stable focused Debug run passes 11 reported tests (10 scenarios plus the
 integration aggregator). Additional cases restore native delivery after a
@@ -626,5 +628,8 @@ delivery and native migration. That failed attempt remains in evidence.
 Complete ReleaseFast DDS validation passes 560 unit tests (one existing skip)
 and 285 integration tests. The final build summary and exit status are
 successful. Middleware Debug passes 59 tests with one existing skip and ROS 2
-Debug passes all 56. The required commit/pull/reverification/push sequence
-remains in progress.
+Debug passes all 56. `d57b82b` completed commit/pull/reverification/push; post-pull
+checks again pass 560 DDS unit tests (one skip), 285 integration tests, 59 root
+tests (one skip) and 56 ROS 2 tests. The audit remains active for generation
+exhaustion, first-registration retry, shared work-queue performance/interop and
+final SDK/resource qualification.
