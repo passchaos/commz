@@ -2457,5 +2457,6 @@ migration. The discovery package passed 13 tests. These checks establish
 lifecycle correctness, with no throughput ranking. Complete ReleaseFast DDS
 passed 560 unit tests (one skip) and 274 integration tests. Downstream Debug
 passed 59 root tests (one skip), 56 ROS 2 tests and 13 discovery tests.
-Commit/pull/reverification/push is in progress. Outputs and source
-fingerprints are under root `docs/optimization/evidence/dds-wakeup/`.
+`0085d86` completed commit/pull/reverification/push; post-pull counts were
+unchanged. Outputs and source fingerprints are under root
+`docs/optimization/evidence/dds-wakeup/`.

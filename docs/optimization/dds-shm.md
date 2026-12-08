@@ -14,7 +14,7 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Complete: `ae04184`, with final fixture follow-up `384dfdb`; verified/pulled/re-verified/pushed |
 | SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Complete: `1dc208a`, verified/pulled/re-verified/pushed; checked A/B below |
 | Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Loan/view/batch and encoding complete: `cbae1bf`, `6494939`; Complete: `cbae1bf`, `6494939`, `05c34fe`, `7bc8a63`; final project qualification still pending |
-| Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Writer membership complete: `bd6fe7c`; wake cleanup in validation; safe restart pending |
+| Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Writer/wake lifecycle complete: `bd6fe7c`, `0085d86`; safe restart and generation exhaustion pending |
 | Structure and validation | Cohesive modules; unit, real-process, DDS interop and comparable performance evidence | Pending |
 
 Every functional change must be verified, committed, pulled, reconciled if
@@ -526,5 +526,19 @@ Discovery metadata tests pass 13 cases. Final focused Debug wake validation
 passed 11 reported tests, including the migration case. Complete ReleaseFast
 DDS validation passed 560 unit tests (one skip) and 274 integration tests.
 Middleware Debug passed 59 tests with one existing skip, ROS 2 Debug passed
-all 56, and discovery Debug passed all 13. Commit/pull/reverification/push
-is in progress; outputs and fingerprints are under `evidence/dds-wakeup/`.
+all 56, and discovery Debug passed all 13. `0085d86` completed commit/pull/
+reverification/push; all post-pull counts stayed unchanged; outputs and fingerprints are under `evidence/dds-wakeup/`.
+
+## Remaining complete-audit work
+
+The audit is still active. Safe fast-path restart needs producer-generation
+leases in both ordinary and growth modes, plus generation-exhaustion/replacement
+policy for direct/fan-out/work-queue paths. A producer generation-lease draft is
+under `/tmp/commz-dds-generation-lease-next`; it is not applied or verified.
+The shared work-queue stage remains outside mainline at
+`/nav_env/project-z/.commz-workqueue-stage-g8dhqdix`. Its new raw-retain fixes
+passed 186 IPC tests with one skip in Debug and ReleaseFast; throughput must
+be requalified because the ownership transitions changed. Earlier roughly
+29 M/s measurements do not apply to this version and failed mainline acceptance.
+Full SDK, comparable throughput/latency/CPU/RSS/allocation qualification and
+the remaining changes' commit/pull/reverification/push sequences are pending.
