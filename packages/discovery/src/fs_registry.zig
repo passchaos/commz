@@ -153,14 +153,23 @@ pub const Registry = struct {
         return self.openBounded(name, std.math.maxInt(u64));
     }
 
+    /// Read a descriptor without mmap or heap allocation. Missing names
+    /// return null; malformed records and I/O errors remain distinguishable.
+    pub fn metadata(self: Registry, name: []const u8) !?Entry {
+        var meta_buf: [256]u8 = undefined;
+        const meta = self.metaPathZ(name, &meta_buf) catch return null;
+        const entry = (try @import("fs_registry/metadata.zig").read(Entry, meta.ptr)) orelse return null;
+        if (entry.magic != magic or entry.version != version or
+            !std.mem.eql(u8, entry.nameSlice(), name)) return error.InvalidEntry;
+        const qos = try entry.qos();
+        qos.validate() catch return error.InvalidEntry;
+        return entry;
+    }
+
     /// Enforce the caller's mapping budget against the validated segment
     /// header before mmap, including when another creator wins the race.
     pub fn openBounded(self: Registry, name: []const u8, max_mapping_bytes: u64) !?*Topic {
-        var meta_buf: [256]u8 = undefined;
-        const meta = self.metaPathZ(name, &meta_buf) catch return null;
-        var entry: Entry = undefined;
-        if (!readEntry(meta.ptr, &entry)) return null;
-        if (entry.magic != magic or entry.version != version) return null;
+        const entry = (self.metadata(name) catch return null) orelse return null;
         if (!platform.processAlive(entry.owner_pid)) {
             self.removeEntry(&entry);
             return null;
@@ -361,6 +370,59 @@ fn hashName(name: []const u8) u64 {
         hash *%= 0x100000001b3;
     }
     return hash;
+}
+
+test "fs_registry: metadata lookup is bounded and preserves allocation and fd ownership" {
+    var root_buf: [128]u8 = undefined;
+    const root = try std.fmt.bufPrint(&root_buf, "/tmp/commz-fsmeta-{d}", .{std.c.getpid()});
+    var root_z_buf: [128]u8 = undefined;
+    const root_z = try std.fmt.bufPrintZ(&root_z_buf, "{s}", .{root});
+    defer _ = std.c.rmdir(root_z.ptr);
+    var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{});
+    const registry = Registry.init(failing.allocator(), root);
+    const name = "metadata/sample";
+    const opened = try registry.createOrOpen(name, .{ .block_size = 128, .block_count = 2, .ring_capacity = 2 });
+    defer opened.topic.deinit();
+    defer _ = registry.remove(name);
+    const expected = (try registry.metadata(name)).?;
+    failing.fail_index = failing.alloc_index;
+    failing.resize_fail_index = failing.resize_index;
+    const countFds = struct {
+        fn count() !usize {
+            if (@import("builtin").os.tag != .linux) return 0;
+            const dir = std.c.opendir("/proc/self/fd") orelse return error.OpenFailed;
+            defer _ = std.c.closedir(dir);
+            var total: usize = 0;
+            while (std.c.readdir(dir)) |item| {
+                const item_name = std.mem.span(@as([*:0]const u8, @ptrCast(&item.name)));
+                if (item_name.len != 0 and item_name[0] != '.') total += 1;
+            }
+            return total;
+        }
+    }.count;
+    const fds = try countFds();
+    for (0..32) |_| {
+        const metadata = (try registry.metadata(name)).?;
+        try std.testing.expectEqual(opened.topic.segmentId(), metadata.segment_id);
+        try std.testing.expectEqual(opened.topic.header.generation, metadata.generation);
+        try std.testing.expectEqualStrings(name, metadata.nameSlice());
+    }
+    try std.testing.expect((try registry.metadata("missing")) == null);
+    try std.testing.expectEqual(fds, try countFds());
+    try std.testing.expect(!failing.has_induced_failure);
+    var meta_buf: [256]u8 = undefined;
+    const meta = try registry.metaPathZ(name, &meta_buf);
+    var malformed = expected;
+    malformed.name[0] ^= 1;
+    try writeFile(meta.ptr, std.mem.asBytes(&malformed));
+    defer writeFile(meta.ptr, std.mem.asBytes(&expected)) catch {};
+    try std.testing.expectError(error.InvalidEntry, registry.metadata(name));
+    try std.testing.expect((try registry.open(name)) == null);
+    var bad_buf: [256]u8 = undefined;
+    const bad = try registry.metaPathZ("directory", &bad_buf);
+    try std.testing.expectEqual(@as(c_int, 0), std.c.mkdir(bad.ptr, @as(c_uint, 0o700)));
+    defer _ = std.c.rmdir(bad.ptr);
+    try std.testing.expectError(error.ReadFailed, registry.metadata("directory"));
 }
 
 test "fs_registry: create, open and remove a named topic" {

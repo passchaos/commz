@@ -14,7 +14,7 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Complete: `ae04184`, with final fixture follow-up `384dfdb`; verified/pulled/re-verified/pushed |
 | SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Complete: `1dc208a`, verified/pulled/re-verified/pushed; checked A/B below |
 | Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Loan/view/batch and encoding complete: `cbae1bf`, `6494939`; Complete: `cbae1bf`, `6494939`, `05c34fe`, `7bc8a63`; final project qualification still pending |
-| Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Pending |
+| Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Writer membership complete: `bd6fe7c`; wake cleanup in validation; safe restart pending |
 | Structure and validation | Cohesive modules; unit, real-process, DDS interop and comparable performance evidence | Pending |
 
 Every functional change must be verified, committed, pulled, reconciled if
@@ -495,6 +495,36 @@ tests, including aggregation. Complete ReleaseFast DDS validation passed
 successful; its initial diagnostic fragment was not a test failure. A separate
 direct execution of the same unit binary also passed 558 with one skip.
 Middleware Debug validation passed 59 tests with one existing skip and ROS 2
-independent Debug passed all 56. Commit/pull/reverification/push is in progress. Before/after outputs and source fingerprints are retained under
+independent Debug passed all 56. `bd6fe7c` completed commit/pull/
+reverification/push; post-pull DDS, root and ROS 2 counts were unchanged. Before/after outputs and source fingerprints are retained under
 `evidence/dds-writer-lifecycle/`. Wake target retirement, recovery from degraded
 reader/multi-writer configurations and shared-queue recovery remain open.
+
+## Wake mapping ownership and stale target cleanup
+
+`local_ipc/wakeup.zig` owns wake topic creation, target refresh and release.
+Creation rejects borrowed names and retries unique candidates; destruction
+removes only its owned wake registration. The bus mutex protects publication
+and target retirement, so missing readers and dead owners immediately return
+their VMA and fd charges. A generation-aware registration grace period keeps
+the existing wake mapping while readers asynchronously migrate. Periodic
+maintenance also reaps dead fan-out subscribers, using the existing canonical
+reference recovery.
+
+Filesystem registry metadata queries read one bounded record without heap
+allocation or mmap and distinguish missing records from malformed/I/O failures.
+Wake lookup validates the actual registered segment identity; read failures
+preserve live mappings. This also uses the registry's hashed metadata paths
+instead of guessing a filename from the topic name.
+
+The before cases failed because a removed reader left wake_count at one and
+participant destruction left its own metadata. The current cases exercise
+40 peer restarts with constant mapped bytes/fds, stable target scans with
+allocator operations prohibited, owned-name collision, a real child exit
+without deinit, dead fan-out membership and an actual generation migration.
+Discovery metadata tests pass 13 cases. Final focused Debug wake validation
+passed 11 reported tests, including the migration case. Complete ReleaseFast
+DDS validation passed 560 unit tests (one skip) and 274 integration tests.
+Middleware Debug passed 59 tests with one existing skip, ROS 2 Debug passed
+all 56, and discovery Debug passed all 13. Commit/pull/reverification/push
+is in progress; outputs and fingerprints are under `evidence/dds-wakeup/`.

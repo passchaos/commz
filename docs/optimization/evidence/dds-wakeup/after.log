@@ -1,0 +1,20 @@
+Build Summary: 10/10 steps succeeded; 9/9 tests passed
+test success
++- run test 5 pass (5 total) 15ms MaxRSS:10M
+   +- compile test Debug native success 3s MaxRSS:473M
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 8ms MaxRSS:38M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 8ms MaxRSS:38M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+test-integration success
++- run test 4 pass (4 total) 509ms MaxRSS:23M
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+

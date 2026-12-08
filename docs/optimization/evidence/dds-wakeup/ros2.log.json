@@ -1,0 +1,14 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ros2-client",
+  "exit": 0,
+  "elapsed_s": 150.08698391914368,
+  "log_sha256": "262b69f089bf082a9d33b1ebe4a9a9375085b178db0776d3cecb25ab9ef45d12"
+}

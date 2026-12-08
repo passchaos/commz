@@ -2436,5 +2436,26 @@ recreations and an allocation-failure case with native plus local-copy fallback
 delivery. These are correctness checks; no throughput ranking is claimed.
 Complete ReleaseFast DDS checks passed 558 unit tests (one skip) and
 270 integration tests. Downstream Debug passed 59 root tests (one skip)
-and 56 ROS 2 tests. Commit/pull/reverification/push is in progress. Commands, before/after logs and source fingerprints are under
+and 56 ROS 2 tests. `bd6fe7c` completed commit/pull/reverification/push;
+post-pull package counts were unchanged. Commands, before/after logs and source fingerprints are under
 root `docs/optimization/evidence/dds-writer-lifecycle/`.
+
+
+## Wake mapping lifecycle and metadata lookup
+
+Wake topics have one owning bus; colliding names are rejected without adopting
+another bus's registration. Stale reader targets return mapped bytes and fds
+under the publication mutex. Generation-aware grace retains the existing
+wake mapping while a reader follows a new topic generation. Fixed metadata
+queries avoid mmap and heap allocation and preserve I/O errors separately
+from missing registrations.
+
+Focused Debug checks passed 11 reported cases, covering 40 peer restarts,
+stable target reuse with allocator operations disabled, owned-name collisions,
+a real child exit without deinit, fan-out slot cleanup and generation
+migration. The discovery package passed 13 tests. These checks establish
+lifecycle correctness, with no throughput ranking. Complete ReleaseFast DDS
+passed 560 unit tests (one skip) and 274 integration tests. Downstream Debug
+passed 59 root tests (one skip), 56 ROS 2 tests and 13 discovery tests.
+Commit/pull/reverification/push is in progress. Outputs and source
+fingerprints are under root `docs/optimization/evidence/dds-wakeup/`.

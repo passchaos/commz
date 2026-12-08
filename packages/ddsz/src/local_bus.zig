@@ -15,6 +15,7 @@ const parameter = @import("rtps/parameter.zig");
 const capability_mod = @import("local_ipc/capability.zig");
 const mapping_budget_mod = @import("local_ipc/mapping_budget.zig");
 const lifecycle = @import("local_ipc/lifecycle.zig");
+const wakeup = @import("local_ipc/wakeup.zig");
 
 const LocalReader = reader_mod.LocalReader;
 const LocalWriter = writer_mod.LocalWriter;
@@ -54,6 +55,8 @@ const ReaderSlot = struct {
 const WakeTarget = struct {
     topic: *ipc.shm.topic.Topic,
     name: []u8,
+    registration_generation: u32 = 0,
+    last_seen_ns: i64 = 0,
 };
 
 /// Wake mappings are consumed and maintained under the bus mutex.
@@ -168,30 +171,7 @@ pub const Bus = struct {
             .grow = grow,
         };
         errdefer allocator.destroy(bus);
-        // The wake topic carries no samples; writers bump its shared futex
-        // word so an idle reactor thread wakes and polls the data topics.
-        const wake_name = std.fmt.allocPrint(allocator, "ddsz_wake_{d}_{d}_{x}", .{
-            domain_id,
-            std.os.linux.getpid(),
-            ipc.platform.randomU32(),
-        }) catch null;
-        if (wake_name) |name| {
-            const opened = bus.registry.createOrOpen(name, .{
-                .name = name,
-                .max_mapping_bytes = bus.budget.available(),
-                .block_size = 4096,
-                .block_count = 2,
-                .ring_capacity = 2,
-                .max_subscribers = 1,
-            }) catch null;
-            if (opened) |result| {
-                bus.budget.charge(result.topic.segment.mappedSize()) catch unreachable;
-                bus.wake_topic = result.topic;
-                bus.wake_name = name;
-            } else {
-                allocator.free(name);
-            }
-        }
+        wakeup.create(bus);
         return bus;
     }
 
@@ -200,10 +180,7 @@ pub const Bus = struct {
         while (iterator.next()) |map_entry| {
             const entry = map_entry.value_ptr.*;
             if (entry.reader_slots.items.len != 0) self.removeReaderRegistration(entry);
-            for (entry.wake_targets[0..entry.wake_count.load(.acquire)]) |target| {
-                target.topic.deinit();
-                self.allocator.free(target.name);
-            }
+            wakeup.releaseTargetsLocked(self, entry);
             for (entry.reader_slots.items) |*slot| slot.subscriber.deinit();
             entry.reader_slots.deinit(self.allocator);
             entry.writers.deinit(self.allocator);
@@ -217,8 +194,7 @@ pub const Bus = struct {
             self.allocator.free(map_entry.key_ptr.*);
         }
         self.entries.deinit(self.allocator);
-        if (self.wake_topic) |topic| topic.deinit();
-        if (self.wake_name) |name| self.allocator.free(name);
+        wakeup.destroyOwned(self);
         self.allocator.free(self.registry_dir);
         self.allocator.destroy(self);
     }
@@ -427,37 +403,7 @@ pub const Bus = struct {
     /// Rescan reader registrations and attach wake topics for this entry.
     /// Called with the bus lock held.
     fn refreshWakeTargetsLocked(self: *Bus, entry: *Entry) void {
-        var dir_buf: [512]u8 = undefined;
-        const dir_path = std.fmt.bufPrintZ(&dir_buf, "{s}/readers/{s}", .{
-            self.registry_dir,
-            entry.ipc_name,
-        }) catch return;
-        const dir = std.c.opendir(dir_path.ptr) orelse return;
-        defer _ = std.c.closedir(dir);
-        var count: usize = entry.wake_count.load(.acquire);
-        while (std.c.readdir(dir)) |item| {
-            if (count == entry.wake_targets.len) break;
-            const name = std.mem.span(@as([*:0]const u8, @ptrCast(&item.name)));
-            if (name.len == 0 or name[0] == '.') continue;
-            var known = false;
-            for (entry.wake_targets[0..count]) |target| {
-                if (std.mem.eql(u8, target.name, name)) {
-                    known = true;
-                    break;
-                }
-            }
-            if (known) continue;
-            const maybe_topic = self.registry.openBounded(name, self.budget.available()) catch null;
-            const topic = maybe_topic orelse continue;
-            const name_copy = self.allocator.dupe(u8, name) catch {
-                topic.deinit();
-                continue;
-            };
-            self.budget.charge(topic.segment.mappedSize()) catch unreachable;
-            entry.wake_targets[count] = .{ .topic = topic, .name = name_copy };
-            count += 1;
-            entry.wake_count.store(@intCast(count), .release);
-        }
+        wakeup.refreshLocked(self, entry);
     }
 
     /// Periodic maintenance from `Participant.step`: discover new local
@@ -474,6 +420,7 @@ pub const Bus = struct {
             if (entry.topic.arena.recover_direct) _ = entry.topic.reapDeadSubscribers();
             if (entry.wake_scan_ns == 0 or now - entry.wake_scan_ns >= wake_scan_interval_ns) {
                 entry.wake_scan_ns = now;
+                if (entry.topic.arena.recoverable) _ = entry.topic.reapDeadSubscribers();
                 self.refreshWakeTargetsLocked(entry);
             }
             self.maybeMigrateLocked(entry);
@@ -1736,4 +1683,8 @@ fn mapReaderQos(q: qos_mod.ReaderQos) ipc.core.qos.Qos {
         .deadline_ns = durationNanos(q.deadline),
         .liveliness_lease_ns = durationNanos(q.liveliness.lease_duration),
     };
+}
+
+test {
+    _ = @import("local_ipc/wakeup.zig");
 }

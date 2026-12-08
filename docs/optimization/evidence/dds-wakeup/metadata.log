@@ -1,0 +1,19 @@
+test
++- run test
+   +- compile test Debug native 1 errors
+src/fs_registry.zig:394:17: error: local variable shadows declaration of 'count'
+            var count: usize = 0;
+                ^~~~~
+src/fs_registry.zig:391:9: note: declared here
+        fn count() !usize {
+        ^~
+error: 1 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -ODebug --dep ipc -Mroot=/nav_env/project-z/commz/packages/discovery/src/tests.zig -ODebug -Mipc=/nav_env/project-z/commz/packages/ipc/src/root.zig -lc --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+Build Summary: 0/3 steps succeeded (1 failed)
+test transitive failure
++- run test transitive failure
+   +- compile test Debug native 1 errors
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/e43cffc81b834a94b787f480e75756fa/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/commz/packages/discovery .zig-cache /home/passchaos/.cache/zig --seed 0x686764e0 -Z2f12dedf17d1cc02 test -j1 --summary all

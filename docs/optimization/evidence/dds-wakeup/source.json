@@ -1,0 +1,11 @@
+{
+  "baseline_commit": "bd6fe7c",
+  "files": {
+    "packages/ddsz/src/local_bus.zig": "451caa209c7b9a35452d3643eef741de039f7de1c7e1016cef2ab3e8e2721d2c",
+    "packages/ddsz/src/local_ipc/wakeup.zig": "7730bdb659b5dc08443ee410292fe800117a87eeea6e00b95a63b050ad52c961",
+    "packages/ddsz/tests/reader/wakeup.zig": "780774b5d0376283dda894e3bd8f7deb96c2427f92e0ce4f652a74f38e8d6271",
+    "packages/ddsz/tests/integration.zig": "6c2f9485f84e8f6fbf43faf316a024cf62cd0627fb100a8d2731901be5f119cd",
+    "packages/discovery/src/fs_registry.zig": "6f4550e396753dfed1c7306a44236f544d74cb952da977cab2936affe49e7837",
+    "packages/discovery/src/fs_registry/metadata.zig": "b2b98d0cd3bf45955ecb879d673a2c37764d3fb689f16c645eba1a4a085cf0fa"
+  }
+}
