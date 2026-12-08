@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test-integration",
+    "-Dtest-filter=default-mode loan",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ddsz",
+  "exit": 1,
+  "elapsed_s": 84.09227228164673,
+  "log_sha256": "0adf83de28e03e2cb704aeacf5c43cc884e7e0e7aa1bdedcc7d9c0267a0f39f0"
+}

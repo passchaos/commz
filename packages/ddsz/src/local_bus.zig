@@ -16,6 +16,7 @@ const capability_mod = @import("local_ipc/capability.zig");
 const mapping_budget_mod = @import("local_ipc/mapping_budget.zig");
 const lifecycle = @import("local_ipc/lifecycle.zig");
 const wakeup = @import("local_ipc/wakeup.zig");
+const GenerationLease = @import("local_ipc/generation_lease.zig").Lease;
 
 const LocalReader = reader_mod.LocalReader;
 const LocalWriter = writer_mod.LocalWriter;
@@ -64,6 +65,7 @@ const max_wake_targets = 16;
 
 const Entry = struct {
     topic: *ipc.shm.topic.Topic,
+    lease: *GenerationLease,
     type_name: []const u8,
     /// Registry name of the data topic; also the reader registration key.
     ipc_name: []u8,
@@ -78,7 +80,7 @@ const Entry = struct {
     generation: u32 = 0,
     /// Retired generations stay mapped while local writer/received pins or
     /// detached borrower tokens still refer to them.
-    retired_topics: std.ArrayListUnmanaged(*ipc.shm.topic.Topic) = .empty,
+    retired_topics: std.ArrayListUnmanaged(*GenerationLease) = .empty,
     /// Throttle for reader-side generation checks (monotonic ns; bus lock).
     last_gen_check_ns: i64 = 0,
     reader_slots: std.ArrayListUnmanaged(ReaderSlot) = .empty,
@@ -184,8 +186,8 @@ pub const Bus = struct {
             for (entry.reader_slots.items) |*slot| slot.subscriber.deinit();
             entry.reader_slots.deinit(self.allocator);
             entry.writers.deinit(self.allocator);
-            entry.topic.deinit();
-            for (entry.retired_topics.items) |retired| retired.deinit();
+            entry.lease.deinit(self.allocator);
+            for (entry.retired_topics.items) |retired| retired.deinit(self.allocator);
             entry.retired_topics.deinit(self.allocator);
             self.allocator.free(entry.type_name);
             self.allocator.free(entry.ipc_name);
@@ -215,14 +217,15 @@ pub const Bus = struct {
         while (iterator.next()) |entry| {
             var index: usize = 0;
             while (index < entry.*.retired_topics.items.len) {
-                const topic = entry.*.retired_topics.items[index];
-                if (topic.mapping_pins.load(.acquire) != 0 or topic.borrower_count.load(.acquire) != 0) {
+                const lease = entry.*.retired_topics.items[index];
+                const topic = lease.topic;
+                if (!lease.idle()) {
                     index += 1;
                     continue;
                 }
                 _ = entry.*.retired_topics.swapRemove(index);
                 self.budget.release(topic.segment.mappedSize());
-                topic.deinit();
+                lease.deinit(self.allocator);
             }
             if (entry.*.retired_topics.items.len == 0 and entry.*.retired_topics.capacity != 0) {
                 entry.*.retired_topics.deinit(self.allocator);
@@ -683,6 +686,8 @@ pub const Bus = struct {
 
         const entry = try self.allocator.create(Entry);
         errdefer self.allocator.destroy(entry);
+        const lease = try GenerationLease.create(self.allocator, opened_result.topic);
+        errdefer self.allocator.destroy(lease);
         const key = try self.allocator.dupe(u8, topic_name);
         errdefer self.allocator.free(key);
         const type_copy = try self.allocator.dupe(u8, type_name);
@@ -693,6 +698,7 @@ pub const Bus = struct {
         errdefer self.allocator.free(base_copy);
         entry.* = .{
             .topic = opened_result.topic,
+            .lease = lease,
             .type_name = type_copy,
             .ipc_name = ipc_name_copy,
             .base_ipc_name = base_copy,
@@ -760,6 +766,8 @@ pub const Bus = struct {
         defer if (!keep) opened.topic.deinit();
         try self.budget.charge(opened.topic.segment.mappedSize());
         errdefer self.budget.release(opened.topic.segment.mappedSize());
+        const new_lease = try GenerationLease.create(self.allocator, opened.topic);
+        errdefer self.allocator.destroy(new_lease);
         var new_subs: std.ArrayListUnmanaged(ipc.shm.topic.Subscriber) = .empty;
         defer {
             for (new_subs.items) |*sub| sub.deinit();
@@ -780,8 +788,9 @@ pub const Bus = struct {
             slot.reader.requestIpcAnnouncement();
         }
         new_subs.clearRetainingCapacity();
-        entry.retired_topics.appendAssumeCapacity(entry.topic);
+        entry.retired_topics.appendAssumeCapacity(entry.lease);
         entry.topic = opened.topic;
+        entry.lease = new_lease;
         keep = true;
         // Unlink the retired generation's registry entry so stale metas and
         // shm names do not accumulate; mappings stay valid.
@@ -825,6 +834,8 @@ pub const Bus = struct {
         defer if (!keep) topic.deinit();
         self.budget.charge(topic.segment.mappedSize()) catch return;
         defer if (!keep) self.budget.release(topic.segment.mappedSize());
+        const new_lease = GenerationLease.create(self.allocator, topic) catch return;
+        defer if (!keep) self.allocator.destroy(new_lease);
         var new_subs: std.ArrayListUnmanaged(ipc.shm.topic.Subscriber) = .empty;
         defer {
             for (new_subs.items) |*sub| sub.deinit();
@@ -846,8 +857,9 @@ pub const Bus = struct {
             slot.reader.requestIpcAnnouncement();
         }
         new_subs.clearRetainingCapacity();
-        entry.retired_topics.appendAssumeCapacity(entry.topic);
+        entry.retired_topics.appendAssumeCapacity(entry.lease);
         entry.topic = topic;
+        entry.lease = new_lease;
         keep = true;
         self.allocator.free(entry.ipc_name);
         entry.ipc_name = name_copy;
@@ -931,12 +943,13 @@ pub const Bus = struct {
         inline_qos: []u8,
         /// Caller-writable payload area inside the block.
         payload: []u8,
-        mapping_pinned: bool = false,
+        generation_lease: *GenerationLease,
+        generation_held: bool = true,
 
         fn unpin(self: *Loan) void {
-            if (!self.mapping_pinned) return;
-            self.mapping_pinned = false;
-            self.sample.topic.unpinMapping();
+            if (!self.generation_held) return;
+            self.generation_held = false;
+            self.generation_lease.release();
         }
     };
 
@@ -955,7 +968,8 @@ pub const Bus = struct {
                 if (!waiting_topic.direct) return null;
                 // Keep this mapping stable while allowing a consumer on the
                 // same bus to take/release the single block during the wait.
-                waiting_topic.pinMapping();
+                const waiting_lease = target.lease;
+                if (!waiting_lease.acquire()) return null;
                 self.mutex.unlock();
                 const deadline = types.monotonicNanos() + 200_000;
                 var retry_sample: ?ipc.shm.topic.Loan = null;
@@ -968,7 +982,7 @@ pub const Bus = struct {
                     break;
                 }
                 self.lock();
-                defer waiting_topic.unpinMapping();
+                defer waiting_lease.release();
                 if (waiting_topic != target.topic or target.degraded) {
                     if (retry_sample) |*pending| publisher.cancel(pending);
                     return null;
@@ -991,14 +1005,17 @@ pub const Bus = struct {
             }
             const inline_copy = sample.payload[header_len .. header_len + inline_qos.len];
             @memcpy(inline_copy, inline_qos);
-            if (self.grow) sample.topic.pinMapping();
+            if (!target.lease.acquire()) {
+                publisher.cancel(&sample);
+                return null;
+            }
             return .{
                 .publisher = publisher,
                 .sample = sample,
                 .entry = target,
                 .inline_qos = inline_copy,
                 .payload = sample.payload[prefix..][0..want],
-                .mapping_pinned = self.grow,
+                .generation_lease = target.lease,
             };
         }
     }
@@ -1040,7 +1057,9 @@ pub const Bus = struct {
         return true;
     }
 
-    pub fn cancelLoan(_: *Bus, loan: *Loan) void {
+    pub fn cancelLoan(self: *Bus, loan: *Loan) void {
+        self.lock();
+        defer self.mutex.unlock();
         loan.publisher.cancel(&loan.sample);
         loan.unpin();
     }

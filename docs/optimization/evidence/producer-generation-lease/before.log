@@ -1,0 +1,27 @@
+test-integration
++- run test 1 pass, 1 fail (2 total)
+error: 'reader.generation.test.generation switch preserves a default-mode loan before replacement is enabled' failed:
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x1966a1b in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/commz/packages/ddsz/tests/reader/generation.zig:64:5: 0x196b953 in outstandingLoan__anon_42445 (test)
+           try std.testing.expect(retired >= 1);
+           ^
+       /nav_env/project-z/commz/packages/ddsz/tests/reader/generation.zig:12:5: 0x196d7e7 in test.generation switch preserves a default-mode loan before replacement is enabled (test)
+           try outstandingLoan(false);
+           ^
+failed command: ./.zig-cache/o/6e6af688aaa4415433ce431216d924d4/test --cache-dir=./.zig-cache --seed=0x29ab9a0 --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 1/2 tests passed (1 failed)
+test-integration transitive failure
++- run test 1 pass, 1 fail (2 total)
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:38M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:38M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/9819c9ad92ad9f23d3e4cb88b6b40bc5/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/commz/packages/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x29ab9a0 -Z633e14a9d07dc620 test-integration -Dtest-filter=default-mode loan -j1 --summary all

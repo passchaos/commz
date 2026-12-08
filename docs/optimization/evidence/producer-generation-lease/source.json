@@ -1,0 +1,8 @@
+{
+  "baseline_commit": "1c23ea1",
+  "files": {
+    "packages/ddsz/src/local_bus.zig": "4aa0b5a3463cf2a3ed7eeeb8fdb30073dd477279e420b53e7ad2f1b18cb22cdf",
+    "packages/ddsz/src/local_ipc/generation_lease.zig": "7f3ea6f20d4cf10ac6dbe61e12aadba68351801920a81d03c5a25d8301bcff95",
+    "packages/ddsz/tests/reader/generation.zig": "c319b9f84a674698aaf8213d3aa10d013dfa2dec58f816efeabe2a3459651ce4"
+  }
+}

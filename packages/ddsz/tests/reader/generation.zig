@@ -5,7 +5,15 @@ const types = ddsz.rtps.types;
 const gpa = std.testing.allocator;
 
 test "generation switch preserves an outstanding writer loan and falls back correctly" {
-    const dir = try std.fmt.allocPrint(gpa, "/tmp/ddsz-loan-generation-{d}", .{std.os.linux.getpid()});
+    try outstandingLoan(true);
+}
+
+test "generation switch preserves a default-mode loan before replacement is enabled" {
+    try outstandingLoan(false);
+}
+
+fn outstandingLoan(comptime growth_initially: bool) !void {
+    const dir = try std.fmt.allocPrint(gpa, "/tmp/ddsz-loan-generation-{d}-{d}", .{ std.os.linux.getpid(), @intFromBool(growth_initially) });
     defer gpa.free(dir);
     defer {
         var threaded: std.Io.Threaded = .init(gpa, .{});
@@ -16,7 +24,7 @@ test "generation switch preserves an outstanding writer loan and falls back corr
         .domain_id = 170,
         .local_ipc = true,
         .local_ipc_lean = true,
-        .local_ipc_grow = true,
+        .local_ipc_grow = growth_initially,
         .local_ipc_max_payload = 1024,
         .local_ipc_registry_dir = dir,
         .announce_interval_ms = 100,
@@ -43,9 +51,17 @@ test "generation switch preserves an outstanding writer loan and falls back corr
     const large = try gpa.alloc(u8, 2 * 1024 * 1024);
     defer gpa.free(large);
     @memset(large, 0x5a);
+    // Replacement may become necessary after an ordinary loan was issued.
+    sender.local_bus.?.grow = true;
+    receiver.local_bus.?.grow = true;
     // Batch fitting requests growth before trying to allocate from the old
     // direct block, which is still exclusively loaned to `old`.
     try writer.writeBatch(&.{large});
+    const retired = sender.local_bus.?.memoryStats().retired_generations;
+    // The old implementation already unmapped this loan. Avoid touching its
+    // freed topic during failure cleanup, while still requiring the lease.
+    if (retired == 0) old.done = true;
+    try std.testing.expect(retired >= 1);
     var received_large = false;
     const delivery = types.monotonicNanos() + 3 * std.time.ns_per_s;
     while (!received_large and types.monotonicNanos() < delivery) {

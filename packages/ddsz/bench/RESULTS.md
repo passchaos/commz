@@ -2460,3 +2460,20 @@ passed 59 root tests (one skip), 56 ROS 2 tests and 13 discovery tests.
 `0085d86` completed commit/pull/reverification/push; post-pull counts were
 unchanged. Outputs and source fingerprints are under root
 `docs/optimization/evidence/dds-wakeup/`.
+
+
+## Producer generation lease ownership
+
+Native producer loans retain a captured process-local generation in both
+ordinary and growth modes. Counts run under the existing bus mutex, replacing
+mode-dependent atomic producer mapping pins. Received mapping pins and
+canonical borrower references retain their existing lifetime checks. This
+changes no shared-memory ABI and allocates no object per loan.
+
+The default-mode before case failed when a subsequent replacement retired its
+still-live loan. Focused Debug generation checks passed 11 reported tests after
+repair. Complete ReleaseFast DDS passed 560 unit tests (one skip) and
+275 integration tests. Downstream Debug passed 59 root tests (one skip) and
+56 ROS 2 tests. Commit/pull/reverification/push is in progress. No throughput ranking is claimed; before/after logs and
+source fingerprints are under root
+`docs/optimization/evidence/producer-generation-lease/`.

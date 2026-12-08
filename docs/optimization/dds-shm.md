@@ -533,8 +533,8 @@ reverification/push; all post-pull counts stayed unchanged; outputs and fingerpr
 
 The audit is still active. Safe fast-path restart needs producer-generation
 leases in both ordinary and growth modes, plus generation-exhaustion/replacement
-policy for direct/fan-out/work-queue paths. A producer generation-lease draft is
-under `/tmp/commz-dds-generation-lease-next`; it is not applied or verified.
+policy for direct/fan-out/work-queue paths. The producer generation-lease implementation is now under verification;
+the completed checkpoint will be recorded below.
 The shared work-queue stage remains outside mainline at
 `/nav_env/project-z/.commz-workqueue-stage-g8dhqdix`. Its new raw-retain fixes
 passed 186 IPC tests with one skip in Debug and ReleaseFast; throughput must
@@ -542,3 +542,28 @@ be requalified because the ownership transitions changed. Earlier roughly
 29 M/s measurements do not apply to this version and failed mainline acceptance.
 Full SDK, comparable throughput/latency/CPU/RSS/allocation qualification and
 the remaining changes' commit/pull/reverification/push sequences are pending.
+
+## Producer generation leases in ordinary and growth modes
+
+Each native generation has a process-local lease. Begin/publish/cancel and
+retirement update its producer count under the existing bus mutex. Native
+writer loans always retain their captured generation, including when growth
+was disabled at reservation. Retired topics are released only after their
+producer leases, received mapping pins and canonical borrower lifetimes have
+ended. Waiting for a direct block also holds this lease while temporarily
+releasing the bus mutex. The shared-memory ABI remains unchanged.
+
+The previous mode-dependent atomic mapping pin has been replaced for producer
+loans by the mutex-protected generation count. Cancellation now follows the
+same bus lock order as publication. This prepares safe replacement without
+adding another hot-path mutex or per-loan allocation.
+
+A new default-mode regression reserved an ordinary native loan, enabled
+replacement and grew the segment; it failed because the old mapping was
+already retired. The repaired version keeps it alive through fallback publish.
+Original growth-mode coverage remains. Focused Debug generation verification
+passed 11 reported tests, including held views, real-process migration and
+budget cases. Complete ReleaseFast DDS validation passed 560 unit tests
+(one skip) and 275 integration tests. Middleware Debug passed 59 tests with one skip and ROS 2 Debug passed all
+56. Commit/pull/reverification/push are in progress. Evidence is under
+`evidence/producer-generation-lease/`.
