@@ -22,6 +22,7 @@ reports driver API 13020 and finds one device. The actual NVML hardware probe
 therefore remains unqualified on this host. No system driver was changed.
 
 Before/after logs, source hashes, the C layout probe and bounded host metadata
-are under `evidence/nvml-probe/`. The functional commit/pull/reverification/push
-sequence is in progress. Generation changes were saved separately for this
-commit and will resume after this adapter fix is synchronized.
+are under `evidence/nvml-probe/`. `0c50715` completed commit/pull/reverification/
+push. Post-pull Debug and ReleaseFast each again pass 13 with two skips.
+Generation changes were saved separately for this commit and will resume after
+the acceptance record is synchronized.
