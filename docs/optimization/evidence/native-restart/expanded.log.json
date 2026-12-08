@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test-integration",
+    "-Dtest-filter=local IPC restart",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ddsz",
+  "exit": 1,
+  "elapsed_s": 84.38449311256409,
+  "log_sha256": "9829afa38421cdc5826b1569d95db5f918233487bae5e88a0d41bc43ed01b9f0"
+}

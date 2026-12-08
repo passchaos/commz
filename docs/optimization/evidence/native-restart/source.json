@@ -1,0 +1,9 @@
+{
+  "baseline_commit": "7eb37b0",
+  "files": {
+    "packages/ddsz/src/local_bus.zig": "18e12a1e590aa090137534e095eb0f1f75e38e4cdbb32f301e7d8c575963d1d2",
+    "packages/ddsz/src/local_ipc/replacement.zig": "587afbe72549ff1d2e5c4c994b362013539f5ffa8368f8b407f38bf8cf70c436",
+    "packages/ddsz/tests/reader/restart.zig": "d2e6dba0a36f6a75778d7a954e0c865a714ed836a698cdff402104764aaf1f5b",
+    "packages/ddsz/tests/integration.zig": "a2ba63fac10fad2d11b4eefffb8d8e0416a5b8a684c6dc34e7f3bf96a9547b7b"
+  }
+}

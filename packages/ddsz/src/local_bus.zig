@@ -17,6 +17,7 @@ const mapping_budget_mod = @import("local_ipc/mapping_budget.zig");
 const lifecycle = @import("local_ipc/lifecycle.zig");
 const wakeup = @import("local_ipc/wakeup.zig");
 const GenerationLease = @import("local_ipc/generation_lease.zig").Lease;
+const replacement = @import("local_ipc/replacement.zig");
 
 const LocalReader = reader_mod.LocalReader;
 const LocalWriter = writer_mod.LocalWriter;
@@ -83,7 +84,10 @@ const Entry = struct {
     retired_topics: std.ArrayListUnmanaged(*GenerationLease) = .empty,
     /// Throttle for reader-side generation checks (monotonic ns; bus lock).
     last_gen_check_ns: i64 = 0,
+    follow_generation_notice: bool = false,
     reader_slots: std.ArrayListUnmanaged(ReaderSlot) = .empty,
+    /// All local readers requesting this native topic, including fallback.
+    readers: std.ArrayListUnmanaged(*LocalReader) = .empty,
     /// Reader wake topics discovered from the registry directory.
     wake_targets: [max_wake_targets]WakeTarget = undefined,
     wake_count: std.atomic.Value(u32) = std.atomic.Value(u32).init(0),
@@ -185,6 +189,7 @@ pub const Bus = struct {
             wakeup.releaseTargetsLocked(self, entry);
             for (entry.reader_slots.items) |*slot| slot.subscriber.deinit();
             entry.reader_slots.deinit(self.allocator);
+            entry.readers.deinit(self.allocator);
             entry.writers.deinit(self.allocator);
             entry.lease.deinit(self.allocator);
             for (entry.retired_topics.items) |retired| retired.deinit(self.allocator);
@@ -264,6 +269,15 @@ pub const Bus = struct {
         const entry = self.ensureEntry(reader.topic_name, reader.type_name, mapReaderQos(reader.qos), reader.type_max_size) catch return;
         self.lock();
         defer self.mutex.unlock();
+        for (entry.readers.items) |registered| if (registered == reader) return;
+        entry.readers.append(self.allocator, reader) catch return;
+        self.maybeMigrateLocked(entry);
+        if (self.lean and entry.readers.items.len > 1) {
+            entry.degraded = true;
+            return;
+        }
+        if (entry.degraded) self.recoverEntryLocked(entry) catch return;
+        for (entry.reader_slots.items) |slot| if (slot.reader == reader) return;
         if (self.lean) {
             // A shared non-fanout ring cannot drop samples published before
             // this reader joined, and a degraded topic has no bus delivery.
@@ -273,6 +287,7 @@ pub const Bus = struct {
                 return;
             }
         }
+        entry.reader_slots.ensureUnusedCapacity(self.allocator, 1) catch return;
         var subscriber = entry.topic.subscribe() catch {
             entry.degraded = true;
             return;
@@ -301,6 +316,11 @@ pub const Bus = struct {
         self.lock();
         defer self.mutex.unlock();
         const entry = self.entries.get(reader.topic_name) orelse return;
+        for (entry.readers.items, 0..) |candidate, index| {
+            if (candidate != reader) continue;
+            _ = entry.readers.swapRemove(index);
+            break;
+        }
         if (lifecycle.unregisterReaderLocked(self, entry, reader)) self.removeReaderRegistration(entry);
     }
 
@@ -427,6 +447,7 @@ pub const Bus = struct {
                 self.refreshWakeTargetsLocked(entry);
             }
             self.maybeMigrateLocked(entry);
+            if (entry.degraded) self.recoverEntryLocked(entry) catch {};
         }
     }
 
@@ -438,7 +459,6 @@ pub const Bus = struct {
     }
 
     fn generationNoticePending(self: *Bus) bool {
-        if (!self.grow) return false;
         const topic = self.wake_topic orelse return false;
         return topic.header.membership_epoch.load(.acquire) != self.generation_notice.load(.acquire);
     }
@@ -448,7 +468,10 @@ pub const Bus = struct {
         const topic = self.wake_topic.?;
         self.generation_notice.store(topic.header.membership_epoch.load(.acquire), .release);
         var iterator = self.entries.valueIterator();
-        while (iterator.next()) |entry| entry.*.last_gen_check_ns = 0;
+        while (iterator.next()) |entry| {
+            entry.*.last_gen_check_ns = 0;
+            entry.*.follow_generation_notice = true;
+        }
         return true;
     }
 
@@ -568,29 +591,37 @@ pub const Bus = struct {
     /// is atomic (temp file + rename) so a reader never observes a partial
     /// name.
     fn writeCurrentGeneration(self: *Bus, entry: *Entry) void {
+        _ = self.publishCurrentName(entry.base_ipc_name, entry.ipc_name);
+    }
+
+    fn publishCurrentName(self: *Bus, base: []const u8, name: []const u8) bool {
         var path_buf: [512]u8 = undefined;
-        const path = self.currentGenPath(entry.base_ipc_name, &path_buf) orelse return;
+        const path = self.currentGenPath(base, &path_buf) orelse return false;
         var temp_buf: [512]u8 = undefined;
         const temp = std.fmt.bufPrintZ(&temp_buf, "{s}/.cur-{d}-{x}", .{
             self.registry_dir,
             std.os.linux.getpid(),
             ipc.platform.randomU32(),
-        }) catch return;
+        }) catch return false;
         const flags: std.c.O = .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true };
         const fd = std.c.open(temp.ptr, flags, @as(c_uint, 0o600));
-        if (fd < 0) return;
+        if (fd < 0) return false;
         var offset: usize = 0;
-        while (offset < entry.ipc_name.len) {
-            const written = std.c.write(fd, entry.ipc_name[offset..].ptr, entry.ipc_name.len - offset);
+        while (offset < name.len) {
+            const written = std.c.write(fd, name[offset..].ptr, name.len - offset);
             if (written <= 0) {
                 _ = std.c.close(fd);
                 _ = std.c.unlink(temp.ptr);
-                return;
+                return false;
             }
             offset += @intCast(written);
         }
         _ = std.c.close(fd);
-        if (std.c.rename(temp.ptr, path.ptr) != 0) _ = std.c.unlink(temp.ptr);
+        if (std.c.rename(temp.ptr, path.ptr) != 0) {
+            _ = std.c.unlink(temp.ptr);
+            return false;
+        }
+        return true;
     }
 
     /// Read the current generation name for a base topic name. Returns a
@@ -642,7 +673,7 @@ pub const Bus = struct {
         var opened: ?discovery.fs_registry.OpenResult = null;
         var current_copy: ?[]u8 = null;
         defer if (current_copy) |copy| self.allocator.free(copy);
-        if (self.grow) {
+        {
             var cur_buf: [128]u8 = undefined;
             if (self.readCurrentGeneration(base_name, &cur_buf)) |current| {
                 if (!std.mem.eql(u8, current, base_name)) {
@@ -720,7 +751,7 @@ pub const Bus = struct {
     /// from it remain valid. Growth is limited to single-writer topics: lean
     /// topics enforce that, and a multi-writer fan-out topic would leave the
     /// other writers publishing into the old generation.
-    fn growTopicLocked(self: *Bus, entry: *Entry, needed: usize, writer: *LocalWriter) !void {
+    fn growTopicLocked(self: *Bus, entry: *Entry, needed: usize, _: *LocalWriter) !void {
         if (!self.grow) return error.GrowDisabled;
         self.pruneRetiredLocked();
         if (entry.degraded) return error.Degraded;
@@ -728,11 +759,12 @@ pub const Bus = struct {
         // Capture reader wake targets before the old generation is unlinked.
         self.refreshWakeTargetsLocked(entry);
         var block_size: u64 = 4096;
-        while (block_size < @as(u64, @intCast(needed)) + ipc.abi.block_header_bytes) {
+        const minimum = std.math.add(u64, @intCast(needed), ipc.abi.block_header_bytes) catch return error.PayloadTooLarge;
+        while (block_size < minimum) {
             block_size <<= 1;
             if (block_size > ipc.abi.max_block_size) return error.PayloadTooLarge;
         }
-        var generation = entry.generation + 1;
+        var generation = std.math.add(u32, entry.generation, 1) catch return error.GenerationExhausted;
         var opened: discovery.fs_registry.OpenResult = undefined;
         var attempt: u8 = 0;
         while (true) : (attempt += 1) {
@@ -760,50 +792,81 @@ pub const Bus = struct {
             // A concurrent grower created this generation for a smaller
             // sample; try the next one.
             result.topic.deinit();
-            generation += 1;
+            generation = std.math.add(u32, generation, 1) catch return error.GenerationExhausted;
         }
         var keep = false;
         defer if (!keep) opened.topic.deinit();
         try self.budget.charge(opened.topic.segment.mappedSize());
         errdefer self.budget.release(opened.topic.segment.mappedSize());
-        const new_lease = try GenerationLease.create(self.allocator, opened.topic);
-        errdefer self.allocator.destroy(new_lease);
-        var new_subs: std.ArrayListUnmanaged(ipc.shm.topic.Subscriber) = .empty;
-        defer {
-            for (new_subs.items) |*sub| sub.deinit();
-            new_subs.deinit(self.allocator);
-        }
-        try new_subs.ensureTotalCapacity(self.allocator, entry.reader_slots.items.len);
-        for (entry.reader_slots.items) |_| {
-            const sub = opened.topic.subscribe() catch return error.SubscribeFailed;
-            new_subs.appendAssumeCapacity(sub);
-        }
-        const new_name = try std.fmt.allocPrint(self.allocator, "{s}_g{d}", .{ entry.base_ipc_name, generation });
-        errdefer self.allocator.free(new_name);
-        try entry.retired_topics.ensureUnusedCapacity(self.allocator, 1);
-        if (entry.reader_slots.items.len != 0) self.removeReaderRegistration(entry);
-        for (entry.reader_slots.items, 0..) |*slot, i| {
-            slot.subscriber.deinit();
-            slot.subscriber = new_subs.items[i];
-            slot.reader.requestIpcAnnouncement();
-        }
-        new_subs.clearRetainingCapacity();
-        entry.retired_topics.appendAssumeCapacity(entry.lease);
-        entry.topic = opened.topic;
-        entry.lease = new_lease;
+        const name = try std.fmt.allocPrint(self.allocator, "{s}_g{d}", .{ entry.base_ipc_name, generation });
+        defer self.allocator.free(name);
+        try self.installTopicLocked(entry, opened.topic, name, generation, false, true);
         keep = true;
-        // Unlink the retired generation's registry entry so stale metas and
-        // shm names do not accumulate; mappings stay valid.
-        _ = self.registry.remove(entry.ipc_name);
-        self.allocator.free(entry.ipc_name);
-        entry.ipc_name = new_name;
-        entry.generation = generation;
-        writer.requestIpcAnnouncement();
+    }
+
+    fn installTopicLocked(self: *Bus, entry: *Entry, topic: *ipc.shm.topic.Topic, name: []const u8, generation: u32, restore: bool, publish_name: bool) !void {
+        var prepared = try replacement.Prepared.init(self.allocator, entry, topic, name, restore);
+        defer prepared.deinit();
+        if (publish_name and !self.publishCurrentName(entry.base_ipc_name, name)) return error.PublishGenerationFailed;
+        const previous_name = entry.ipc_name;
+        const previous_topic = entry.topic;
+        if (entry.reader_slots.items.len != 0) self.removeReaderRegistration(entry);
+        prepared.commit(entry, generation);
+        if (restore) {
+            previous_topic.markStale();
+            entry.degraded = false;
+        }
+        if (publish_name) _ = self.registry.remove(previous_name);
+        self.allocator.free(previous_name);
         entry.last_gen_check_ns = 0;
+        entry.follow_generation_notice = false;
+        for (entry.writers.items) |writer| writer.requestIpcAnnouncement();
         if (entry.reader_slots.items.len != 0) self.writeReaderRegistration(entry);
-        self.writeCurrentGeneration(entry);
         self.notifyGenerationReaders(entry);
         self.pruneRetiredLocked();
+    }
+
+    fn recoverEntryLocked(self: *Bus, entry: *Entry) !void {
+        if (!entry.degraded and entry.topic.header.flags & ipc.abi.Flags.stale == 0) return;
+        if (entry.writer_count == 0 and entry.readers.items.len == 0) return;
+        if (self.lean and (entry.writer_count > 1 or entry.readers.items.len > 1)) return error.UnsupportedTopology;
+        if (entry.topic.stats().queued != 0) return error.QueuedDataPending;
+        self.pruneRetiredLocked();
+        self.refreshWakeTargetsLocked(entry);
+        const current = entry.topic;
+        var generation = entry.generation;
+        for (0..9) |_| {
+            generation = std.math.add(u32, generation, 1) catch return error.GenerationExhausted;
+            const name = try std.fmt.allocPrint(self.allocator, "{s}_g{d}", .{ entry.base_ipc_name, generation });
+            defer self.allocator.free(name);
+            const opened = try self.registry.createOrOpen(name, .{
+                .name = name,
+                .max_mapping_bytes = @min(self.block_budget, self.budget.available()),
+                .block_size = current.header.block_size,
+                .block_count = current.header.block_count,
+                .ring_capacity = current.header.ring_capacity,
+                .qos = current.qos,
+                .spsc = current.ring.spsc,
+                .max_subscribers = current.max_subscribers,
+                .subscriber_overflow = current.subscriber_overflow,
+                .payload_alignment = current.header.payload_alignment,
+                .user_header_bytes = current.header.user_header_bytes,
+                .history_depth = current.history_depth,
+                .track_stats = false,
+            });
+            var keep = false;
+            defer if (!keep) {
+                opened.topic.deinit();
+                if (opened.created) _ = self.registry.remove(name);
+            };
+            if (!opened.created or opened.topic.segment.isStale() or opened.topic.stats().queued != 0) continue;
+            try self.budget.charge(opened.topic.segment.mappedSize());
+            defer if (!keep) self.budget.release(opened.topic.segment.mappedSize());
+            try self.installTopicLocked(entry, opened.topic, name, generation, true, true);
+            keep = true;
+            return;
+        }
+        return error.CreateFailed;
     }
 
     fn entryForReader(self: *Bus, reader: *LocalReader) ?*Entry {
@@ -819,14 +882,25 @@ pub const Bus = struct {
     /// attach the newest generation and move this reader's subscriptions.
     /// The bus lock must be held and the check is time-throttled.
     fn maybeMigrateLocked(self: *Bus, entry: *Entry) void {
-        if (!self.grow) return;
-        if (entry.reader_slots.items.len == 0) return;
+        const stale = entry.topic.header.flags & ipc.abi.Flags.stale != 0;
+        if (!self.grow and !entry.degraded and !stale and !entry.follow_generation_notice) return;
         const now = types.monotonicNanos();
         if (entry.last_gen_check_ns != 0 and now - entry.last_gen_check_ns < gen_check_interval_ns) return;
         entry.last_gen_check_ns = now;
         var cur_buf: [128]u8 = undefined;
         const current = self.readCurrentGeneration(entry.base_ipc_name, &cur_buf) orelse return;
-        if (std.mem.eql(u8, current, entry.ipc_name)) return;
+        if (std.mem.eql(u8, current, entry.ipc_name)) {
+            entry.follow_generation_notice = false;
+            return;
+        }
+        const generation = generationFromName(entry.base_ipc_name, current);
+        if (generation <= entry.generation) return;
+        // Finish delivery from each local old subscription before detaching
+        // it. Taken views may remain alive through their canonical lease.
+        if (entry.topic.direct and entry.reader_slots.items.len != 0 and entry.topic.stats().queued != 0) return;
+        if (!entry.topic.direct) for (entry.reader_slots.items) |slot| {
+            if (slot.subscriber.ring.len() != 0) return;
+        };
         self.pruneRetiredLocked();
         const maybe_topic = self.registry.openBounded(current, @min(self.block_budget, self.budget.available())) catch return;
         const topic = maybe_topic orelse return;
@@ -834,43 +908,19 @@ pub const Bus = struct {
         defer if (!keep) topic.deinit();
         self.budget.charge(topic.segment.mappedSize()) catch return;
         defer if (!keep) self.budget.release(topic.segment.mappedSize());
-        const new_lease = GenerationLease.create(self.allocator, topic) catch return;
-        defer if (!keep) self.allocator.destroy(new_lease);
-        var new_subs: std.ArrayListUnmanaged(ipc.shm.topic.Subscriber) = .empty;
-        defer {
-            for (new_subs.items) |*sub| sub.deinit();
-            new_subs.deinit(self.allocator);
-        }
-        new_subs.ensureTotalCapacity(self.allocator, entry.reader_slots.items.len) catch return;
-        for (entry.reader_slots.items) |_| {
-            const sub = topic.subscribe() catch return;
-            new_subs.appendAssumeCapacity(sub);
-        }
-        const name_copy = self.allocator.dupe(u8, current) catch return;
-        var name_kept = false;
-        defer if (!name_kept) self.allocator.free(name_copy);
-        entry.retired_topics.ensureUnusedCapacity(self.allocator, 1) catch return;
-        self.removeReaderRegistration(entry);
-        for (entry.reader_slots.items, 0..) |*slot, i| {
-            slot.subscriber.deinit();
-            slot.subscriber = new_subs.items[i];
-            slot.reader.requestIpcAnnouncement();
-        }
-        new_subs.clearRetainingCapacity();
-        entry.retired_topics.appendAssumeCapacity(entry.lease);
-        entry.topic = topic;
-        entry.lease = new_lease;
+        const restore = entry.degraded and (!self.lean or (entry.writer_count <= 1 and entry.readers.items.len <= 1));
+        self.installTopicLocked(entry, topic, current, generation, restore, false) catch return;
         keep = true;
-        self.allocator.free(entry.ipc_name);
-        entry.ipc_name = name_copy;
-        name_kept = true;
-        entry.generation = generationFromName(entry.base_ipc_name, current);
-        self.writeReaderRegistration(entry);
     }
 
-    fn entryFor(_: *Bus, writer: *LocalWriter) ?*Entry {
+    fn entryFor(self: *Bus, writer: *LocalWriter) ?*Entry {
         const cached = writer.bus_entry orelse return null;
         const entry: *Entry = @ptrCast(@alignCast(cached));
+        if (entry.degraded or entry.topic.header.flags & ipc.abi.Flags.stale != 0) {
+            entry.last_gen_check_ns = 0;
+            self.maybeMigrateLocked(entry);
+            self.recoverEntryLocked(entry) catch {};
+        }
         if (entry.degraded or !std.mem.eql(u8, entry.type_name, writer.type_name)) return null;
         if (entry.topic.fanout and entry.topic.header.subscriber_count.load(.acquire) == 0) return null;
         return entry;
@@ -1278,15 +1328,16 @@ pub const Bus = struct {
     pub fn pollLocalUnlocked(self: *Bus, reader: *LocalReader) LocalPoll {
         // Growth may detach slots and unmap retired topics. Use beginDirect
         // or pollReader so taking and pinning a sample are serialized with it.
-        if (self.grow) return .not_applicable;
+        if (self.grow or self.generationNoticePending()) return .not_applicable;
         const cached = reader.bus_slot_entry orelse return .not_applicable;
         const entry: *Entry = @ptrCast(@alignCast(cached));
-        if (entry.degraded) return .not_applicable;
+        if (entry.degraded or entry.topic.header.flags & ipc.abi.Flags.stale != 0) return .not_applicable;
         const index = reader.bus_slot_index;
         if (index >= entry.reader_slots.items.len) return .not_applicable;
         const slot = &entry.reader_slots.items[index];
         if (slot.reader != reader) return .not_applicable;
-        const sample = (slot.subscriber.take() catch null) orelse return .empty;
+        var sample = (slot.subscriber.take() catch null) orelse return .empty;
+        if (sample.token == null and sample.direct_token == null) sample.pinMapping();
         return .{ .taken = sample };
     }
 
@@ -1294,7 +1345,7 @@ pub const Bus = struct {
     /// `beginDirect`) and the participant mutex, matching `poll`'s lock order.
     pub fn popDirect(self: *Bus, bound: DirectSlot) ?ipc.shm.topic.Received {
         var sample = (bound.slot.subscriber.take() catch null) orelse return null;
-        if (self.grow) sample.pinMapping();
+        if (self.grow or (sample.token == null and sample.direct_token == null)) sample.pinMapping();
         return sample;
     }
 
@@ -1304,7 +1355,7 @@ pub const Bus = struct {
         var drained: usize = 0;
         while (drained < 256) : (drained += 1) {
             var sample = (slot.subscriber.take() catch break) orelse break;
-            if (self.grow) sample.pinMapping();
+            if (self.grow or (sample.token == null and sample.direct_token == null)) sample.pinMapping();
             delivered = self.deliverTakenLocked(slot.reader, &sample, acks, ack_count) or delivered;
         }
         return delivered;

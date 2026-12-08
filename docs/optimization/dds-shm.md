@@ -572,8 +572,59 @@ budget cases. Complete ReleaseFast DDS validation passed 560 unit tests
 were unchanged. Evidence is under
 `evidence/producer-generation-lease/`.
 
-Safe restart regressions have been drafted at
-`/tmp/commz-dds-restart-next/packages/ddsz/tests/reader/restart.zig`; they are
-not applied or verified. They preserve an old native producer loan and an old
-borrowed view across reader recreation, then require fresh native delivery and
-correct retired-generation release. This is the next implementation step.
+Safe restart regressions now live in
+`packages/ddsz/tests/reader/restart.zig`. They preserve an old native producer
+loan and an old borrowed view across reader recreation, then require fresh
+native delivery and correct retired-generation release. Full/downstream
+qualification and the commit/pull/reverification/push sequence are in progress.
+
+## Safe native restart after endpoint recreation
+
+A prepared generation transaction allocates the topic lease, replacement
+subscriber storage and name before publishing the new current-generation
+pointer. Commit detaches old subscribers, retains the old generation and
+announces actual native identities. Producer loans and borrowed/queued views
+keep their captured mappings alive until the final release. The replacement
+charges migration overlap against the existing complete VMA budgets.
+
+The bus tracks requested readers as well as active native slots, so unsupported
+lean topologies remain on fallback and may recover when they return to one
+writer/reader. Marking a replaced mapping stale lets writer-only participants
+follow the current pointer even with growth disabled. Existing old queued
+records are drained before local subscription migration. Ordinary canonical
+direct views keep their existing lifetime; untracked legacy views receive an
+explicit mapping pin.
+
+Both original before cases failed because a recreated reader had no native
+loan. The first repaired Debug run passed 3 reported tests, preserving old
+producer payloads and borrowed views. Expanded checks include repeated
+recreation, overlap-budget fallback, cross-participant following and topology
+restoration. Expanded/full package/downstream validation and the required
+commit/pull/reverification/push sequence are in progress. Evidence is under
+`evidence/native-restart/`. Generation-exhaustion policy and shared work-queue
+performance/interop qualification remain separate unfinished audit items.
+
+Expanded restart checks exposed compact-ring capacity being copied as logical
+capacity and doubled again on each new generation. Restart now preserves its
+physical ring capacity and exact mapped size. The topology-restoration case
+also accepts the native loan-view path while processing a generation notice,
+verifying a held IPC reference and payload. Failed diagnostics are retained;
+complete recovery verification is still in progress.
+
+The stable focused Debug run passes 11 reported tests (10 scenarios plus the
+integration aggregator). Additional cases restore native delivery after a
+second requested reader leaves, reject duplicate registration, preserve old
+views through all five preparation-allocation failures, and force current-name
+rename failure after subscriptions have been prepared. Each failure retains
+the original generation and mapping charge, delivers fallback data and recovers
+when the obstruction ends. Direct and fan-out migration both deliver old queued
+records before detaching their subscriptions, preserving the held record while
+the newer generation is attached. The first drain fixture assumed migration
+completed as soon as RTPS fallback arrived; its corrected gate waits for both
+delivery and native migration. That failed attempt remains in evidence.
+
+Complete ReleaseFast DDS validation passes 560 unit tests (one existing skip)
+and 285 integration tests. The final build summary and exit status are
+successful. Middleware Debug passes 59 tests with one existing skip and ROS 2
+Debug passes all 56. The required commit/pull/reverification/push sequence
+remains in progress.

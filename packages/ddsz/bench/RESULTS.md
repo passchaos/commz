@@ -2478,3 +2478,31 @@ repair. Complete ReleaseFast DDS passed 560 unit tests (one skip) and
 post-pull counts were unchanged. No throughput ranking is claimed; before/after logs and
 source fingerprints are under root
 `docs/optimization/evidence/producer-generation-lease/`.
+
+
+## Native reader restart and topology recovery
+
+A generation replacement prepares its lease, name and subscriber storage
+before atomically publishing the current-generation pointer. Requested reader
+membership includes fallback readers, allowing lean topics to recover after
+endpoint recreation or after additional writers/readers leave. Old loans and
+views keep their captured mappings; replacement overlap stays within the
+existing complete mapping budgets. Repeated recreation preserves physical ring
+capacity and mapped size. This changes no shared-memory ABI.
+
+Focused Debug validation passes 11 reported tests (10 scenarios plus aggregation).
+It covers 32 native reader recreations, producer loans and borrowed views,
+cross-participant following without growth, both topology-restoration shapes,
+overlap-budget rejection, five preparation allocation failures, current-name
+rename failure and direct/fan-out old queue draining. These are correctness
+checks, with no throughput ranking. Complete ReleaseFast DDS passes 560 unit
+tests (one existing skip) and 285 integration tests. Middleware Debug passes
+59 tests with one existing skip and ROS 2 Debug passes all 56.
+Commit/pull/reverification/push remain in progress. Commands, source hashes,
+every failed attempt and passing output are under root
+`docs/optimization/evidence/native-restart/`.
+
+```sh
+cd packages/ddsz
+zig build test-integration '-Dtest-filter=local IPC restart' -j1 --summary all
+```

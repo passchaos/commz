@@ -1,0 +1,28 @@
+test-integration
++- run test 6 pass, 1 fail (7 total)
+register restart failed gen=0 err=SegmentTooLarge
+producer restart failed gen=0 err=SegmentTooLarge
+producer restart failed gen=0 err=SegmentTooLarge
+producer restart failed gen=0 err=UnsupportedTopology
+error: 'reader.restart.test.local IPC restart bounds repeated native reader recreation' failed:
+       register restart failed gen=18 err=SegmentTooLarge
+       producer restart failed gen=18 err=SegmentTooLarge
+       repeat failure index=19 gen=18 degraded=true requested=1 slots=0 flags=132d queued=0 leases=0 borrowers=0 writers=1 matched=1
+       /nav_env/project-z/commz/packages/ddsz/tests/reader/restart.zig:139:13: 0x29027ff in test.local IPC restart bounds repeated native reader recreation (test)
+                   return error.MissingNativeLoan;
+                   ^
+failed command: ./.zig-cache/o/63a236efcac0c28ee44c61867da434e0/test --cache-dir=./.zig-cache --seed=0x8499c5ca --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 6/7 tests passed (1 failed)
+test-integration transitive failure
++- run test 6 pass, 1 fail (7 total)
+   +- compile test Debug native success 1m MaxRSS:3G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:38M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:38M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/9819c9ad92ad9f23d3e4cb88b6b40bc5/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/commz/packages/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x8499c5ca -Z58edf1fa6873ffb6 test-integration -Dtest-filter=local IPC restart -j1 --summary all
