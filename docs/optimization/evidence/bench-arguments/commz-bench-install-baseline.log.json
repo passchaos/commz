@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "bench-build",
+    "-Doptimize=ReleaseFast",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz",
+  "exit": 0,
+  "elapsed_s": 10.2176513671875,
+  "log_sha256": "fcebc85c25182a2533f5c8ee38493b95b77b3d0918ef3f8d509ea4e21cbb134f"
+}

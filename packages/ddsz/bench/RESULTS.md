@@ -2296,3 +2296,15 @@ are retained under `generation-lifecycle/`.
 The corrected fixture passed the full 268-case ReleaseFast integration run;
 its complete log and command/hash metadata are retained as
 `fork-fixture-full-release.log` and `.json`.
+
+### IPC benchmark argument forwarding (2026-12-08)
+
+The root `bench` run artifact now forwards CLI arguments. The verification
+command selected 64 B, 100,000 iterations, 10,000 warmups, zero spin, one block,
+a two-slot ring and CPU base 12; its actual output reports 64 B, 100,000
+iterations and CPUs 12/14. Previously it ran the default four payloads and
+CPUs 2/4 despite those arguments. `bench-build` installs the benchmark alone
+for subsequent alternating A/B runs. Before/after and installation outputs
+are retained under root `docs/optimization/evidence/bench-arguments/`.
+The initial unforwarded timings are smoke outputs and do not qualify the
+selected comparison configuration.

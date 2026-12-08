@@ -172,8 +172,12 @@ pub fn build(b: *std.Build) void {
             },
         }),
     });
-    b.installArtifact(bench);
+    const install_bench = b.addInstallArtifact(bench, .{});
+    b.getInstallStep().dependOn(&install_bench.step);
+    const build_bench = b.step("bench-build", "Build and install the local IPC benchmark");
+    build_bench.dependOn(&install_bench.step);
     const run_bench = b.addRunArtifact(bench);
+    if (b.args) |args| run_bench.addArgs(args);
     const bench_step = b.step("bench", "Run the local IPC latency/throughput benchmark");
     bench_step.dependOn(&run_bench.step);
 
