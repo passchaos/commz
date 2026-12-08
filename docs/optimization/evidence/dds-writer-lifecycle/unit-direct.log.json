@@ -1,0 +1,10 @@
+{
+  "command": [
+    "./.zig-cache/o/d5a80e7e08d1a7281266d68b20ca41fb/test",
+    "--seed=0x19dce6c4"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ddsz",
+  "exit": 0,
+  "elapsed_s": 2.56044864654541,
+  "log_sha256": "4f2a3ca78bac07c04c48c74581676c5805d76266c70eae46122175d49ffefe31"
+}

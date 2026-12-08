@@ -13,7 +13,7 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | History arena | Mixed sizes reuse free chunks; idle capacity and descriptors remain bounded | Complete: `6730c79`, verified/pulled/pushed |
 | Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Complete: `ae04184`, with final fixture follow-up `384dfdb`; verified/pulled/re-verified/pushed |
 | SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Complete: `1dc208a`, verified/pulled/re-verified/pushed; checked A/B below |
-| Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Loan/view/batch and encoding complete: `cbae1bf`, `6494939`; scheduling/budgets complete: `05c34fe`; QoS boundary finalization in progress |
+| Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Loan/view/batch and encoding complete: `cbae1bf`, `6494939`; Complete: `cbae1bf`, `6494939`, `05c34fe`, `7bc8a63`; final project qualification still pending |
 | Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Pending |
 | Structure and validation | Cohesive modules; unit, real-process, DDS interop and comparable performance evidence | Pending |
 
@@ -466,5 +466,35 @@ error before any DDS/ROS 2 endpoint allocation. Tests check the maximum finite
 boundary, exact half-second fractions, all duration policies and unchanged
 endpoint counts after rejection on all three backends. Full root Debug passed
 59 tests with one existing skip. Focused ReleaseFast boundary validation
-passed 4 tests. Commit/pull/reverification/push is in progress. Before/after outputs and
+`7bc8a63` completed commit/pull/reverification/push. Post-pull root Debug
+again passed 59 with one existing skip; the focused ReleaseFast run passed 4. Before/after outputs and
 source fingerprints are under `evidence/middleware-qos/`.
+
+## Native writer unregister and endpoint membership
+
+`Participant.destroyWriter` now unregisters its native bus membership before
+taking the participant mutex, matching reader destruction's lock order.
+`local_ipc/lifecycle.zig` owns registered writer counts and reader removal.
+Writer registration is idempotent; unregister clears the cached entry and
+decrements only the entry owned by that writer. A retained writer vector
+limits capability advertisement to the active registered GUIDs; failed native
+registration preserves existing native membership and uses ordinary fallback;
+unregistered writers cannot enter the native publisher path. Reader removal also updates
+the swapped reader's cached slot index. Existing reader no-replay/degradation
+policy is preserved pending safe fast-path restart.
+
+The before regression sent and received a native sample, destroyed its writer
+and failed because writer_count stayed at one. The repair exercises 32
+recreations with one live reader, duplicated registrations, actual native
+loans/views and zero residual writer count after each destruction. A separate
+registration OOM case keeps the existing native writer active, delivers both
+native and local-copy fallback data, and keeps native delivery after deleting
+the unregistered writer. Final focused Debug validation passed 3 reported
+tests, including aggregation. Complete ReleaseFast DDS validation passed
+558 unit tests (one skip) and 270 integration tests. The final build status is
+successful; its initial diagnostic fragment was not a test failure. A separate
+direct execution of the same unit binary also passed 558 with one skip.
+Middleware Debug validation passed 59 tests with one existing skip and ROS 2
+independent Debug passed all 56. Commit/pull/reverification/push is in progress. Before/after outputs and source fingerprints are retained under
+`evidence/dds-writer-lifecycle/`. Wake target retirement, recovery from degraded
+reader/multi-writer configurations and shared-queue recovery remain open.

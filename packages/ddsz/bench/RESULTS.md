@@ -2420,3 +2420,21 @@ replace the complete-project qualification still pending after shared queue,
 Middleware and endpoint lifecycle work. Raw commands, every rejected candidate,
 source/binary hashes and source snapshots are under root
 `docs/optimization/evidence/direct-recovery/`.
+
+
+## Native writer membership lifecycle
+
+A native writer is unregistered before participant-side destruction. Repeated
+single-writer recreation retains the lean IPC path; closed GUIDs cannot borrow
+another writer's capability. A retained registration vector allocates only on
+endpoint registration, and an allocation failure keeps existing native data
+and selects ordinary fallback for the new writer.
+
+The deterministic old regression failed after one native send/take because
+writer_count stayed at one. The current focused Debug cases pass 32 writer
+recreations and an allocation-failure case with native plus local-copy fallback
+delivery. These are correctness checks; no throughput ranking is claimed.
+Complete ReleaseFast DDS checks passed 558 unit tests (one skip) and
+270 integration tests. Downstream Debug passed 59 root tests (one skip)
+and 56 ROS 2 tests. Commit/pull/reverification/push is in progress. Commands, before/after logs and source fingerprints are under
+root `docs/optimization/evidence/dds-writer-lifecycle/`.

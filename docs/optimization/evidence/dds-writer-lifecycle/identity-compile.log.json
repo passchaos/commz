@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test-integration",
+    "-Dtest-filter=writer unregister",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ddsz",
+  "exit": 1,
+  "elapsed_s": 50.79665946960449,
+  "log_sha256": "553328509207e11ac554fa25de64dafbc3ddb3bf78393c7a90488c6ad0287c08"
+}

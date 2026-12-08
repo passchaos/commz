@@ -5973,6 +5973,7 @@ pub const Participant = struct {
     /// Delete a local writer: remove it, announce the SEDP dispose and free
     /// its storage. The caller must not use the writer afterwards.
     pub fn destroyWriter(self: *Participant, writer: *LocalWriter) void {
+        if (self.local_bus) |bus| bus.unregisterWriter(writer);
         var found = false;
         var retire = false;
         self.mutex.lock();

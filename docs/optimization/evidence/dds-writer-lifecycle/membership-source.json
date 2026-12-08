@@ -1,0 +1,10 @@
+{
+  "baseline_commit": "7bc8a63",
+  "files": {
+    "packages/ddsz/src/local_bus.zig": "3168087dee92d9bdb4b6f007d45c8ffa2ba9ef1380b2e629e1a1609d04082ed2",
+    "packages/ddsz/src/local_ipc/lifecycle.zig": "bb803ec6b93dff9af420d19d18244bd91ef1dd8d9fc79016f94edf2cfb2566fb",
+    "packages/ddsz/src/dds/participant.zig": "5347c00c7be297e89d99e184576e6dedabcc61f12d84a2529f1f8e5744e6f93a",
+    "packages/ddsz/tests/reader/lifecycle.zig": "298cdf75938d611cb2e2de03f3bfe8722664ed632168a286dee5b25ca3a06ae8",
+    "packages/ddsz/tests/integration.zig": "2363c17f9de6c44913f81fe1aa2f5f1d3d90b1ec4ffbfbcab1b9d81095f4316d"
+  }
+}

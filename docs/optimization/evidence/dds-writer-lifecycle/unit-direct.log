@@ -1,0 +1,564 @@
+1/559 ddsz.test_0...OK
+2/559 cdr.test_0...OK
+3/559 cdr.test.CDR tagged union round trip...OK
+4/559 cdr.test.CDR integer and float alignment...OK
+5/559 cdr.test.CDR big endian...OK
+6/559 cdr.test.CDR string and sequence...OK
+7/559 cdr.test.CDR wchar and wstring layout...OK
+8/559 cdr.test.CDR wstring big endian and empty string...OK
+9/559 cdr.test.CDR wstring accepts a missing terminator and rejects truncation...OK
+10/559 cdr.test.CDR struct round trip...OK
+11/559 cdr.test.CDR encapsulation header...OK
+12/559 cdr.test.CDR rejects truncated and invalid data...OK
+13/559 cdr.test.CDR sequence decodeAlloc and free...OK
+14/559 cdr.test.fuzz: random CDR streams do not panic...OK
+15/559 cdr.test.XCDR2 caps 8-byte alignment at 4...OK
+16/559 cdr.test.XCDR2 mutable headers round trip...OK
+17/559 cdr.test.XCDR2 mutable header rejects truncation...OK
+18/559 cdr.test.XCDR2 mutable must-understand unknown member is rejected...OK
+19/559 cdr.test.CDR bitmask packed struct round trip...OK
+20/559 cdr.test.CDR bitset holder-type layout matches fastddsgen...OK
+21/559 cdr.test.CDR bitset masks values to the declared width...OK
+22/559 cdr.test.CDR map round trip...OK
+23/559 cdr.test.CDR appendable delimiter header...OK
+24/559 cdr.test.CDR mutable struct round trip...OK
+25/559 cdr.test.CDR decodes a CycloneDDS mutable payload...OK
+26/559 cdr.test.CDR optional members in XCDR2 and XCDR1...OK
+27/559 cdr.test.CDR mutable optional members...OK
+28/559 cdr.test.CDR mutable wide character members round trip...OK
+29/559 cdr.test.CDR long double matches the FastCDR binary128 layout...OK
+30/559 cdr.test.CDR max serialized size for fixed and variable types...OK
+31/559 cdr.test.bounded strings encode like Str and round trip with bounds...OK
+32/559 cdr.test.bounded sequences round trip through decodeAlloc...OK
+33/559 cdr.test.composite IDL defaults clone into owned arrays and sequences...OK
+34/559 idl.test.compiler expands includes through the loader...OK
+35/559 idl.test.compiler reports missing includes...OK
+36/559 rtps.types.test.Guid 16-byte key hash round trip...OK
+37/559 rtps.types.test.SampleIdentity inline QoS value round trip...OK
+38/559 rtps.types.test.EntityId u32 round trip and kinds...OK
+39/559 rtps.types.test.SequenceNumber conversion...OK
+40/559 rtps.types.test.SequenceNumberSet bitmap...OK
+41/559 rtps.types.test.Locator IPv4 mapping...OK
+42/559 rtps.types.test.Duration conversions...OK
+43/559 rtps.types.test.Guid CDR round trip...OK
+44/559 rtps.wire.test.RTPS message header and submessage round trip...OK
+45/559 rtps.wire.test.DATA with inline QoS...OK
+46/559 rtps.wire.test.HEARTBEAT, ACKNACK, GAP round trip...OK
+47/559 rtps.wire.test.DATA_FRAG round trip...OK
+48/559 rtps.wire.test.DATA_FRAG header with scatter/gather payload matches the copied framing...OK
+49/559 rtps.wire.test.unknown submessage is skipped...OK
+50/559 rtps.wire.test.truncated submessage is rejected...OK
+51/559 rtps.wire.test.fuzz: random RTPS datagrams do not panic...OK
+52/559 rtps.parameter.test.ParameterList round trip...OK
+53/559 rtps.parameter.test.ParameterList big endian...OK
+54/559 rtps.parameter.test.ParameterList rejects truncated input...OK
+55/559 transport.socket.test.RTPS port mapping...OK
+56/559 transport.socket.test.address conversion...OK
+57/559 transport.socket.test.open, bind and send datagram...OK
+58/559 transport.socket.test.scatter/gather send concatenates iovecs...OK
+59/559 transport.socket.test.IPv6 socket send and receive...OK
+60/559 transport.socket.test.IPv6 loopback interface index and multicast group...OK
+61/559 transport.socket.test.IPv6 multicast delivery on a multicast-capable interface...SKIP
+62/559 transport.tcp.test.TCP stream framing round trip...OK
+63/559 transport.tcp.test.TCP transport sends and receives a framed message...OK
+64/559 transport.tcp.test.TCP FastDDS dialect binds, opens a logical port and delivers data...OK
+65/559 transport.tls.test.TLS 1.3 client and server exchange application data...OK
+66/559 transport.rtcp.test.RTCP header round trip and checksum...OK
+67/559 transport.rtcp.test.RTCP control frame round trip...OK
+68/559 transport.rtcp.test.RTCP response frame carries response code and payload...OK
+69/559 transport.rtcp.test.RTCP payloads match FastDDS serializer vectors...OK
+70/559 transport.rtcp.test.RTCP data frame matches FastDDS framing...OK
+71/559 discovery.spdp.test.SPDP participant data round trip...OK
+72/559 discovery.spdp.test.SPDP advertises every IPv4 unicast locator...OK
+73/559 discovery.spdp.test.SPDP flags unrecognized incompatible parameters...OK
+74/559 discovery.spdp.test.SPDP dispose inline QoS...OK
+75/559 discovery.spdp.test.fuzz: random SPDP payloads do not panic...OK
+76/559 discovery.sedp.test.SEDP publication round trip...OK
+77/559 discovery.sedp.test.SEDP subscription carries type consistency enforcement...OK
+78/559 discovery.sedp.test.SEDP subscription default type consistency matches DDS defaults...OK
+79/559 discovery.sedp.test.SEDP subscription advertises disable positive acks...OK
+80/559 discovery.sedp.test.SEDP endpoint properties round trip...OK
+81/559 discovery.sedp.test.SEDP flags unrecognized incompatible parameters...OK
+82/559 discovery.sedp.test.SEDP parses a captured CycloneDDS publication...OK
+83/559 discovery.sedp.test.fuzz: random SEDP payloads do not panic...OK
+84/559 discovery.sedp.test.SEDP FastDDS default publication carries LC5 TypeInformation and implicit reliability...OK
+85/559 discovery.participant_message.test.ParticipantMessageData round trip...OK
+86/559 dds.reactor_loop.test.reactor scheduling services control instead of spinning on application-owned traffic...OK
+87/559 dds.reactor_loop.test.reactor scheduling never spins while an application owns reception...OK
+88/559 dds.reactor_loop.test.reactor scheduling blocks instead of spinning after handing off samples...OK
+89/559 dds.reactor_loop.test.reactor scheduling does not spin after a blocking step handed off data...OK
+90/559 dds.reactor_loop.test.reactor scheduling observes application takeover during an idle spin...OK
+91/559 dds.reactor_loop.test.receive spin interval widens before multiplication and preserves separate caps...OK
+92/559 dds.waitset.test.guard condition trigger value...OK
+93/559 dds.waitset.test.detach removes a condition from the wait set...OK
+94/559 dds.filter.test.filter comparisons and boolean operators...OK
+95/559 dds.filter.test.filter string, float and NOT comparisons...OK
+96/559 dds.filter.test.filter expression parameters are substituted...OK
+97/559 dds.filter.test.filter rejects invalid expressions and unknown fields...OK
+98/559 dds.filter.test.dynamic expression evaluates runtime field lookups...OK
+99/559 dds.filter.test.filter LIKE predicates...OK
+100/559 dds.filter.test.filter BETWEEN predicates...OK
+101/559 dds.filter.test.dynamic expression supports LIKE and BETWEEN...OK
+102/559 dds.filter.test.fuzz: random filter expressions do not panic...OK
+103/559 dds.filter.test.content filters read fields through XTypes wrapper layers...OK
+104/559 dds.key.test.short keys are padded to sixteen bytes...OK
+105/559 dds.key.test.string keys longer than sixteen bytes use MD5...OK
+106/559 dds.key.test.key serialization follows declaration order...OK
+107/559 dds.key.test.deserializeKey restores key fields and zeroes the rest...OK
+108/559 dds.key.test.key serialization unwraps XTypes wrapper layers...OK
+109/559 dds.key.test.nested keyed structs serialize only the nested key fields...OK
+110/559 dds.xtypes.test_0...OK
+111/559 dds.xtypes.test.minimal TypeObject matches the CycloneDDS reference...OK
+112/559 dds.xtypes.test.type information parses the CycloneDDS reference...OK
+113/559 dds.xtypes.test.legacy FastDDS TypeInformation parses...OK
+114/559 dds.xtypes.test.generated complete TypeObject matches the CycloneDDS reference...OK
+115/559 dds.xtypes.test.generated type information matches the CycloneDDS reference...OK
+116/559 dds.xtypes.test.unsupported types are not advertised...OK
+117/559 dds.xtypes.test.plain type identifiers consume their payload...OK
+118/559 dds.xtypes.test.unknown type identifiers are rejected instead of misparsed...OK
+119/559 dds.xtypes.test.TypeLookup request parsing matches the CycloneDDS capture...OK
+120/559 dds.xtypes.test.TypeLookup round-trips SCC identifiers...OK
+121/559 dds.xtypes.test.TypeLookup reply embeds the requested TypeObject...OK
+122/559 dds.xtypes.test.TypeLookup reply round-trips through the parser...OK
+123/559 dds.xtypes.test.TypeLookup sequences pack elements without struct alignment...OK
+124/559 dds.xtypes.test.minimal struct parsing and assignability...OK
+125/559 dds.xtypes.test.nested TypeObjects match the CycloneDDS reference...OK
+126/559 dds.xtypes.test.string and sequence bound assignability...OK
+127/559 dds.xtypes.test.appendable reader optional members and name/id consistency...OK
+128/559 dds.xtypes.test.prevent_type_widening rejects writer-only required members...OK
+129/559 dds.xtypes.test.primitive widening table...OK
+130/559 dds.xtypes.test.flat primitive struct predicate and compatibility...OK
+131/559 dds.xtypes.test.primitive collection widening compatibility...OK
+132/559 dds.xtypes.test.nested struct widening compatibility...OK
+133/559 dds.xtypes.test.string widening compatibility...OK
+134/559 dds.xtypes.test.enum widening compatibility...OK
+135/559 dds.xtypes.test.primitive widening is opt-in for assignability...OK
+136/559 dds.xtypes.test.final struct assignability compares member names...OK
+137/559 dds.xtypes.test.nested struct assignability...OK
+138/559 dds.xtypes.test.enum TypeObjects match the CycloneDDS reference...OK
+139/559 dds.xtypes.test.union TypeObjects match the CycloneDDS reference...OK
+140/559 dds.xtypes.test.alias TypeObjects match the CycloneDDS reference...OK
+141/559 dds.xtypes.test.bitmask TypeObjects match the CycloneDDS reference...OK
+142/559 dds.xtypes.test.nested bitset assignability resolves type objects...OK
+143/559 dds.xtypes.test.enum and bitmask TypeObject parsers...OK
+144/559 dds.xtypes.test.appendable enum TypeObject, CDR and recursive assignability...OK
+145/559 dds.xtypes.test.final enum assignability requires identical literals...OK
+146/559 dds.xtypes.test.appendable enum assignability merges literals...OK
+147/559 dds.xtypes.test.nested bitmask assignability resolves type objects...OK
+148/559 dds.xtypes.test.union TypeObject parser and recursive assignability...OK
+149/559 dds.xtypes.test.tool union assignability scenario...OK
+150/559 dds.xtypes.test.multi-dimensional array TypeIdentifier...OK
+151/559 dds.xtypes.test.map TypeIdentifier and bound assignability...OK
+152/559 dds.xtypes.test.bitset TypeObjects and assignability...OK
+153/559 dds.xtypes.test.appendable TypeObjects match the CycloneDDS reference...OK
+154/559 dds.xtypes.test.mutable TypeObjects match the CycloneDDS reference...OK
+155/559 dds.xtypes.test.optional member TypeObjects match the CycloneDDS reference...OK
+156/559 dds.xtypes.test.wide character TypeObjects use TK_CHAR16 and TI_STRING16...OK
+157/559 dds.xtypes.test.wide and narrow string types are not assignable...OK
+158/559 dds.xtypes.test.long double TypeObjects use TK_FLOAT128...OK
+159/559 dds.xtypes.test.float128 and float64 are not assignable...OK
+160/559 dds.xtypes.test.recursive appendable types are assignable through SCC coinduction...OK
+161/559 dds.xtypes.test.appendable and mutable custom unions round trip with DHEADER/EMHEADER...OK
+162/559 dds.xtypes.test.non-serialized members are skipped in CDR and TypeObjects...OK
+163/559 dds.xtypes.test.must-understand members set EMHEADER and TypeObject flags...OK
+164/559 dds.xtypes.test.explicit member ids drive mutable CDR and TypeObjects...OK
+165/559 dds.xtypes.test.custom union descriptors support multiple labels and default members...OK
+166/559 dds.xtypes.test.self-recursive types generate SCC TypeIdentifiers...OK
+167/559 dds.xtypes.test.self-recursive dependencies use SCC identifiers in parents...OK
+168/559 dds.xtypes.test.fuzz: random XTypes payloads do not panic...OK
+169/559 dds.xtypes.test.bounded strings and sequences carry bounds into TypeObjects...OK
+170/559 dds.xtypes.test.bounded and unbounded collections are distinguishable under strict bounds...OK
+171/559 dds.xtypes.test.enum default literals set the TypeObject flag...OK
+172/559 dds.xtypes.test.nested keyed structs set key flags in their TypeObjects...OK
+173/559 dds.xtypes.test_1...OK
+174/559 dds.xtypes.test.TypeIdentifier nesting is bounded before Complete reply conversion...OK
+175/559 dds.security.test.security: session key derivation matches Cyclone plugin...OK
+176/559 dds.security.test.security: receiver-specific key derivation matches Cyclone plugin...OK
+177/559 dds.security.test.security: IV layout is BE32 session id || BE64 suffix...OK
+178/559 dds.security.test.security: AES-128-GCM encryption matches Cyclone plugin...OK
+179/559 dds.security.test.security: AES-256-GCM encryption matches Cyclone plugin...OK
+180/559 dds.security.test.security: GMAC matches Cyclone plugin...OK
+181/559 dds.security.test.security: GCM decryption rejects tampered ciphertext and tag...OK
+182/559 dds.security.test.security: CryptoHeader encoding is big-endian transform identifier + IV...OK
+183/559 dds.security.test.security: protected payload layout matches encode_serialized_payload...OK
+184/559 dds.security.test.security: sign-only payload layout embeds plaintext and GMAC...OK
+185/559 dds.security.test.security: submessage protection round trip...OK
+186/559 dds.security.test.security: sign-only submessage round trip...OK
+187/559 dds.security.test.security: malformed payloads are rejected...OK
+188/559 dds.security_exchange.test.security exchange: generic message encoding matches CycloneDDS...OK
+189/559 dds.security_exchange.test.security exchange: generic message decodes CycloneDDS bytes...OK
+190/559 dds.security_exchange.test.security exchange: generic message big-endian round trip...OK
+191/559 dds.security_exchange.test.security exchange: truncated generic messages are rejected...OK
+192/559 dds.security_exchange.test.security exchange: malformed generic messages are rejected...OK
+193/559 dds.security_exchange.test.security exchange: key material matches CycloneDDS...OK
+194/559 dds.security_exchange.test.security exchange: GUID wire bytes round trip...OK
+195/559 dds.security_exchange.test.security exchange: participant builtin topic data matches CycloneDDS...OK
+196/559 dds.security_exchange.test.security exchange: participant builtin topic data decodes CycloneDDS bytes...OK
+197/559 dds.security_exchange.test.security exchange: truncated participant data is rejected...OK
+198/559 dds.security_exchange.test.security exchange: participant data without user data or binary properties...OK
+199/559 dds.security_exchange.test.security exchange: oversized identity token is rejected...OK
+200/559 dds.security_exchange.test.security exchange: unknown participant parameters are skipped...OK
+201/559 dds.security_exchange.test.fuzz: random security token payloads do not panic...OK
+202/559 dds.security_handshake.test.security handshake: propertyString strips a trailing NUL...OK
+203/559 dds.security_handshake.test.security handshake: base property serialization matches CycloneDDS...OK
+204/559 dds.security_handshake.test.security handshake: request token layout and hash_c1...OK
+205/559 dds.security_handshake.test.security handshake: reply signature payload matches CycloneDDS...OK
+206/559 dds.security_handshake.test.security handshake: OpenSSL RSA-PSS signature verifies...OK
+207/559 dds.security_handshake.test.security handshake: reply token round trip and signature verification...OK
+208/559 dds.security_handshake.test.security handshake: final token signature verification...OK
+209/559 dds.security_kex.test.security kex: public keys match CycloneDDS SEC1 encoding...OK
+210/559 dds.security_kex.test.security kex: shared secret matches CycloneDDS SHA-256 derivation...OK
+211/559 dds.security_kex.test.security kex: generated key pairs agree...OK
+212/559 dds.security_kex.test.security kex: invalid public keys are rejected...OK
+213/559 dds.security_kex.test.security kex: deinit clears the private scalar...OK
+214/559 dds.security_cert.test.security cert: RSA and EC certificates parse with key metadata...OK
+215/559 dds.security_cert.test.security cert: PEM decoding matches DER...OK
+216/559 dds.security_cert.test.security cert: certificate chain and validity...OK
+217/559 dds.security_cert.test.security cert: identity token advertises subject and algorithm...OK
+218/559 dds.security_cert.test.security cert: reply signature verified with RSA certificate...OK
+219/559 dds.security_cert.test.security cert: reply signature verified with EC certificate...OK
+220/559 dds.security_cert.test.security cert: SPDP identity token round trip...OK
+221/559 dds.security_cert.test.security cert: adjusted participant GUID prefix matches CycloneDDS...OK
+222/559 dds.security_cert.test.security cert: DER to PEM and parseAny round trip...OK
+223/559 dds.security_keyexchange.test.security key exchange: derivation matches DDS-Security tables 67/68...OK
+224/559 dds.security_keyexchange.test.security key exchange: crypto token round trip...OK
+225/559 dds.security_endpoint.test.security endpoint: key material token uses the CycloneDDS layout...OK
+226/559 dds.security_endpoint.test.security endpoint: writer tokens round-trip through the crypto token codec...OK
+227/559 dds.security_endpoint.test.security endpoint: protected volatile submessage decrypts with participant material...OK
+228/559 dds.security_endpoint.test.security endpoint: reader tokens round-trip and decode to key material...OK
+229/559 dds.security_endpoint.test.security endpoint: protected submessage with endpoint key material decodes...OK
+230/559 dds.security_endpoint.test.security endpoint: RTPS message protection round-trips (GCM and GMAC)...OK
+231/559 dds.security_endpoint.test.security endpoint: crypto exchange payload carries both endpoint guids...OK
+232/559 dds.security_endpoint.test.security endpoint: origin-authenticated submessage round trip...OK
+233/559 dds.security_governance.test.governance: parses protection kinds and topic rules...OK
+234/559 dds.security_governance.test.governance: default policy matches CycloneDDS default masks...OK
+235/559 dds.security_governance.test.governance: topic wildcard matching...OK
+236/559 dds.security_permissions.test.permissions: parses subject and topic rules...OK
+237/559 dds.security_permissions.test.permissions: enforces the validity period...OK
+238/559 dds.security_permissions.test.permissions: extracts the signed content from clear-signed S/MIME...OK
+239/559 dds.security_permissions.test.permissions: publish and subscribe scopes are independent...OK
+240/559 dds.security_permissions.test.permissions: parses data tags in publish and subscribe scopes...OK
+241/559 dds.security_permissions.test.permissions: data tag deny rules intersect and defaults apply...OK
+242/559 dds.security_permissions.test.permissions: deny rule without data tags applies to all endpoints...OK
+243/559 dds.security_permissions.test.fuzz: random permissions documents do not panic...OK
+244/559 dds.data_tags.test.data tags encode and decode...OK
+245/559 dds.data_tags.test.data tag subset and intersection rules...OK
+246/559 dds.data_tags.test.fuzz: random data tag payloads do not panic...OK
+247/559 dds.qos_profiles.test.qos profiles: parse FastDDS writer and reader profiles...OK
+248/559 dds.qos_profiles.test.qos profiles: duration infinity and malformed values...OK
+249/559 dds.qos_profiles.test.qos profiles: participant profiles and transport descriptors...OK
+250/559 dds.qos_profiles.test.fuzz: random QoS profile documents do not panic...OK
+251/559 dds.security_auth.test.security auth: full initiator/replier handshake...OK
+252/559 dds.security_auth.test.security auth: tampered request is rejected...OK
+253/559 dds.security_auth.test.security auth: untrusted certificate and wrong GUID are rejected...OK
+254/559 dds.security_auth.test.security auth: tampered reply signature is rejected...OK
+255/559 dds.security_auth.test.security auth: permissions document must match the peer certificate...OK
+256/559 dds.security_auth.test.security auth: Cyclone-style reply without optional properties verifies...OK
+257/559 dds.security_auth.test.security auth: CRL rejects a revoked local certificate...OK
+258/559 dds.security_auth.test.security auth: CRL rejects a revoked peer certificate...OK
+259/559 dds.security_auth.test.security auth: CRL allows non-revoked certificates...OK
+260/559 dds.security_auth.test.security auth: expired or foreign CRL is rejected...OK
+261/559 dds.security_auth.test.security auth: OCSP accepts a good peer certificate...OK
+262/559 dds.security_auth.test.security auth: OCSP rejects a revoked peer certificate...OK
+263/559 dds.security_auth.test.security auth: OCSP rejects a certificate the response does not cover...OK
+264/559 dds.security_participant.test.security participant: handshake over stateless messages...OK
+265/559 dds.security_participant.test.security participant: duplicate discovery is idempotent and peers can be dropped...OK
+266/559 dds.security_participant.test.security participant: verified remote permissions gate endpoint operations...OK
+267/559 dds.security_participant.test.security logging: handshake outcomes are reported...OK
+268/559 dds.security_participant.test.security logging: untrusted handshake is reported as a warning...OK
+269/559 dds.status.test.status masks...OK
+270/559 dds.participant.test.participant profile maps transport, lease and discovery settings...OK
+271/559 dds.participant.test.Discovery Server prefix follows the FastDDS server id schema...OK
+272/559 dds.participant.test.heartbeat emission user count advances without new DATA...OK
+273/559 dds.participant.test.heartbeat emission fragment count advances for the same sample...OK
+274/559 dds.participant.test.heartbeat emission SEDP starts at a fresh count...OK
+275/559 dds.participant.test.heartbeat emission TypeLookup requests advance on retry...OK
+276/559 dds.participant.test.heartbeat emission TypeLookup replies advance on retry...OK
+277/559 dds.participant.test.heartbeat emission discovery-server SPDP advances on retry...OK
+278/559 dds.participant.test.SEDP history replay batches multiple DATA submessages per datagram...OK
+279/559 dds.participant.test.heartbeat emission TypeLookup request ACK advances without new requests...OK
+280/559 dds.participant.test.heartbeat emission TypeLookup reply ACK advances without new replies...OK
+281/559 dds.participant.test.NACK_FRAG repair uses the discovered reader locator instead of the control source port...OK
+282/559 dds.participant.test.NACK_FRAG repair separates heartbeat when the datagram budget is tight...OK
+283/559 dds.participant.test.NACK_FRAG repair retries an unacknowledged fragment without another request and stops after ACK...OK
+284/559 dds.participant.test.NACK_FRAG repair timed protected payload retries retain complete ciphertext and source time...OK
+285/559 dds.participant.test.fragment recovery concurrent payload protection keeps nonce allocation unique...OK
+286/559 dds.participant.test.NACK_FRAG repair breaks the dropped packet phase for periodic fragment loss...OK
+287/559 dds.participant.test.NACK_FRAG repair complementary protected fragment loss retains one ciphertext...OK
+288/559 dds.participant.test.NACK_FRAG repair protected ACKNACK retransmission reuses one ciphertext...OK
+289/559 dds.participant.test.ACKNACK repair packs data and its heartbeat into one datagram...OK
+290/559 dds.participant.test.ACKNACK repair retries without another reader request and stops after ACK...OK
+291/559 dds.participant.test.ACKNACK repair splits the heartbeat when the datagram budget is tight...OK
+292/559 dds.participant.test.ACKNACK repair retries small data when fragmentation is disabled...OK
+293/559 dds.participant.test.ACKNACK repair ignores an unmatched reader identity...OK
+294/559 dds.participant.test.fragment feedback repeated NACK_FRAG advances its transmission count...OK
+295/559 dds.participant.test.fragment feedback missing sample ACKNACK advances its transmission count...OK
+296/559 dds.participant.test.fragment feedback whole-sample loss preserves earlier missing sequences...OK
+297/559 dds.participant.test.fragment feedback completed sample reports ACK instead of requesting it again...OK
+298/559 dds.participant.test.fragment feedback NACK_FRAG requests only advertised fragments...OK
+299/559 dds.participant.test.fragment feedback waits when every advertised fragment has arrived...OK
+300/559 dds.participant.test.fragment feedback selects the addressed reliable reader...OK
+301/559 dds.participant.test.fragment feedback NACK_FRAG wraps independently of ACKNACK serials...OK
+302/559 dds.participant.test.fragment feedback NACK_FRAG emits prepared requests in transmission serial order...OK
+303/559 dds.participant.test.fragment feedback NACK_FRAG late transmission preserves serial wrap...OK
+304/559 dds.participant.test.fragment feedback NACK_FRAG transmission ordering retains protection...OK
+305/559 dds.participant.test.fragment feedback limits a large missing fragment set to 256 bits...OK
+306/559 dds.participant.test.fragment feedback suppresses disabled positive acknowledgments...OK
+307/559 dds.participant.test.fragment feedback keeps missing-data requests with positive ACKs disabled...OK
+308/559 dds.participant.test.fragment feedback ignores a disabled reliable reader...OK
+309/559 dds.participant.test.fragment feedback ordinary HEARTBEAT requests missing fragments and preserves earlier samples...OK
+310/559 dds.participant.test.fragment feedback ordinary HEARTBEAT cannot acknowledge a partial first sample...OK
+311/559 dds.participant.test.fragment feedback protects repeated NACK_FRAG from HEARTBEAT_FRAG...OK
+312/559 dds.participant.test.fragment feedback protects both fragment and sample feedback from ordinary HEARTBEAT...OK
+313/559 dds.participant.test.fragment feedback automatically repeats lost requests with bounded counts...OK
+314/559 dds.participant.test.fragment feedback completed reassembly cancels pending requests...OK
+315/559 dds.participant.test.fragment feedback timed repeats stay inside the advertised fragment prefix...OK
+316/559 dds.participant.test.fragment feedback DATA_FRAG gaps start recovery without a HEARTBEAT...OK
+317/559 dds.participant.test.fragment feedback automatic repeats retain submessage protection...OK
+318/559 dds.participant.test.fragment feedback NACK_FRAG serial survives endpoint SEDP refresh...OK
+319/559 dds.participant.test.sample feedback automatically repeats whole-sample requests with bounded serials...OK
+320/559 dds.participant.test.sample feedback completion cancels requests without acknowledging an old hole...OK
+321/559 dds.participant.test.sample feedback transitions to fragment recovery when reassembly appears...OK
+322/559 dds.participant.test.SEDP failed allocation preserves endpoint ownership and delivery cache...OK
+323/559 dds.participant.test.sample feedback SEDP refresh preserves retry deadlines and budget...OK
+324/559 dds.participant.test.sample feedback timed requests retain control submessage protection...OK
+325/559 dds.participant.test.datagram feedback does not request later DATA from the same packet...OK
+326/559 dds.participant.test.datagram feedback retains genuinely missing later samples...OK
+327/559 dds.participant.test.datagram feedback retains the addressed reader for heartbeat-fragment ACKs...OK
+328/559 dds.participant.test.datagram feedback DATA batches retain reader control protection...OK
+329/559 dds.participant.test.datagram feedback decrypted RTPS batches preserve gaps and control protection...OK
+330/559 dds.participant.test.application receive is enabled by default...OK
+331/559 dds.participant.test.application receive can be disabled for reactor-only reception...OK
+332/559 dds.participant.test.fuzz: random RTPS datagrams do not panic in the receive path...OK
+333/559 dds.participant.test.receive path per-sample cost (diagnostic)...COST per_msg=32 payload=256 matched=true enqueue_ns_per_sample=230 per_datagram_ns=7364 take_ns_per_sample=46
+COST per_msg=1 payload=256 matched=true enqueue_ns_per_sample=723 per_datagram_ns=723 take_ns_per_sample=46
+COST per_msg=32 payload=16 matched=true enqueue_ns_per_sample=165 per_datagram_ns=5301 take_ns_per_sample=35
+COST per_msg=32 payload=16 matched=false enqueue_ns_per_sample=77 per_datagram_ns=2469 take_ns_per_sample=0
+OK
+334/559 dds.participant.test.application polling nonblocking take receives without the event thread...OK
+335/559 dds.participant.test.application polling nonblocking takeInto receives without the event thread...OK
+336/559 dds.participant.test.application polling short take buffer preserves the received sample...OK
+337/559 dds.participant.test.application polling disabled mode retains event-loop reception...OK
+338/559 dds.participant.test.application polling concurrent receivers preserve datagram buffers...OK
+339/559 dds.participant.test.application polling batches stay bounded and reset after idle...OK
+340/559 dds.participant.test.application polling nonblocking take receives IPv6 user datagrams...OK
+341/559 dds.participant.test.application polling newly armed control deadline wakes the reactor...OK
+342/559 dds.participant.test.application polling idle lease resumes reactor reception before a long poll timeout...OK
+343/559 dds.participant.test.heartbeat emission initial volatile-reader baseline precedes live sequence range...OK
+344/559 dds.participant.test.heartbeat emission late volatile reader baseline starts at its join sequence...OK
+345/559 dds.participant.test.heartbeat emission durable reader retains ordinary history advertisement...OK
+346/559 dds.participant.test.permissions document denies endpoint creation...OK
+347/559 dds.participant.test.two participants discover each other over multicast...OK
+348/559 dds.participant.test.local ipc delivers a borrowed sample and a loan...OK
+349/559 dds.participant.test.local ipc grows the segment for larger samples...OK
+350/559 dds.participant.test.participant advertises the coercion capabilities...OK
+351/559 dds.participant.test.participant rejects a zero SEDP history limit...OK
+352/559 dds.participant.test.security: local signed documents are verified...OK
+353/559 dds.participant.test.security: expired local permissions are rejected...OK
+354/559 dds.participant.test.permissions partition rules gate endpoint creation...OK
+355/559 dds.participant.test.rate-limited positive ACK is flushed by the reader event loop...OK
+356/559 dds.participant.test.security: CRL rejects a revoked local identity at participant creation...OK
+357/559 dds.participant.test.security: CRL allows a non-revoked local identity...OK
+358/559 dds.participant.test.security logging: denied local endpoint is reported...OK
+359/559 dds.participant.test.SCC cache insertion is atomic when allocation fails...OK
+360/559 dds.participant.test.acknowledged volatile history releases payloads and keeps entries...OK
+361/559 dds.participant.test.rate-limited positive ACK piggybacks on response traffic...OK
+362/559 dds.participant.test.fuzz: history append, acknowledge, trim and lifespan keep the arena consistent...OK
+363/559 dds.content_filtered_topic.test.content filtered topic parameter syntax validation...OK
+364/559 dds.content_filtered_topic.test.content filtered topic parameter duplication...OK
+365/559 dds.multi_topic.test.multitopic expression parsing and joins...OK
+366/559 dds.multi_topic.test.multitopic rejects unknown fields and type mismatches...OK
+367/559 dds.multi_topic.test.multitopic parses three-source and chained joins...OK
+368/559 dds.multi_topic.test.fuzz: random multitopic expressions do not panic...OK
+369/559 dds.dynamic_data.test.dynamic data round-trip in both endiannesses...OK
+370/559 dds.dynamic_data.test.dynamic data rejects mismatched value kinds...OK
+371/559 dds.dynamic_data.test.dynamic sequences and arrays match the comptime CDR layout...OK
+372/559 dds.dynamic_data.test.dynamic sequence bounds are enforced...OK
+373/559 dds.dynamic_data.test.dynamic collection sequences match independent CycloneDDS CDR1 and XCDR2...OK
+374/559 dds.dynamic_data.test.dynamic collection map follows the independent Entry-sequence oracle...OK
+375/559 dds.dynamic_data.test.dynamic Fast-CDR collection profile matches independent vendor bytes...OK
+376/559 dds.dynamic_data.test.dynamic non-primitive multidimensional arrays match XCDR1 and XCDR2...OK
+377/559 dds.dynamic_data.test.dynamic enums match the comptime CDR layout...OK
+378/559 dds.dynamic_data.test.dynamic unions match the comptime CDR layout...OK
+379/559 dds.dynamic_data.test.dynamic union default member handles unknown discriminators...OK
+380/559 dds.dynamic_data.test.dynamic optional members match XCDR2 presence encoding...OK
+381/559 dds.dynamic_data.test.dynamic maps match the comptime CDR layout...OK
+382/559 dds.dynamic_data.test.dynamic keys match the comptime key serialization and hash...OK
+383/559 dds.dynamic_data.test.runtime dynamic TypeInformation matches the comptime builder...OK
+384/559 dds.dynamic_data.test.runtime nested TypeInformation matches the comptime builder...OK
+385/559 dds.dynamic_data.test.runtime enum TypeInformation matches the comptime builder...OK
+386/559 dds.dynamic_data.test.runtime collection TypeInformation matches the comptime builder...OK
+387/559 dds.dynamic_data.test.runtime union TypeInformation matches the comptime builder...OK
+388/559 dds.dynamic_data.test.runtime wide character TypeInformation matches the comptime builder...OK
+389/559 dds.dynamic_data.test.dynamic wide character values round trip in CDR1 and XCDR2...OK
+390/559 dds.dynamic_data.test.dynamic bounded wstring advertises its bound and enforces it...OK
+391/559 dds.dynamic_data.test.runtime float128 TypeInformation matches the comptime builder...OK
+392/559 dds.dynamic_data.test.dynamic float128 values round trip...OK
+393/559 dds.dynamic_data.test.runtime type max size matches the comptime size...OK
+394/559 dds.rpc.test.ROS 2 service dialects: CycloneDDS header and FastDDS bare body...OK
+395/559 dds.rpc.test.ROS 2 service payloads accept CDR end-of-body padding...OK
+396/559 dds.reader.test_0...OK
+397/559 dds.qos.test.incompatible QoS reports the first blocking policy...OK
+398/559 dds.qos.test.disable positive acks requires matching reliable endpoints...OK
+399/559 dds.qos.test.presentation QoS compatibility...OK
+400/559 dds.qos.test.QoS matching rules...OK
+401/559 dds.qos.test.liveliness, latency budget and destination order matching...OK
+402/559 dds.property.test.PropertyQosPolicy wire round trip...OK
+403/559 dds.security_log.test.security logging: severity filter and sink capture...OK
+404/559 dds.reader.ranks.test.unkeyed ranks retain unread suffix count after queue-head advances...OK
+405/559 dds.reader.ranks.test.mixed keyed and unkeyed ranks preserve instance and generation counters...OK
+406/559 dds.reader.compaction.test.large live arena does not force relocation after one consumed sample...OK
+407/559 dds.reader.compaction.test.relocation reclaims arena prefix with owned buffers before and after live arena data...OK
+408/559 dds.xtypes.member_ids.test.hash ids match CycloneDDS annotation oracles...OK
+409/559 dds.discovery_server.test.discovery server relay state tracks per-target acknowledgements...OK
+410/559 dds.discovery_server.test.discovery server dispose and endpoint relevance...OK
+411/559 dds.endpoint_record.test.receive window is allocated on first use and reused...OK
+412/559 dds.endpoint_record.test.best-effort endpoint keeps the receive window unallocated...OK
+413/559 sync.test.spin lock serializes increments...OK
+414/559 dds.fragment.test.fragment feedback received prefix cache crosses reordered and duplicate fragments...OK
+415/559 dds.fragment.test.applyFragments copies and marks contiguous fragments...OK
+416/559 dds.fragment.test.applyFragments marks only fragments covered by the payload...OK
+417/559 dds.fragment.test.applyFragments does not double count duplicates or reject bad starts...OK
+418/559 dds.writer.recovery.test.fragment recovery ACKs retire only their reader and writer and exclude ambiguous RTT...OK
+419/559 dds.writer.recovery.test.fragment recovery bitmap chunks retain holes and stop after bounded backoff...OK
+420/559 dds.writer.recovery.test.fragment recovery protected requests stay whole and ACK after retries has no RTT sample...OK
+421/559 dds.writer.recovery.test.fragment recovery queue capacity and endpoint cleanup are bounded...OK
+422/559 dds.writer.recovery.test.fragment recovery RTT filter follows ACK timing and clamps retransmit delay...OK
+423/559 dds.writer.recovery.test.fragment recovery ciphertext survives final retry and a refreshed reader request...OK
+424/559 dds.writer.recovery.test.fragment recovery ciphertext memory bound allows one oversized sample and frees ACKed storage...OK
+425/559 dds.writer.recovery.test.sample recovery batches only due samples for the same reader within its byte budget...OK
+426/559 dds.writer.recovery.test.sample recovery ciphertext proposals keep the first cached encoding...OK
+427/559 dds.writer.recovery.test.sample recovery zero bitmap bits stop only covered sample retries...OK
+428/559 dds.reader.application_poll.test.application take activity extends the lease without a clock read per sample...OK
+429/559 dds.reader.application_poll.test.application polling lease waits expire and long receives keep a bounded recheck...OK
+430/559 dds.history_arena.test.history arena packs small payloads into one chunk...OK
+431/559 dds.history_arena.test.history arena recycles a chunk after its last sample is freed...OK
+432/559 dds.history_arena.test.history arena keeps a chunk while any sample is live...OK
+433/559 dds.history_arena.test.history arena gives large payloads a dedicated chunk and reuses it...OK
+434/559 dds.history_arena.test.history arena skips a free chunk that is too small...OK
+435/559 dds.history_arena.test.history arena mixed payload sizes reuse older large chunks...OK
+436/559 dds.history_arena.test.history arena trims idle capacity and reuses trimmed descriptors...OK
+437/559 dds.history_arena.test.history arena returns the sentinel for zero-length payloads...OK
+438/559 dds.persistence.test.persistence: records round-trip and replay...OK
+439/559 dds.persistence.test.persistence: a torn tail is truncated on open...OK
+440/559 dds.persistence.test.persistence: close compacts a log that outgrew the live history...OK
+441/559 dds.persistence.test.fuzz: random persistence logs do not panic...OK
+442/559 dds.content_filter.test.content filter property round trip...OK
+443/559 dds.content_filter.test.content filter signature matches the RTPS md5 construction...OK
+444/559 dds.content_filter.test.content filter owned copy...OK
+445/559 dds.content_filter.test.content filter info round trip and lookup...OK
+446/559 dds.content_filter.test.fuzz: random content filter payloads do not panic...OK
+447/559 local_ipc.capability.test.local IPC capability is bounded and rejects invalid identities...OK
+448/559 local_ipc.capability.test.local IPC capability stops matching a detached or reused slot...OK
+449/559 dds.reader.ack_interval.test.ACK interval conversion supports millisecond and maximum configurations...OK
+450/559 dds.reader.ack_interval.test.ACK interval conversion preserves zero and oversized clamping...OK
+451/559 dds.reader.fragment_feedback_retry.test.fragment feedback retries stop after three repeats and renew on receive progress...OK
+452/559 dds.reader.fragment_feedback_retry.test.fragment feedback retries retain the directed reader and renew on a larger advertisement...OK
+453/559 dds.xtypes.coercion.test.primitive widening transcodes writer layout to reader layout...OK
+454/559 dds.xtypes.coercion.test.primitive sequence and array widening transcode...OK
+455/559 dds.xtypes.coercion.test.nested struct widening transcodes through the type-object resolver...OK
+456/559 dds.xtypes.coercion.test.string members transcode alongside widened primitives...OK
+457/559 dds.xtypes.coercion.test.identical enum members transcode alongside widened primitives...OK
+458/559 dds.xtypes.coercion.test.primitive widening rejects narrowing and extensible payloads...OK
+459/559 dds.security_signed_document.test.signed document: verifies a clear-signed S/MIME document...OK
+460/559 dds.security_signed_document.test.signed document: verifies an ECDSA P-256 signature...OK
+461/559 dds.security_signed_document.test.signed document: rejects tampered content...OK
+462/559 dds.security_signed_document.test.signed document: rejects signatures from an untrusted CA...OK
+463/559 dds.security_signed_document.test.signed document: rejects unsigned input...OK
+464/559 dds.security_signed_document.test.fuzz: random signed documents do not panic...OK
+465/559 dds.reliable.test.reliable receive ACK transmission serial starts at one and wraps...OK
+466/559 dds.reliable.test.reliable receive window tracks gaps and advances...OK
+467/559 local_ipc.mapping_budget.test.mapping budget includes migration overlap and rejects overflow...OK
+468/559 dds.reader.sample_feedback_retry.test.sample feedback retries are bounded and renew when the cumulative gap advances...OK
+469/559 dds.reader.sample_feedback_retry.test.sample feedback early polling and completion cannot create extra requests...OK
+470/559 dds.coherent.test.coherent set inline qos encodes PID_COHERENT_SET little endian...OK
+471/559 dds.coherent.test.coherent set inline qos decodes big endian peers...OK
+472/559 dds.coherent.test.coherent set unknown marker round trips...OK
+473/559 dds.coherent.test.coherent set group tags round trip...OK
+474/559 dds.coherent.test.hold keeps sets separate and releases in writer order...OK
+475/559 dds.coherent.test.hold reports expired sets...OK
+476/559 dds.coherent.test.coherent set inline qos round trips through a DATA submessage...OK
+477/559 dds.coherent.test.released sets reject late members and drop with the writer...OK
+478/559 dds.ordered.test.ordered hold delivers contiguous samples in sequence order...OK
+479/559 dds.ordered.test.best-effort ordered hold skips gaps and keeps received order...OK
+480/559 dds.ordered.test.ordered hold force-releases sorted samples and tracks timeouts...OK
+481/559 dds.reader.datagram_feedback.test.datagram feedback single DATA keeps its original fast path...OK
+482/559 dds.reader.datagram_feedback.test.datagram feedback coalesces one writer-reader pair and releases receive scope...OK
+483/559 dds.reader.datagram_feedback.test.datagram feedback begin resets a reused batch...OK
+484/559 dds.reader.datagram_feedback.test.datagram feedback nested owners and decrypted redispatch retain the outer scope...OK
+485/559 dds.reader.datagram_feedback.test.datagram feedback later requests retain protection and key rotation...OK
+486/559 dds.reader.datagram_feedback.test.datagram feedback array overflow falls back to immediate sending...OK
+487/559 dds.reader.datagram_feedback.test.datagram feedback receive scopes are isolated across threads...OK
+488/559 dds.writer.loan_delivery.test.writer loan delivery finishes payload reads before native reuse...OK
+489/559 dds.writer.loan_delivery.test.writer loan rejection sends each snapshot route once while owned...OK
+490/559 dds.writer.loan_delivery.test.writer loan send failure closes an unpublished native loan...OK
+491/559 dds.xtypes.autoid_tests.test.hash and mixed member TypeObjects match CycloneDDS exactly...OK
+492/559 dds.xtypes.autoid_tests.test.truncated nested mutable arrays release partially decoded values...OK
+493/559 dds.xtypes.autoid_tests.test.hash member payload and nested mutable padding match CycloneDDS LE and BE...OK
+494/559 dds.xtypes.autoid_tests.test.hashed mutable members retain identity when reordered...OK
+495/559 dds.xtypes.autoid_tests.test.mutable union member ids agree with TypeObjects and reject mismatched headers...OK
+496/559 dds.xtypes.complete_to_minimal_tests.test.Complete conversion preserves all supported named kinds and nested collection IDs...OK
+497/559 dds.xtypes.complete_to_minimal_tests.test.Complete conversion agrees with independent CycloneDDS autoid objects...OK
+498/559 dds.xtypes.complete_to_minimal_tests.test.Complete conversion matches independent FastDDS default TypeObjects...OK
+499/559 dds.xtypes.complete_to_minimal_tests.test.TypeLookup retains incomplete conversions and retries dependency mappings...OK
+500/559 dds.xtypes.complete_to_minimal_tests.test.TypeLookup rejects forged object hashes and mismatched minimal mappings...OK
+501/559 dds.xtypes.complete_to_minimal_tests.test.Complete conversion enforces enclosing DHEADER and sequence bounds...OK
+502/559 dds.xtypes.complete_to_minimal_tests.test.TypeLookup parses complete objects and packed complete-to-minimal pairs...OK
+503/559 dds.xtypes.complete_to_minimal_tests.test.FastDDS zero enum flags use final assignability with strict literals...OK
+504/559 dds.xtypes.complete_to_minimal_tests.test.Complete enum conversion preserves default literal flags...OK
+505/559 dds.xtypes.complete_to_minimal_tests.test.TypeLookup server retains complete identifier requests...OK
+506/559 dds.xtypes.complete_to_minimal_tests.test.FastDDS Complete reply allows outer alignment padding at the final DHEADER...OK
+507/559 dds.xtypes.complete_to_minimal_tests.test.FastDDS dependency padding is normalized and its absent mapping is derived...OK
+508/559 dds.xtypes.scc_tests.test.SCC TypeObjects and sequence hashes match the independent SDK...OK
+509/559 dds.xtypes.scc_tests.test.SCC canonical inspection finds only identifier hash fields...OK
+510/559 dds.xtypes.scc_tests.test.SCC projection verifies complete and minimal component hashes...OK
+511/559 dds.xtypes.scc_tests.test.SCC client waits for every member before publishing projected objects...OK
+512/559 dds.xtypes.scc_tests.test.SCC client discards a corrupt component and accepts a later valid reply...OK
+513/559 dds.xtypes.scc_tests.test.SCC member identity includes its index when matching nested types...OK
+514/559 dds.xtypes.scc_tests.test.SCC sequence hashing includes alignment between unaligned members...OK
+515/559 dds.xtypes.scc_wire_tests.test.Complete SCC wire replies resolve a nine-member recursive type before delivery...OK
+516/559 dds.xtypes.annotations_tests.test.annotation literal values match SDK scalar enum and string oracles...OK
+517/559 dds.xtypes.annotations_tests.test.annotation TypeObject projection and canonical hashes match SDK...OK
+518/559 dds.xtypes.annotations_tests.test.applied annotation boundaries reject invalid optional flags and truncation...OK
+519/559 dds.xtypes.annotations_tests.test.TypeLookup resolves annotation definitions after their enum dependency...OK
+520/559 dds.xtypes.annotations_tests.test.TypeLookup normalizes nonzero padding in applied annotations...OK
+521/559 idl.parser.test.parser handles modules, annotations and members...OK
+522/559 idl.parser.test.parser handles enums, unions, bitmasks and bitsets...OK
+523/559 idl.parser.test.parser reports unsupported constructs with a position...OK
+524/559 idl.parser.test.parser accepts forward declarations...OK
+525/559 idl.parser.test.parser concatenates adjacent string literals in annotations...OK
+526/559 idl.lexer.test.lexer covers modules, annotations, literals and comments...OK
+527/559 idl.lexer.test.lexer parses integer bases and shift operators...OK
+528/559 idl.lexer.test.lexer reports unterminated constructs...OK
+529/559 idl.lexer.test.unescape decodes IDL escapes...OK
+530/559 idl.sema.test.sema builds scoped symbols and evaluates constants...OK
+531/559 idl.sema.test.sema rejects duplicate definitions...OK
+532/559 idl.sema.test.sema rejects circular constants...OK
+533/559 idl.sema.test.sema resolves predefined TRUE/FALSE and repeated typedefs...OK
+534/559 idl.codegen.test.codegen maps IDL types to the ddsz typed API...OK
+535/559 idl.codegen.test.codegen emits non-serialized member declarations...OK
+536/559 idl.codegen.test.codegen accepts @external as a value-semantics no-op...OK
+537/559 idl.codegen.test.codegen emits must-understand member declarations...OK
+538/559 idl.codegen.test.codegen emits extensible custom unions...OK
+539/559 idl.codegen.test.codegen emits explicit enum values and default literals...OK
+540/559 idl.codegen.test.codegen emits explicit member ids for mutable structs...OK
+541/559 idl.codegen.test.codegen uses a custom union when member names differ from case labels...OK
+542/559 idl.codegen.test.codegen emits custom unions for integer discriminators, multiple labels and default...OK
+543/559 idl.codegen.test.codegen materializes array and sequence defaults...OK
+544/559 idl.member_ids.test.member ids match CycloneDDS struct and union annotation cases...OK
+545/559 idl.member_ids.test.module autoid inherits and local annotations override...OK
+546/559 idl.member_ids.test.invalid member annotations fail instead of silently changing ids...OK
+547/559 cdr.collections_tests.test.collection oracle sequences match CycloneDDS CDR1 and XCDR2...OK
+548/559 cdr.collections_tests.test.collection oracle mutable sequences cover all collection length codes...OK
+549/559 cdr.collections_tests.test.collection oracle standalone strings structs nested sequences and arrays match Fast-CDR...OK
+550/559 cdr.collections_tests.test.collection oracle bulk scalars preserve bool integer floating and binary128 values...OK
+551/559 cdr.collections_tests.test.collection oracle maps follow primitive and Entry-sequence layouts...OK
+552/559 cdr.collections_tests.test.collection oracle vendor map divergence remains explicit...OK
+553/559 cdr.collections_tests.test.collection Fast-CDR profile decodes vendor enum and string-key map bytes...OK
+554/559 cdr.collections_tests.test.collection Fast-CDR profile propagates into mutable members arrays and bitmasks...OK
+555/559 cdr.collections_tests.test.collection oracle flat scalar structs preserve alignment and omit cached fields...OK
+556/559 cdr.collections_tests.test.collection zero-sized aggregates are counted without fictitious element bytes...OK
+557/559 cdr.collections_tests.test.collection bounds and truncated values release owned allocations...OK
+558/559 cdr.collections_tests.test.mutable collection unknown members skip LC7 and respect must-understand...OK
+559/559 cdr.collections_tests.test.mutable collection member lengths bound scalar decoding...OK
+558 passed; 1 skipped; 0 failed.

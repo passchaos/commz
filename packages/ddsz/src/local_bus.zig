@@ -14,6 +14,7 @@ const writer_mod = @import("dds/writer.zig");
 const parameter = @import("rtps/parameter.zig");
 const capability_mod = @import("local_ipc/capability.zig");
 const mapping_budget_mod = @import("local_ipc/mapping_budget.zig");
+const lifecycle = @import("local_ipc/lifecycle.zig");
 
 const LocalReader = reader_mod.LocalReader;
 const LocalWriter = writer_mod.LocalWriter;
@@ -85,6 +86,8 @@ const Entry = struct {
     /// Writers registered on this topic (lean topics allow exactly one).
     writer_count: u32 = 0,
     degraded: bool = false,
+    /// Native registered writers; pointers are removed before endpoint free.
+    writers: std.ArrayListUnmanaged(*LocalWriter) = .empty,
 };
 
 /// How often a writer rescans the reader registrations for wake topics.
@@ -203,6 +206,7 @@ pub const Bus = struct {
             }
             for (entry.reader_slots.items) |*slot| slot.subscriber.deinit();
             entry.reader_slots.deinit(self.allocator);
+            entry.writers.deinit(self.allocator);
             entry.topic.deinit();
             for (entry.retired_topics.items) |retired| retired.deinit();
             entry.retired_topics.deinit(self.allocator);
@@ -265,11 +269,16 @@ pub const Bus = struct {
 
     pub fn registerWriter(self: *Bus, writer: *LocalWriter) void {
         const entry = self.ensureEntry(writer.topic_name, writer.type_name, mapWriterQos(writer.qos), writer.type_max_size) catch return;
-        writer.bus_entry = entry;
         self.lock();
-        entry.writer_count += 1;
-        if (self.lean and entry.writer_count > 1) entry.degraded = true;
-        self.mutex.unlock();
+        defer self.mutex.unlock();
+        lifecycle.registerWriterLocked(self, entry, writer);
+    }
+
+    pub fn unregisterWriter(self: *Bus, writer: *LocalWriter) void {
+        self.lock();
+        defer self.mutex.unlock();
+        const entry = self.entries.get(writer.topic_name) orelse return;
+        lifecycle.unregisterWriterLocked(entry, writer);
     }
 
     pub fn registerReader(self: *Bus, reader: *LocalReader) void {
@@ -313,19 +322,7 @@ pub const Bus = struct {
         self.lock();
         defer self.mutex.unlock();
         const entry = self.entries.get(reader.topic_name) orelse return;
-        for (entry.reader_slots.items, 0..) |*slot, index| {
-            if (slot.reader != reader) continue;
-            slot.subscriber.deinit();
-            _ = entry.reader_slots.swapRemove(index);
-            reader.bus_slot_entry = null;
-            if (entry.reader_slots.items.len == 0) {
-                // A late re-subscriber must not consume samples published
-                // while the ring had no reader; degrade to UDP instead.
-                if (self.lean) entry.degraded = true;
-                self.removeReaderRegistration(entry);
-            }
-            return;
-        }
+        if (lifecycle.unregisterReaderLocked(self, entry, reader)) self.removeReaderRegistration(entry);
     }
 
     /// Called from endpoint discovery before it takes the participant mutex.
@@ -346,7 +343,14 @@ pub const Bus = struct {
             }
             return null;
         }
-        if (entry.writer_count == 0) return null;
+        var registered = false;
+        for (entry.writers.items) |writer| {
+            if (writer.guid.eql(guid)) {
+                registered = true;
+                break;
+            }
+        }
+        if (!registered) return null;
         return .{
             .segment_id = entry.topic.segmentId(),
             .segment_generation = entry.topic.header.generation,
@@ -905,11 +909,9 @@ pub const Bus = struct {
         self.writeReaderRegistration(entry);
     }
 
-    fn entryFor(self: *Bus, writer: *LocalWriter) ?*Entry {
-        const entry = if (writer.bus_entry) |cached|
-            @as(*Entry, @ptrCast(@alignCast(cached)))
-        else
-            self.entries.get(writer.topic_name) orelse return null;
+    fn entryFor(_: *Bus, writer: *LocalWriter) ?*Entry {
+        const cached = writer.bus_entry orelse return null;
+        const entry: *Entry = @ptrCast(@alignCast(cached));
         if (entry.degraded or !std.mem.eql(u8, entry.type_name, writer.type_name)) return null;
         if (entry.topic.fanout and entry.topic.header.subscriber_count.load(.acquire) == 0) return null;
         return entry;

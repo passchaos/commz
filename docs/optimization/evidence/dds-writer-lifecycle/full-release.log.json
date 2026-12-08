@@ -1,0 +1,16 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "test-integration",
+    "-Doptimize=ReleaseFast",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ddsz",
+  "exit": 0,
+  "elapsed_s": 721.4435172080994,
+  "log_sha256": "4f1e3d98f57ff6cdda8947caef87e6f9dadacfc1a0a1883dfbc0784c9719c1df"
+}
