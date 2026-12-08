@@ -1,0 +1,17 @@
+{
+  "nvml_init_status": 18,
+  "message": "Driver/library version mismatch",
+  "nvml_library_version_status": 0,
+  "nvml_library_version": "13.595.113",
+  "cuda_driver_version": 13020,
+  "cuda_devices": 1,
+  "cuda_note": "independent CUDA probe returned success for init/version/count",
+  "nvml_header_sha256": "c3fa30735a7148b9c1019b6b10032001a8833e18a5a891c3ff793db98255829a",
+  "c_layout": {
+    "size": 68,
+    "domain": 16,
+    "bus_id": 36
+  },
+  "kernel_driver": "TempVersion (r595_00)",
+  "kernel_version_source_sha256": "b108a7ddddc6a7e518119f00cbc2fc684ef35e1e0d4b6256b38951535af9555e"
+}

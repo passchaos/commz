@@ -1,0 +1,75 @@
+test
++- run test 11 pass, 1 skip, 3 fail (15 total); 1 leaks
+error: 'nvml.test.nvml: probe exposes GPU name and PCI bus id' failed:
+       /nav_env/project-z/commz/packages/device/src/nvml.zig:74:34: 0x11b1a47 in runtimeInit (test)
+               if (self.init_fn() != 0) return error.NvmlError;
+                                        ^
+       /nav_env/project-z/commz/packages/device/src/nvml.zig:129:5: 0x11b211f in test.nvml: probe exposes GPU name and PCI bus id (test)
+           try adapter.runtimeInit();
+           ^
+error: 'nvml_test.test.nvml: driver mismatch and missing driver stay distinct from permission failures' failed:
+       expected error.DriverVersionMismatch, found error.NvmlError
+       /nav_env/project-z/commz/packages/device/src/nvml.zig:74:34: 0x11b1a47 in runtimeInit (test)
+               if (self.init_fn() != 0) return error.NvmlError;
+                                        ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:72:13: 0x11b1543 in expectError__anon_43484 (test)
+                   return error.TestUnexpectedError;
+                   ^
+       /nav_env/project-z/commz/packages/device/src/nvml_test.zig:55:5: 0x11b16ab in test.nvml: driver mismatch and missing driver stay distinct from permission failures (test)
+           try std.testing.expectError(error.DriverVersionMismatch, adapter.runtimeInit());
+           ^
+error: 'nvml_test.test.nvml: probe decodes the full C PCI tuple instead of its legacy byte range' failed:
+       ====== expected this output: =========
+       abcd:42:05.0␃
+       
+       ======== instead found this: =========
+       legacy-pci␃
+       
+       ======================================
+       First difference occurs on line 1:
+       expected:
+       abcd:42:05.0
+       ^ ('\x61')
+       found:
+       legacy-pci
+       ^ ('\x6c')
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:682:9: 0x11ad5f3 in expectEqualStrings (test)
+               return error.TestExpectedEqual;
+               ^
+       /nav_env/project-z/commz/packages/device/src/nvml_test.zig:78:5: 0x11adcc7 in test.nvml: probe decodes the full C PCI tuple instead of its legacy byte range (test)
+           try std.testing.expectEqualStrings("abcd:42:05.0", devices[0].bus_id);
+           ^
+error: 'nvml_test.test.nvml: a failed bus ID allocation releases the preceding GPU name' leaked 1 allocations:
+       [DebugAllocator] (err): memory address 0xfffd7dbc0000 leaked: 
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/mem/Allocator.zig:454:40: 0x107b2cb in dupe__anon_7936 (test)
+           const new_buf = try allocator.alloc(T, m.len);
+                                              ^
+       /nav_env/project-z/commz/packages/device/src/nvml.zig:104:43: 0x11a9ddb in probe (test)
+                       .name = try allocator.dupe(u8, std.mem.sliceTo(&name_buffer, 0)),
+                                                 ^
+       /nav_env/project-z/commz/packages/device/src/nvml_test.zig:87:65: 0x11a8b9f in test.nvml: a failed bus ID allocation releases the preceding GPU name (test)
+           try std.testing.expectError(error.OutOfMemory, adapter.probe(failing.allocator()));
+                                                                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:140:68: 0x11799f7 in mainServer (test)
+                       const status: TestResults.Status = if (test_fn.func()) |v| s: {
+                                                                          ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:71:26: 0x117a0a7 in main (test)
+               return mainServer(init) catch |err| panic("internal test runner failure: {t}", .{err});
+                                ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/start.zig:699:88: 0x1177e27 in callMain (test)
+           if (fn_info.params[0].type.? == std.process.Init.Minimal) return wrapMain(root.main(.{
+                                                                                              ^
+       ../sysdeps/nptl/libc_start_call_main.h:58:16: 0xffff9a2084c3 in __libc_start_call_main (../sysdeps/aarch64/libc-start.c)
+       ../csu/libc-start.c:360:3: 0xffff9a208597 in __libc_start_main_impl (../sysdeps/aarch64/libc-start.c)
+       ???:?:?: 0x10605ef in ??? (???)
+failed command: COMMZ_CUDA_IPC_HELPER=/nav_env/project-z/commz/packages/device/zig-out/bin/commz-cuda-ipc-child ./.zig-cache/o/15d1fd92a5f4580312b0a8bd0607924d/test --cache-dir=./.zig-cache --seed=0xa7273f7e --listen=-
+
+Build Summary: 3/5 steps succeeded (1 failed); 11/15 tests passed (1 skipped, 3 failed)
+test transitive failure
++- run test 11 pass, 1 skip, 3 fail (15 total); 1 leaks
+   +- compile test Debug native success 3s MaxRSS:376M
+   +- install commz-cuda-ipc-child success
+      +- compile exe commz-cuda-ipc-child Debug native success 2s MaxRSS:326M
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/146d87a4094ce2b366ceaa72c3adc9df/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/commz/packages/device .zig-cache /home/passchaos/.cache/zig --seed 0xa7273f7e -Z0117930c4d5e3c85 test -j1 --summary all

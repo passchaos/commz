@@ -7,21 +7,31 @@ pub const Error = error{
     RuntimeNotFound,
     MissingSymbol,
     NvmlError,
+    RuntimeNotSupported,
+    DriverNotLoaded,
+    DriverVersionMismatch,
     OutOfMemory,
 };
 
 pub const PciInfo = extern struct {
-    bus_id: [32]u8,
+    bus_id_legacy: [16]u8,
     domain: u32,
     bus: u32,
     device: u32,
     pci_device_id: u32,
     pci_subsystem_id: u32,
-    reserved0: u32,
-    reserved1: u32,
-    reserved2: u32,
-    reserved3: u32,
+    bus_id: [32]u8,
 };
+
+fn checkStatus(status: c_int) Error!void {
+    return switch (status) {
+        0 => {},
+        3 => error.RuntimeNotSupported,
+        9 => error.DriverNotLoaded,
+        18 => error.DriverVersionMismatch,
+        else => error.NvmlError,
+    };
+}
 
 pub const GpuInfo = struct {
     index: u32,
@@ -71,7 +81,7 @@ pub const Adapter = struct {
     }
 
     pub fn runtimeInit(self: *Adapter) Error!void {
-        if (self.init_fn() != 0) return error.NvmlError;
+        try checkStatus(self.init_fn());
     }
 
     pub fn runtimeShutdown(self: *Adapter) void {
@@ -80,7 +90,7 @@ pub const Adapter = struct {
 
     pub fn deviceCount(self: *Adapter) Error!u32 {
         var count: c_uint = 0;
-        if (self.count_fn(&count) != 0) return error.NvmlError;
+        try checkStatus(self.count_fn(&count));
         return @intCast(count);
     }
 
@@ -94,15 +104,18 @@ pub const Adapter = struct {
         }
         while (created < count) : (created += 1) {
             var handle: ?*anyopaque = null;
-            if (self.handle_fn(@intCast(created), &handle) != 0) return error.NvmlError;
+            try checkStatus(self.handle_fn(@intCast(created), &handle));
             var name_buffer: [96]u8 = undefined;
-            if (self.name_fn(handle, &name_buffer, name_buffer.len) != 0) return error.NvmlError;
+            try checkStatus(self.name_fn(handle, &name_buffer, name_buffer.len));
             var pci: PciInfo = undefined;
-            if (self.pci_fn(handle, &pci) != 0) return error.NvmlError;
+            try checkStatus(self.pci_fn(handle, &pci));
+            const name = try allocator.dupe(u8, std.mem.sliceTo(&name_buffer, 0));
+            errdefer allocator.free(name);
+            const bus_id = try allocator.dupe(u8, std.mem.sliceTo(&pci.bus_id, 0));
             devices[created] = .{
                 .index = @intCast(created),
-                .name = try allocator.dupe(u8, std.mem.sliceTo(&name_buffer, 0)),
-                .bus_id = try allocator.dupe(u8, std.mem.sliceTo(&pci.bus_id, 0)),
+                .name = name,
+                .bus_id = bus_id,
                 .domain = pci.domain,
                 .bus = pci.bus,
                 .device = pci.device,
@@ -120,21 +133,31 @@ pub fn available() bool {
     return true;
 }
 
-test "nvml: probe exposes GPU name and PCI bus id" {
-    var adapter = Adapter.init() catch |err| switch (err) {
-        error.RuntimeNotFound => return,
+fn hardwareProbeError(err: anyerror) anyerror {
+    switch (err) {
+        error.RuntimeNotFound, error.RuntimeNotSupported, error.DriverNotLoaded, error.DriverVersionMismatch => {
+            std.debug.print("NVML hardware probe skipped: {s}\n", .{@errorName(err)});
+            return error.SkipZigTest;
+        },
         else => return err,
-    };
+    }
+}
+
+test "nvml: probe exposes GPU name and PCI bus id" {
+    var adapter = Adapter.init() catch |err| return hardwareProbeError(err);
     defer adapter.deinit();
-    try adapter.runtimeInit();
+    adapter.runtimeInit() catch |err| return hardwareProbeError(err);
     defer adapter.runtimeShutdown();
 
-    const devices = try adapter.probe(std.testing.allocator);
+    const devices = adapter.probe(std.testing.allocator) catch |err| return hardwareProbeError(err);
     defer {
         for (devices) |*device| device.deinit(std.testing.allocator);
         std.testing.allocator.free(devices);
     }
-    try std.testing.expect(devices.len >= 1);
+    if (devices.len == 0) {
+        std.debug.print("NVML hardware probe skipped: no devices\n", .{});
+        return error.SkipZigTest;
+    }
     try std.testing.expect(devices[0].name.len > 0);
     try std.testing.expect(devices[0].bus_id.len > 0);
 }

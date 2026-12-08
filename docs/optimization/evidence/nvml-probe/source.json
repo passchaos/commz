@@ -1,0 +1,5 @@
+{
+  "packages/device/src/nvml.zig": "8d1940c5673f39b56f21ced7954c598d22ea342ae88659302e4b831b81cf15b6",
+  "packages/device/src/nvml_test.zig": "bc685882b886e7cf37ff45f55bbf69e73dd862f8bc54c9541fdf67e56a37c16b",
+  "packages/device/src/tests.zig": "43be0640d31e973ee83d80bfe371513293b9c7231e753f90d83f9c5ede9b0e46"
+}

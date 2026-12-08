@@ -8,4 +8,5 @@ test {
     _ = @import("cuda_ipc.zig");
     _ = @import("topology.zig");
     _ = @import("nvml.zig");
+    _ = @import("nvml_test.zig");
 }

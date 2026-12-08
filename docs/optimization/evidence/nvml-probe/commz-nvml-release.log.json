@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "-Doptimize=ReleaseFast",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/device",
+  "exit": 0,
+  "elapsed_s": 16.21869921684265,
+  "log_sha256": "df46aeedc7712bc616fd95eae635ff8b163fafb7d763553a056fadbead2890a2"
+}
