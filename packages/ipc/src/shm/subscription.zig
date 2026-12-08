@@ -11,6 +11,7 @@ const Ring = @import("ring.zig").Ring;
 const borrower_mod = @import("borrower.zig");
 const fanout_ownership = @import("fanout_ownership.zig");
 const operation = @import("operation.zig");
+const epoch = @import("generation.zig");
 
 pub fn subscribe(self: *Topic) Error!Subscriber {
     if (!self.fanout) return self.subscriber();
@@ -27,10 +28,13 @@ pub fn subscribe(self: *Topic) Error!Subscriber {
         while (index < self.max_subscribers) : (index += 1) {
             const slot = &slots[index];
             if (slot.state.load(.acquire) != abi.subscriber_free) continue;
+            const generation = epoch.next(slot.generation.load(.monotonic)) catch {
+                epoch.exhaust(self.header);
+                return error.GenerationExhausted;
+            };
             if (slot.state.cmpxchgWeak(abi.subscriber_free, claiming, .acq_rel, .acquire) != null) {
                 continue;
             }
-            const generation = slot.generation.load(.monotonic) +% 1;
             slot.generation.store(generation, .release);
             slot.pid = owner_pid;
             slot.owner_identity = if (self.arena.recoverable) self.segment.process_identity else 0;
@@ -152,7 +156,11 @@ pub fn completeSubscriberDetach(self: *Topic, index: u32, generation: u32) void 
     if (slot.generation.load(.acquire) != generation or slot.state.load(.acquire) != abi.subscriber_retired) return;
     if (fanout_ownership.hasHeld(self, index)) return;
     if (slot.state.cmpxchgStrong(abi.subscriber_retired, abi.subscriber_finalizing, .acq_rel, .acquire) != null) return;
-    slot.generation.store(generation +% 1, .release);
+    const next = epoch.next(generation) catch {
+        epoch.retireSlot(self.header, slot);
+        return;
+    };
+    slot.generation.store(next, .release);
     slot.pid = 0;
     slot.state.store(abi.subscriber_free, .release);
     _ = self.header.membership_epoch.fetchAdd(1, .acq_rel);
@@ -176,6 +184,7 @@ pub fn reapDeadSubscribers(self: *Topic) usize {
     var index: u32 = 0;
     while (index < self.max_subscribers) : (index += 1) {
         const slot = &slots[index];
+        if (epoch.retiredSlot(slot)) continue;
         const raw_state = slot.state.load(.acquire);
         const state = if (self.arena.recoverable) abi.subscriberState(raw_state) else raw_state;
         if (state != abi.subscriber_active and state != abi.subscriber_claiming and
@@ -220,7 +229,13 @@ pub fn reapDeadSubscribers(self: *Topic) usize {
                 if (entry.kind != .inline_payload) self.arena.release(entry.handle) catch {};
             }
         }
-        slot.generation.store(slot.generation.load(.monotonic) +% 1, .release);
+        const next = epoch.next(slot.generation.load(.monotonic)) catch {
+            epoch.retireSlot(self.header, slot);
+            if (state == abi.subscriber_active) _ = self.header.subscriber_count.fetchSub(1, .acq_rel);
+            reaped += 1;
+            continue;
+        };
+        slot.generation.store(next, .release);
         slot.pid = 0;
         slot.state.store(abi.subscriber_free, .release);
         if (state == abi.subscriber_active) _ = self.header.subscriber_count.fetchSub(1, .acq_rel);

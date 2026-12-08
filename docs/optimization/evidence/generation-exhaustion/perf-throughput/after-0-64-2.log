@@ -1,0 +1,2 @@
+commz local IPC throughput benchmark (1 producer, 1 consumer, CPUs 6/8)
+throughput payload=     64B iterations= 10000000 elapsed=  173.740ms msgs/s=  57.557M MB/s=3513.023

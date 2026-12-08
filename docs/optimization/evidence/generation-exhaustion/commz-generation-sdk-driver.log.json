@@ -1,0 +1,10 @@
+{
+  "command": [
+    "python3",
+    "/tmp/commz-generation-sdk.py"
+  ],
+  "cwd": "/nav_env/project-z/commz",
+  "exit": 0,
+  "elapsed_s": 8.025925397872925,
+  "log_sha256": "77fc3b2dfbed238c4d8fa00f41f1839eb856ff3d588cb80f5ecbd41fed554890"
+}

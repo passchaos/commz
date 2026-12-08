@@ -1,0 +1,35 @@
+test-integration
++- run test 3 pass, 2 fail (5 total)
+error: 'reader.generation_exhaustion.test.generation replacement retries the first reader slot after storage allocation fails' failed:
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x1574207 in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/commz/packages/ddsz/tests/reader/generation_exhaustion.zig:43:5: 0x1da2e57 in test.generation replacement retries the first reader slot after storage allocation fails (test)
+           try std.testing.expect(entry.degraded);
+           ^
+error: 'reader.generation_exhaustion.test.generation replacement removes every newly created growth mapping after publication fails' failed:
+       expected 2, found 3
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:118:17: 0x157419b in expectEqualInner__anon_44028 (test)
+                       return error.TestExpectedEqual;
+                       ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:83:5: 0x1d9d98f in expectEqual (test)
+           return expectEqualInner(T, expected, actual);
+           ^
+       /nav_env/project-z/commz/packages/ddsz/tests/reader/generation_exhaustion.zig:102:9: 0x1d9db6f in test.generation replacement removes every newly created growth mapping after publication fails (test)
+               try std.testing.expectEqual(entries.len, current_entries.len);
+               ^
+failed command: ./.zig-cache/o/20144d2db3e24070d38ec8339f015c2f/test --cache-dir=./.zig-cache --seed=0x9ad3ad9d --listen=-
+
+Build Summary: 5/7 steps succeeded (1 failed); 3/5 tests passed (2 failed)
+test-integration transitive failure
++- run test 3 pass, 2 fail (5 total)
+   +- compile test Debug native success 1m MaxRSS:2G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:38M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:38M
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/9819c9ad92ad9f23d3e4cb88b6b40bc5/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/commz/packages/ddsz .zig-cache /home/passchaos/.cache/zig --seed 0x9ad3ad9d -Z4fdfd918d98dfb2e test-integration -Dtest-filter=generation replacement -j1 --summary all

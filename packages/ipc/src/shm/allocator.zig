@@ -7,6 +7,7 @@
 //! any memory is touched.
 
 const std = @import("std");
+const epoch = @import("generation.zig");
 const abi = @import("../abi.zig");
 const Segment = @import("segment.zig").Segment;
 const ownership_mod = @import("ownership.zig");
@@ -25,7 +26,7 @@ pub const Error = error{
     StaleHandle,
     InvalidState,
     RefcountUnderflow,
-} || operation.Error;
+} || operation.Error || epoch.Error;
 
 pub const Allocation = struct {
     handle: abi.MessageHandle,
@@ -185,6 +186,7 @@ pub const Arena = struct {
     pub fn alloc(self: *Arena) Error!Allocation {
         var operation_guard = try operation.enter(self.segment);
         defer operation_guard.deinit();
+        if (epoch.exhausted(self.header)) return error.GenerationExhausted;
         if (self.header.flags & abi.Flags.direct != 0) return self.allocDirect();
         if (self.flat) {
             var one: [1]Allocation = undefined;
@@ -277,6 +279,7 @@ pub const Arena = struct {
     pub fn allocBatch(self: *Arena, out: []Allocation) usize {
         var operation_guard = operation.enter(self.segment) catch return 0;
         defer operation_guard.deinit();
+        if (epoch.exhausted(self.header)) return 0;
         if (out.len == 0) return 0;
         const header = self.header;
 
@@ -345,6 +348,7 @@ pub const Arena = struct {
     pub fn allocBatchLoans(self: *Arena, topic: anytype, state: anytype, out: anytype, length: u64) usize {
         var operation_guard = operation.enter(self.segment) catch return 0;
         defer operation_guard.deinit();
+        if (epoch.exhausted(self.header)) return 0;
         if (out.len == 0) return 0;
         const max_batch = 64;
         const limit = @min(out.len, max_batch);
@@ -578,12 +582,16 @@ pub const Arena = struct {
     /// needed. The caller batches the entries and calls `pushFreeEntries`.
     /// The SPSC generation lives in the contiguous per-block array, so this
     /// path does not touch the (potentially far-strided) block header.
-    pub fn releaseFlatBlockEntry(self: *Arena, block: *abi.BlockHeader) u64 {
+    pub fn releaseFlatBlockEntry(self: *Arena, block: *abi.BlockHeader) ?u64 {
         std.debug.assert(self.flat and self.single_ref);
+        return self.prepareFlatBlockEntry(block);
+    }
+
+    fn prepareFlatBlockEntry(self: *Arena, block: *abi.BlockHeader) ?u64 {
         if (!self.spsc) {
             // MPMC small blocks keep the per-block header generation: a packed
             // array would false-share between consumer cores.
-            const generation = block.generation.load(.monotonic) +% 1;
+            const generation = epoch.advanceBlock(self.header, block, block.generation.load(.monotonic)) orelse return null;
             block.generation.store(generation, .release);
             block.state.store(@intFromEnum(abi.BlockState.free), .release);
             const index: u32 = @truncate(block.next_free.load(.monotonic));
@@ -591,7 +599,7 @@ pub const Arena = struct {
         }
         const index = self.blockIndexFromPtr(block);
         std.debug.assert(index < self.block_count);
-        const generation = self.generations[index] +% 1;
+        const generation = epoch.advanceBlock(self.header, block, self.generations[index]) orelse return null;
         self.generations[index] = generation;
         return (@as(u64, generation) << 32) | @as(u32, @intCast(index));
     }
@@ -676,6 +684,7 @@ pub const Arena = struct {
     /// handoff chain, and `take` cannot observe the block until it is
     /// published.
     pub fn allocDirect(self: *Arena) Error!Allocation {
+        if (epoch.exhausted(self.header)) return error.GenerationExhausted;
         if (self.direct_loan_generation != null) return error.Exhausted;
         const header = self.header;
         std.debug.assert(header.block_count == 1);
@@ -695,11 +704,11 @@ pub const Arena = struct {
                 if (self.direct_retries & 0xff == 0) try self.maybeRecoverDirect();
                 return error.Exhausted;
             }
-            if (self.direct_actor == null) self.direct_actor = direct_runtime.producer(self.segment) catch return error.InvalidState;
+            if (self.direct_actor == null) self.direct_actor = direct_runtime.producer(self.segment) catch |err| return if (err == error.GenerationExhausted) error.GenerationExhausted else error.InvalidState;
             const actor = self.direct_actor.?;
             const row = &self.segment.processSlots()[actor.index];
             if (row.generation.load(.acquire) != actor.generation or row.identity.load(.acquire) != self.segment.process_identity) {
-                self.direct_actor = direct_runtime.producer(self.segment) catch return error.InvalidState;
+                self.direct_actor = direct_runtime.producer(self.segment) catch |err| return if (err == error.GenerationExhausted) error.GenerationExhausted else error.InvalidState;
             }
             const owned = direct_owner.encode(.loaned, self.direct_actor.?) catch unreachable;
             if (direct_runtime.word(block).cmpxchgStrong(0, owned, .acq_rel, .acquire) != null) {
@@ -723,7 +732,11 @@ pub const Arena = struct {
         if (self.recover_direct) {
             // The successful loan CAS already excludes every other actor.
             // Publish releases this generation with the rest of the header.
-            generation +%= 1;
+            generation = epoch.advanceBlock(header, block, generation) orelse {
+                const owned = direct_owner.encode(.loaned, self.direct_actor.?) catch unreachable;
+                _ = direct_runtime.resetBlock(self.segment, block, owned);
+                return error.GenerationExhausted;
+            };
             block.generation.store(generation, .monotonic);
         }
         self.direct_loan_generation = @truncate(generation);
@@ -780,9 +793,11 @@ pub const Arena = struct {
             if (!direct_runtime.resetBlock(self.segment, block, expected)) return error.InvalidState;
         } else {
             const generation = block.generation.load(.monotonic);
-            block.generation.store(generation +% 1, .release);
-            block.state.store(@intFromEnum(abi.BlockState.free), .release);
-            if (self.header.flags & abi.Flags.no_stats == 0) _ = self.header.free_count.fetchAdd(1, .acq_rel);
+            if (epoch.advanceBlock(self.header, block, generation)) |next| {
+                block.generation.store(next, .release);
+                block.state.store(@intFromEnum(abi.BlockState.free), .release);
+                if (self.header.flags & abi.Flags.no_stats == 0) _ = self.header.free_count.fetchAdd(1, .acq_rel);
+            }
         }
         self.direct_loan_generation = null;
     }
@@ -845,6 +860,9 @@ pub const Arena = struct {
         }
 
         const block = self.blockAtOffset(handle.offset);
+        const check_retired = handle.generation == std.math.maxInt(u32) or
+            (self.trusted_local and epoch.exhausted(self.header));
+        if (check_retired and block.generation.load(.acquire) == epoch.retired_block) return error.StaleHandle;
         if (self.flat and self.spsc) {
             // Same-process trusted topics skip the generation check: the ring
             // slot is the publication signal and a forged handle cannot cross
@@ -996,25 +1014,8 @@ pub const Arena = struct {
         }
 
         if (self.flat) {
-            if (self.spsc) {
-                const index = self.blockIndexFromPtr(block);
-                std.debug.assert(index < self.block_count);
-                const generation = self.generations[index] +% 1;
-                self.generations[index] = generation;
-                if (!self.single_ref) block.refcount.store(0, .monotonic);
-                const entry = (@as(u64, generation) << 32) | @as(u32, @intCast(index));
-                self.pushFreeEntries(&.{entry});
-                return;
-            }
-            // MPMC flat: per-block header generations avoid cross-consumer
-            // false sharing on a packed array.
-            const generation = block.generation.load(.monotonic) +% 1;
-            block.generation.store(generation, .release);
-            block.state.store(@intFromEnum(abi.BlockState.free), .release);
             if (!self.single_ref) block.refcount.store(0, .monotonic);
-            const index: u32 = @truncate(block.next_free.load(.monotonic));
-            const entry = (@as(u64, @truncate(generation)) << 32) | index;
-            self.pushFreeEntries(&.{entry});
+            if (self.prepareFlatBlockEntry(block)) |entry| self.pushFreeEntries(&.{entry});
             return;
         }
 
@@ -1029,7 +1030,7 @@ pub const Arena = struct {
         // concurrent allocator observes a new generation with the block.
         // Exactly one thread owns this transition, so a plain load/store
         // replaces an atomic RMW.
-        const generation = block.generation.load(.monotonic) +% 1;
+        const generation = epoch.advanceBlock(self.header, block, block.generation.load(.monotonic)) orelse return;
         block.generation.store(generation, .release);
         self.markFree(block);
 
@@ -1092,6 +1093,7 @@ pub const Arena = struct {
         if (self.flat) {
             var entries: [64]u64 = undefined;
             var count: usize = 0;
+            var retired: usize = 0;
             for (blocks[0..limit], handles[0..limit]) |block, _| {
                 if (!self.single_ref) {
                     const old = block.refcount.fetchSub(1, .acq_rel);
@@ -1101,25 +1103,15 @@ pub const Arena = struct {
                     }
                     if (old != 1) continue;
                 }
-                if (self.spsc) {
-                    const index = self.blockIndexFromPtr(block);
-                    std.debug.assert(index < self.block_count);
-                    const generation = self.generations[index] +% 1;
-                    self.generations[index] = generation;
-                    entries[count] = (@as(u64, generation) << 32) | @as(u32, @intCast(index));
+                if (self.prepareFlatBlockEntry(block)) |entry| {
+                    entries[count] = entry;
+                    count += 1;
                 } else {
-                    // MPMC: keep generations in the block headers to avoid
-                    // false sharing between consumers.
-                    const generation = block.generation.load(.monotonic) +% 1;
-                    block.generation.store(generation, .release);
-                    block.state.store(@intFromEnum(abi.BlockState.free), .release);
-                    const index: u32 = @truncate(block.next_free.load(.monotonic));
-                    entries[count] = (@as(u64, @truncate(generation)) << 32) | index;
+                    retired += 1;
                 }
-                count += 1;
             }
             if (count > 0) self.pushFreeEntries(entries[0..count]);
-            return count;
+            return count + retired;
         }
 
         if (header.block_count == 1) {
@@ -1134,6 +1126,7 @@ pub const Arena = struct {
         var chain_head: u64 = 0;
         var chain_tail: u64 = 0;
         var released: usize = 0;
+        var retired: usize = 0;
 
         for (blocks[0..limit], handles[0..limit]) |block, handle| {
             if (self.recoverable) {
@@ -1147,8 +1140,11 @@ pub const Arena = struct {
                 if (old != 1) continue;
             }
 
-            const generation = block.generation.load(.monotonic);
-            block.generation.store(generation +% 1, .release);
+            const generation = epoch.advanceBlock(header, block, block.generation.load(.monotonic)) orelse {
+                retired += 1;
+                continue;
+            };
+            block.generation.store(generation, .release);
             self.markFree(block);
             block.payload_len.store(0, .monotonic);
 
@@ -1161,7 +1157,7 @@ pub const Arena = struct {
             released += 1;
         }
 
-        if (chain_head == 0) return 0;
+        if (chain_head == 0) return retired;
 
         var spin: usize = 0;
         while (true) : (spin += 1) {
@@ -1173,7 +1169,7 @@ pub const Arena = struct {
                 if (header.flags & abi.Flags.no_stats == 0) {
                     _ = header.free_count.fetchAdd(released, .acq_rel);
                 }
-                return released;
+                return released + retired;
             }
             if (spin > 1 << 20) return 0;
             std.atomic.spinLoopHint();

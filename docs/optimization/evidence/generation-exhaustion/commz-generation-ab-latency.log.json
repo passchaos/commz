@@ -1,0 +1,14 @@
+{
+  "command": [
+    "python3",
+    "/tmp/commz-generation-ab.py",
+    "--mode",
+    "latency",
+    "--out",
+    "/nav_env/project-z/commz/docs/optimization/evidence/generation-exhaustion/perf-latency"
+  ],
+  "cwd": "/nav_env/project-z/commz",
+  "exit": 0,
+  "elapsed_s": 3.6633825302124023,
+  "log_sha256": "62875f992890e9826490f8859c553a35207ca56f8ccaa7805dbf9fa1865c5836"
+}

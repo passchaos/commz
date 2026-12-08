@@ -495,8 +495,11 @@ pub const Ring = struct {
 
     pub fn reset(self: *Ring) void {
         const header = self.segment.header;
-        header.generation +%= 1;
-        if (header.generation == 0) header.generation = 1;
+        if (header.generation == std.math.maxInt(u64)) {
+            @import("generation.zig").exhaust(header);
+            return;
+        }
+        header.generation += 1;
         self.head.store(0, .release);
         self.tail.store(0, .release);
         resetSlots(self.slots, self.ring_capacity);

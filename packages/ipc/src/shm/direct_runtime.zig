@@ -6,8 +6,9 @@ const Segment = @import("segment.zig").Segment;
 const Topic = @import("topic.zig").Topic;
 const Received = @import("topic.zig").Received;
 const owner = @import("direct_ownership.zig");
+const epoch = @import("generation.zig");
 pub const Actor = owner.Actor;
-pub const Error = error{ InvalidState, TooManyProcesses, TooManySubscribers, StaleHandle, RefcountUnderflow, Exhausted, BorrowersAlive };
+pub const Error = error{ InvalidState, TooManyProcesses, TooManySubscribers, StaleHandle, RefcountUnderflow, Exhausted, BorrowersAlive } || epoch.Error;
 const claiming_bit: u64 = 1 << 31;
 
 pub fn word(block: *abi.BlockHeader) *std.atomic.Value(u64) {
@@ -41,9 +42,11 @@ pub fn producer(segment: *Segment) Error!Actor {
         const existing = slot.identity.load(.acquire);
         if (existing == identity) return .{ .index = @intCast(index), .generation = slot.generation.load(.acquire), .kind = .producer };
         if (existing != 0 and platform.identityAlive(existing & ~claiming_bit)) continue;
+        const generation = epoch.next(slot.generation.load(.monotonic)) catch {
+            epoch.exhaust(segment.header);
+            return error.GenerationExhausted;
+        };
         slot.identity.store(identity | claiming_bit, .release);
-        var generation = slot.generation.load(.monotonic) +% 1;
-        if (generation == 0) generation = 1;
         slot.active.store(0, .monotonic);
         slot.generation.store(generation, .release);
         slot.identity.store(identity, .release);
@@ -165,9 +168,11 @@ pub const Token = struct {
         const block = topic.arena.directBlock();
         const block_state = owner.decode(word(block).load(.acquire)) catch return error.InvalidState;
         if (slot.generation.load(.acquire) != 0 and block_state.state == .loaned) return error.TooManySubscribers;
+        const generation = epoch.next(slot.generation.load(.monotonic)) catch {
+            epoch.exhaust(topic.header);
+            return error.GenerationExhausted;
+        };
         slot.state.store(abi.claimingState(platform.pid()), .release);
-        var generation = slot.generation.load(.monotonic) +% 1;
-        if (generation == 0) generation = 1;
         slot.generation.store(generation, .release);
         slot.pid = platform.pid();
         @atomicStore(u64, &slot.owner_identity, platform.processIdentity(), .release);

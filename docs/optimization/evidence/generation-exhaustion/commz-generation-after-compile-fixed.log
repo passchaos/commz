@@ -1,0 +1,21 @@
+test
++- run test
+   +- compile test Debug native 1 errors
+src/shm/generation.zig:44:25: error: expected type '[*]const u32', found '*const @TypeOf(.{})'
+    const generations = if (flat_spsc) segment.generations() else &.{};
+                        ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src/shm/generation.zig:44:25: note: a single pointer cannot cast into a many pointer
+referenced by:
+    reclaim: src/shm/segment.zig:348:28
+    reclaim: src/shm/topic.zig:693:33
+    2 reference(s) hidden; use '-freference-trace=4' to see all references
+error: 1 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -ODebug -Mroot=/nav_env/project-z/commz/packages/ipc/src/tests.zig -lc --test-filter "generation exhaustion" --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+Build Summary: 0/3 steps succeeded (1 failed)
+test transitive failure
++- run test transitive failure
+   +- compile test Debug native 1 errors
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/7ff2079c9d54e5d43f1df1227471fdb5/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/commz/packages/ipc .zig-cache /home/passchaos/.cache/zig --seed 0x2e9dfa5c -Z298fceaef983c415 test -Dtest-filter=generation exhaustion -j1 --summary all

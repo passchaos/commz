@@ -1,0 +1,12 @@
+test
++- run test w
+NVML hardware probe skipped: DriverVersionMismatch
+failed command: COMMZ_CUDA_IPC_HELPER=/nav_env/project-z/commz/packages/device/zig-out/bin/commz-cuda-ipc-child ./.zig-cache/o/e6ef2b6be1e1fdf4e93553cbbfa59e9a/test --cache-dir=./.zig-cache --seed=0x87f12546 --listen=-
+
+Build Summary: 5/5 steps succeeded; 13/15 tests passed (2 skipped)
+test success
++- run test 13 pass, 2 skip (15 total) 492ms MaxRSS:100M
+   +- compile test Debug native success 3s MaxRSS:375M
+   +- install commz-cuda-ipc-child success
+      +- compile exe commz-cuda-ipc-child Debug native success 2s MaxRSS:329M
+

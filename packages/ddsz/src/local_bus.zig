@@ -287,7 +287,10 @@ pub const Bus = struct {
                 return;
             }
         }
-        entry.reader_slots.ensureUnusedCapacity(self.allocator, 1) catch return;
+        entry.reader_slots.ensureUnusedCapacity(self.allocator, 1) catch {
+            entry.degraded = true;
+            return;
+        };
         var subscriber = entry.topic.subscribe() catch {
             entry.degraded = true;
             return;
@@ -766,11 +769,12 @@ pub const Bus = struct {
         }
         var generation = std.math.add(u32, entry.generation, 1) catch return error.GenerationExhausted;
         var opened: discovery.fs_registry.OpenResult = undefined;
+        var name_buf: [128]u8 = undefined;
+        var selected_name: []const u8 = undefined;
         var attempt: u8 = 0;
         while (true) : (attempt += 1) {
             if (attempt > 8) return error.CreateFailed;
-            const name = try std.fmt.allocPrint(self.allocator, "{s}_g{d}", .{ entry.base_ipc_name, generation });
-            defer self.allocator.free(name);
+            const name = try std.fmt.bufPrint(&name_buf, "{s}_g{d}", .{ entry.base_ipc_name, generation });
             const plan = try self.planTopic(entry.qos, entry.payload_hint, block_size);
             const result = self.registry.createOrOpen(name, .{
                 .name = name,
@@ -787,20 +791,23 @@ pub const Bus = struct {
             }) catch return error.LocalIpcUnavailable;
             if (result.topic.arena.payloadCapacity() >= needed) {
                 opened = result;
+                selected_name = name;
                 break;
             }
             // A concurrent grower created this generation for a smaller
             // sample; try the next one.
             result.topic.deinit();
+            if (result.created) _ = self.registry.remove(name);
             generation = std.math.add(u32, generation, 1) catch return error.GenerationExhausted;
         }
         var keep = false;
-        defer if (!keep) opened.topic.deinit();
+        defer if (!keep) {
+            opened.topic.deinit();
+            if (opened.created) _ = self.registry.remove(selected_name);
+        };
         try self.budget.charge(opened.topic.segment.mappedSize());
         errdefer self.budget.release(opened.topic.segment.mappedSize());
-        const name = try std.fmt.allocPrint(self.allocator, "{s}_g{d}", .{ entry.base_ipc_name, generation });
-        defer self.allocator.free(name);
-        try self.installTopicLocked(entry, opened.topic, name, generation, false, true);
+        try self.installTopicLocked(entry, opened.topic, selected_name, generation, false, true);
         keep = true;
     }
 

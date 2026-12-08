@@ -1,0 +1,42 @@
+test
++- run test 1 pass, 4 fail (5 total)
+error: 'shm.generation_test.test.generation exhaustion: direct final generation retains its view then retires' failed:
+       expected error.GenerationExhausted, found true
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:65:9: 0x11d2783 in expectError__anon_44872 (test)
+               return error.TestExpectedError;
+               ^
+       /nav_env/project-z/commz/packages/ipc/src/shm/generation_test.zig:38:5: 0x11e91b7 in test.generation exhaustion: direct final generation retains its view then retires (test)
+           try std.testing.expectError(error.GenerationExhausted, canLoan(&publisher));
+           ^
+error: 'shm.generation_test.test.generation exhaustion: direct subscription cannot reuse a maximum epoch' failed:
+       expected error.GenerationExhausted, found true
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:65:9: 0x11e7fcb in expectError__anon_45824 (test)
+               return error.TestExpectedError;
+               ^
+       /nav_env/project-z/commz/packages/ipc/src/shm/generation_test.zig:54:5: 0x11e844f in test.generation exhaustion: direct subscription cannot reuse a maximum epoch (test)
+           try std.testing.expectError(error.GenerationExhausted, canSubscribe(topic));
+           ^
+error: 'shm.generation_test.test.generation exhaustion: final fanout references retire without invalidating a live view' failed:
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:615:14: 0x11b16bf in expect (test)
+           if (!ok) return error.TestUnexpectedResult;
+                    ^
+       /nav_env/project-z/commz/packages/ipc/src/shm/generation_test.zig:84:5: 0x11d3723 in test.generation exhaustion: final fanout references retire without invalidating a live view (test)
+           try std.testing.expect(topic.header.flags & abi.Flags.stale != 0);
+           ^
+error: 'shm.generation_test.test.generation exhaustion: force reset preserves monotonic flat block generations' failed:
+       expected error.StaleHandle, found .{ .generation = .{ .raw = 3 }, .next_free = .{ .raw = 0 }, .refcount = .{ .raw = 0 }, .state = .{ .raw = 0 }, .payload_len = .{ .raw = 0 }, ._pad0 = 0, ._reserved = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/testing.zig:65:9: 0x11b184f in expectError__anon_42715 (test)
+               return error.TestExpectedError;
+               ^
+       /nav_env/project-z/commz/packages/ipc/src/shm/generation_test.zig:108:9: 0x11b2127 in test.generation exhaustion: force reset preserves monotonic flat block generations (test)
+               try std.testing.expectError(error.StaleHandle, topic.arena.validate(stale));
+               ^
+failed command: ./.zig-cache/o/d8499cbc800c8abb733c66ef9ba315dc/test --cache-dir=./.zig-cache --seed=0x8d9fca --listen=-
+
+Build Summary: 1/3 steps succeeded (1 failed); 1/5 tests passed (4 failed)
+test transitive failure
++- run test 1 pass, 4 fail (5 total)
+   +- compile test Debug native success 3s MaxRSS:388M
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/7ff2079c9d54e5d43f1df1227471fdb5/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/commz/packages/ipc .zig-cache /home/passchaos/.cache/zig --seed 0x8d9fca -Ze706bd43c34aadd8 test -Dtest-filter=generation exhaustion -j1 --summary all

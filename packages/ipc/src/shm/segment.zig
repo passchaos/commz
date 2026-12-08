@@ -11,6 +11,7 @@ const abi = @import("../abi.zig");
 const platform = @import("../platform.zig");
 const operation = @import("operation.zig");
 const mapping = @import("mapping.zig");
+const epoch = @import("generation.zig");
 
 pub const Config = struct {
     /// Maximum complete mapping, including headers, rings and page padding.
@@ -75,7 +76,7 @@ pub const Error = error{
     SegmentNotStale,
     BorrowersAlive,
     OutOfMemory,
-} || operation.Error || posix.MMapError || posix.MemFdCreateError;
+} || operation.Error || epoch.Error || posix.MMapError || posix.MemFdCreateError;
 
 pub const Segment = struct {
     fd: posix.fd_t,
@@ -337,19 +338,28 @@ pub const Segment = struct {
                 if (owner == 0 or platform.processAlive(owner)) return error.BorrowersAlive;
             }
         }
+        if (header.flags & abi.Flags.recover_borrowers != 0 and header.flags & abi.Flags.recover_direct == 0) {
+            for (0..@intCast(header.block_count)) |index| {
+                const block = self.blockAt(header.data_offset + @as(u64, index) * header.block_size);
+                const refs: *const @import("ownership.zig").References = @ptrCast(@alignCast(&block.refcount));
+                if (refs.count() != 0) return error.BorrowersAlive;
+            }
+        }
+        epoch.validateReset(self) catch {
+            epoch.exhaust(header);
+            return error.GenerationExhausted;
+        };
         if (direct_guard != null) {
             // Invalidate cached producer stamps before resetting the block.
             // A claimant racing the gate cannot alias a post-reset owner.
             for (self.processSlots()) |*row| {
-                var epoch = row.generation.load(.monotonic) +% 1;
-                if (epoch == 0) epoch = 1;
-                row.generation.store(epoch, .release);
+                const next = row.generation.load(.monotonic) + 1;
+                row.generation.store(next, .release);
                 row.identity.store(0, .release);
                 row.active.store(0, .release);
             }
         }
-        header.generation +%= 1;
-        if (header.generation == 0) header.generation = 1;
+        header.generation += 1;
         header.owner_pid = platform.pid();
         // Preserve the `shared` bit: reclaim is normally performed by an
         // attacher after the owner died, so peers still exist and must keep
@@ -381,16 +391,15 @@ pub const Segment = struct {
 
         // Rebuild the free list and invalidate every outstanding handle.
         var index: u64 = 0;
-        self.zeroGenerations(header.block_count);
         const gens = self.generations();
         if (header.flags & abi.Flags.flat_free != 0) {
-            const block_generation = header.generation +% 1;
-            const generation_bits = @as(u64, @truncate(block_generation)) << 32;
             if (header.flags & abi.Flags.spsc != 0) {
                 const entries = self.freeEntries();
                 while (index < header.block_count) : (index += 1) {
                     const offset = header.data_offset + index * header.block_size;
                     const block = self.blockAt(offset);
+                    const block_generation = gens[index] + 1;
+                    const generation_bits = @as(u64, block_generation) << 32;
                     block.* = abi.BlockHeader.init();
                     block.generation.store(block_generation, .release);
                     block.state.store(@intFromEnum(abi.BlockState.free), .release);
@@ -404,6 +413,7 @@ pub const Segment = struct {
                 var slot_index: u64 = 0;
                 while (slot_index < capacity) : (slot_index += 1) {
                     const ready = slot_index < header.block_count;
+                    const generation_bits = if (ready) @as(u64, @intCast(self.blockAt(header.data_offset + slot_index * header.block_size).generation.load(.monotonic) + 1)) << 32 else 0;
                     slots[slot_index] = .{
                         .seq = std.atomic.Value(u64).init(if (ready) slot_index + 1 else slot_index),
                         .entry = if (ready) generation_bits | slot_index else 0,
@@ -412,6 +422,7 @@ pub const Segment = struct {
                 while (index < header.block_count) : (index += 1) {
                     const offset = header.data_offset + index * header.block_size;
                     const block = self.blockAt(offset);
+                    const block_generation = block.generation.load(.monotonic) + 1;
                     block.* = abi.BlockHeader.init();
                     block.generation.store(block_generation, .release);
                     block.state.store(@intFromEnum(abi.BlockState.free), .release);
@@ -423,6 +434,7 @@ pub const Segment = struct {
             header.free_tail.store(header.block_count, .release);
             header.free_lock.store(0, .release);
         } else {
+            self.zeroGenerations(header.block_count);
             var first_offset: u64 = 0;
             while (index < header.block_count) : (index += 1) {
                 const offset = header.data_offset + index * header.block_size;
@@ -430,10 +442,7 @@ pub const Segment = struct {
                 // Direct allocation advances its own block epoch. Rebasing
                 // it on the unrelated random segment epoch can reuse an old
                 // cancelled loan's generation after a forced reset.
-                const block_generation = if (header.flags & abi.Flags.recover_direct != 0)
-                    block.generation.load(.monotonic) +% 1
-                else
-                    header.generation +% 1;
+                const block_generation = block.generation.load(.monotonic) + 1;
                 block.* = abi.BlockHeader.init();
                 block.generation.store(block_generation, .release);
                 block.state.store(@intFromEnum(abi.BlockState.free), .release);
@@ -454,7 +463,7 @@ pub const Segment = struct {
             var subscriber_index: u32 = 0;
             while (subscriber_index < header.max_subscribers) : (subscriber_index += 1) {
                 const slot = &subscriber_slots[subscriber_index];
-                const generation = slot.generation.load(.monotonic) +% 1;
+                const generation = slot.generation.load(.monotonic) + 1;
                 slot.* = abi.SubscriberSlot.initEmpty();
                 slot.generation.store(generation, .release);
                 const ring_slots = self.ringSlotsAt(subscriber_index);

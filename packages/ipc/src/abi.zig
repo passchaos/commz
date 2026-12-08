@@ -13,7 +13,8 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 pub const abi_version: u32 = 1;
-pub const abi_version_minor: u32 = 16;
+// 17/18 were reserved by isolated, unaccepted queue-layout experiments.
+pub const abi_version_minor: u32 = 19;
 pub const max_processes: u32 = 32;
 
 /// One process owns all unfinished operations counted in this row. A dead
@@ -111,6 +112,9 @@ pub const Flags = struct {
     /// Direct blocks encode producer/process and consumer/slot epochs in
     /// the atomic refcount/state word; one subscriber and process table follow.
     pub const recover_direct: u32 = 1 << 12;
+    /// An epoch reached its last representable handle value. Live views may
+    /// release, but new allocation and reset require a replacement segment.
+    pub const generation_exhausted: u32 = 1 << 14;
 };
 
 pub const subscriber_free: u32 = 0;
@@ -434,6 +438,7 @@ pub const SegmentHeader = extern struct {
         // The ring slot size and header layout changed in minor 3; require an
         // exact match so old segments are rejected instead of misread.
         if (self.abi_version_minor != abi_version_minor) return false;
+        if (self.flags & Flags.generation_exhausted != 0 and self.flags & Flags.stale == 0) return false;
         if (self.header_size != segment_header_bytes) return false;
         if (self.block_size > max_block_size) return false;
         // Block headers are accessed through `@alignCast`; an unaligned stride

@@ -1,0 +1,2 @@
+commz cross-process throughput benchmark (child producer, parent consumer)
+process-throughput payload=     64B iterations=  1000000 elapsed=   16.624ms msgs/s=  60.154M MB/s=3671.507

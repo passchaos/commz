@@ -1,0 +1,6 @@
+{
+  "user_s": 2.014664,
+  "system_s": 0.007988,
+  "rss_kib": 16520,
+  "scope": "benchmark and waited descendants; largest process RSS"
+}

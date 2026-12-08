@@ -1,0 +1,20 @@
+test
++- run test 10 pass, 1 skip, 1 fail (12 total)
+error: 'nvml.test.nvml: probe exposes GPU name and PCI bus id' failed:
+       /nav_env/project-z/commz/packages/device/src/nvml.zig:74:34: 0x11aa693 in runtimeInit (test)
+               if (self.init_fn() != 0) return error.NvmlError;
+                                        ^
+       /nav_env/project-z/commz/packages/device/src/nvml.zig:129:5: 0x11a7ecf in test.nvml: probe exposes GPU name and PCI bus id (test)
+           try adapter.runtimeInit();
+           ^
+failed command: COMMZ_CUDA_IPC_HELPER=/nav_env/project-z/commz/packages/device/zig-out/bin/commz-cuda-ipc-child ./.zig-cache/o/083739eda85a1ef8532409332ccab1b1/test --cache-dir=./.zig-cache --seed=0x50690c29 --listen=-
+
+Build Summary: 3/5 steps succeeded (1 failed); 10/12 tests passed (1 skipped, 1 failed)
+test transitive failure
++- run test 10 pass, 1 skip, 1 fail (12 total)
+   +- compile test Debug native success 3s MaxRSS:373M
+   +- install commz-cuda-ipc-child success
+      +- compile exe commz-cuda-ipc-child Debug native success 2s MaxRSS:322M
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/146d87a4094ce2b366ceaa72c3adc9df/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/commz/packages/device .zig-cache /home/passchaos/.cache/zig --seed 0x50690c29 -Zc7ec99407e8e9a55 test -j1 --summary all

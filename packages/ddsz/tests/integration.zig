@@ -7,6 +7,7 @@ comptime {
     _ = @import("reader/backpressure.zig");
     _ = @import("reader/batch.zig");
     _ = @import("reader/generation.zig");
+    _ = @import("reader/generation_exhaustion.zig");
     _ = @import("reader/generation_process.zig");
 }
 const ddsz = @import("ddsz");

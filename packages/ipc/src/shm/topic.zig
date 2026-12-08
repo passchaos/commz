@@ -263,8 +263,10 @@ pub const Received = struct {
                     sample.topic.arena.release(sample.handle) catch {};
                     continue;
                 }
-                entries[count] = topic.arena.releaseFlatBlockEntry(block);
-                count += 1;
+                if (topic.arena.releaseFlatBlockEntry(block)) |entry| {
+                    entries[count] = entry;
+                    count += 1;
+                }
                 if (count == entries.len) {
                     topic.arena.pushFreeEntries(entries[0..count]);
                     count = 0;
@@ -649,10 +651,12 @@ pub const Topic = struct {
     /// independent ring and receives every published sample. The caller must
     /// call `Subscriber.deinit` when done so the slot can be reused.
     pub fn subscribe(self: *Topic) Error!Subscriber {
+        if (@import("generation.zig").exhausted(self.header)) return error.GenerationExhausted;
         if (self.arena.recover_direct) {
             const token = direct_runtime.Token.create(self) catch |err| switch (err) {
                 error.TooManySubscribers => return error.TooManySubscribers,
                 error.OutOfMemory => return error.OutOfMemory,
+                error.GenerationExhausted => return error.GenerationExhausted,
                 else => return error.InvalidState,
             };
             return .{ .topic = self, .ring = self.ring, .direct_token = token, .slot_index = 0, .slot_generation = token.actor.generation };
@@ -1925,14 +1929,19 @@ pub const Subscriber = struct {
         // Stop new deliveries first, then wait for publishers that already
         // observed the active state. Draining before this wait would let a
         // concurrent publisher push after the drain and leak its reference.
-        if (slot.state.cmpxchgWeak(abi.subscriber_active, abi.subscriber_detaching, .acq_rel, .acquire) != null) {
+        if (slot.state.cmpxchgStrong(abi.subscriber_active, abi.subscriber_detaching, .acq_rel, .acquire) != null) {
             return;
         }
         while (slot.inflight.load(.acquire) != 0) std.atomic.spinLoopHint();
         while (self.ring.tryPop()) |entry| {
             if (entry.kind != .inline_payload) self.topic.arena.release(entry.handle) catch {};
         }
-        slot.generation.store(self.slot_generation +% 1, .release);
+        const generation = @import("generation.zig").next(self.slot_generation) catch {
+            _ = self.topic.header.subscriber_count.fetchSub(1, .acq_rel);
+            @import("generation.zig").retireSlot(self.topic.header, slot);
+            return;
+        };
+        slot.generation.store(generation, .release);
         slot.pid = 0;
         slot.state.store(abi.subscriber_free, .release);
         _ = self.topic.header.subscriber_count.fetchSub(1, .acq_rel);

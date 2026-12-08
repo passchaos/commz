@@ -15,6 +15,9 @@ const queued_mask: u64 = 0xffff << queued_shift;
 const held_mask: u64 = 0xffff << held_shift;
 const references_mask = producer_mask | queued_mask | held_mask;
 const max_producers: u32 = std.math.maxInt(u16);
+/// Fan-out never uses `taken` for ordinary ownership. Its empty word marks a
+/// retired block and cannot be claimed by a new producer.
+pub const retired_word: u64 = @as(u64, @intFromEnum(State.taken)) << state_shift;
 pub const Error = error{ InvalidOwner, NoReference, TooManyReferences, InvalidState, AlreadyQueued };
 
 pub const References = extern struct {

@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "-Dtest-filter=generation exhaustion",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ipc",
+  "exit": 0,
+  "elapsed_s": 3.360413074493408,
+  "log_sha256": "34c1ccedefcc3c898de9f784c9388eb439c47eeb05d220233cacd50cb699c58a"
+}

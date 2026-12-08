@@ -1,0 +1,14 @@
+{
+  "command": [
+    "python3",
+    "/tmp/commz-generation-ab.py",
+    "--mode",
+    "resource",
+    "--out",
+    "/nav_env/project-z/commz/docs/optimization/evidence/generation-exhaustion/perf-resource"
+  ],
+  "cwd": "/nav_env/project-z/commz",
+  "exit": 0,
+  "elapsed_s": 12.846100807189941,
+  "log_sha256": "de57e588b8346d09281e0cadc048f863e0cfae99da6d7cc4713bc0c70b7b6d3b"
+}

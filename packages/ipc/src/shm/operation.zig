@@ -5,6 +5,7 @@ const std = @import("std");
 const abi = @import("../abi.zig");
 const platform = @import("../platform.zig");
 const ownership = @import("ownership.zig");
+const epoch = @import("generation.zig");
 
 pub const Error = error{ TooManyProcesses, OperationNestingTooDeep, BusyMaintenance };
 const max_scopes = 8;
@@ -240,6 +241,7 @@ fn repairRaw(header: *abi.SegmentHeader, memory: [*]u8, processes: *[abi.max_pro
     const slots: [*]abi.SubscriberSlot = @ptrCast(@alignCast(memory + header.subscriber_offset));
     var reaped: usize = 0;
     for (slots[0..header.max_subscribers], 0..) |*slot, index| {
+        if (epoch.retiredSlot(slot)) continue;
         const raw_state = slot.state.load(.acquire);
         const state = abi.subscriberState(raw_state);
         if (state == abi.subscriber_free) continue;
@@ -275,7 +277,12 @@ fn repairRaw(header: *abi.SegmentHeader, memory: [*]u8, processes: *[abi.max_pro
         slot.consumer_inflight.store(0, .release);
         slot.ring_head.store(0, .release);
         slot.ring_tail.store(0, .release);
-        slot.generation.store(slot.generation.load(.monotonic) +% 1, .release);
+        const next = epoch.next(slot.generation.load(.monotonic)) catch {
+            epoch.retireSlot(header, slot);
+            reaped += 1;
+            continue;
+        };
+        slot.generation.store(next, .release);
         slot.owner_identity = 0;
         slot.pid = 0;
         slot.state.store(abi.subscriber_free, .release);
@@ -294,7 +301,9 @@ fn repairRaw(header: *abi.SegmentHeader, memory: [*]u8, processes: *[abi.max_pro
             const block: *abi.BlockHeader = @ptrCast(@alignCast(memory + offset));
             const refs: *ownership.References = @ptrCast(@alignCast(&block.refcount));
             if (refs.count() != 0) continue;
-            block.generation.store(block.generation.load(.monotonic) +% 1, .release);
+            if (block.generation.load(.monotonic) == epoch.retired_block) continue;
+            const next = epoch.advanceBlock(header, block, block.generation.load(.monotonic)) orelse continue;
+            block.generation.store(next, .release);
             refs.value.store(0, .release);
             block.next_free.store(0, .monotonic);
             if (previous) |old| old.next_free.store(offset, .monotonic) else first = offset;

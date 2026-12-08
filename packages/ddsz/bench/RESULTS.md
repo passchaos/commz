@@ -2507,3 +2507,32 @@ every failed attempt and passing output are under root
 cd packages/ddsz
 zig build test-integration '-Dtest-filter=local IPC restart' -j1 --summary all
 ```
+
+
+## Finite generation and replacement qualification
+
+IPC retires terminal block/subscriber/producer generations instead of wrapping.
+Reset validates every relevant epoch first and advances each block's own
+generation. DDS replaces exhausted mappings while retaining old views/loans,
+retries initial reader-slot storage failure and removes new growth registrations
+if publication fails. The shared-memory ABI is minor 19; fields retain their
+fixed sizes and matching ABI is required at attach.
+
+IPC Debug and ReleaseFast each pass 157 tests with one skip. Complete DDS
+ReleaseFast passes 560 unit tests (one skip) and 289 integration tests. Root
+Debug passes 59 with one skip, ROS 2 passes 56, discovery passes 13 and device
+passes 13 with two skips. NVML's real hardware probe is skipped for this host's
+documented driver/library mismatch; its independent ABI/OOM/status regressions
+are recorded separately. The matching ReleaseFast SDK matrix passes all 18
+mixed-engine pub/ping combinations with zero wrong payloads, losses or duplicates.
+
+Internal alternating IPC A/B on CPUs 6/8 with performance governors completes
+48 latency, 12 throughput and 12 resource runs. Thread throughput medians are
+60.645 / 58.211 M/s before/after, and processes are 61.949 / 59.334. This roughly
+four-percent cost is reported explicitly for the finite-epoch safety checks;
+no throughput improvement or engine ranking is claimed. The full p50/p99/p999
+table, CPU/RSS accounting, every raw run, hashes and failed resource-tool attempt
+are in root `docs/optimization/generation-exhaustion.md` and its evidence folder.
+Commit/pull/reverification/push remain in progress. The shared work-queue
+performance and final complete-project qualification are still separate
+unfinished audit items.
