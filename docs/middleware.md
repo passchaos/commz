@@ -1,0 +1,57 @@
+# Unified middleware topics
+
+`Middleware` selects `.local`, `.dds` or `.ros2`. All three provide raw
+publication, send loans, received views and batches. Typed topics use ddsz CDR.
+Destroy topics before their Middleware; finish every loan and received view
+before destroying its topic. Loans and views are move-only owners: copying a
+Zig value does not acquire another reference.
+
+## Sending a loan
+
+```zig
+var loan = try topic.loan(4);
+defer loan.discard();
+@memcpy(loan.payload[0..4], "ping");
+try topic.publishLoan(&loan, 4);
+```
+
+`loan(max_payload)` reserves writable storage. Local IPC rejects a size larger
+than its block. DDS and ROS 2 can return a heap-backed loan when native SHM is
+unavailable. `tryLoan(max_payload)` only probes native storage and returns null
+instead of allocating a heap fallback. `publishLoan` rejects another topic's
+loan. A size error or `WouldBlock` leaves the loan available for retry or
+discard; terminal backend failures may consume it. Discard is idempotent.
+
+## Receiving a view
+
+```zig
+if (try topic.takeView()) |received| {
+    var view = received;
+    defer view.release();
+    consume(view.payload(), view.info);
+}
+```
+
+A view remains valid across subsequent takes. Large IPC payloads keep their
+shared block; inline bytes are stored inside the view. DDS and ROS 2 use their
+native borrowed/loaned receive path. `info` contains optional source timestamp,
+sequence number and publisher GID, plus the DDS valid-data flag. Release is
+idempotent. The existing `take(allocator)` API returns an owned payload copy.
+
+## Batches and typed messages
+
+`publishBatch(payloads)` returns the accepted prefix length. An error may
+follow partial publication, so do not blindly retry the entire batch.
+`takeBatch(out_views)` fills caller-provided storage and returns its populated
+length; release every populated view. Do not overwrite active views with a new
+batch. An error releases the prefix acquired by that call. Local IPC sends
+large records with native loan/ring batches. DDS/ROS 2 publication uses
+`writeBatch`; received batches hold independent sample views. Their queued/heap
+receive paths retain the DDS library's allocation behavior.
+
+Fixed-size `TypedTopic(T).publish` encodes directly into native loan storage
+when available. Other messages reuse the topic's encoding buffer, avoiding
+encoding allocations after capacity has warmed. Serialize calls on one typed
+publisher. Typed takes decode from a view without an intermediate payload copy.
+Variable-length decoded fields are caller-owned and can be released with
+`ddsz.cdr.freeDecoded(T, &value, allocator)`.

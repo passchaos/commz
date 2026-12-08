@@ -1,5 +1,7 @@
 const std = @import("std");
 const ipc = @import("ipc");
+pub const Loan = @import("loan.zig").Loan;
+pub const ReceivedView = @import("view.zig").ReceivedView;
 
 pub const BackendKind = enum { local, dds, ros2 };
 
@@ -36,6 +38,9 @@ pub const TopicSpec = struct {
     block_count: u64 = 256,
     ring_capacity: u64 = 64,
     max_subscribers: u32 = 8,
+    /// Local IPC inline payload limit. Views keep inline bytes stable across
+    /// later takes. Zero stores every sample in a shared block.
+    inline_max_bytes: u16 = 0,
 };
 
 /// One received raw sample. `payload` is allocated with the caller's allocator.
@@ -55,6 +60,10 @@ pub const RawTopic = struct {
         publish: *const fn (ctx: *anyopaque, payload: []const u8) anyerror!void,
         take: *const fn (ctx: *anyopaque, allocator: std.mem.Allocator) anyerror!?Received,
         deinit: *const fn (ctx: *anyopaque) void,
+        loan: ?*const fn (ctx: *anyopaque, max_payload: usize, native_only: bool) anyerror!?Loan = null,
+        publish_batch: ?*const fn (ctx: *anyopaque, payloads: []const []const u8) anyerror!usize = null,
+        take_view: ?*const fn (ctx: *anyopaque) anyerror!?ReceivedView = null,
+        take_batch: ?*const fn (ctx: *anyopaque, out: []ReceivedView) anyerror!usize = null,
     };
 
     pub fn publish(self: *RawTopic, payload: []const u8) !void {
@@ -63,6 +72,43 @@ pub const RawTopic = struct {
 
     pub fn take(self: *RawTopic, allocator: std.mem.Allocator) !?Received {
         return self.vtable.take(self.ctx, allocator);
+    }
+
+    /// Reserve writable storage; DDS/ROS 2 may use a heap fallback.
+    pub fn loan(self: *RawTopic, max_payload: usize) !Loan {
+        const reserve = self.vtable.loan orelse return error.UnsupportedOperation;
+        return (try reserve(self.ctx, max_payload, false)) orelse error.NoSpace;
+    }
+
+    /// Probe native shared memory without allocating a fallback buffer.
+    pub fn tryLoan(self: *RawTopic, max_payload: usize) !?Loan {
+        const reserve = self.vtable.loan orelse return null;
+        return reserve(self.ctx, max_payload, true);
+    }
+
+    pub fn publishLoan(self: *RawTopic, sample: *Loan, length: usize) !void {
+        if (sample.owner != self.ctx) return error.ForeignLoan;
+        try sample.publish(length);
+    }
+
+    /// Returns the accepted prefix. On an error a backend may already have
+    /// published earlier records, so callers must not blindly retry a batch.
+    pub fn publishBatch(self: *RawTopic, payloads: []const []const u8) !usize {
+        if (self.vtable.publish_batch) |publish_batch| return publish_batch(self.ctx, payloads);
+        for (payloads) |payload| try self.publish(payload);
+        return payloads.len;
+    }
+
+    pub fn takeView(self: *RawTopic) !?ReceivedView {
+        const take_view = self.vtable.take_view orelse return error.UnsupportedOperation;
+        return take_view(self.ctx);
+    }
+
+    /// On error, views acquired by this call are released. No active views
+    /// may be present in out when this method is called.
+    pub fn takeBatch(self: *RawTopic, out: []ReceivedView) !usize {
+        const take_batch = self.vtable.take_batch orelse return error.UnsupportedOperation;
+        return take_batch(self.ctx, out);
     }
 
     pub fn deinit(self: *RawTopic) void {

@@ -114,7 +114,7 @@ Deferred:
 | `device` | partial | DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, NVML GPU probe; NCCL/NVSHMEM/GPUDirect deferred |
 | `dds` | partial | `packages/ddsz` RTPS/DDS with ROS 2 interop; same-host user data can use a `packages/ipc` shared-memory fast path |
 | `ros2` | implemented | `packages/ros2-client`: context/node, typed pub/sub, services, actions, parameters, graph discovery, `/clock`, rosout, `.msg` codegen |
-| `middleware` | partial | Backend-selecting `Middleware` facade over local IPC, DDS and ROS 2 with raw and ddsz-CDR typed topics |
+| `middleware` | partial | Backend-selecting `Middleware` facade over local IPC, DDS and ROS 2 with raw/typed topics, send loans, received views, batching and reusable/direct CDR encoding ([API guide](docs/middleware.md)) |
 
 ### Deferred modules
 

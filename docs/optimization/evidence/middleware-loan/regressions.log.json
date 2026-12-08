@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "-Dtest-filter=middleware",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz",
+  "exit": 1,
+  "elapsed_s": 57.929232597351074,
+  "log_sha256": "797117b9ae8fa990331dcbf8a06d8cb5d85d7348c751ad87b8568c16c1d55460"
+}

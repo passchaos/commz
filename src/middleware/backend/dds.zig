@@ -6,6 +6,8 @@ const Options = api.Options;
 const TopicSpec = api.TopicSpec;
 const RawTopic = api.RawTopic;
 const Received = api.Received;
+const Loan = api.Loan;
+const ReceivedView = api.ReceivedView;
 
 pub const Backend = struct {
     allocator: std.mem.Allocator,
@@ -66,17 +68,68 @@ pub const RawState = struct {
         try self.writer.write(payload);
     }
 
-    fn take(ctx: *anyopaque, allocator: std.mem.Allocator) anyerror!?Received {
+    fn loan(ctx: *anyopaque, max_payload: usize, native_only: bool) anyerror!?Loan {
         const self: *RawState = @ptrCast(@alignCast(ctx));
-        const sample = self.reader.take(allocator) orelse return null;
+        const native = if (native_only)
+            self.participant.tryLoan(self.writer, &.{}, max_payload) orelse return null
+        else
+            try self.writer.loan(&.{}, max_payload);
+        return .{ .owner = ctx, .payload = native.payload, .native = .{ .dds = native } };
+    }
+
+    fn publishBatch(ctx: *anyopaque, payloads: []const []const u8) anyerror!usize {
+        const self: *RawState = @ptrCast(@alignCast(ctx));
+        try self.writer.writeBatch(payloads);
+        return payloads.len;
+    }
+
+    fn takeView(ctx: *anyopaque) anyerror!?ReceivedView {
+        const self: *RawState = @ptrCast(@alignCast(ctx));
+        if (self.reader.takeBorrowed()) |sample| {
+            return .{
+                .native = .{ .borrowed = sample },
+                .info = .{
+                    .timestamp_ns = timestampNs(sample.timestamp),
+                    .sequence_number = sample.sn.toI64(),
+                    .publisher_gid = sample.writer_guid.toBytes(),
+                },
+            };
+        }
+        var native = try self.reader.takeLoan(self.allocator, 1);
+        if (native.samples.len == 0) {
+            native.deinit(self.allocator);
+            return null;
+        }
+        const sample = native.samples[0];
         return .{
-            .payload = sample.payload,
-            .timestamp_ns = if (sample.timestamp.seconds != 0)
-                @as(u64, @intCast(@max(sample.timestamp.seconds, 0))) * std.time.ns_per_s
-            else
-                null,
-            .sequence_number = sample.sn.toI64(),
-            .publisher_gid = sample.writer_guid.toBytes(),
+            .native = .{ .dds = .{ .loan = native, .allocator = self.allocator } },
+            .info = .{
+                .timestamp_ns = timestampNs(sample.timestamp),
+                .sequence_number = sample.sn.toI64(),
+                .publisher_gid = sample.writer_guid.toBytes(),
+                .valid = sample.valid,
+            },
+        };
+    }
+
+    fn takeBatch(ctx: *anyopaque, out: []ReceivedView) anyerror!usize {
+        var count: usize = 0;
+        errdefer for (out[0..count]) |*view| view.release();
+        while (count < out.len) {
+            out[count] = (try takeView(ctx)) orelse break;
+            count += 1;
+        }
+        return count;
+    }
+
+    fn take(ctx: *anyopaque, allocator: std.mem.Allocator) anyerror!?Received {
+        var sample = (try takeView(ctx)) orelse return null;
+        defer sample.release();
+        return .{
+            .payload = try allocator.dupe(u8, sample.payload()),
+            .timestamp_ns = sample.info.timestamp_ns,
+            .sequence_number = sample.info.sequence_number,
+            .publisher_gid = sample.info.publisher_gid,
         };
     }
 
@@ -92,4 +145,14 @@ pub const vtable = RawTopic.VTable{
     .publish = RawState.publish,
     .take = RawState.take,
     .deinit = RawState.deinit,
+    .loan = RawState.loan,
+    .publish_batch = RawState.publishBatch,
+    .take_view = RawState.takeView,
+    .take_batch = RawState.takeBatch,
 };
+
+fn timestampNs(timestamp: ddsz.rtps.types.Timestamp) ?u64 {
+    if (timestamp.seconds < 0 or (timestamp.seconds == 0 and timestamp.fraction == 0)) return null;
+    return @as(u64, @intCast(timestamp.seconds)) * std.time.ns_per_s +
+        ((@as(u64, timestamp.fraction) * std.time.ns_per_s) >> 32);
+}

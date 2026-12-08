@@ -1,0 +1,16 @@
+{
+  "files": {
+    "src/middleware.zig": "27a160d54a82b1bbeab221aa597d39fe099241f64c5712e0e0406ecc4806041a",
+    "src/middleware/api.zig": "5338b02655678e42ec5825369022d2b7c11380a29db63460427a210a37e3812f",
+    "src/middleware/backend/dds.zig": "6fa92c5344d9e2dbbae1d958eb761ecff1805d182db4785b93787d9ebfc56bcb",
+    "src/middleware/backend/local.zig": "0e02edb4e7dcabd110cbc9a1574fad4c4735fccc560d35d04442c03ea730da15",
+    "src/middleware/backend/ros2.zig": "1e4bbf7353effa3daf006617688c5ef1aa2b6c423fcaa36c943017fa4db21f3c",
+    "src/middleware/loan.zig": "40f9df407dea6f1491a4e0c8f7e814445146bbe53263b8bf45680f0a2445df82",
+    "src/middleware/qos.zig": "4c0d637aa51fa3dd912b5d58b8a7d7887da5228f4454fd700604125b9b23009c",
+    "src/middleware/topic_test.zig": "7d934aea7d83845f06a70a65992181c01f4ad7c1717658da5d780a622d6b0267",
+    "src/middleware/typed.zig": "bc7fc848eeee37496839e301e9699a577a55565787c5177fe3489b33950df7e1",
+    "src/middleware/typed_test.zig": "aa2ad5aee6c3aedbbe6b7fcf68ae26d8098130462b629e413c018ddbdad95958",
+    "src/middleware/view.zig": "f60c41ddfe1c2a705b07f088c1eb7c55049f882267401812cfc691d0cce2714c",
+    "src/tests.zig": "000d724b49f717addd13dbaef81032020995036211dbf5d43bb4bfe5fce550d4"
+  }
+}

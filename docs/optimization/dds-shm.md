@@ -394,5 +394,38 @@ The test uses a separate allocator for copied receives; it establishes encoding
 reuse, while loan/view and batch APIs remain a separate unfinished part of the
 Middleware item. The focused Debug run passed 8 tests; full root Debug validation passed
 49 tests with one existing skip. Before/after and full logs are retained under
-`evidence/middleware-encoding/`. The commit/pull/reverification/push sequence
-is in progress.
+`evidence/middleware-encoding/`. `cbae1bf` completed commit/pull/reverification/push. Post-pull Debug
+validation again passed 49 tests with one existing skip.
+
+## Middleware send loans, received views and batches
+
+The raw facade exposes `loan`, native-only `tryLoan` without heap fallback,
+`publishLoan`, `publishBatch`, `takeView` and `takeBatch`. Loans reject foreign
+topics and oversized lengths and close on successful publication/discard.
+A would-block outcome leaves a send loan available for retry. Views retain
+backend ownership until explicit idempotent release; all loans/views must be
+finished before their raw topic is destroyed. Inline IPC bytes are stored in
+the view so the next take cannot overwrite them. Large IPC views hold the
+original shared block. DDS/ROS 2 views use native borrowed samples or the
+reader's loan path; heap loans remain available when SHM cannot serve a write.
+
+Local batches use native loan and ring batches for large records and preserve
+an accepted prefix. DDS/ROS 2 publication uses `writeBatch`; received batches
+collect independent native views, retaining each sample until its release.
+Underlying DDS queued/heap receive paths retain their existing allocation
+behavior. Fixed-size typed messages encode directly into native loan storage;
+variable-size messages retain the reusable CDR buffer. Typed takes decode from
+a received view without a temporary raw payload copy. The public VTable keeps
+new operations optional for existing custom backends.
+
+Final Debug validation passed 53 tests with one existing skip, including real
+inline IPC configuration. Regression coverage checks native payload pointer identity, held views across
+later takes, foreign and oversize loans, repeated cancellation/release, 80
+mixed inline/large records spanning native batches, DDS/ROS 2 heap-loan and
+batch round trips, variable-size encoding reuse and fixed-size native
+publish/take with allocation and resize prohibited. ReleaseFast also passed
+53 tests with one existing skip. The commit/pull/reverification/push sequence
+is in progress. Logs and source
+fingerprints are retained under `evidence/middleware-loan/`. The first expanded
+compile was rejected because source changed during Zig compilation; it is
+retained alongside the stable-source passing runs.
