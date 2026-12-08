@@ -1,0 +1,208 @@
+{
+  "runs": [
+    {
+      "label": "baseline",
+      "repeat": 1,
+      "exit": 0,
+      "elapsed_s": 1.1569910049438477,
+      "command": [
+        "/tmp/commz-direct-qualified-matrix/baseline-bench",
+        "--payload",
+        "64",
+        "--iterations",
+        "1000000",
+        "--warmup",
+        "10000",
+        "--spins",
+        "0",
+        "--cpu-base",
+        "6",
+        "--blocks",
+        "1",
+        "--ring",
+        "2",
+        "--processes"
+      ],
+      "binary_sha256": "f9bb75fc9a26c748dee3be0eda7e85fb7733b90f88d2e748dfffe1fca6458b41",
+      "log_sha256": "61553c67f5294a89083ad51093bba0572344c4096dcf502d9f608b21b47a2f0d",
+      "output": "commz local IPC multi-process ping-pong benchmark (parent/child, CPUs 6/8)\nmultiprocess payload=     64B iterations=  1000000 avg=   998ns p50=   991ns p99=  1148ns p999=   1185ns oneway_avg=   499ns\n",
+      "resources": {
+        "user_s": 2.202576,
+        "sys_s": 0.007984999999999999,
+        "max_rss_kb": 21304,
+        "voluntary_switches": 206,
+        "involuntary_switches": 469
+      }
+    },
+    {
+      "label": "candidate",
+      "repeat": 1,
+      "exit": 0,
+      "elapsed_s": 0.9905798435211182,
+      "command": [
+        "/tmp/commz-direct-current-matrix/candidate-bench",
+        "--payload",
+        "64",
+        "--iterations",
+        "1000000",
+        "--warmup",
+        "10000",
+        "--spins",
+        "0",
+        "--cpu-base",
+        "6",
+        "--blocks",
+        "1",
+        "--ring",
+        "2",
+        "--processes"
+      ],
+      "binary_sha256": "503973a1dfb8a8f3e1280127dd954f77d1e9edfaa48442fa5c58681ecd677f30",
+      "log_sha256": "0b254d309989d58688124ea3013eb83469040477c5122dab36586d6238b90c54",
+      "output": "commz local IPC multi-process ping-pong benchmark (parent/child, CPUs 6/8)\nmultiprocess payload=     64B iterations=  1000000 avg=   856ns p50=   834ns p99=   981ns p999=   1064ns oneway_avg=   428ns\n",
+      "resources": {
+        "user_s": 1.919184,
+        "sys_s": 0.004249,
+        "max_rss_kb": 30020,
+        "voluntary_switches": 43,
+        "involuntary_switches": 367
+      }
+    },
+    {
+      "label": "baseline",
+      "repeat": 2,
+      "exit": 0,
+      "elapsed_s": 1.1431605815887451,
+      "command": [
+        "/tmp/commz-direct-qualified-matrix/baseline-bench",
+        "--payload",
+        "64",
+        "--iterations",
+        "1000000",
+        "--warmup",
+        "10000",
+        "--spins",
+        "0",
+        "--cpu-base",
+        "6",
+        "--blocks",
+        "1",
+        "--ring",
+        "2",
+        "--processes"
+      ],
+      "binary_sha256": "f9bb75fc9a26c748dee3be0eda7e85fb7733b90f88d2e748dfffe1fca6458b41",
+      "log_sha256": "f188174ed0efad32b9a2140123b5fcd723317138adb5c64a6893fc935ccdf08e",
+      "output": "commz local IPC multi-process ping-pong benchmark (parent/child, CPUs 6/8)\nmultiprocess payload=     64B iterations=  1000000 avg=  1010ns p50=  1000ns p99=  1157ns p999=   1203ns oneway_avg=   505ns\n",
+      "resources": {
+        "user_s": 2.23251,
+        "sys_s": 0.0,
+        "max_rss_kb": 30028,
+        "voluntary_switches": 151,
+        "involuntary_switches": 440
+      }
+    },
+    {
+      "label": "candidate",
+      "repeat": 2,
+      "exit": 0,
+      "elapsed_s": 0.9816076755523682,
+      "command": [
+        "/tmp/commz-direct-current-matrix/candidate-bench",
+        "--payload",
+        "64",
+        "--iterations",
+        "1000000",
+        "--warmup",
+        "10000",
+        "--spins",
+        "0",
+        "--cpu-base",
+        "6",
+        "--blocks",
+        "1",
+        "--ring",
+        "2",
+        "--processes"
+      ],
+      "binary_sha256": "503973a1dfb8a8f3e1280127dd954f77d1e9edfaa48442fa5c58681ecd677f30",
+      "log_sha256": "fac126bd16d2ef2126dabdae70726cf0c6c0c7198157c242fda6bd14ceb43c33",
+      "output": "commz local IPC multi-process ping-pong benchmark (parent/child, CPUs 6/8)\nmultiprocess payload=     64B iterations=  1000000 avg=   852ns p50=   842ns p99=   972ns p999=   1037ns oneway_avg=   426ns\n",
+      "resources": {
+        "user_s": 1.91195,
+        "sys_s": 0.0,
+        "max_rss_kb": 30028,
+        "voluntary_switches": 43,
+        "involuntary_switches": 337
+      }
+    },
+    {
+      "label": "baseline",
+      "repeat": 3,
+      "exit": 0,
+      "elapsed_s": 1.1387720108032227,
+      "command": [
+        "/tmp/commz-direct-qualified-matrix/baseline-bench",
+        "--payload",
+        "64",
+        "--iterations",
+        "1000000",
+        "--warmup",
+        "10000",
+        "--spins",
+        "0",
+        "--cpu-base",
+        "6",
+        "--blocks",
+        "1",
+        "--ring",
+        "2",
+        "--processes"
+      ],
+      "binary_sha256": "f9bb75fc9a26c748dee3be0eda7e85fb7733b90f88d2e748dfffe1fca6458b41",
+      "log_sha256": "9b2f0e4998efc7149b2e27b5e1c3613bff8862543dc003a96cd4f84b9b4a7b28",
+      "output": "commz local IPC multi-process ping-pong benchmark (parent/child, CPUs 6/8)\nmultiprocess payload=     64B iterations=  1000000 avg=  1004ns p50=   973ns p99=  1139ns p999=   1185ns oneway_avg=   502ns\n",
+      "resources": {
+        "user_s": 2.219182,
+        "sys_s": 0.004003,
+        "max_rss_kb": 30028,
+        "voluntary_switches": 117,
+        "involuntary_switches": 401
+      }
+    },
+    {
+      "label": "candidate",
+      "repeat": 3,
+      "exit": 0,
+      "elapsed_s": 0.9949193000793457,
+      "command": [
+        "/tmp/commz-direct-current-matrix/candidate-bench",
+        "--payload",
+        "64",
+        "--iterations",
+        "1000000",
+        "--warmup",
+        "10000",
+        "--spins",
+        "0",
+        "--cpu-base",
+        "6",
+        "--blocks",
+        "1",
+        "--ring",
+        "2",
+        "--processes"
+      ],
+      "binary_sha256": "503973a1dfb8a8f3e1280127dd954f77d1e9edfaa48442fa5c58681ecd677f30",
+      "log_sha256": "00821eaff5cc241d1210cdf4fdb16e495e55c5d6ea366459ffbbdfbfb99a12d3",
+      "output": "commz local IPC multi-process ping-pong benchmark (parent/child, CPUs 6/8)\nmultiprocess payload=     64B iterations=  1000000 avg=   862ns p50=   907ns p99=   982ns p999=   1055ns oneway_avg=   431ns\n",
+      "resources": {
+        "user_s": 1.9270809999999998,
+        "sys_s": 0.007974,
+        "max_rss_kb": 30028,
+        "voluntary_switches": 39,
+        "involuntary_switches": 344
+      }
+    }
+  ]
+}

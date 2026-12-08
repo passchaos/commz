@@ -1,0 +1,7 @@
+{
+  "owned_wrapper": 1846709,
+  "terminated_test": [
+    1847168
+  ],
+  "reason": "The fixture loop used the random segment generation as its target and could run for billions of allocations. Only this owned test executable was stopped; the corrected fixture uses a valid deterministic segment-generation seed."
+}

@@ -1,0 +1,43 @@
+{
+  "cpus_allowed": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    12,
+    13
+  ],
+  "cpus": [
+    6,
+    8
+  ],
+  "load": [
+    10.6474609375,
+    11.23193359375,
+    11.6162109375
+  ],
+  "binaries": {
+    "baseline-bench": "f9bb75fc9a26c748dee3be0eda7e85fb7733b90f88d2e748dfffe1fca6458b41",
+    "candidate-bench": "59ece8cdc003d2581e0bb2420bf5436233b2c9ca1bbf5583c34cb23cfde8c7e0"
+  },
+  "host": {
+    "system": "Linux",
+    "node": "tegra",
+    "release": "6.8.12-1021-rt-tegra",
+    "version": "#1 SMP PREEMPT_RT Tue Aug 11 17:40:15 CST 2026",
+    "machine": "aarch64",
+    "processor": "aarch64"
+  },
+  "page_size": 4096,
+  "governors": {
+    "6": "performance",
+    "8": "performance"
+  },
+  "note": "Alternating serial same-configuration metadata/ownership handoff benchmarks; payload length is exercised but bytes are not copied or validated. Correctness comes from real fork/package/SDK gates. RSS accounting includes process startup and the benchmark latency array."
+}

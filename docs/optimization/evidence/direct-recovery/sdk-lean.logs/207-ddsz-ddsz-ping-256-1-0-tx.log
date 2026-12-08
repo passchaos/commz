@@ -1,0 +1,2 @@
+{"ready":true,"engine":"ddsz","role":"ping","drop_every_n":0,"app_thread_data_poll":true}
+{"engine":"ddsz","role":"ping","count":50,"bytes":256,"reliable":true,"p50_ns":8954,"p99_ns":2115318,"wrong":0,"app_thread_data_poll":true,"app_polled_datagrams":550}

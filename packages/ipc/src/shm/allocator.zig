@@ -11,6 +11,9 @@ const abi = @import("../abi.zig");
 const Segment = @import("segment.zig").Segment;
 const ownership_mod = @import("ownership.zig");
 const operation = @import("operation.zig");
+const direct_runtime = @import("direct_runtime.zig");
+const direct_owner = @import("direct_ownership.zig");
+const platform = @import("../platform.zig");
 
 pub const Error = error{
     Exhausted,
@@ -80,6 +83,10 @@ pub const Arena = struct {
     /// SPSC producer ownership is local to the arena. The shared direct
     /// block remains free until publish, but only one loan may own it.
     direct_loan_generation: ?u32 = null,
+    recover_direct: bool = false,
+    direct_actor: ?direct_owner.Actor = null,
+    direct_retries: u32 = 0,
+    last_direct_reap_ns: u64 = 0,
 
     pub fn init(segment: *Segment) Arena {
         const header = segment.header;
@@ -97,6 +104,7 @@ pub const Arena = struct {
             .header = header,
             .segment_id = header.segment_id,
             .recoverable = header.flags & abi.Flags.recover_borrowers != 0,
+            .recover_direct = header.flags & abi.Flags.recover_direct != 0,
             .data_offset = header.data_offset,
             .block_size = header.block_size,
             .block_bytes = header.block_count * header.block_size,
@@ -131,6 +139,7 @@ pub const Arena = struct {
     }
 
     pub fn loadState(self: *const Arena, block: *abi.BlockHeader) u32 {
+        if (self.recover_direct) return @intFromEnum((direct_owner.decode(direct_runtime.word(block).load(.acquire)) catch return std.math.maxInt(u32)).state);
         if (self.recoverable) return @intFromEnum(references(block).state());
         return block.state.load(.acquire);
     }
@@ -672,12 +681,54 @@ pub const Arena = struct {
         std.debug.assert(header.block_count == 1);
         const offset = header.data_offset;
         const block = self.blockAtOffset(offset);
-        if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.free)) return error.Exhausted;
+        if (self.recover_direct) {
+            // Poll read-only while a consumer owns the block. A failed CAS
+            // would repeatedly request exclusive cache-line ownership and
+            // delay that consumer's final release.
+            if (direct_runtime.word(block).load(.acquire) != 0) {
+                self.direct_retries +%= 1;
+                if (self.direct_retries & 0xff == 0) try self.maybeRecoverDirect();
+                return error.Exhausted;
+            }
+            if (header.recovery_gate.load(.acquire) != 0) {
+                self.direct_retries +%= 1;
+                if (self.direct_retries & 0xff == 0) try self.maybeRecoverDirect();
+                return error.Exhausted;
+            }
+            if (self.direct_actor == null) self.direct_actor = direct_runtime.producer(self.segment) catch return error.InvalidState;
+            const actor = self.direct_actor.?;
+            const row = &self.segment.processSlots()[actor.index];
+            if (row.generation.load(.acquire) != actor.generation or row.identity.load(.acquire) != self.segment.process_identity) {
+                self.direct_actor = direct_runtime.producer(self.segment) catch return error.InvalidState;
+            }
+            const owned = direct_owner.encode(.loaned, self.direct_actor.?) catch unreachable;
+            if (direct_runtime.word(block).cmpxchgStrong(0, owned, .acq_rel, .acquire) != null) {
+                self.direct_retries +%= 1;
+                if (self.direct_retries & 0xff != 0) return error.Exhausted;
+                try self.maybeRecoverDirect();
+                if (direct_runtime.word(block).cmpxchgStrong(0, owned, .acq_rel, .acquire) != null) return error.Exhausted;
+            }
+            const claimed_actor = self.direct_actor.?;
+            const claimed_row = &self.segment.processSlots()[claimed_actor.index];
+            if (header.recovery_gate.load(.acquire) != 0 or
+                claimed_row.generation.load(.acquire) != claimed_actor.generation or
+                claimed_row.identity.load(.acquire) != self.segment.process_identity)
+            {
+                _ = direct_runtime.word(block).cmpxchgStrong(owned, 0, .acq_rel, .acquire);
+                return error.Exhausted;
+            }
+        } else if (block.state.load(.acquire) != @intFromEnum(abi.BlockState.free)) return error.Exhausted;
 
-        const generation = block.generation.load(.monotonic);
+        var generation = block.generation.load(.monotonic);
+        if (self.recover_direct) {
+            // The successful loan CAS already excludes every other actor.
+            // Publish releases this generation with the rest of the header.
+            generation +%= 1;
+            block.generation.store(generation, .monotonic);
+        }
         self.direct_loan_generation = @truncate(generation);
         if (header.flags & abi.Flags.no_stats == 0) {
-            _ = header.free_count.fetchSub(1, .acq_rel);
+            if (self.recover_direct) header.free_count.store(0, .release) else _ = header.free_count.fetchSub(1, .acq_rel);
         }
         return .{
             .handle = .{
@@ -691,12 +742,27 @@ pub const Arena = struct {
         };
     }
 
+    fn maybeRecoverDirect(self: *Arena) Error!void {
+        // A busy live reader is ordinary backpressure. PID probing belongs
+        // to occasional slow-path sweeps, not every short spin interval.
+        const now = platform.coarseMonotonicNanos();
+        if (self.last_direct_reap_ns != 0 and now - self.last_direct_reap_ns < 100 * std.time.ns_per_ms) return;
+        self.last_direct_reap_ns = now;
+        _ = direct_runtime.recover(self.segment) catch return error.InvalidState;
+    }
+
     /// Publish the direct-handoff block. The release store on `state` is the
     /// handoff signal; the payload length is visible before it.
     pub fn publishDirect(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) Error!void {
         if (block != self.directBlock() or !self.ownsDirect(handle)) return error.InvalidState;
         block.payload_len.store(@truncate(handle.length), .release);
-        block.state.store(@intFromEnum(abi.BlockState.published), .release);
+        if (self.recover_direct) {
+            const published = direct_owner.encode(.published, direct_runtime.queueActor(self.segment)) catch unreachable;
+            // ownsDirect validated this producer's exclusive loan. Recovery
+            // and forced reset preserve a live producer, so publication needs
+            // only the release store that hands this cache line to the reader.
+            direct_runtime.word(block).store(published, .release);
+        } else block.state.store(@intFromEnum(abi.BlockState.published), .release);
         self.direct_loan_generation = null;
         const header = self.header;
         if (header.flags & abi.Flags.no_stats == 0) {
@@ -709,18 +775,24 @@ pub const Arena = struct {
     /// invalidates the handle issued by `allocDirect`.
     pub fn cancelDirect(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) Error!void {
         if (block != self.directBlock() or !self.ownsDirect(handle)) return error.InvalidState;
-        const generation = block.generation.load(.monotonic);
-        block.generation.store(generation +% 1, .release);
-        block.state.store(@intFromEnum(abi.BlockState.free), .release);
-        self.direct_loan_generation = null;
-        const header = self.header;
-        if (header.flags & abi.Flags.no_stats == 0) {
-            _ = header.free_count.fetchAdd(1, .acq_rel);
+        if (self.recover_direct) {
+            const expected = direct_owner.encode(.loaned, self.direct_actor.?) catch unreachable;
+            if (!direct_runtime.resetBlock(self.segment, block, expected)) return error.InvalidState;
+        } else {
+            const generation = block.generation.load(.monotonic);
+            block.generation.store(generation +% 1, .release);
+            block.state.store(@intFromEnum(abi.BlockState.free), .release);
+            if (self.header.flags & abi.Flags.no_stats == 0) _ = self.header.free_count.fetchAdd(1, .acq_rel);
         }
+        self.direct_loan_generation = null;
     }
 
     fn ownsDirect(self: *const Arena, handle: abi.MessageHandle) bool {
         const generation = self.direct_loan_generation orelse return false;
+        if (self.recover_direct) {
+            const actor = self.direct_actor orelse return false;
+            if (direct_runtime.word(self.directBlock()).load(.acquire) != (direct_owner.encode(.loaned, actor) catch unreachable)) return false;
+        }
         return handle.segment_id == self.segment_id and
             handle.offset == self.data_offset and handle.generation == generation and
             @as(u32, @truncate(self.directBlock().generation.load(.monotonic))) == generation;
@@ -733,7 +805,7 @@ pub const Arena = struct {
 
     /// Whether a direct topic has a sample waiting to be taken.
     pub fn directQueued(self: *const Arena) bool {
-        return self.directBlock().state.load(.acquire) == @intFromEnum(abi.BlockState.published);
+        return self.loadState(self.directBlock()) == @intFromEnum(abi.BlockState.published);
     }
 
     pub fn payloadAt(self: *Arena, offset: u64, length: u64) []u8 {
@@ -788,6 +860,7 @@ pub const Arena = struct {
             if (@as(u32, @truncate(generation)) != handle.generation) return error.StaleHandle;
         }
 
+        if (self.recover_direct and self.loadState(block) == @intFromEnum(abi.BlockState.free)) return error.StaleHandle;
         if (self.check_state) {
             const state = self.loadState(block);
             if (state == @intFromEnum(abi.BlockState.free)) return error.FreedHandle;
@@ -905,6 +978,7 @@ pub const Arena = struct {
 
     /// Release a block that the caller already validated.
     pub fn releaseBlock(self: *Arena, block: *abi.BlockHeader, handle: abi.MessageHandle) Error!void {
+        if (self.recover_direct) return error.InvalidState;
         var operation_guard = try operation.enter(self.segment);
         defer operation_guard.deinit();
         if (self.recoverable) {

@@ -1,0 +1,30 @@
+{
+  "commands": [],
+  "runs": [
+    {
+      "label": "baseline",
+      "repeat": 1,
+      "exit": 0,
+      "elapsed_s": 0.1408390998840332,
+      "binary_sha256": "9d85b29c0e12ccdc08f810405d7912f8eadd285ddbc3a66d6603695b7ba19cf2",
+      "command": [
+        "/nav_env/project-z/commz/zig-out/bin/commz-ipc-bench",
+        "--payload",
+        "64",
+        "--iterations",
+        "100000",
+        "--warmup",
+        "10000",
+        "--spins",
+        "0",
+        "--cpu-base",
+        "12",
+        "--blocks",
+        "1",
+        "--ring",
+        "2"
+      ],
+      "output": "commz local IPC ping-pong benchmark (2 threads, CPUs 12/14)\npayload=     64B iterations=   100000 avg=  1132ns p50=   898ns p99= 10066ns p999=1529937ns min=  472ns max=1529937ns oneway_avg=   566ns oneway_p50=   449ns oneway_p99=  5033ns throughput=  0.883 Mroundtrips/s\n"
+    }
+  ]
+}

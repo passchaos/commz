@@ -1,0 +1,37 @@
+{
+  "cpus": [
+    6,
+    8
+  ],
+  "cpus_allowed": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    12,
+    13
+  ],
+  "host": {
+    "system": "Linux",
+    "node": "tegra",
+    "release": "6.8.12-1021-rt-tegra",
+    "version": "#1 SMP PREEMPT_RT Tue Aug 11 17:40:15 CST 2026",
+    "machine": "aarch64",
+    "processor": "aarch64"
+  },
+  "load": [
+    11.2373046875,
+    11.80322265625,
+    12.37939453125
+  ],
+  "binaries": {
+    "/tmp/commz-direct-qualified-matrix/baseline-bench": "f9bb75fc9a26c748dee3be0eda7e85fb7733b90f88d2e748dfffe1fca6458b41",
+    "/tmp/commz-direct-current-matrix/candidate-bench": "503973a1dfb8a8f3e1280127dd954f77d1e9edfaa48442fa5c58681ecd677f30"
+  }
+}

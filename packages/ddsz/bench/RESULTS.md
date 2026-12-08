@@ -2339,3 +2339,84 @@ sample ramp selects 9990 for p999, while its maximum is 9999. The exact old
 helper failed that expectation; the corrected module passes all rank and
 empty/single-sample checks. Raw outputs and command/hash metadata are retained
 under root `docs/optimization/evidence/bench-percentiles/`.
+
+### Recoverable direct ownership and handoff (2026-12-08)
+
+ABI minor 16 adds producer-row and consumer-slot epochs to the single atomic
+block-header owner word. Normal handoff updates no shared process counter or
+maintenance lock. Canonical aligned local tokens preserve retained views and
+slot identity across detach. Cold recovery preserves live owners, returns dead
+loans/views and can replace an exited maintenance owner. Direct allocation
+polls a busy block without failed CAS traffic; PID probes on the NoSpace path
+are limited to one sweep per 100 ms. Explicit reaps remain immediate.
+
+The receive path has its own small frame, cached block/layout fields and inline
+owner decoding. Clock reads are amortized over 128 direct probes or 64 other
+probes; the first tick establishes the timed interval. With zero timed spin,
+the initial bounded window permits up to 256/128 probes before parking. This
+keeps the faster empty probe from prematurely entering an eventfd/futex wait.
+Idle timeout and local/attached wakeup tests still pass.
+
+Free-count recovery now stores the one-block value idempotently before the
+last ownership CAS. Allocation writes zero only after exclusive claim and
+validation. A cancelled copied loan cannot alias a new loan after forced reset:
+reset advances the existing block epoch rather than rebasing it on the random
+segment epoch. Both gaps have failing-before/passing-after regressions. The
+initial force fixture missed the random collision; its replacement uses a
+bounded valid seed. An intermediate unbounded fixture was stopped by signalling
+only its owned test process. Every attempt and output is retained.
+
+Current-source verification passed 148 IPC cases (1 skipped) in Debug and
+ReleaseFast, 9 DDS generation and 21 local IPC Debug cases, 56 ROS 2 cases,
+12 discovery cases and 48 root cases (1 skipped). The final focused direct
+binary passed 32 rounds, 448 reported tests including aggregation and
+416 actual direct cases. The earlier complete ABI-stage runs passed 558 DDS
+unit cases (1 skipped) and 268 integration cases before the final accounting/
+reset follow-ups; their separate source snapshot remains labelled accordingly.
+Current ReleaseFast SDK validation with IPC enabled and lean mode selected
+passed 18/18, with no loss, duplicates, wrong payloads or sender errors. All
+156 recorded source fingerprints match the current tree. Native held-view
+coverage comes from the focused real-fork tests; SDK validation allows normal
+RTPS fallback when a native route is unavailable or busy.
+
+Final alternating A/B uses the installed `e4c1195` baseline and the current
+main-source executable on CPUs 6/8, performance governors, aarch64 Linux
+6.8.12-1021-rt-tegra, Zig 0.16.0 and 4 KiB pages. Each shape has three serial
+alternating repetitions; all 48 runs exited zero. Medians in nanoseconds:
+
+| Mode / payload | p50 before / after | p99 before / after | p999 before / after |
+| --- | --- | --- | --- |
+| Threads / 1 B | 1084 / 834 | 1333 / 953 | 1379 / 1055 |
+| Threads / 64 B | 1167 / 814 | 1333 / 945 | 1371 / 991 |
+| Threads / 4 KiB | 1074 / 824 | 1296 / 954 | 1481 / 1009 |
+| Threads / 1 MiB | 1102 / 843 | 1324 / 963 | 2084 / 1065 |
+| Processes / 1 B | 1000 / 935 | 1167 / 1018 | 1204 / 1075 |
+| Processes / 64 B | 982 / 861 | 1157 / 1000 | 1167 / 1074 |
+| Processes / 4 KiB | 972 / 824 | 1167 / 945 | 1213 / 1000 |
+| Processes / 1 MiB | 1000 / 824 | 1176 / 981 | 1203 / 1056 |
+
+Separate 64 B million-round resource runs also alternate three times. Median
+combined process CPU time fell from 2.466412 s to 1.899296 s for threads
+(23.0%) and from 2.223185 s to 1.923433 s for processes (13.5%). The median
+peak RSS was 30,020 KiB for both thread binaries and 30,028 KiB for both
+process binaries. This accounting includes startup and the latency array;
+individual first-run RSS values differ, so it is not an isolated arena-footprint
+measurement. The 64 warmed loan/publish/take/retain/release allocation check
+passes without allocation in the package suite.
+
+Reproduce each thread shape after `zig build bench-build -Doptimize=ReleaseFast
+-j1`; add `--processes` for the matching process shape:
+
+```sh
+./zig-out/bin/commz-ipc-bench --payload 64 --iterations 100000 \
+  --warmup 10000 --spins 0 --cpu-base 6 --blocks 1 --ring 2
+```
+
+Use 50,000 iterations for 4 KiB and 10,000 for 1 MiB. This is a handle/payload-
+length handoff benchmark; it does not copy or validate the full payload.
+Actual payload correctness comes from the package/fork/SDK gates. These
+loaded-host internal A/B results do not establish a cross-engine ranking or
+replace the complete-project qualification still pending after shared queue,
+Middleware and endpoint lifecycle work. Raw commands, every rejected candidate,
+source/binary hashes and source snapshots are under root
+`docs/optimization/evidence/direct-recovery/`.

@@ -20,6 +20,7 @@ const Arena = allocator_mod.Arena;
 const Ring = ring_mod.Ring;
 const RingEntry = ring_mod.Entry;
 const borrower_mod = @import("borrower.zig");
+const direct_runtime = @import("direct_runtime.zig");
 const subscription_mod = @import("subscription.zig");
 const operation = @import("operation.zig");
 const fanout_ownership = @import("fanout_ownership.zig");
@@ -89,8 +90,8 @@ pub const CreateConfig = struct {
     /// receives every published sample. Fan-out topics use the generic ring
     /// and free-list paths (no direct/flat/cached/compact fast paths).
     max_subscribers: u32 = 1,
-    /// Canonical ownership for fan-out queued/taken references. Single-queue
-    /// fast paths retain their existing ABI mode.
+    /// Canonical ownership for fan-out queued/taken references and direct
+    /// single-block handoff. Other single-queue paths retain their ABI mode.
     recover_borrowers: bool = true,
     /// Overflow policy applied per subscriber when its ring is full. `block`
     /// is treated as `drop_newest` for fan-out because one slow subscriber
@@ -162,11 +163,14 @@ pub const Received = struct {
     /// Block header for block-backed samples; lets release skip validation.
     block: ?*abi.BlockHeader = null,
     token: ?*borrower_mod.Token = null,
+    direct_token: ?*direct_runtime.Token = null,
 
     /// Retain a view under its canonical subscriber reference.
     pub fn retain(self: *const Received) Error!Received {
         if (self.released or self.kind == .inline_payload) return error.InvalidState;
-        if (self.token) |token| {
+        if (self.direct_token) |token| {
+            try token.retain(self.handle);
+        } else if (self.token) |token| {
             try token.retain(self.handle);
         } else {
             try self.topic.arena.retain(self.handle);
@@ -201,6 +205,10 @@ pub const Received = struct {
         // Finish all native reference/free-list work before dropping the pin.
         defer self.unpinMapping();
         if (self.kind == .inline_payload) return;
+        if (self.direct_token) |token| {
+            token.release(self.handle);
+            return;
+        }
         if (self.token) |token| {
             token.release(self.handle);
             return;
@@ -231,7 +239,7 @@ pub const Received = struct {
             if (sample.released) sample.unpinMapping();
         };
         const topic = samples[0].topic;
-        if (topic.arena.recoverable) {
+        if (topic.arena.recoverable or topic.arena.recover_direct) {
             for (samples) |*sample| sample.release();
             return;
         }
@@ -311,6 +319,7 @@ pub const Topic = struct {
     /// using zero as permission to deinit a retired mapping.
     mapping_pins: std.atomic.Value(usize) = .init(0),
     implicit_borrower: ?*borrower_mod.Borrower = null,
+    implicit_direct: ?*direct_runtime.Token = null,
     implicit_mutex: std.atomic.Mutex = .unlocked,
     segment: Segment,
     header: *abi.SegmentHeader,
@@ -417,6 +426,7 @@ pub const Topic = struct {
         topic.borrower_count = .init(0);
         topic.mapping_pins = .init(0);
         topic.implicit_borrower = null;
+        topic.implicit_direct = null;
         topic.implicit_mutex = .unlocked;
         topic.wake_event = null;
         topic.direct = direct;
@@ -451,6 +461,7 @@ pub const Topic = struct {
             .payload_alignment = config.payload_alignment,
             .max_subscribers = config.max_subscribers,
             .recover_borrowers = fanout and config.recover_borrowers,
+            .recover_direct = direct and config.recover_borrowers,
             .subscriber_overflow = @intFromEnum(config.subscriber_overflow),
             .history_depth = config.history_depth,
             .prefault = config.prefault,
@@ -506,6 +517,7 @@ pub const Topic = struct {
         topic.borrower_count = .init(0);
         topic.mapping_pins = .init(0);
         topic.implicit_borrower = null;
+        topic.implicit_direct = null;
         topic.implicit_mutex = .unlocked;
         topic.wake_event = null;
         topic.segment = segment;
@@ -560,6 +572,10 @@ pub const Topic = struct {
     }
 
     pub fn deinit(self: *Topic) void {
+        if (self.implicit_direct) |token| {
+            self.implicit_direct = null;
+            token.close();
+        }
         std.debug.assert(self.mapping_pins.load(.acquire) == 0);
         if (self.implicit_borrower) |borrower| {
             self.implicit_borrower = null;
@@ -601,6 +617,11 @@ pub const Topic = struct {
     /// Legacy single-subscriber endpoint. Fan-out topics must use
     /// `subscribe()` so each subscriber gets its own slot and ring.
     pub fn subscriber(self: *Topic) Subscriber {
+        if (self.arena.recover_direct) {
+            if (self.implicit_direct == null) self.implicit_direct = direct_runtime.Token.create(self) catch return .{ .topic = self, .ring = self.ring };
+            const token = self.implicit_direct.?;
+            return .{ .topic = self, .ring = self.ring, .direct_token = token, .owns_direct_token = false, .slot_index = 0, .slot_generation = token.actor.generation };
+        }
         return .{ .topic = self, .ring = self.ring };
     }
 
@@ -628,6 +649,14 @@ pub const Topic = struct {
     /// independent ring and receives every published sample. The caller must
     /// call `Subscriber.deinit` when done so the slot can be reused.
     pub fn subscribe(self: *Topic) Error!Subscriber {
+        if (self.arena.recover_direct) {
+            const token = direct_runtime.Token.create(self) catch |err| switch (err) {
+                error.TooManySubscribers => return error.TooManySubscribers,
+                error.OutOfMemory => return error.OutOfMemory,
+                else => return error.InvalidState,
+            };
+            return .{ .topic = self, .ring = self.ring, .direct_token = token, .slot_index = 0, .slot_generation = token.actor.generation };
+        }
         return subscription_mod.subscribe(self);
     }
 
@@ -648,6 +677,7 @@ pub const Topic = struct {
     }
 
     pub fn reapDeadSubscribers(self: *Topic) usize {
+        if (self.arena.recover_direct) return direct_runtime.recover(&self.segment) catch 0;
         return subscription_mod.reapDeadSubscribers(self);
     }
 
@@ -1856,6 +1886,8 @@ pub const Subscriber = struct {
     slot_generation: u32 = 0,
     fanout: bool = false,
     borrower: ?*borrower_mod.Borrower = null,
+    direct_token: ?*direct_runtime.Token = null,
+    owns_direct_token: bool = true,
     /// Periodic heartbeat counter for the fan-out TTL reaper.
     take_count: u32 = 0,
     /// Popped ring entries backing inline payloads. A batch can return up to
@@ -1874,6 +1906,13 @@ pub const Subscriber = struct {
     /// Release a fan-out slot and drain any queued samples. A legacy
     /// single-subscriber endpoint has no slot and does nothing.
     pub fn deinit(self: *Subscriber) void {
+        if (self.direct_token) |token| {
+            if (self.owns_direct_token) {
+                self.direct_token = null;
+                token.close();
+            }
+            return;
+        }
         if (self.borrower) |borrower| {
             self.borrower = null;
             borrower.close();
@@ -1972,7 +2011,11 @@ pub const Subscriber = struct {
 
     /// Take the next valid sample. Samples older than the QoS lifespan are
     /// released and counted as dropped. Returns null when the queue is empty.
-    pub fn take(self: *Subscriber) Error!?Received {
+    pub inline fn take(self: *Subscriber) Error!?Received {
+        // Keep the single-block path out of the generic ring/retention frame.
+        // Its live slot and local token provide ownership without operation
+        // counters, ring scratch buffers or free-list maintenance.
+        if (self.direct_token) |token| return token.receive();
         return self.takeAt(0);
     }
 
@@ -1983,7 +2026,13 @@ pub const Subscriber = struct {
         if (borrower_guard) |borrower| try borrower.beginTake();
         defer if (borrower_guard) |borrower| borrower.endTake();
         self.heartbeat();
-        if (self.topic.direct) return self.takeDirect();
+        if (self.topic.direct) {
+            if (self.topic.arena.recover_direct) {
+                const token = self.direct_token orelse return error.TooManySubscribers;
+                return token.receive();
+            }
+            return self.takeDirect();
+        }
 
         while (true) {
             const entry = self.popEntry() orelse return null;
@@ -2095,7 +2144,7 @@ pub const Subscriber = struct {
         self.heartbeat();
         if (self.topic.direct) {
             if (out.len == 0) return 0;
-            if (self.takeDirect()) |received| {
+            if (try self.take()) |received| {
                 out[0] = received;
                 return 1;
             }
@@ -2516,12 +2565,21 @@ pub const Subscriber = struct {
         // the first probe and never pays for clock_gettime.
         var start: u64 = 0;
         var spins: usize = 0;
+        // Read-only direct probes are much cheaper than ring/CAS probes.
+        // Amortize a clock read over a larger direct chunk, preserving a
+        // bounded opportunity for the peer's cache-line handoff to complete.
+        const clock_mask: usize = if (self.direct_token != null) 0x7f else 0x3f;
         while (true) {
             if (try self.take()) |received| return received;
             spins += 1;
-            if (spins & 0x3f == 0) {
-                if (start == 0) start = platform.epochNanos();
-                if (platform.epochNanos() -% start >= spin_ns) break;
+            if (spins & clock_mask == 0) {
+                const now = platform.epochNanos();
+                // The first tick establishes the timed interval. A second
+                // clock read on that same tick adds no useful information
+                // and prematurely parks fast read-only direct probes.
+                if (start == 0) {
+                    start = now;
+                } else if (now -% start >= spin_ns) break;
             }
             std.atomic.spinLoopHint();
         }

@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "bench-build",
+    "-Doptimize=ReleaseFast",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/.commz-direct-stage-_lk6lrra",
+  "exit": 0,
+  "elapsed_s": 18.789929389953613,
+  "log_sha256": "8b9b1d98f04082c3525f0c7d31499f572983985dc04624d9479a072fc56c24e6"
+}

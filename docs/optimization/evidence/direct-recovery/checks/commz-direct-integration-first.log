@@ -1,0 +1,35 @@
+test
++- run test
+   +- compile test Debug native 3 errors
+src/shm/direct_runtime.zig:195:15: error: local constant shadows declaration of 'destroy'
+        const destroy = self.closing and self.references == 0;
+              ^~~~~~~
+src/shm/direct_runtime.zig:208:5: note: declared here
+    fn destroy(self: *Token) void {
+    ^~
+src/shm/direct_runtime.zig:204:15: error: local constant shadows declaration of 'destroy'
+        const destroy = self.references == 0;
+              ^~~~~~~
+src/shm/direct_runtime.zig:208:5: note: declared here
+    fn destroy(self: *Token) void {
+    ^~
+src/shm/direct_runtime.zig:49:33: error: expected integer or vector, found 'atomic.Value(u32)'
+        segment.process_index = @intCast(index);
+                                ^~~~~~~~~~~~~~~
+/nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/atomic.zig:10:19: note: struct declared here
+    return extern struct {
+           ~~~~~~~^~~~~~
+referenced by:
+    allocDirect: src/shm/allocator.zig:683:87
+    loan: src/shm/topic.zig:1450:45
+    2 reference(s) hidden; use '-freference-trace=4' to see all references
+error: 3 compilation errors
+failed command: /nav_env/Temp/zig-aarch64-linux-0.16.0/zig test -ODebug -Mroot=/nav_env/project-z/.commz-direct-stage-_lk6lrra/packages/ipc/src/tests.zig -lc --cache-dir .zig-cache --global-cache-dir /home/passchaos/.cache/zig --name test --zig-lib-dir /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/ --listen=-
+
+Build Summary: 0/3 steps succeeded (1 failed)
+test transitive failure
++- run test transitive failure
+   +- compile test Debug native 3 errors
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/deb8abd2b9927145fe587ea1902413af/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/.commz-direct-stage-_lk6lrra/packages/ipc .zig-cache /home/passchaos/.cache/zig --seed 0xcfb7556c -Z761890ef4061c000 test -j1 --summary all

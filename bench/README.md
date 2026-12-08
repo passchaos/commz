@@ -353,13 +353,17 @@ is single-threaded, like its SPSC publisher), avoiding an atomic RMW per call.
 
 ## CPU and waiting strategy
 
-Low latency does not require long spinning. `takeSpinBlocking(timeout, spin_ns)`
-probes about 64 times (roughly 100 ns) before checking the clock, then falls
-back to `takeBlocking`, which sleeps on the local eventfd or the shared futex.
+`takeSpinBlocking(timeout, spin_ns)` amortizes clock reads over 128 direct
+probes or 64 other probes. The first clock tick establishes the timed interval;
+the next checks its budget. Even zero timed spin therefore permits an initial
+bounded window of up to 256/128 probes before `takeBlocking`, which sleeps on
+the local eventfd or the shared futex.
 A peer that replies inside the probe window never triggers a syscall or a long
 spin.
 
-Measured on the 64 B ping-pong (`--spins` sets `spin_ns`):
+The following older 64 B measurements precede recoverable direct ownership
+and benchmark affinity/percentile corrections. Current controlled results
+are recorded in `packages/ddsz/bench/RESULTS.md` (`--spins` sets `spin_ns`):
 
 | spins | p50 round trip | one-way p50 |
 | --- | --- | --- |

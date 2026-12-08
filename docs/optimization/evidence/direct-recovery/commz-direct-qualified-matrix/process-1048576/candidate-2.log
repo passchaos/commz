@@ -1,0 +1,2 @@
+commz local IPC multi-process ping-pong benchmark (parent/child, CPUs 6/8)
+multiprocess payload=1048576B iterations=    10000 avg=   881ns p50=   898ns p99=   982ns p999=   1046ns oneway_avg=   440ns

@@ -1,0 +1,14 @@
+{
+  "command": [
+    "/nav_env/project-z/commz/packages/ipc/.zig-cache/o/5c1c9bb9492dc2b4b37b031b5787e330/test"
+  ],
+  "binary_sha256": "a79cd9cb2c29d5dd78d5484b6b6f9e11805558d14303fb8537e80c5fa2ab9e60",
+  "rounds": [
+    {
+      "round": 1,
+      "exit": 0,
+      "elapsed_s": 0.03179192543029785,
+      "log_sha256": "aef263f9e23ba26f9210fbe2c741ba06e084e8c20d8fe4c18db001c31a561698"
+    }
+  ]
+}

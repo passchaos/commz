@@ -1,0 +1,2 @@
+commz local IPC ping-pong benchmark (2 threads, CPUs 6/8)
+payload=     64B iterations=   100000 avg=  1110ns p50=  1065ns p99=  1361ns p999=  25621ns min=  778ns max=  25621ns oneway_avg=   555ns oneway_p50=   532ns oneway_p99=   680ns throughput=  0.901 Mroundtrips/s

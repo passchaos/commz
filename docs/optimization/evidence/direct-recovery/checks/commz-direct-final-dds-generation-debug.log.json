@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test-integration",
+    "-Dtest-filter=generation",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ddsz",
+  "exit": 0,
+  "elapsed_s": 85.9812982082367,
+  "log_sha256": "fbe8661c98e1ce86b0fe186c8e02891280262cda60afb63a5b63b33e5a454b2f"
+}

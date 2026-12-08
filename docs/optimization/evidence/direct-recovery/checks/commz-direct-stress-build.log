@@ -1,0 +1,5 @@
+Build Summary: 3/3 steps succeeded; 12/12 tests passed
+test success
++- run test 12 pass (12 total) 23ms MaxRSS:6M
+   +- compile test Debug native success 3s MaxRSS:391M
+

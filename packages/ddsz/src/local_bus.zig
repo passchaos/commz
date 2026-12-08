@@ -340,8 +340,8 @@ pub const Bus = struct {
                 return .{
                     .segment_id = slot.subscriber.topic.segmentId(),
                     .segment_generation = slot.subscriber.topic.header.generation,
-                    .slot_index = if (slot.subscriber.fanout) slot.subscriber.slot_index else capability_mod.legacy_slot,
-                    .slot_generation = if (slot.subscriber.fanout) slot.subscriber.slot_generation else 0,
+                    .slot_index = if (slot.subscriber.fanout or slot.subscriber.direct_token != null) slot.subscriber.slot_index else capability_mod.legacy_slot,
+                    .slot_generation = if (slot.subscriber.fanout or slot.subscriber.direct_token != null) slot.subscriber.slot_generation else 0,
                 };
             }
             return null;
@@ -467,6 +467,7 @@ pub const Bus = struct {
         var iterator = self.entries.valueIterator();
         while (iterator.next()) |entry_ptr| {
             const entry = entry_ptr.*;
+            if (entry.topic.arena.recover_direct) _ = entry.topic.reapDeadSubscribers();
             if (entry.wake_scan_ns == 0 or now - entry.wake_scan_ns >= wake_scan_interval_ns) {
                 entry.wake_scan_ns = now;
                 self.refreshWakeTargetsLocked(entry);
@@ -596,7 +597,7 @@ pub const Bus = struct {
             .subscriber_overflow = if (self.lean) .drop_newest else .drop_oldest,
         };
         while (true) {
-            const layout = try ipc.abi.Layout.compute(plan.block_size, plan.block_count, plan.ring_capacity, plan.max_subscribers, 0, 0, ipc.abi.cache_line_bytes, std.heap.page_size_min);
+            const layout = try ipc.abi.Layout.computeWithActors(plan.block_size, plan.block_count, plan.ring_capacity, plan.max_subscribers, 0, 0, ipc.abi.cache_line_bytes, std.heap.page_size_min, plan.spsc and plan.block_count == 1);
             if (try ipc.shm.segment.Segment.mappingSizeFor(layout.total_size) <= self.block_budget) return plan;
             if (plan.block_count <= 1) return error.MemoryBudgetExceeded;
             plan.block_count -= 1;

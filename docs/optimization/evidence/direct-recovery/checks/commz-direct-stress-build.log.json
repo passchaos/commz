@@ -1,0 +1,15 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "-Dtest-filter=direct recovery",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/ipc",
+  "exit": 0,
+  "elapsed_s": 11.335508823394775,
+  "log_sha256": "123096bc423830383f954d51d761e6e4bef61b4283f91b45756da629727be427"
+}

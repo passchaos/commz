@@ -13,7 +13,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 pub const abi_version: u32 = 1;
-pub const abi_version_minor: u32 = 15;
+pub const abi_version_minor: u32 = 16;
 pub const max_processes: u32 = 32;
 
 /// One process owns all unfinished operations counted in this row. A dead
@@ -21,7 +21,8 @@ pub const max_processes: u32 = 32;
 pub const ProcessSlot = extern struct {
     identity: std.atomic.Value(u64) = .init(0),
     active: std.atomic.Value(u32) = .init(0),
-    _pad: [52]u8 = [_]u8{0} ** 52,
+    generation: std.atomic.Value(u32) = .init(0),
+    _pad: [48]u8 = [_]u8{0} ** 48,
 };
 
 /// "COMMZSHM" as a little-endian u64. Stored in native byte order, but the
@@ -107,6 +108,9 @@ pub const Flags = struct {
     /// Refcount/state form one native-endian atomic u64 ownership word.
     /// Separate queued/held subscriber bits make taken references reapable.
     pub const recover_borrowers: u32 = 1 << 11;
+    /// Direct blocks encode producer/process and consumer/slot epochs in
+    /// the atomic refcount/state word; one subscriber and process table follow.
+    pub const recover_direct: u32 = 1 << 12;
 };
 
 pub const subscriber_free: u32 = 0;
@@ -472,15 +476,15 @@ pub const SegmentHeader = extern struct {
             (self.flags & Flags.fanout == 0 or self.flags & (Flags.direct | Flags.flat_free) != 0)) return false;
         if (self.max_subscribers == 0 or self.max_subscribers > max_fanout_subscribers) return false;
         if (self.subscriber_overflow > 2) return false;
+        const direct_recovery = self.flags & Flags.recover_direct != 0;
+        if (direct_recovery and (self.flags & Flags.direct == 0 or self.max_subscribers != 1)) return false;
         const fanout = self.flags & Flags.fanout != 0;
         if (fanout != (self.max_subscribers > 1)) return false;
-        if (fanout) {
+        if (fanout or direct_recovery) {
             // Fan-out keeps the generic free list (shared block refcounts) and
             // does not use the single-block direct handoff. Cached/compact
             // per-subscriber SPSC rings are allowed.
-            if (self.flags & (Flags.direct | Flags.flat_free) != 0) {
-                return false;
-            }
+            if (fanout and self.flags & (Flags.direct | Flags.flat_free) != 0) return false;
             if (self.subscriber_offset < segment_header_bytes) return false;
             if (self.subscriber_offset % cache_line_bytes != 0) return false;
             const subscriber_bytes = std.math.mul(u64, self.max_subscribers, @sizeOf(SubscriberSlot)) catch
@@ -571,6 +575,21 @@ pub const Layout = struct {
         payload_alignment: u16,
         page_size: u64,
     ) !Layout {
+        return computeWithActors(block_size, block_count, ring_capacity, max_subscribers, history_depth, user_header_bytes, payload_alignment, page_size, false);
+    }
+
+    pub fn computeWithActors(
+        block_size: u64,
+        block_count: u64,
+        ring_capacity: u64,
+        max_subscribers: u32,
+        history_depth: u32,
+        user_header_bytes: u16,
+        payload_alignment: u16,
+        page_size: u64,
+        direct_recovery: bool,
+    ) !Layout {
+        if (direct_recovery and (max_subscribers != 1 or block_count != 1)) return error.InvalidSubscriberCount;
         if (payload_alignment == 0 or !std.math.isPowerOfTwo(payload_alignment)) {
             return error.InvalidPayloadAlignment;
         }
@@ -597,12 +616,13 @@ pub const Layout = struct {
         if (page_size == 0 or !std.math.isPowerOfTwo(page_size)) return error.InvalidPageSize;
 
         const fanout = max_subscribers > 1;
-        const subscriber_offset: u64 = if (fanout) segment_header_bytes else 0;
-        const subscriber_bytes: u64 = if (fanout)
+        const actors = fanout or direct_recovery;
+        const subscriber_offset: u64 = if (actors) segment_header_bytes else 0;
+        const subscriber_bytes: u64 = if (actors)
             std.math.mul(u64, max_subscribers, @sizeOf(SubscriberSlot)) catch return error.LayoutOverflow
         else
             0;
-        const ring_offset: u64 = if (fanout)
+        const ring_offset: u64 = if (actors)
             std.mem.alignForward(
                 u64,
                 std.math.add(u64, segment_header_bytes + @sizeOf(ProcessSlot) * max_processes, subscriber_bytes) catch return error.LayoutOverflow,

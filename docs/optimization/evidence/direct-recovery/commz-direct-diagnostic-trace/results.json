@@ -1,0 +1,68 @@
+{
+  "runs": [
+    {
+      "label": "baseline",
+      "repeat": 1,
+      "exit": 0,
+      "elapsed_s": 1.7167079448699951,
+      "command": [
+        "strace",
+        "-f",
+        "-c",
+        "-o",
+        "/tmp/commz-direct-diagnostic-trace/baseline-1.strace",
+        "/nav_env/project-z/commz/zig-out/bin/commz-ipc-bench",
+        "--payload",
+        "64",
+        "--iterations",
+        "10000",
+        "--warmup",
+        "10000",
+        "--spins",
+        "0",
+        "--cpu-base",
+        "12",
+        "--blocks",
+        "1",
+        "--ring",
+        "2"
+      ],
+      "binary_sha256": "52bb6e391d9ce5fbc0b4409f1a5656ace8cc536b4386ebe674f46433323625fe",
+      "log_sha256": "5d289186eaddca54acac28fe2dbe0f982611d587422a4acf04afd561cdaa0754",
+      "output": "commz local IPC ping-pong benchmark (2 threads, CPUs 12/14)\npayload=     64B iterations=    10000 avg= 86978ns p50= 92560ns p99=113698ns p999=9425988ns min=  621ns max=9425988ns oneway_avg= 43489ns oneway_p50= 46280ns oneway_p99= 56849ns throughput=  0.011 Mroundtrips/s\n",
+      "trace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 44.13    1.268617     1268617         1           futex\n 31.36    0.901429          28     32149           ppoll\n 14.49    0.416541          12     32152           read\n 10.00    0.287517           8     32149           write\n  0.00    0.000061          30         2           clone3\n  0.00    0.000058           6         9           rt_sigprocmask\n  0.00    0.000049           3        16           mmap\n  0.00    0.000031           7         4           writev\n  0.00    0.000029           9         3           rseq\n  0.00    0.000025           2         9         5 openat\n  0.00    0.000022          11         2         1 sched_setaffinity\n  0.00    0.000020           4         5           getrandom\n  0.00    0.000020          10         2           memfd_create\n  0.00    0.000019           2         8           mprotect\n  0.00    0.000018           6         3           set_robust_list\n  0.00    0.000015           3         4           getpid\n  0.00    0.000014           4         3           brk\n  0.00    0.000013           6         2           eventfd2\n  0.00    0.000012           6         2           ftruncate\n  0.00    0.000012           1        10         2 close\n  0.00    0.000012           4         3           sigaltstack\n  0.00    0.000009           2         4         2 madvise\n  0.00    0.000009           3         3           prlimit64\n  0.00    0.000005           5         1           rt_sigaction\n  0.00    0.000004           4         1           gettid\n  0.00    0.000000           0         1         1 faccessat\n  0.00    0.000000           0         4         2 newfstatat\n  0.00    0.000000           0         2           fstat\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0        12           munmap\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    2.874561          29     96568        13 total\n"
+    },
+    {
+      "label": "candidate",
+      "repeat": 1,
+      "exit": 0,
+      "elapsed_s": 2.0181784629821777,
+      "command": [
+        "strace",
+        "-f",
+        "-c",
+        "-o",
+        "/tmp/commz-direct-diagnostic-trace/candidate-1.strace",
+        "/nav_env/project-z/.commz-direct-stage-_lk6lrra/zig-out/bin/commz-ipc-bench",
+        "--payload",
+        "64",
+        "--iterations",
+        "10000",
+        "--warmup",
+        "10000",
+        "--spins",
+        "0",
+        "--cpu-base",
+        "12",
+        "--blocks",
+        "1",
+        "--ring",
+        "2"
+      ],
+      "binary_sha256": "94d32eebaa84de83ca2b6612b720b20e3643e2490af8cd924a38615c1b244218",
+      "log_sha256": "ad7c115e6a75a3f73c47687ce468611e31cb5e74a03331029bd16e07b65ef883",
+      "output": "commz local IPC ping-pong benchmark (2 threads, CPUs 12/14)\npayload=     64B iterations=    10000 avg=113674ns p50= 91478ns p99=113263ns p999=5066154ns min=77636ns max=5066154ns oneway_avg= 56837ns oneway_p50= 45739ns oneway_p99= 56631ns throughput=  0.009 Mroundtrips/s\n",
+      "trace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 43.80    1.401236     1401236         1           futex\n 31.88    1.019978          27     37199           ppoll\n 13.66    0.436992          11     37210           read\n 10.61    0.339541           9     37198           write\n  0.01    0.000230          14        16           getpid\n  0.01    0.000221          17        13           munmap\n  0.01    0.000195          21         9           rt_sigprocmask\n  0.01    0.000164           7        22         2 close\n  0.00    0.000153           8        18           mmap\n  0.00    0.000120           6        19         5 openat\n  0.00    0.000079          39         2           clone3\n  0.00    0.000072           9         8           mprotect\n  0.00    0.000056          14         4           writev\n  0.00    0.000052          17         3           rseq\n  0.00    0.000042          21         2         1 sched_setaffinity\n  0.00    0.000032           8         4         2 madvise\n  0.00    0.000022           4         5           getrandom\n  0.00    0.000020           6         3           set_robust_list\n  0.00    0.000020          10         2           memfd_create\n  0.00    0.000018           6         3           sigaltstack\n  0.00    0.000016           8         2           pidfd_open\n  0.00    0.000014           4         3           brk\n  0.00    0.000014           4         3           prlimit64\n  0.00    0.000013           6         2           eventfd2\n  0.00    0.000013           6         2           ftruncate\n  0.00    0.000005           5         1           rt_sigaction\n  0.00    0.000004           4         1           set_tid_address\n  0.00    0.000004           4         1           gettid\n  0.00    0.000000           0         1         1 faccessat\n  0.00    0.000000           0         4         2 newfstatat\n  0.00    0.000000           0         2           fstat\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    3.199326          28    111764        13 total\n"
+    }
+  ]
+}

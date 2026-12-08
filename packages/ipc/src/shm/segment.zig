@@ -49,6 +49,7 @@ pub const Config = struct {
     /// than one allocates a subscriber table and one ring per subscriber.
     max_subscribers: u32 = 1,
     recover_borrowers: bool = false,
+    recover_direct: bool = false,
     /// Per-subscriber overflow policy stored in the segment header so attached
     /// fan-out subscribers inherit the creator's policy.
     subscriber_overflow: u32 = 1,
@@ -311,6 +312,14 @@ pub const Segment = struct {
     /// Returns `error.SegmentNotStale` when the owner is still alive unless
     /// `force` is set.
     pub fn reclaim(self: *Segment, force: bool) Error!void {
+        var direct_guard: ?@import("direct_runtime.zig").Gate = null;
+        if (self.header.flags & abi.Flags.recover_direct != 0) {
+            direct_guard = @import("direct_runtime.zig").reclaimGuard(self) catch |err| switch (err) {
+                error.BorrowersAlive => return error.BorrowersAlive,
+                else => return error.InvalidHeader,
+            };
+        }
+        defer if (direct_guard) |guard| guard.release();
         var maintenance_guard = try operation.maintenance(self);
         defer maintenance_guard.deinit();
         if (!force and !self.isStale()) return error.SegmentNotStale;
@@ -318,7 +327,7 @@ pub const Segment = struct {
         const header = self.header;
         // A forced owner takeover still cannot reset data owned by a live
         // subscriber. The caller must create a replacement generation.
-        if (header.flags & abi.Flags.fanout != 0) {
+        if (header.flags & (abi.Flags.fanout | abi.Flags.recover_direct) != 0) {
             for (self.subscriberSlots()[0..header.max_subscribers]) |*slot| {
                 const raw_state = slot.state.load(.acquire);
                 if (raw_state == abi.subscriber_free) continue;
@@ -328,6 +337,17 @@ pub const Segment = struct {
                 if (owner == 0 or platform.processAlive(owner)) return error.BorrowersAlive;
             }
         }
+        if (direct_guard != null) {
+            // Invalidate cached producer stamps before resetting the block.
+            // A claimant racing the gate cannot alias a post-reset owner.
+            for (self.processSlots()) |*row| {
+                var epoch = row.generation.load(.monotonic) +% 1;
+                if (epoch == 0) epoch = 1;
+                row.generation.store(epoch, .release);
+                row.identity.store(0, .release);
+                row.active.store(0, .release);
+            }
+        }
         header.generation +%= 1;
         if (header.generation == 0) header.generation = 1;
         header.owner_pid = platform.pid();
@@ -335,7 +355,7 @@ pub const Segment = struct {
         // attacher after the owner died, so peers still exist and must keep
         // using the futex wake path. Dropping the bit would send publishers
         // back to the process-local eventfd and lose cross-process wakeups.
-        const keep_flags = header.flags & (abi.Flags.shared | abi.Flags.spsc | abi.Flags.no_stats | abi.Flags.direct | abi.Flags.flat_free | abi.Flags.cached_ring | abi.Flags.compact_ring | abi.Flags.fanout | abi.Flags.recover_borrowers);
+        const keep_flags = header.flags & (abi.Flags.shared | abi.Flags.spsc | abi.Flags.no_stats | abi.Flags.direct | abi.Flags.flat_free | abi.Flags.cached_ring | abi.Flags.compact_ring | abi.Flags.fanout | abi.Flags.recover_borrowers | abi.Flags.recover_direct);
         header.flags = abi.Flags.owner_alive | keep_flags;
 
         header.ring_head.store(0, .release);
@@ -407,8 +427,15 @@ pub const Segment = struct {
             while (index < header.block_count) : (index += 1) {
                 const offset = header.data_offset + index * header.block_size;
                 const block = self.blockAt(offset);
+                // Direct allocation advances its own block epoch. Rebasing
+                // it on the unrelated random segment epoch can reuse an old
+                // cancelled loan's generation after a forced reset.
+                const block_generation = if (header.flags & abi.Flags.recover_direct != 0)
+                    block.generation.load(.monotonic) +% 1
+                else
+                    header.generation +% 1;
                 block.* = abi.BlockHeader.init();
-                block.generation.store(header.generation +% 1, .release);
+                block.generation.store(block_generation, .release);
                 block.state.store(@intFromEnum(abi.BlockState.free), .release);
                 block.refcount.store(0, .release);
                 block.payload_len.store(0, .release);
@@ -533,7 +560,8 @@ pub const Segment = struct {
     fn computeLayout(config: Config) Error!abi.Layout {
         if (config.recover_borrowers and
             (config.max_subscribers <= 1 or config.direct or config.flat_free)) return error.InvalidConfiguration;
-        const layout = abi.Layout.compute(
+        if (config.recover_direct and (!config.direct or config.max_subscribers != 1)) return error.InvalidConfiguration;
+        const layout = abi.Layout.computeWithActors(
             config.block_size,
             config.block_count,
             config.ring_capacity,
@@ -542,6 +570,7 @@ pub const Segment = struct {
             config.user_header_bytes,
             config.payload_alignment,
             page_size,
+            config.recover_direct,
         ) catch |err| switch (err) {
             error.LayoutOverflow => return error.SegmentTooLarge,
             else => return error.InvalidConfiguration,
@@ -555,7 +584,7 @@ pub const Segment = struct {
     /// this check also rejects inconsistent padding and a hostile oversized
     /// `total_size` before the full mapping is created.
     fn layoutMatches(header: *const abi.SegmentHeader) bool {
-        const layout = abi.Layout.compute(
+        const layout = abi.Layout.computeWithActors(
             header.block_size,
             header.block_count,
             header.ring_capacity,
@@ -564,6 +593,7 @@ pub const Segment = struct {
             header.user_header_bytes,
             header.payload_alignment,
             page_size,
+            header.flags & abi.Flags.recover_direct != 0,
         ) catch return false;
         return layout.ring_offset == header.ring_offset and
             layout.subscriber_offset == header.subscriber_offset and
@@ -642,6 +672,7 @@ pub const Segment = struct {
             (if (config.compact_ring) abi.Flags.compact_ring else 0) |
             (if (config.max_subscribers > 1) abi.Flags.fanout else 0) |
             (if (config.recover_borrowers) abi.Flags.recover_borrowers else 0) |
+            (if (config.recover_direct) abi.Flags.recover_direct else 0) |
             (if (!config.track_stats) abi.Flags.no_stats else 0);
         header.owner_pid = if (config.owner_pid != 0) config.owner_pid else platform.pid();
         header.generation = randomId64();
@@ -742,7 +773,8 @@ pub const Segment = struct {
             }
         }
 
-        if (config.max_subscribers > 1) {
+        if (config.max_subscribers > 1 or config.recover_direct) {
+            if (config.recover_direct) self.subscriberSlots()[0] = abi.SubscriberSlot.initEmpty();
             for (self.processSlots()) |*slot| slot.* = .{};
         }
 

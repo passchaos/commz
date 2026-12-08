@@ -38,8 +38,8 @@ pub const Capability = struct {
     /// A locator on this host alone never establishes an IPC route.
     pub fn matches(self: Capability, topic: *ipc.shm.topic.Topic) bool {
         if (!self.matchesSegment(topic)) return false;
-        if (self.slot_index == legacy_slot) return !topic.fanout;
-        if (!topic.fanout or self.slot_index >= topic.max_subscribers) return false;
+        if (self.slot_index == legacy_slot) return !topic.fanout and !topic.arena.recover_direct;
+        if ((!topic.fanout and !topic.arena.recover_direct) or self.slot_index >= topic.max_subscribers) return false;
         const slot = &topic.segment.subscriberSlots()[self.slot_index];
         return slot.state.load(.acquire) == ipc.abi.subscriber_active and
             slot.generation.load(.acquire) == self.slot_generation;

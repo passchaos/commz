@@ -1,0 +1,14 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/.commz-direct-stage-_lk6lrra/packages/ipc",
+  "exit": 0,
+  "elapsed_s": 5.555410146713257,
+  "log_sha256": "8dac0f55809c3238b21805fda863ecf3a69ffe34e0a5368e285f2e3bc75132e6"
+}

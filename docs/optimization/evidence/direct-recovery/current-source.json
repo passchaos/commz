@@ -1,0 +1,26 @@
+{
+  "source_sha256": {
+    "packages/ddsz/src/local_bus.zig": "9c1dd12bc8cdee8b3db9cc90f3ea45e9361b5cc4be909b2dc5693b5dd2c39b1d",
+    "packages/ddsz/src/local_ipc/capability.zig": "5786af70580f5097d79b03c9097ced6e81da54e12305b48d498c74f4c18ec9ad",
+    "packages/ipc/build.zig": "51d47d23580dee576abab2b8f463b61a0f50ef4f0a057dfb5a9f3846828103c3",
+    "packages/ipc/src/abi.zig": "e9dd179956606ac323419a3e1a4e670e3e54de1728aed22dd8a7f1c3c9f9c115",
+    "packages/ipc/src/shm/allocator.zig": "88032d37ced07c058398d6ee81d8143608fdfd653ea4d707b2830f6eceb448d7",
+    "packages/ipc/src/shm/segment.zig": "9c0fa66fed76db129d14fd6baa5056da0a1918ebb7f1425e2646ee1324189663",
+    "packages/ipc/src/shm/topic.zig": "fc0ba22e835f3ad8edb617ff7094b835a417e87734e78bf0754537ec76324085",
+    "packages/ipc/src/tests.zig": "417652a930d083148ff0bfd0896dd6598d90866121155f66be7ee2a1a318f651",
+    "packages/ipc/src/shm/direct_ownership.zig": "92f0f1057dd087e6d72800a28f270266743148e610c1a08597b1c486c7c2b069",
+    "packages/ipc/src/shm/direct_runtime.zig": "ab932d5ee3edf1c3022e5a915ce6f7176e8e4f7fc1283ae8c7ebd85b42b2cf9d",
+    "packages/ipc/src/shm/direct_test.zig": "d236b1b6dd755b4dd13ca9e6831c0183bd0d3b7335ae70efe8d7e0ddf2074470"
+  },
+  "baseline_revision": "e4c11954de45982505981e0cfdb70a1f2860f706",
+  "benchmark_binary_sha256": "503973a1dfb8a8f3e1280127dd954f77d1e9edfaa48442fa5c58681ecd677f30",
+  "protocol_binary_sha256": "42667981fdc2d7c194448475beec4c8c644e8bd0c2f03c305981e7a7f634e4c4",
+  "notes": [
+    "Early CPU-base-12 timings requested nonexistent CPU 14 and do not qualify affinity.",
+    "Early p999 outputs were maxima; current matrices use corrected per-mille quantiles.",
+    "The GNU time attempt failed because /usr/bin/time was absent; final resource runs use per-child wait4 accounting.",
+    "The first stress harness expected 11 total tests and omitted aggregation; its test executable actually passed 12.",
+    "The first force fixture did not reproduce a random collision; an unbounded replacement was stopped only in its owned test process, then replaced with a valid bounded seed.",
+    "Earlier complete DDS unit/integration results precede the final accounting/reset follow-ups; current affected-path and SDK checks have separate records."
+  ]
+}

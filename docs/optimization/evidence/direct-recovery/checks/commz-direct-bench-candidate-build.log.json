@@ -1,0 +1,28 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "bench",
+    "-Doptimize=ReleaseFast",
+    "-j1",
+    "--",
+    "--payload",
+    "64",
+    "--iterations",
+    "100000",
+    "--warmup",
+    "10000",
+    "--spins",
+    "0",
+    "--cpu-base",
+    "12",
+    "--blocks",
+    "1",
+    "--ring",
+    "2"
+  ],
+  "cwd": "/nav_env/project-z/.commz-direct-stage-_lk6lrra",
+  "exit": 0,
+  "elapsed_s": 37.327922105789185,
+  "log_sha256": "ba26a618eb74a75cd04e68be36694733f43a19dda9ce90f8ab60c6cdb101918f"
+}

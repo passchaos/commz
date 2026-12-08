@@ -1,0 +1,11 @@
+Build Summary: 7/7 steps succeeded
+bench-build success
++- install commz-ipc-bench success
+   +- compile exe commz-ipc-bench ReleaseFast native success 18s MaxRSS:706M
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal ReleaseFast native cached 7ms MaxRSS:31M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native cached 8ms MaxRSS:31M
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+

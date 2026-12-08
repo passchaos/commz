@@ -1,0 +1,19 @@
+test
++- run test w
+COST per_msg=32 payload=256 matched=true enqueue_ns_per_sample=243 per_datagram_ns=7794 take_ns_per_sample=45
+COST per_msg=1 payload=256 matched=true enqueue_ns_per_sample=707 per_datagram_ns=707 take_ns_per_sample=45
+COST per_msg=32 payload=16 matched=true enqueue_ns_per_sample=166 per_datagram_ns=5318 take_ns_per_sample=37
+COST per_msg=32 payload=16 matched=false enqueue_ns_per_sample=76 per_datagram_ns=2463 take_ns_per_sample=0
+failed command: ./.zig-cache/o/1094aa4d338d835a04155054e9e17980/test --cache-dir=./.zig-cache --seed=0x9ffe21fe --listen=-
+
+Build Summary: 7/7 steps succeeded; 558/559 tests passed (1 skipped)
+test success
++- run test 558 pass, 1 skip (559 total) 2s MaxRSS:21M
+   +- compile test ReleaseFast native success 5m MaxRSS:6G
+      +- WriteFile cached
+      +- compile obj vort-br-record-optimal ReleaseFast native cached 9ms MaxRSS:27M
+      +- WriteFile cached
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native cached 9ms MaxRSS:27M
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+

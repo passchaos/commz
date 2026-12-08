@@ -1,9 +1,10 @@
 # Borrower ownership and recovery invariants
 
-The active implementation is the fan-out topic path in `packages/ipc`.
-Single-queue/direct recovery and stale fast-path restart remain open acceptance
-items. Generation mapping leases/retirement and total-budget integration are
-implemented and undergoing their final acceptance sequence.
+The implementation covers fan-out and recoverable direct topics in
+`packages/ipc`. Shared work-queue recovery and stale fast-path restart remain
+open acceptance items. Generation mapping leases/retirement and total-budget
+integration completed verification/pull/reverification/push in `ae04184`, with
+the final fork fixture follow-up in `384dfdb`.
 Fan-out recovery completed full verification and commit/pull/push in
 `09a1783`. DDS writer-loan transfer now finishes payload reads before native
 publication; its separate acceptance sequence is recorded in `dds-shm.md`.
@@ -119,5 +120,51 @@ A bus budget counts complete VMAs, including actual page rounding, wake maps
 and simultaneous old/new generations. The attach header is read into a stack
 snapshot rather than mapped separately. Rejected admission leaves normal RTPS
 fallback available. These mapping leases do not clear references in a live
-segment owned by a dead direct/work-queue borrower; that ownership recovery
-and automatic stale-segment replacement remain pending.
+segment owned by a dead work-queue borrower; that ownership recovery and
+automatic stale-segment replacement remain pending.
+
+## Direct single-block ownership
+
+ABI minor 16 adds `Flags.recover_direct`. The 64-byte block header's adjacent
+`refcount/state` fields form a native-endian atomic u64 containing state,
+actor kind/index and a 32-bit actor epoch. A loan carries its producer process
+row epoch; a published/held sample carries the consumer slot epoch. Anonymous
+publication before initial subscription remains valid. A direct segment has
+one subscriber slot and 32 fixed, cache-line-aligned process rows. No process
+counter or shared maintenance lock is updated in the normal handoff.
+
+`direct_runtime.zig` owns cold claim/recovery and the canonical local token.
+The producer claims a free word with CAS, validates the maintenance gate and
+process epoch, then changes block generation while exclusively owning that
+word. Publication releases the completed header to the consumer. A live slot
+excludes reset/reuse, and the token mutex serializes take, retained-view
+release and detach. Thus the held transition needs a store, while the exact
+last-release/recovery CAS prevents an older sweep from returning a successor's
+word. Empty producer retries poll without CAS; PID checks are throttled to
+100 ms on the NoSpace slow path. These intervals do not delay explicit reaps.
+
+The token caches immutable block/layout fields and occupies aligned local
+storage. Scalar and batch take use its small receive path rather than the
+generic ring/retention frame. Retained views share one held owner word. Detach
+retires the slot until all views return; malformed handles do not decrement
+the canonical reference. Mapping pins remain independent of ownership.
+
+Forced segment reset rejects live producer loans, subscribers and retained
+views. Under its gate it advances process epochs before clearing identities,
+so an allocation delayed across reset cannot alias the replacement owner.
+Block generation advances on the next exclusive allocation, avoiding an
+interrupted generation-clear/free window. Forced reset also advances the
+existing block epoch, preserving cancelled-loan staleness across reset.
+Free-count accounting is idempotent and precedes the last ownership CAS;
+allocation stores zero only after exclusively claiming and validating its
+word. An exited maintenance owner can be
+replaced using its PID/start cookie. All shared owner changes use the existing
+single block-header cache line.
+
+Fast read-only probes need fewer instructions than the previous ring/CAS
+path. `takeSpinBlocking` reads the clock once per tick: the first tick starts
+the timed interval, and the next checks its budget. Direct probes amortize
+that read over 128 attempts; other paths use 64. Even with zero timed spin,
+the initial bounded window therefore permits up to 256/128 attempts. Idle
+waits still register before rechecking and sleep on eventfd/futex. The local
+and attached timeout/wakeup regression covers both paths.

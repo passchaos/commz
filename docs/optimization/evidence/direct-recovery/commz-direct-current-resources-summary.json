@@ -1,0 +1,22 @@
+{
+  "thread": {
+    "baseline": {
+      "cpu_s_median": 2.466412,
+      "max_rss_kb_median": 30020
+    },
+    "candidate": {
+      "cpu_s_median": 1.8992959999999999,
+      "max_rss_kb_median": 30020
+    }
+  },
+  "process": {
+    "baseline": {
+      "cpu_s_median": 2.223185,
+      "max_rss_kb_median": 30028
+    },
+    "candidate": {
+      "cpu_s_median": 1.923433,
+      "max_rss_kb_median": 30028
+    }
+  }
+}

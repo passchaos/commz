@@ -1,0 +1,16 @@
+{
+  "baseline_revision": "e4c11954de45982505981e0cfdb70a1f2860f706",
+  "patch_sha256": "c1e2469ec5746c9bc0947eb1d7bdcc3105ee32314ed89ed528470b070246e0ef",
+  "source_sha256": {
+    "packages/ddsz/src/local_bus.zig": "9c1dd12bc8cdee8b3db9cc90f3ea45e9361b5cc4be909b2dc5693b5dd2c39b1d",
+    "packages/ddsz/src/local_ipc/capability.zig": "5786af70580f5097d79b03c9097ced6e81da54e12305b48d498c74f4c18ec9ad",
+    "packages/ipc/src/abi.zig": "e9dd179956606ac323419a3e1a4e670e3e54de1728aed22dd8a7f1c3c9f9c115",
+    "packages/ipc/src/shm/allocator.zig": "cd3f304fd07252b99af3069bc315b2d8686dbcdc873389de2b734a8e4635023d",
+    "packages/ipc/src/shm/segment.zig": "6d571ea1d120794215f99431eff98fb38950276da8491ff169b3b73dcf046bfd",
+    "packages/ipc/src/shm/topic.zig": "8367696f0b50a68f8c42753003674eb0986f868195ee441dd7a51e88c099a404",
+    "packages/ipc/src/tests.zig": "417652a930d083148ff0bfd0896dd6598d90866121155f66be7ee2a1a318f651",
+    "packages/ipc/src/shm/direct_ownership.zig": "92f0f1057dd087e6d72800a28f270266743148e610c1a08597b1c486c7c2b069",
+    "packages/ipc/src/shm/direct_runtime.zig": "9ec9d4f8fedb0ebe09fd85a4dc1c5b612819a807eca8b366fdd156f515b1df4b",
+    "packages/ipc/src/shm/direct_test.zig": "5ddd5bb8acdac10989e45db18f660b2838cf5e9253d3f59ccbe0d20c6eaf7f0d"
+  }
+}

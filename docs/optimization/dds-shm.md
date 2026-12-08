@@ -9,9 +9,9 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | Shared DDS acceptance | Filters, matching, keys/status, coherent/ordered delivery, lifespan and resource limits apply to SHM | Complete: `8536e21`, common acceptance and full gates; backpressure follow-up below |
 | Reliable fan-out | Every matching reader receives each sample once, including SHM/RTPS fallback overlap | Complete: `8536e21`, reliable/best-effort fan-out verified and pushed |
 | Direct loan ownership | Only one outstanding direct loan; cancellation cannot invalidate another loan | Complete: `800ef33`, ReleaseFast/Debug verified, pulled and pushed |
-| Dead borrower cleanup | Forked borrower death returns taken blocks without releasing live readers' references | Fan-out complete: `09a1783`, verified/pulled/re-verified/pushed; single-queue/direct still pending |
+| Dead borrower cleanup | Forked borrower death returns taken blocks without releasing live readers' references | Fan-out complete: `09a1783`; direct validated in the current stage; shared work-queue still pending |
 | History arena | Mixed sizes reuse free chunks; idle capacity and descriptors remain bounded | Complete: `6730c79`, verified/pulled/pushed |
-| Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Mapping leases, retirement, exact per-topic/total budgets and cache reuse implemented; full acceptance sequence in progress |
+| Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Complete: `ae04184`, with final fixture follow-up `384dfdb`; verified/pulled/re-verified/pushed |
 | SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Complete: `1dc208a`, verified/pulled/re-verified/pushed; checked A/B below |
 | Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Pending |
 | Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Pending |
@@ -334,3 +334,46 @@ The corrected fork fixture also passed the complete 268-case ReleaseFast
 integration run. Its final full output is `fork-fixture-full-release.log`.
 The remaining acceptance step for this follow-up is commit/pull/post-pull
 verification/push.
+
+The generation group's recorded checkpoints above preceded its final push.
+`ae04184`, `7fa3fc9` and `384dfdb` completed commit/pull/reverification/push.
+Shared work-queue recovery, automatic stale fast-path restart, Middleware APIs
+and the final complete-project performance qualification remain open.
+
+## Recoverable direct handoff
+
+ABI minor 16 attributes unpublished loans to process epochs and queued/held
+samples to subscriber epochs in the existing atomic block-header word.
+`direct_runtime.zig` owns cold recovery and canonical local views. It preserves
+live owners, defers slot reuse across retained views and recovers exited
+maintenance owners. No shared operation counter is updated on the direct
+hot path. `ownership.md` records the invariants and wait strategy.
+
+Two final crash/reset checks exposed additional gaps. An allocation can die
+before clearing its old free count; recovery now stores the one-block count
+idempotently before returning the ownership word. The last-release CAS leaves
+no counter update pending. A forced reset previously rebased block generation
+on an unrelated random segment generation, allowing a cancelled copied loan
+to match a new loan. Direct reset now advances the existing block generation.
+The bounded fixture uses a valid deterministic segment-generation seed.
+
+Current-source checks passed 148 IPC tests (1 skipped) in Debug and ReleaseFast,
+9 Debug DDS generation tests, 21 local IPC tests, 56 ROS 2 tests, 12 discovery
+tests and 48 root tests (1 skipped). The focused direct suite passed 32 rounds:
+448 reported tests, including aggregation, and 416 actual direct cases.
+The earlier complete ABI-stage DDS runs passed 558 unit tests (1 skipped) and
+268 integration tests before the final accounting/reset follow-ups. Their
+separate source snapshot and outputs are retained rather than attributed to
+the later code. The current ReleaseFast SDK matrix with IPC enabled and lean
+mode selected passed 18/18, with zero loss, duplicates, wrong payloads and send
+errors. All 156 recorded build/library source fingerprints match this tree.
+SDK correctness does not imply every sample selected IPC; native held-view
+coverage is established by the focused real-fork generation tests.
+
+Final same-configuration thread/process handoff A/B covers 1 B, 64 B, 4 KiB and
+1 MiB, with three alternating repetitions each. All 48 runs exited normally;
+median p50/p99/p999 improved in each shape. This benchmark exercises handles
+and payload lengths without copying/validating the whole payload. It qualifies
+the ownership/handoff workload; it does not rank DDS engines. Every failed
+attempt, current output and command/source/binary hash is retained under
+`evidence/direct-recovery/`. See `packages/ddsz/bench/RESULTS.md` for commands.

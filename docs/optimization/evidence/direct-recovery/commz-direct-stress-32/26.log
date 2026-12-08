@@ -1,0 +1,13 @@
+1/12 tests.test_0...OK
+2/12 shm.direct_test.test.direct recovery: producer dies with an unpublished shared loan...OK
+3/12 shm.direct_test.test.direct recovery: borrower dies with a taken sample...OK
+4/12 shm.direct_test.test.direct recovery: retained views share the dead borrower reference...OK
+5/12 shm.direct_test.test.direct recovery: exit during generation invalidation is recoverable...OK
+6/12 shm.direct_test.test.direct recovery: exit after last release does not double return...OK
+7/12 shm.direct_test.test.direct recovery: detach retains live views and rejects stale releases...OK
+8/12 shm.direct_test.test.direct recovery: an exited maintenance owner does not block recovery...OK
+9/12 shm.direct_test.test.direct recovery: force reclaim preserves a live producer and subscriber...OK
+10/12 shm.direct_test.test.direct recovery: warmed publish take retain release has no allocation...OK
+11/12 shm.direct_test.test.direct recovery: concurrent live-owner sweeps preserve every handoff...OK
+12/12 shm.direct_test.test.direct recovery: idle spin fallback times out and wakes locally or through attached futex...OK
+All 12 tests passed.
