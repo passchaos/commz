@@ -14,7 +14,7 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Complete: `ae04184`, with final fixture follow-up `384dfdb`; verified/pulled/re-verified/pushed |
 | SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Complete: `1dc208a`, verified/pulled/re-verified/pushed; checked A/B below |
 | Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Loan/view/batch and encoding complete: `cbae1bf`, `6494939`; Complete: `cbae1bf`, `6494939`, `05c34fe`, `7bc8a63`; final project qualification still pending |
-| Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Writer/wake/restart complete: `bd6fe7c`, `0085d86`, `d57b82b`; generation exhaustion pending |
+| Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Writer/wake/restart/direct-fanout exhaustion complete: `bd6fe7c`, `0085d86`, `d57b82b`, `659cd28`; shared work-queue acceptance pending |
 | Structure and validation | Cohesive modules; unit, real-process, DDS interop and comparable performance evidence | Pending |
 
 Every functional change must be verified, committed, pulled, reconciled if
@@ -533,10 +533,11 @@ reverification/push; all post-pull counts stayed unchanged; outputs and fingerpr
 
 The audit is still active. Producer-generation leases now cover ordinary and
 growth modes. Safe fast-path restart completed verification and push in
-`d57b82b`. Generation-exhaustion/replacement policy for direct/fan-out/work-queue
-paths remains pending. Producer generation leases completed verification and
-push in `cc6a47d`. First native-reader slot storage failure still needs a retry
-state; growth preparation failure must remove its newly created registration.
+`d57b82b`. Direct/fan-out finite generations, monotonic reset, native replacement,
+first reader-slot retry and failed-growth registration cleanup completed
+verification and push in `659cd28`. Producer generation leases completed
+verification and push in `cc6a47d`. Shared work-queue integration/performance
+acceptance and the final full-project qualification remain pending.
 The shared work-queue stage remains outside mainline at
 `/nav_env/project-z/.commz-workqueue-stage-g8dhqdix`. Its new raw-retain fixes
 passed 186 IPC tests with one skip in Debug and ReleaseFast; throughput must
@@ -630,6 +631,13 @@ and 285 integration tests. The final build summary and exit status are
 successful. Middleware Debug passes 59 tests with one existing skip and ROS 2
 Debug passes all 56. `d57b82b` completed commit/pull/reverification/push; post-pull
 checks again pass 560 DDS unit tests (one skip), 285 integration tests, 59 root
-tests (one skip) and 56 ROS 2 tests. The audit remains active for generation
-exhaustion, first-registration retry, shared work-queue performance/interop and
-final SDK/resource qualification.
+tests (one skip) and 56 ROS 2 tests. The later generation checkpoint `659cd28`
+passes 157 IPC tests (one skip) in both modes, 560 DDS unit tests (one skip),
+289 integration tests and the same root/ROS 2 counts. Discovery passes 13 and
+device passes 13 with two hardware skips. An independent NVML correction in
+`0c50715` fixes PCI ABI and allocation cleanup; this host's actual NVML probe is
+skipped for an explicit driver/library mismatch while CUDA works. The real SDK
+matrix passes all 18 combinations with zero wrong payloads, loss or duplicates
+before and after pull. Generation safety's measured throughput cost is reported
+in `generation-exhaustion.md`. The audit remains active for shared work-queue
+performance/interop and final complete-project qualification.

@@ -1,0 +1,11 @@
+{
+  "command": [
+    "python3",
+    "/tmp/commz-generation-sdk.py",
+    "/nav_env/project-z/commz/docs/optimization/evidence/generation-exhaustion/post-pull-sdk.json"
+  ],
+  "cwd": "/nav_env/project-z/commz",
+  "exit": 0,
+  "elapsed_s": 7.922039031982422,
+  "log_sha256": "ddb2ba2362de4322aa078bf9d26349a46903904979f493135a46eb001f36fd6e"
+}

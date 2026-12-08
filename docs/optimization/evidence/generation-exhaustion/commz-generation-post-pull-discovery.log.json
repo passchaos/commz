@@ -1,0 +1,14 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz/packages/discovery",
+  "exit": 0,
+  "elapsed_s": 0.10857534408569336,
+  "log_sha256": "e1f74e026878fdc8a442793fbb174eafb4038301048393c5b3136af06fd3b105"
+}

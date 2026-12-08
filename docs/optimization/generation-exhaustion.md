@@ -1,7 +1,6 @@
 # Finite IPC generations and native replacement
 
-Baseline: `e93f73a`. This functional change is still under full qualification;
-it has not completed commit/pull/reverification/push.
+Baseline: `e93f73a`. `659cd28` completed commit/pull/reverification/push.
 
 Block handles and subscriber/producer epochs have a finite u32 range. A direct
 block may issue its final generation, but the next reservation retires it.
@@ -57,8 +56,9 @@ Debug passes 13 with two skips after the independent NVML fix `0c50715`; the
 actual NVML hardware probe remains skipped for the documented host mismatch.
 Matching IPC and DDS ReleaseFast benchmark builds also pass. The real SDK
 matrix passes all 18 DDSZ/FastDDS/CycloneDDS pub/ping combinations, with zero
-wrong payloads, losses and duplicates. Commit/pull/reverification/push remain
-in progress.
+wrong payloads, losses and duplicates. Post-pull checks retain every package
+count and again pass all 18 SDK combinations. The complete audit is still active
+for the shared queue and final project qualification.
 Every command, failure and passing output is under
 `evidence/generation-exhaustion/`.
 

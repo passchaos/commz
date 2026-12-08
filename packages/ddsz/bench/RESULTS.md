@@ -2533,6 +2533,7 @@ four-percent cost is reported explicitly for the finite-epoch safety checks;
 no throughput improvement or engine ranking is claimed. The full p50/p99/p999
 table, CPU/RSS accounting, every raw run, hashes and failed resource-tool attempt
 are in root `docs/optimization/generation-exhaustion.md` and its evidence folder.
-Commit/pull/reverification/push remain in progress. The shared work-queue
+`659cd28` completed commit/pull/reverification/push; post-pull package counts
+stay unchanged and all 18 SDK combinations pass again. The shared work-queue
 performance and final complete-project qualification are still separate
 unfinished audit items.
