@@ -5,6 +5,17 @@ pub const ReceivedView = @import("view.zig").ReceivedView;
 
 pub const BackendKind = enum { local, dds, ros2 };
 
+/// DDS and ROS 2 native mapping limits and same-host tuning.
+pub const LocalIpcOptions = struct {
+    registry_dir: ?[]const u8 = null,
+    max_payload: u32 = 64 * 1024,
+    block_budget: u64 = 64 * 1024 * 1024,
+    total_budget: u64 = 256 * 1024 * 1024,
+    zero_copy_threshold: u32 = 4096,
+    lean: bool = false,
+    grow: bool = false,
+};
+
 pub const Options = struct {
     backend: BackendKind = .local,
     /// ROS/DDS domain id.
@@ -17,6 +28,11 @@ pub const Options = struct {
     /// DDS/ROS 2 network interface.
     interface_ip: [4]u8 = .{ 0, 0, 0, 0 },
     receive_buffer_bytes: u32 = 8 * 1024 * 1024,
+    /// Disable to drive discovery, timers and receive with Middleware.step.
+    start_reactor: bool = true,
+    /// Receive user data on the calling thread as well as the reactor.
+    app_thread_data_poll: bool = true,
+    local_ipc_options: LocalIpcOptions = .{},
     /// ROS 2 node identity.
     node_namespace: []const u8 = "/",
     node_name: []const u8 = "commz",
@@ -34,6 +50,11 @@ pub const TopicSpec = struct {
     /// DDS/ROS 2 type name. The local backend ignores it.
     type_name: []const u8 = "commz::msg::dds_::Raw_",
     qos: ipc.core.qos.Qos = .{},
+    /// Complete local IPC VMA admission limit, including metadata and pages.
+    max_mapping_bytes: u64 = std.math.maxInt(u64),
+    /// Local IPC queue tuning; SPSC requires exactly one publisher/subscriber.
+    spsc: bool = false,
+    track_stats: bool = true,
     block_size: u64 = 4096,
     block_count: u64 = 256,
     ring_capacity: u64 = 64,

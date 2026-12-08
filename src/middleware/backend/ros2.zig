@@ -23,6 +23,15 @@ pub const Backend = struct {
             .interface_ip = options.interface_ip,
             .receive_buffer_bytes = options.receive_buffer_bytes,
             .local_ipc = options.ros2_local_ipc,
+            .start_reactor = options.start_reactor,
+            .app_thread_data_poll = options.app_thread_data_poll,
+            .local_ipc_registry_dir = options.local_ipc_options.registry_dir,
+            .local_ipc_max_payload = options.local_ipc_options.max_payload,
+            .local_ipc_block_budget = options.local_ipc_options.block_budget,
+            .local_ipc_total_budget = options.local_ipc_options.total_budget,
+            .local_ipc_zero_copy_threshold = options.local_ipc_options.zero_copy_threshold,
+            .local_ipc_lean = options.local_ipc_options.lean,
+            .local_ipc_grow = options.local_ipc_options.grow,
         });
         errdefer context.deinit();
         const node = try allocator.create(ros2.Node);

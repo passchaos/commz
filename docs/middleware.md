@@ -55,3 +55,23 @@ encoding allocations after capacity has warmed. Serialize calls on one typed
 publisher. Typed takes decode from a view without an intermediate payload copy.
 Variable-length decoded fields are caller-owned and can be released with
 `ddsz.cdr.freeDecoded(T, &value, allocator)`.
+
+## Scheduling and memory limits
+
+DDS/ROS 2 start their reactor by default. Set `Options.start_reactor = false`
+to drive discovery, timers and receive with `Middleware.step(timeout_ms)`.
+With a reactor active, Middleware steps poll caller-side user data and leave
+the control loop to that reactor. `app_thread_data_poll = false` gives receive
+control to the reactor, or to complete explicit steps when no reactor runs.
+
+`Options.local_ipc_options` configures the DDS/ROS 2 registry directory, payload
+limit, complete per-topic VMA limit, total native mapping budget, zero-copy
+threshold, lean mode and dynamic growth. `dds_local_ipc` and `ros2_local_ipc`
+remain their respective switches. Admission includes headers, metadata and
+page rounding; insufficient native budget preserves RTPS fallback. ROS 2
+ContextOptions also exposes these settings directly.
+
+For local topics, `TopicSpec.max_mapping_bytes` bounds creation and registry
+attach. `spsc` requires exactly one publisher/subscriber; `track_stats = false`
+disables shared statistics updates. A volatile SPSC topic with one block,
+KEEP_ALL and block overflow uses the direct one-block handoff.

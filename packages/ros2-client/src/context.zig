@@ -38,6 +38,12 @@ pub const ContextOptions = struct {
     local_ipc: bool = false,
     /// Local IPC registry directory; null uses the ddsz default.
     local_ipc_registry_dir: ?[]const u8 = null,
+    local_ipc_max_payload: u32 = 64 * 1024,
+    local_ipc_block_budget: u64 = 64 * 1024 * 1024,
+    local_ipc_total_budget: u64 = 256 * 1024 * 1024,
+    local_ipc_zero_copy_threshold: u32 = 4096,
+    local_ipc_lean: bool = false,
+    local_ipc_grow: bool = false,
     /// Publish/subscribe `ros_discovery_info` for ROS node graph visibility.
     enable_ros_discovery: bool = true,
 
@@ -87,6 +93,12 @@ pub const Context = struct {
             .lease_duration_ms = options.lease_duration_ms,
             .local_ipc = options.local_ipc,
             .local_ipc_registry_dir = options.local_ipc_registry_dir,
+            .local_ipc_max_payload = options.local_ipc_max_payload,
+            .local_ipc_block_budget = options.local_ipc_block_budget,
+            .local_ipc_total_budget = options.local_ipc_total_budget,
+            .local_ipc_zero_copy_threshold = options.local_ipc_zero_copy_threshold,
+            .local_ipc_lean = options.local_ipc_lean,
+            .local_ipc_grow = options.local_ipc_grow,
         });
         errdefer participant.deinit();
         if (options.start_reactor) try participant.start();

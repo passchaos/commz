@@ -13,7 +13,7 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | History arena | Mixed sizes reuse free chunks; idle capacity and descriptors remain bounded | Complete: `6730c79`, verified/pulled/pushed |
 | Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Complete: `ae04184`, with final fixture follow-up `384dfdb`; verified/pulled/re-verified/pushed |
 | SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Complete: `1dc208a`, verified/pulled/re-verified/pushed; checked A/B below |
-| Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Pending |
+| Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Loan/view/batch and encoding complete: `cbae1bf`, `6494939`; scheduling/budget finalization in progress |
 | Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Pending |
 | Structure and validation | Cohesive modules; unit, real-process, DDS interop and comparable performance evidence | Pending |
 
@@ -424,8 +424,41 @@ later takes, foreign and oversize loans, repeated cancellation/release, 80
 mixed inline/large records spanning native batches, DDS/ROS 2 heap-loan and
 batch round trips, variable-size encoding reuse and fixed-size native
 publish/take with allocation and resize prohibited. ReleaseFast also passed
-53 tests with one existing skip. The commit/pull/reverification/push sequence
-is in progress. Logs and source
+53 tests with one existing skip. `6494939` completed commit/pull/
+reverification/push; the post-pull Debug run again passed 53 with one skip. Logs and source
 fingerprints are retained under `evidence/middleware-loan/`. The first expanded
 compile was rejected because source changed during Zig compilation; it is
 retained alongside the stable-source passing runs.
+
+## Middleware scheduling and mapping options
+
+`Options.start_reactor` controls DDS/ROS 2 background execution and
+`app_thread_data_poll` controls caller-side user-data reception. A DDS
+Middleware step drains application user data when a reactor owns the control
+loop, with the same bounded sleep policy as ROS 2; without a reactor it drives
+the complete participant loop. The deterministic ownership regression models
+an active reactor without racing a live worker's counters and verifies that
+only an explicitly driven full step changes the control-loop state.
+
+`local_ipc_options` forwards registry, per-sample payload, per-topic complete
+VMA budget, total budget, zero-copy threshold, lean mode and generation growth
+to DDS and ROS 2. ROS 2 ContextOptions exposes the same settings. Local raw
+topics accept exact mapping admission, SPSC and statistics controls, including
+filesystem create/open. Tests inspect both backend configs and actual mapping
+charges, reject a one-byte mapping limit and exercise a direct one-block SPSC
+loan with statistics disabled. The initial full Debug run passed 56 tests with
+one existing skip. Additional foreground DDS/ROS 2 native typed cases probe
+a real bus loan, warm the target cache and forbid allocator operations for
+32 publish/take iterations. The final root Debug run passed 57 tests with one
+existing skip. ROS 2 independent Debug validation passed all 56 tests. The
+commit/pull/reverification/push sequence is in progress. Evidence is retained
+under `evidence/middleware-scheduling/`.
+
+## Remaining Middleware configuration boundary
+
+The current duration adapter casts u64 nanoseconds to the signed RTPS
+representation without checking its maximum finite seconds. Inputs above
+that range can trap. Root topic creation also needs the same IPC QoS validation
+before selecting DDS/ROS 2. The follow-up will bound duration conversion and
+verify zero/oversized values consistently across backends. This is pending;
+the preceding scheduling/budget gates do not establish that boundary.

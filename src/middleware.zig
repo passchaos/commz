@@ -13,6 +13,7 @@ const std = @import("std");
 const api = @import("middleware/api.zig");
 pub const BackendKind = api.BackendKind;
 pub const Options = api.Options;
+pub const LocalIpcOptions = api.LocalIpcOptions;
 pub const TopicSpec = api.TopicSpec;
 pub const Received = api.Received;
 pub const RawTopic = api.RawTopic;
@@ -66,7 +67,7 @@ pub const Middleware = struct {
     pub fn step(self: *Middleware, timeout_ms: i32) !void {
         switch (self.backend) {
             .local => {},
-            .dds => |*backend| try backend.participant.step(timeout_ms),
+            .dds => |*backend| try backend.step(timeout_ms),
             .ros2 => |*backend| try backend.context.step(timeout_ms),
         }
     }

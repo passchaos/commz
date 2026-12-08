@@ -21,12 +21,26 @@ pub const Backend = struct {
             .name = options.node_name,
             .interface_ip = options.interface_ip,
             .receive_buffer_bytes = options.receive_buffer_bytes,
-            .app_thread_data_poll = true,
+            .app_thread_data_poll = options.app_thread_data_poll,
             .local_ipc = options.dds_local_ipc,
+            .local_ipc_registry_dir = options.local_ipc_options.registry_dir,
+            .local_ipc_max_payload = options.local_ipc_options.max_payload,
+            .local_ipc_block_budget = options.local_ipc_options.block_budget,
+            .local_ipc_total_budget = options.local_ipc_options.total_budget,
+            .local_ipc_zero_copy_threshold = options.local_ipc_options.zero_copy_threshold,
+            .local_ipc_lean = options.local_ipc_options.lean,
+            .local_ipc_grow = options.local_ipc_options.grow,
         });
         errdefer participant.deinit();
-        try participant.start();
+        if (options.start_reactor) try participant.start();
         return .{ .allocator = allocator, .participant = participant };
+    }
+
+    pub fn step(self: *Backend, timeout_ms: i32) !void {
+        if (!self.participant.reactorRunning()) return self.participant.step(timeout_ms);
+        _ = self.participant.pollUserData();
+        const sleep_ms: u64 = if (timeout_ms < 0) 1 else @intCast(@min(timeout_ms, 5));
+        if (sleep_ms != 0) ddsz.transport.sleepMs(sleep_ms);
     }
 
     pub fn deinit(self: *Backend) void {

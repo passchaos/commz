@@ -16,6 +16,7 @@ test {
     _ = @import("middleware.zig");
     _ = @import("middleware/typed_test.zig");
     _ = @import("middleware/topic_test.zig");
+    _ = @import("middleware/scheduling_test.zig");
     _ = @import("status.zig");
 }
 

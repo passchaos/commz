@@ -21,6 +21,9 @@ pub const Backend = struct {
             const registry = discovery.fs_registry.Registry.init(allocator, dir);
             const opened = try registry.createOrOpen(spec.name, .{
                 .name = spec.name,
+                .max_mapping_bytes = spec.max_mapping_bytes,
+                .spsc = spec.spsc,
+                .track_stats = spec.track_stats,
                 .block_size = spec.block_size,
                 .block_count = spec.block_count,
                 .ring_capacity = spec.ring_capacity,
@@ -31,6 +34,9 @@ pub const Backend = struct {
             break :blk opened.topic;
         } else try ipc.shm.topic.Topic.create(allocator, .{
             .name = spec.name,
+            .max_mapping_bytes = spec.max_mapping_bytes,
+            .spsc = spec.spsc,
+            .track_stats = spec.track_stats,
             .block_size = spec.block_size,
             .block_count = spec.block_count,
             .ring_capacity = spec.ring_capacity,

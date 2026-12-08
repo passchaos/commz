@@ -1,0 +1,18 @@
+{
+  "files": {
+    "packages/ros2-client/src/context.zig": "d942ed54808dece76f062923ae7dee8819af4a4ab23d4313d5ae68d47ca4587d",
+    "src/middleware.zig": "d689614125f3b687359ffdf1e2793b5b377349ca590e5343c6b139db51d34ed6",
+    "src/middleware/api.zig": "2ff051d675c3e754fd9efc165f1d5c6f6ae99c43616bcd603e9a25c9069b89d8",
+    "src/middleware/backend/dds.zig": "d3dda761c0b8c2d146005a9a24d842466753b27ead18ed6bab764342fca8432e",
+    "src/middleware/backend/local.zig": "f6b9753706350d66a3469022bb07f6d4bf2f490598e24f8217ddfbb56f1f584f",
+    "src/middleware/backend/ros2.zig": "293033561816f3af6fb7977c06ceee704378b9ec83944f30ef285d21508d2ceb",
+    "src/middleware/loan.zig": "40f9df407dea6f1491a4e0c8f7e814445146bbe53263b8bf45680f0a2445df82",
+    "src/middleware/qos.zig": "4c0d637aa51fa3dd912b5d58b8a7d7887da5228f4454fd700604125b9b23009c",
+    "src/middleware/scheduling_test.zig": "5a7591f66bad06af7483933b9c851322e8f46d4d9837f2e72a724ef8f5e78275",
+    "src/middleware/topic_test.zig": "7d934aea7d83845f06a70a65992181c01f4ad7c1717658da5d780a622d6b0267",
+    "src/middleware/typed.zig": "bc7fc848eeee37496839e301e9699a577a55565787c5177fe3489b33950df7e1",
+    "src/middleware/typed_test.zig": "aa2ad5aee6c3aedbbe6b7fcf68ae26d8098130462b629e413c018ddbdad95958",
+    "src/middleware/view.zig": "f60c41ddfe1c2a705b07f088c1eb7c55049f882267401812cfc691d0cce2714c",
+    "src/tests.zig": "357ed5e5a8ab5edba8230302b56faa591cdb339313bb6f2a3a746afb6b8b7f3c"
+  }
+}
