@@ -75,3 +75,8 @@ For local topics, `TopicSpec.max_mapping_bytes` bounds creation and registry
 attach. `spsc` requires exactly one publisher/subscriber; `track_stats = false`
 disables shared statistics updates. A volatile SPSC topic with one block,
 KEEP_ALL and block overflow uses the direct one-block handoff.
+
+Topic creation validates the common QoS before allocating backend endpoints.
+Invalid zero durations and history depth return the same errors on all three
+backends. Durations too large for RTPS's finite seconds use its infinite
+sentinel, preventing integer-conversion traps in DDS/ROS 2 adapters.

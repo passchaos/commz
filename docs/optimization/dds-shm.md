@@ -13,7 +13,7 @@ The scope is the complete DDS/SHM audit requested on 2026-12-08.
 | History arena | Mixed sizes reuse free chunks; idle capacity and descriptors remain bounded | Complete: `6730c79`, verified/pulled/pushed |
 | Generation lifecycle | Immutable loan generation, prompt migration, safe retired-segment reclamation and an enforced total budget | Complete: `ae04184`, with final fixture follow-up `384dfdb`; verified/pulled/re-verified/pushed |
 | SHM batching | Large records stay batched over SHM; first-record growth and fallback errors are handled | Complete: `1dc208a`, verified/pulled/re-verified/pushed; checked A/B below |
-| Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Loan/view/batch and encoding complete: `cbae1bf`, `6494939`; scheduling/budget finalization in progress |
+| Middleware API | Loan/batch paths, reusable/direct encoding, ownership and scheduling/budget options cover all mainline backends | Loan/view/batch and encoding complete: `cbae1bf`, `6494939`; scheduling/budgets complete: `05c34fe`; QoS boundary finalization in progress |
 | Endpoint lifecycle | Writer unregister, safe fast-path recovery and wake target cleanup survive repeated restarts | Pending |
 | Structure and validation | Cohesive modules; unit, real-process, DDS interop and comparable performance evidence | Pending |
 
@@ -391,8 +391,8 @@ The regression first failed on the previous implementation with OutOfMemory
 at the second CDR encapsulation. With reuse enabled, allocation and resize are
 disabled after warmup and 64 publishes complete with verified decoded values.
 The test uses a separate allocator for copied receives; it establishes encoding
-reuse, while loan/view and batch APIs remain a separate unfinished part of the
-Middleware item. The focused Debug run passed 8 tests; full root Debug validation passed
+reuse. Loan/view and batch APIs were verified separately in the next
+checkpoint below. The focused Debug run passed 8 tests; full root Debug validation passed
 49 tests with one existing skip. Before/after and full logs are retained under
 `evidence/middleware-encoding/`. `cbae1bf` completed commit/pull/reverification/push. Post-pull Debug
 validation again passed 49 tests with one existing skip.
@@ -450,15 +450,21 @@ loan with statistics disabled. The initial full Debug run passed 56 tests with
 one existing skip. Additional foreground DDS/ROS 2 native typed cases probe
 a real bus loan, warm the target cache and forbid allocator operations for
 32 publish/take iterations. The final root Debug run passed 57 tests with one
-existing skip. ROS 2 independent Debug validation passed all 56 tests. The
-commit/pull/reverification/push sequence is in progress. Evidence is retained
+existing skip. ROS 2 independent Debug validation passed all 56 tests.
+`05c34fe` completed commit/pull/reverification/push; post-pull counts stayed
+57 root tests (one skip) and 56 ROS 2 package tests. Evidence is retained
 under `evidence/middleware-scheduling/`.
 
-## Remaining Middleware configuration boundary
+## Middleware QoS configuration boundary
 
-The current duration adapter casts u64 nanoseconds to the signed RTPS
-representation without checking its maximum finite seconds. Inputs above
-that range can trap. Root topic creation also needs the same IPC QoS validation
-before selecting DDS/ROS 2. The follow-up will bound duration conversion and
-verify zero/oversized values consistently across backends. This is pending;
-the preceding scheduling/budget gates do not establish that boundary.
+The boundary regression reproduced an integer-conversion panic when u64::MAX
+reached the deadline adapter. Durations at or above RTPS's reserved maximum
+seconds now use its infinite sentinel; finite values retain nanosecond/fraction
+conversion. Root topic creation validates IPC QoS before selecting a backend,
+so zero deadlines, lifespan/lease values and invalid depth return the same
+error before any DDS/ROS 2 endpoint allocation. Tests check the maximum finite
+boundary, exact half-second fractions, all duration policies and unchanged
+endpoint counts after rejection on all three backends. Full root Debug passed
+59 tests with one existing skip. Focused ReleaseFast boundary validation
+passed 4 tests. Commit/pull/reverification/push is in progress. Before/after outputs and
+source fingerprints are under `evidence/middleware-qos/`.

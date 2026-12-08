@@ -36,6 +36,12 @@ pub fn reader(qos: ipc.core.qos.Qos) ddsz.dds.qos.ReaderQos {
 }
 
 fn durationOrInfinite(ns: ?u64) ddsz.rtps.types.Duration {
-    if (ns) |value| return ddsz.rtps.types.Duration.fromNanos(@intCast(value));
+    if (ns) |value| {
+        // RTPS reserves max-i32 seconds for infinite duration. Finite values
+        // outside its representable range use the same sentinel as null.
+        const infinite_ns = @as(u64, std.math.maxInt(i32)) * std.time.ns_per_s;
+        if (value >= infinite_ns) return ddsz.rtps.types.Duration.infinite;
+        return ddsz.rtps.types.Duration.fromNanos(@intCast(value));
+    }
     return ddsz.rtps.types.Duration.infinite;
 }

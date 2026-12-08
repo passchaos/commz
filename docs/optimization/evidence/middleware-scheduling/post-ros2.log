@@ -1,0 +1,31 @@
+Build Summary: 15/15 steps succeeded; 56/56 tests passed
+test success
++- run test 31 pass (31 total) 34ms MaxRSS:10M
+|  +- compile test Debug native cached 30ms MaxRSS:39M
+|     +- WriteFile cached
+|     +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:38M
+|     +- WriteFile cached
+|     +- compile obj vort-zstd-huffman-x2 Debug native cached 6ms MaxRSS:38M
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test 12 pass (12 total) 9ms MaxRSS:11M
+|  +- compile test Debug native cached 8ms MaxRSS:38M
++- run test 10 pass (10 total) 2s MaxRSS:27M
+|  +- compile test Debug native cached 31ms MaxRSS:39M
+|     +- WriteFile (reused)
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- WriteFile (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test 3 pass (3 total) 16ms MaxRSS:11M
+   +- compile test Debug native cached 27ms MaxRSS:39M
+      +- run exe ros2-msg-gen (generated.zig) cached
+      |  +- compile exe ros2-msg-gen Debug native cached 9ms MaxRSS:38M
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+

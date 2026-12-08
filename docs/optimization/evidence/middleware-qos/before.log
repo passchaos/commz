@@ -1,0 +1,58 @@
+test
++- run test commz-unit-tests 2 pass, 1 crash (3 total)
+error: 'middleware.qos_test.test.middleware: QoS duration conversion bounds unsigned nanoseconds' terminated with signal ABRT with stderr:
+       thread 4189622 panic: integer does not fit in destination type
+       /nav_env/project-z/commz/src/middleware/qos.zig:39:63: 0x13faa97 in durationOrInfinite (commz-unit-tests)
+           if (ns) |value| return ddsz.rtps.types.Duration.fromNanos(@intCast(value));
+                                                                     ^
+       /nav_env/project-z/commz/src/middleware/qos.zig:13:39: 0x13fa5c3 in writer (commz-unit-tests)
+               .deadline = durationOrInfinite(qos.deadline_ns),
+                                             ^
+       /nav_env/project-z/commz/src/middleware/qos_test.zig:12:24: 0x13fa1f7 in test.middleware: QoS duration conversion bounds unsigned nanoseconds (commz-unit-tests)
+           const huge = writer(.{ .deadline_ns = std.math.maxInt(u64), .lifespan_ns = boundary, .liveliness_lease_ns = std.math.maxInt(u64) });
+                              ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:140:68: 0x13cae4f in mainServer (commz-unit-tests)
+                       const status: TestResults.Status = if (test_fn.func()) |v| s: {
+                                                                          ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/compiler/test_runner.zig:71:26: 0x13cb4ff in main (commz-unit-tests)
+               return mainServer(init) catch |err| panic("internal test runner failure: {t}", .{err});
+                                ^
+       /nav_env/Temp/zig-aarch64-linux-0.16.0/lib/std/start.zig:699:88: 0x13c927f in callMain (commz-unit-tests)
+           if (fn_info.params[0].type.? == std.process.Init.Minimal) return wrapMain(root.main(.{
+                                                                                              ^
+       ../sysdeps/nptl/libc_start_call_main.h:58:16: 0xffffa55684c3 in __libc_start_call_main (../sysdeps/aarch64/libc-start.c)
+       ../csu/libc-start.c:360:3: 0xffffa5568597 in __libc_start_main_impl (../sysdeps/aarch64/libc-start.c)
+       ???:?:?: 0x10b8f6f in ??? (???)
+failed command: ./.zig-cache/o/11aac35e8e58ddfc57bcc1bbbbcfcd4d/commz-unit-tests --cache-dir=./.zig-cache --seed=0x4cf573c2 --listen=-
+
+Build Summary: 11/13 steps succeeded (1 failed); 3/4 tests passed (1 crashed)
+test transitive failure
++- run test commz-rpc-capnp-tests 1 pass (1 total) 18ms MaxRSS:11M
+|  +- compile test commz-rpc-capnp-tests Debug native cached 27ms MaxRSS:39M
+|     +- run exe cpzc cached
+|     |  +- compile exe cpzc Debug native cached 7ms MaxRSS:38M
+|     +- WriteFile cached
+|     +- compile obj vort-br-record-optimal Debug native cached 7ms MaxRSS:38M
+|     +- WriteFile cached
+|     +- compile obj vort-zstd-huffman-x2 Debug native cached 7ms MaxRSS:38M
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test commz-unit-tests 2 pass, 1 crash (3 total)
+|  +- compile test commz-unit-tests Debug native success 2s MaxRSS:481M
+|     +- WriteFile (reused)
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- WriteFile (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+|     +- compile obj vort-br-record-optimal Debug native (reused)
+|     +- compile obj vort-zstd-huffman-x2 Debug native (reused)
++- run test commz-integration-tests success 16ms MaxRSS:11M
+   +- compile test commz-integration-tests Debug native success 2s MaxRSS:482M
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+      +- compile obj vort-br-record-optimal Debug native (reused)
+      +- compile obj vort-zstd-huffman-x2 Debug native (reused)
+
+error: the following build command failed with exit code 1:
+.zig-cache/o/276302b69a33304ca18b1b484e471539/build /nav_env/Temp/zig-aarch64-linux-0.16.0/zig /nav_env/Temp/zig-aarch64-linux-0.16.0/lib /nav_env/project-z/commz .zig-cache /home/passchaos/.cache/zig --seed 0x4cf573c2 -Zfa20996832eafb58 test -Dtest-filter=QoS duration -j1 --summary all

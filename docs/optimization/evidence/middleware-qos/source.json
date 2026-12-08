@@ -1,0 +1,8 @@
+{
+  "files": {
+    "src/middleware.zig": "d510840ed906fd4bc2f63420778c1ff06b225bda5d27218091f3438cd5f0196d",
+    "src/middleware/qos.zig": "b82212d2ec69ed5647bb173b637e52a32e8e3b22d4d0fbb6caaf788a424a2522",
+    "src/middleware/qos_test.zig": "063e60f0f69da91e79d66538c5246940886d5eeb01b40999d896f80658bc9552",
+    "src/tests.zig": "d48030def5ef65b6b0504a1686c80b165a3b9433dbf234e306e772f74a259dd7"
+  }
+}

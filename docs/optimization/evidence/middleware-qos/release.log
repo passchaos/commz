@@ -1,0 +1,29 @@
+Build Summary: 13/13 steps succeeded; 4/4 tests passed
+test success
++- run test commz-rpc-capnp-tests 1 pass (1 total) 3ms MaxRSS:11M
+|  +- compile test commz-rpc-capnp-tests ReleaseFast native success 16s MaxRSS:679M
+|     +- run exe cpzc cached
+|     |  +- compile exe cpzc ReleaseFast native cached 8ms MaxRSS:38M
+|     +- WriteFile cached
+|     +- compile obj vort-br-record-optimal ReleaseFast native cached 7ms MaxRSS:38M
+|     +- WriteFile cached
+|     +- compile obj vort-zstd-huffman-x2 ReleaseFast native cached 8ms MaxRSS:38M
+|     +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+|     +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
++- run test commz-unit-tests 3 pass (3 total) 3ms MaxRSS:11M
+|  +- compile test commz-unit-tests ReleaseFast native success 14s MaxRSS:599M
+|     +- WriteFile (reused)
+|     +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+|     +- WriteFile (reused)
+|     +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+|     +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+|     +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
++- run test commz-integration-tests success 3ms MaxRSS:10M
+   +- compile test commz-integration-tests ReleaseFast native success 14s MaxRSS:591M
+      +- WriteFile (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- WriteFile (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+      +- compile obj vort-br-record-optimal ReleaseFast native (reused)
+      +- compile obj vort-zstd-huffman-x2 ReleaseFast native (reused)
+

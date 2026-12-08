@@ -73,6 +73,7 @@ pub const Middleware = struct {
     }
 
     pub fn createRawTopic(self: *Middleware, spec: TopicSpec) !RawTopic {
+        try spec.qos.validate();
         return switch (self.backend) {
             .local => |*backend| backend.createRawTopic(self.allocator, self.options, spec),
             .dds => |*backend| backend.createRawTopic(self.allocator, spec),

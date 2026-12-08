@@ -1,0 +1,16 @@
+{
+  "command": [
+    "zig",
+    "build",
+    "test",
+    "-Doptimize=ReleaseFast",
+    "-Dtest-filter=QoS duration",
+    "-j1",
+    "--summary",
+    "all"
+  ],
+  "cwd": "/nav_env/project-z/commz",
+  "exit": 0,
+  "elapsed_s": 31.43916940689087,
+  "log_sha256": "d87a5d4db5eb5bec11d7e306e54835491f96c9855bd23d0728fb0471f1eeb956"
+}
