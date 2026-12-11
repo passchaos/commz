@@ -115,6 +115,49 @@ fn largeBatch(domain: u32, initial_payload: u32, grow: bool, counter: ?*Counter)
     }
 }
 
+test "shared batch loan preserves unkeyed ranks across a partially taken prefix" {
+    const dir = try std.fmt.allocPrint(gpa, "/tmp/ddsz-batch-rank-{d}", .{std.os.linux.getpid()});
+    defer gpa.free(dir);
+    defer std.Io.Dir.cwd().deleteTree(std.testing.io, dir) catch {};
+    const config = ddsz.ParticipantConfig{
+        .domain_id = 216,
+        .interface_ip = .{ 127, 0, 0, 1 },
+        .local_ipc = true,
+        .local_ipc_registry_dir = dir,
+        .local_ipc_zero_copy_threshold = 0,
+        .announce_interval_ms = 100,
+    };
+    var sender = try ddsz.Participant.init(gpa, config);
+    defer sender.deinit();
+    var receiver = try ddsz.Participant.init(gpa, config);
+    defer receiver.deinit();
+    const options = ddsz.dds.qos.Reliability{ .kind = .best_effort };
+    const history = ddsz.dds.qos.History{ .kind = .keep_all };
+    const writer = try sender.createWriter("batch/ranks", "Raw", .{ .qos = .{ .reliability = options, .history = history } });
+    const reader = try receiver.createReader("batch/ranks", "Raw", .{ .qos = .{ .reliability = options, .history = history } });
+    try match(&sender, &receiver, writer, reader);
+    const payloads = [_][]const u8{ "first", "second", "third", "fourth", "fifth", "sixth" };
+    try writer.writeBatch(&payloads);
+    try receiver.step(0);
+    try std.testing.expectEqual(@as(u64, payloads.len), receiver.local_bus.?.received);
+
+    var first = try reader.takeLoan(gpa, 2);
+    defer reader.returnLoan(&first, gpa);
+    var second = try reader.takeLoan(gpa, 4);
+    defer reader.returnLoan(&second, gpa);
+    try std.testing.expectEqual(@as(usize, 2), first.samples.len);
+    try std.testing.expectEqual(@as(usize, 4), second.samples.len);
+    for (payloads, 0..) |payload, i| {
+        const sample = if (i < 2) first.samples[i] else second.samples[i - 2];
+        try std.testing.expectEqualStrings(payload, sample.payload);
+        try std.testing.expectEqual(@as(u32, @intCast(payloads.len - i - 1)), sample.sample_rank);
+        try std.testing.expectEqual(@as(u32, 0), sample.instance_rank);
+        try std.testing.expectEqual(@as(i32, 0), sample.generation_rank);
+    }
+    try std.testing.expectEqual(@as(usize, 0), reader.arena.items.len);
+    try std.testing.expectEqual(@as(u32, 0), reader.unkeyed_queued);
+}
+
 test "large batch stays shared and single-sample loans retain its block" {
     try largeBatch(163, 128 * 1024, false, null);
 }

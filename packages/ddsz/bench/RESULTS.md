@@ -2537,3 +2537,17 @@ are in root `docs/optimization/generation-exhaustion.md` and its evidence folder
 stay unchanged and all 18 SDK combinations pass again. The shared work-queue
 performance and final complete-project qualification are still separate
 unfinished audit items.
+
+## Unkeyed batch loan ranks (2026-12-12)
+
+The batch take advances the queue head after accounting for each returned sample. An unkeyed batch keeps the constant-time rank calculation for every sample, including a second batch taken from a nonzero head. The SHM regression checks payload order, the suffix rank of every sample, and borrowed payload storage across two consecutive loans.
+
+On Tegra AArch64, Zig 0.16.0 ReleaseFast, CPU 6, the diagnostic prefills an unkeyed 64-byte in-process reader queue using the public writer. It times only the public `takeLoan` call. Queue fill, loan return, and payload and rank checks are outside the timed interval. The matched workloads alternate the original `6712afc6` and the modified reader for six pairs per depth. Each execution uses two warmups and eight measured batches.
+
+| Samples per loan | Original median | Modified median | Paired change and 95% interval |
+| --- | --- | --- | --- |
+| 1 | 262.00 ns | 264.00 ns | +0.24% [-1.66%, +2.13%] |
+| 256 | 71.44 µs | 4.22 µs | -94.06% [-94.14%, -93.99%] |
+| 2048 | 4857.66 µs | 33.64 µs | -99.31% [-99.31%, -99.30%] |
+
+The 36 diagnostic executions validated every sample and rank. The original and modified diagnostic executables have SHA-256 hashes `d363dc2d6271fb3fe0d443e06fd6ce56395f1330acfba7f000b344272afd81d1` and `e6259cd42003c652ec429d0e609e5db0b68d9360290076eb9cb6bbf7cc997b09`. The SHM regression uses `zig build test-integration -Doptimize=ReleaseFast -Dtest-filter="shared batch loan preserves unkeyed ranks" -j1 --summary all`.

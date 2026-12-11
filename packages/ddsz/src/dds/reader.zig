@@ -1071,8 +1071,8 @@ pub const LocalReader = struct {
 
         var i: usize = 0;
         while (i < count) : (i += 1) {
-            const entry = &self.queue.items[self.queue_head + i];
-            const ranks = self.ranksOf(self.queue_head + i);
+            const entry = &self.queue.items[self.queue_head];
+            const ranks = self.ranksOf(self.queue_head);
             var payload: []const u8 = undefined;
             if (entry.ipc) |received| {
                 // Zero-copy: keep the shared block and point at its payload.
@@ -1110,11 +1110,12 @@ pub const LocalReader = struct {
                 .related_sample_identity = entry.related_identity orelse .{},
             };
             self.noteRemoved(entry.key_hash);
+            // Keep the logical head in sync with the instance counts used
+            // by ranksOf. All returned storage was reserved before this loop.
+            self.queue_head += 1;
         }
 
-        // Drop the taken prefix. The reader arena stays in place for the
-        // remaining entries; it is cleared once the queue empties.
-        self.queue_head += count;
+        // The reader arena stays in place until the queue empties.
         if (self.queue_head >= self.queue.items.len) {
             self.clearQueueLocked();
         } else {
