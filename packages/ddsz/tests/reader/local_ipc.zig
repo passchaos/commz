@@ -335,3 +335,82 @@ test "local IPC acceptance holds coherent members until end marker" {
     try std.testing.expectEqualStrings("member-two", second.payload);
     try std.testing.expect(reader.take(gpa) == null);
 }
+
+test "local IPC reliable overlap delivers each identity once to both readers" {
+    var pair = try Pair.init(219, false, 0);
+    defer pair.deinit();
+    pair.reader_participant.config.app_thread_data_poll = true;
+    const options: ddsz.dds.qos.Reliability = .{ .kind = .reliable };
+    const writer = try pair.writer_participant.createWriter("accept/reliable-overlap", "Raw", .{ .qos = .{ .reliability = options } });
+    const first = try pair.reader_participant.createReader("accept/reliable-overlap", "Raw", .{ .qos = .{ .reliability = options } });
+    const second = try pair.reader_participant.createReader("accept/reliable-overlap", "Raw", .{ .qos = .{ .reliability = options } });
+    try pair.match(writer, first);
+    try pair.match(writer, second);
+    try pair.pump(250);
+    try std.testing.expectEqual(@as(usize, 2), writer.matchedCount());
+
+    const bus = pair.writer_participant.local_bus.?;
+    const reader_bus = pair.reader_participant.local_bus.?;
+    const tx = struct {
+        fn rtps(pair_ptr: *Pair, writer_ptr: *ddsz.dds.participant.LocalWriter, seq: types.SequenceNumber, payload: []const u8) !void {
+            var packet: std.ArrayList(u8) = .empty;
+            defer packet.deinit(gpa);
+            var builder = try ddsz.rtps.wire.Builder.init(gpa, &packet, pair_ptr.writer_participant.guid_prefix, .little);
+            try builder.addData(types.EntityId.unknown, writer_ptr.guid.entity, seq, null, payload, false);
+            var sock = try ddsz.transport.Socket.open(.{ .ip = .{ 0, 0, 0, 0 }, .port = 0 }, .{});
+            defer sock.close();
+            try sock.sendTo(.{ .ip = pair_ptr.reader_participant.local_ip, .port = pair_ptr.reader_participant.ports.unicast_user }, packet.items);
+        }
+
+        fn receiveRtps(participant: *ddsz.Participant, readers: []const *ddsz.dds.participant.LocalReader) !void {
+            const deadline = types.monotonicNanos() + std.time.ns_per_s;
+            while (types.monotonicNanos() < deadline) {
+                if (participant.pollUserData()) {
+                    if (readers.len == 0) return;
+                    for (readers) |reader| {
+                        if (!reader.queue_nonempty.load(.acquire)) break;
+                    } else return;
+                }
+                std.Thread.yield() catch {};
+            }
+            return error.RtpsDatagramNotSeen;
+        }
+
+        fn exactlyOnce(readers: []const *ddsz.dds.participant.LocalReader, seq: types.SequenceNumber, payload: []const u8) !void {
+            for (readers) |reader| {
+                var loan = try reader.takeLoan(gpa, 8);
+                defer reader.returnLoan(&loan, gpa);
+                try std.testing.expectEqual(@as(usize, 1), loan.samples.len);
+                try std.testing.expectEqual(seq, loan.samples[0].sn);
+                try std.testing.expectEqualSlices(u8, payload, loan.samples[0].payload);
+            }
+        }
+    };
+    const readers = [_]*ddsz.dds.participant.LocalReader{ first, second };
+    const native_payload = [_]u8{ 0, 1, 0, 0, 'i', 'p', 'c', '1' };
+    const udp_payload = [_]u8{ 0, 1, 0, 0, 'u', 'd', 'p', '2' };
+    const written = bus.published;
+    const shared_before = reader_bus.received;
+    const ipc_identity = try writer.writeWithIdentity(&native_payload);
+    try std.testing.expectEqual(written + 1, bus.published);
+    try std.testing.expect(reader_bus.poll());
+    try std.testing.expectEqual(shared_before + 2, reader_bus.received);
+    try tx.exactlyOnce(&readers, ipc_identity.sequence_number, &native_payload);
+    try tx.rtps(&pair, writer, ipc_identity.sequence_number, &native_payload);
+    try tx.receiveRtps(&pair.reader_participant, &.{});
+    try pair.pump(50);
+    for (readers) |reader| try std.testing.expect(!reader.queue_nonempty.load(.acquire));
+
+    // Pump only the user socket until both readers queue the RTPS sample.
+    // The matching SHM records remain available until the explicit bus poll.
+    const udp_identity = try writer.writeWithIdentity(&udp_payload);
+    try std.testing.expectEqual(written + 2, bus.published);
+    for (readers) |reader| try std.testing.expect(!reader.queue_nonempty.load(.acquire));
+    try tx.rtps(&pair, writer, udp_identity.sequence_number, &udp_payload);
+    try tx.receiveRtps(&pair.reader_participant, &readers);
+    try std.testing.expectEqual(shared_before + 2, reader_bus.received);
+    try tx.exactlyOnce(&readers, udp_identity.sequence_number, &udp_payload);
+    _ = reader_bus.poll();
+    try pair.pump(50);
+    for (readers) |reader| try std.testing.expect(!reader.queue_nonempty.load(.acquire));
+}
