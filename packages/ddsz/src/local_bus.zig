@@ -946,6 +946,34 @@ pub const Bus = struct {
         while (true) : (attempt += 1) {
             var publisher = target.topic.publisher();
             var loan = publisher.loan() catch return false;
+            // Direct topics with no inline QoS carry the envelope in the
+            // block header's scratch fields; the payload starts at the
+            // payload area. This keeps the take to the header line and the
+            // payload line instead of a separate payload-area envelope line.
+            if (target.topic.direct and inline_qos.len == 0) {
+                const block = loan.block orelse {
+                    publisher.cancel(&loan);
+                    return false;
+                };
+                if (payload.len > loan.capacity()) {
+                    publisher.cancel(&loan);
+                    if (attempt != 0 or !self.grow) return false;
+                    self.growTopicLocked(target, payload.len, writer) catch return false;
+                    continue;
+                }
+                writeLeanHeader(block, writer.guid, sn, timestamp);
+                @memcpy(loan.payload[0..payload.len], payload);
+                loan.setLength(payload.len) catch {
+                    publisher.cancel(&loan);
+                    return false;
+                };
+                _ = publisher.publish(&loan) catch {
+                    publisher.cancel(&loan);
+                    return false;
+                };
+                self.published += 1;
+                return true;
+            }
             const total = header_len + inline_qos.len + payload.len;
             if (total > loan.capacity()) {
                 publisher.cancel(&loan);

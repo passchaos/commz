@@ -2645,6 +2645,20 @@ the take/release owner-word transitions into one CAS per hop, and an acceptance
 fast path for unkeyed best-effort volatile local samples. Both target the
 delivery and take sides that the split above identifies.
 
+### Lean copy-path envelope
+
+`Bus.publishEntry` now uses the lean block-header envelope for direct topics
+with no inline QoS, the same layout the writer-loan path already used. The
+64-byte legacy envelope and the payload copy no longer occupy a separate
+payload-area cache line; the take reads the block header line and the payload
+line. Inline-QoS, coherent and non-direct topics keep the legacy layout.
+
+Same-window A/B with `DDSZ_BENCH_BORROW=1` (1000 samples, 64 B, CPUs 6/8):
+copy publish 2.62-2.68 us mean versus loan publish 2.75-2.92 us; the copy path
+is now at least as fast as the loan path instead of paying a legacy-envelope
+premium. One copy run was a 6.51 us host-noise outlier. The integration suite
+passes 292/292 with the lean copy layout.
+
 Validation on the final tree (Zig 0.16.0, AArch64 Linux, ReleaseFast):
 `zig build test` passes 561/562 tests (1 skipped) and
 `zig build test-integration` passes 292/292 tests. The probe-handshake harness
