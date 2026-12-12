@@ -2565,3 +2565,95 @@ integration tests on the native AArch64 host. The scoped-lease regression
 publishes real SHM loans to two readers, verifies background delivery to the
 other reader, and exercises expiry, foreground stepping and reader deletion.
 Command: zig build test test-integration -Doptimize=ReleaseFast -j1 --summary all.
+
+## Local-IPC probe handshake and route-regression audit (2026-12-13)
+
+The cross-process `DDSZ_BENCH_SPIN_STEP=1` lean direct ping-pong became
+unreliable on the current tree: repeated runs at `adf57fd` passed 6/6 while
+the current tree passed 3/6 (and 3/8 in another window) with `error: Timeout`.
+The failure was not a transport failure. A live shared-memory dump and
+per-delivery diagnostics showed the ping writer published sequence 1 into the
+shared block while the pong participant had not yet processed the ping
+writer's SEDP; `remote_endpoints` was still empty on the pong side, so its
+reader took the block and rejected the sample before matching. The ping then
+waited forever for a reply to a sample that volatile DDS semantics allow a
+reader to drop before matching.
+
+The reference iceoryx2 harness avoids this by probing until the peer echoes a
+sentinel sample. The ddsz checked harness now does the same:
+
+- after both sides report a match, the ping writes a sample carrying
+  `u64::MAX` as its sequence number until the pong echoes it (20 ms retry
+  window, 5 s overall deadline);
+- the pong echoes every valid sample as before, so probes are not counted;
+- the measured loop discards any stale probe echo before validating the
+  reply.
+
+Ten consecutive 400-sample borrow runs and eight 400-sample runs after cleanup
+all completed with `rc=0` (previous tree: 3/6). The measured p50 is unchanged
+by the handshake because it runs before the timed loop.
+
+### Regression audit against `adf57fd`
+
+The same-window split uses an instrumented copy of the harness on both trees
+(`write_mean` = publish call, `wait_mean` = reply wait, `borrow_mean` = the
+pong's successful borrowed take, `reply_mean` = the pong's reply publish),
+pinned to CPUs 6/8, 1000 samples, 64 B, lean direct topics:
+
+| Shape | adf57fd | current before recovery | current after recovery |
+| --- | --- | --- | --- |
+| borrow p50 | 2.10-2.19 us | 2.64-2.81 us | 2.58-2.75 us |
+| borrow write mean | 0.72-0.79 us | 0.91-0.94 us | 0.68-0.84 us |
+| borrow wait mean | 1.35-1.45 us | 1.71-1.90 us | 1.73-2.16 us |
+| pong borrowed take | 0.62-0.63 us | 0.73 us | 0.73 us |
+| pong reply publish | 0.80-0.88 us | 0.90-1.13 us | 0.90-1.13 us |
+| takeInto p50 | 2.48-2.68 us | 3.23-3.44 us | 3.11-3.31 us |
+
+The regression is distributed rather than one hotspot: the pong's delivery,
+the reply publish and the ping's take each pay roughly 0.1-0.2 us more than
+`adf57fd`. The IPC-layer benchmark (`commz-ipc-bench`, threads and processes,
+64 B, one block, two-slot ring) is *faster* than `adf57fd` (843-908 ns vs
+1046-1074 ns threads; 916-1009 ns vs 870-1011 ns processes), and the UDP-only
+DDS ping-pong is unchanged (7.8 us mean both trees), so the cost is in the DDS
+local-bus delivery and publish bookkeeping around the IPC handoff.
+
+Recovery changes measured by this window:
+
+- Best-effort local-bus delivery uses a monotonic duplicate check
+  (`noteBestEffort`) instead of the reliable receive window's bitmap and
+  advance loop. Reliable peers keep the full window. The three generation
+  integration tests that queue pre-migration samples still pass.
+- A per-writer cached route decision (`MatchedReader.ipc_ready`) and cached
+  writer segment identities were implemented and measured, but they were
+  reverted: the restart, wake-migration and generation-retirement integration
+  tests failed because a cached ready flag can survive a generation
+  replacement until the reader re-announces. The per-write
+  `refreshWriterIpcRoutesLocked` remains the correctness boundary.
+
+The final interleaved window (5 borrow pairs, 3 takeInto pairs, 1000 samples,
+CPUs 6/8) measures:
+
+| Shape | adf57fd | current |
+| --- | --- | --- |
+| borrow p50 | 2.57-2.69 us | 3.20-3.49 us |
+| takeInto p50 | 2.64-2.70 us | 3.11-3.35 us |
+
+The current tree still trails the `adf57fd` reference by about 0.5-0.7 us at
+p50 in this window; the gap is not closed and no cross-engine lead is claimed
+from this section. The remaining work is a direct-token fast path that combines
+the take/release owner-word transitions into one CAS per hop, and an acceptance
+fast path for unkeyed best-effort volatile local samples. Both target the
+delivery and take sides that the split above identifies.
+
+Validation on the final tree (Zig 0.16.0, AArch64 Linux, ReleaseFast):
+`zig build test` passes 561/562 tests (1 skipped) and
+`zig build test-integration` passes 292/292 tests. The probe-handshake harness
+completed 8/8 and 10/10 consecutive cross-process runs with `rc=0`.
+
+### Host hygiene
+
+Before measuring, `/dev/shm` contained 8831 leaked `cz-*` segments (28 GB)
+left by earlier benchmark and test runs whose processes were killed before
+unlink. They were removed before this window. The leak is a harness/process
+lifecycle artifact (SIGKILL skips deinit), not a change in the library; it is
+recorded here because it affects host memory pressure and benchmark noise.

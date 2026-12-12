@@ -11512,9 +11512,15 @@ pub const Participant = struct {
         // writers. Allocate it on the first sample instead of reserving
         // 8 KiB for every discovered endpoint.
         var is_duplicate = false;
-        if (endpoint.reliability == .reliable or self.local_bus != null) {
+        if (endpoint.reliability == .reliable) {
             const rx = endpoint.ensureRx(self.gpa) catch return .{};
             is_duplicate = !rx.note(sn_value);
+        } else if (self.local_bus != null) {
+            // Local-bus copies can overlap with a UDP fallback copy; a
+            // monotonic best-effort check rejects the duplicate without the
+            // reliable window's bitmap work.
+            const rx = endpoint.ensureRx(self.gpa) catch return .{};
+            is_duplicate = !rx.noteBestEffort(sn_value);
         }
         const is_ecs = coherent_set_first != null and coherent_set_first.? == coherent.SEQUENCENUMBER_UNKNOWN;
         const is_member = coherent_set_first != null and !is_ecs;
@@ -11736,7 +11742,9 @@ pub const Participant = struct {
         if (self.ignored_endpoints.contains(writer_guid) or self.ignored_prefixes.contains(writer_guid.prefix)) return false;
         const endpoint = self.endpointForWriterLocked(writer_guid) orelse return false;
         const rx = endpoint.ensureRx(self.gpa) catch return false;
-        if (!rx.note(sn.toI64())) return false;
+        if (endpoint.reliability == .reliable) {
+            if (!rx.note(sn.toI64())) return false;
+        } else if (!rx.noteBestEffort(sn.toI64())) return false;
         const now = types.monotonicCoarseNanos();
         reader.last_receive_ns = now;
         reader.matched.items[0].last_liveliness_ns = now;

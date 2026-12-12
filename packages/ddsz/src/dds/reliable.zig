@@ -100,6 +100,19 @@ pub const ReliableRxState = struct {
         return true;
     }
 
+    /// Record a best-effort sample without touching the window bitmap. The
+    /// local bus delivers in order, so a sample at or below `highest` is a
+    /// duplicate (or a stale pre-match copy) and a forward jump is a gap that
+    /// best-effort cannot repair. This keeps same-host delivery at a few
+    /// comparisons instead of a bit-set plus advance loop.
+    pub fn noteBestEffort(self: *ReliableRxState, sn: i64) bool {
+        if (sn <= self.highest) return false;
+        self.highest = sn;
+        self.base = sn + 1;
+        self.head = 0;
+        return true;
+    }
+
     pub fn noteHeartbeat(self: *ReliableRxState, first: i64, last: i64) void {
         self.heartbeat_seen = true;
         if (first > self.base) self.advanceTo(first);

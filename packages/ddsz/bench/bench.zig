@@ -63,6 +63,12 @@ fn validPingPayload(payload: []const u8, expected: []const u8) bool {
     return payloadEql(payload[12..], expected[12..]);
 }
 
+/// Sequence number carried in the benchmark payload (bytes 4..12).
+fn pingSeq(payload: []const u8) u64 {
+    if (payload.len < 12) return 0;
+    return std.mem.readInt(u64, payload[4..12], .little);
+}
+
 /// Large-sample tuning knobs, read from the environment in `main`.
 var bench_fragment_size: u16 = 1024;
 var bench_max_datagram: usize = 32000;
@@ -1546,6 +1552,49 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
     var total_spins: u64 = 0;
     const pong_buf = try gpa.alloc(u8, bench_ping_size);
     defer gpa.free(pong_buf);
+    // Probe handshake: the pong echoes a sentinel sample without counting it.
+    // This closes the discovery asymmetry where this side has matched the
+    // peer's reader but the peer has not yet matched this writer; a measured
+    // sample sent in that window would be dropped by the peer's volatile
+    // reader. The reference iceoryx2 harness uses the same probe scheme.
+    const probe_sn: u64 = std.math.maxInt(u64);
+    {
+        const probe_deadline = types.monotonicNanos() + 5 * std.time.ns_per_s;
+        var echoed = false;
+        while (!echoed and types.monotonicNanos() < probe_deadline) {
+            std.mem.writeInt(u64, @constCast(payload[4..12]), probe_sn, .little);
+            if (bench_loan_publish) {
+                var out = ping_writer.loan(&.{}, payload.len) catch return error.OutOfMemory;
+                @memcpy(out.payload, payload);
+                try out.publish(payload.len);
+            } else {
+                try ping_writer.write(payload);
+            }
+            const wait_until = types.monotonicNanos() + 20 * std.time.ns_per_ms;
+            while (types.monotonicNanos() < wait_until) {
+                if (bench_borrow) {
+                    var borrowed_opt = pong_reader.takeBorrowed();
+                    if (borrowed_opt) |*borrowed| {
+                        echoed = pingSeq(borrowed.payload) == probe_sn;
+                        borrowed.release();
+                        if (echoed) break;
+                    }
+                } else if (bench_loan_take) {
+                    var loan = pong_reader.takeLoan(gpa, 1) catch null;
+                    if (loan) |*l| {
+                        if (l.samples.len != 0) echoed = pingSeq(l.samples[0].payload) == probe_sn;
+                        l.deinit(gpa);
+                        if (echoed) break;
+                    }
+                } else if (pong_reader.takeInto(pong_buf)) |sample| {
+                    echoed = pingSeq(sample.payload) == probe_sn;
+                    if (echoed) break;
+                }
+                std.atomic.spinLoopHint();
+            }
+        }
+        if (!echoed) return error.MatchTimeout;
+    }
     while (n < samples) : (n += 1) {
         const t0 = types.monotonicNanos();
         std.mem.writeInt(u64, @constCast(payload[4..12]), @bitCast(t0), .little);
@@ -1565,6 +1614,10 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
             if (bench_borrow) {
                 var borrowed_opt = pong_reader.takeBorrowed();
                 if (borrowed_opt) |*borrowed| {
+                    if (pingSeq(borrowed.payload) == probe_sn) {
+                        borrowed.release();
+                        continue;
+                    }
                     got = true;
                     got_payload = borrowed.payload;
                     if (!payloadEql(got_payload, payload)) {
@@ -1580,6 +1633,10 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
                     // Validate while the loan (and its detached arena) is
                     // still alive; `deinit` frees the payload storage.
                     if (l.samples.len != 0) {
+                        if (pingSeq(l.samples[0].payload) == probe_sn) {
+                            l.deinit(gpa);
+                            continue;
+                        }
                         got = true;
                         got_payload = l.samples[0].payload;
                         if (!payloadEql(got_payload, payload)) {
@@ -1591,6 +1648,7 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
                     l.deinit(gpa);
                 }
             } else if (pong_reader.takeInto(pong_buf)) |sample| {
+                if (pingSeq(sample.payload) == probe_sn) continue;
                 got = true;
                 got_payload = sample.payload;
             }
