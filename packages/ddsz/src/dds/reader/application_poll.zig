@@ -7,6 +7,7 @@ pub const State = struct {
     pub const max_batch = 32;
     const datagram_bytes = 65536;
     const lease_ns = std.time.ns_per_ms;
+    const lease_bytes = 256 * 1024;
 
     storage: []u8 = &.{},
     buffers: [max_batch]transport.Socket.RecvBuffer = undefined,
@@ -15,8 +16,13 @@ pub const State = struct {
     control_dirty: std.atomic.Value(bool) = std.atomic.Value(bool).init(false),
     received: std.atomic.Value(u64) = std.atomic.Value(u64).init(0),
     last_ns: std.atomic.Value(i64) = std.atomic.Value(i64).init(0),
+    // Process-local reader identity and its expiry are separate from the
+    // application lease on the participant's UDP sockets.
+    local_reader: std.atomic.Value(usize) = .init(0),
+    local_until_ns: std.atomic.Value(i64) = .init(0),
     next_batch: usize = 1,
     take_ticks: u8 = 0,
+    take_bytes: usize = lease_bytes,
 
     pub fn init(gpa: std.mem.Allocator) !State {
         var self: State = .{};
@@ -73,15 +79,50 @@ pub const State = struct {
     /// resume reception while the consumer is still working. If the reactor
     /// drains faster than the consumer, the reader then reaches its
     /// resource limit and rejects samples that were acknowledged. The clock
-    /// read is amortized over 64 takes, far inside the 1 ms lease.
+    /// read is amortized over up to 64 takes and 256 KiB of payload.
     pub fn noteTake(self: *State) void {
+        self.noteActivity(0, 0);
+    }
+
+    pub fn noteTakeFor(self: *State, reader: anytype, bytes: usize) void {
+        self.noteActivity(@intFromPtr(reader), bytes);
+    }
+
+    fn noteActivity(self: *State, reader: usize, bytes: usize) void {
         if (!self.enabled()) return;
-        if (self.take_ticks != 0) {
+        if (self.take_ticks != 0 and bytes < self.take_bytes and
+            (reader == 0 or self.local_reader.load(.monotonic) == reader))
+        {
             self.take_ticks -= 1;
+            self.take_bytes -= bytes;
             return;
         }
         self.take_ticks = 63;
-        self.last_ns.store(types.monotonicNanos(), .monotonic);
+        self.take_bytes = lease_bytes;
+        const now = types.monotonicNanos();
+        self.last_ns.store(now, .monotonic);
+        if (reader != 0) self.publishLocalLease(reader, now);
+    }
+
+    pub fn claimLocalReader(self: *State, reader: anytype) void {
+        if (!self.enabled()) return;
+        self.publishLocalLease(@intFromPtr(reader), types.monotonicNanos());
+    }
+
+    fn publishLocalLease(self: *State, reader: usize, now: i64) void {
+        self.local_until_ns.store(now +| lease_ns, .release);
+        self.local_reader.store(reader, .release);
+    }
+
+    pub fn releaseLocalReader(self: *State, reader: anytype) void {
+        _ = self.local_reader.cmpxchgStrong(@intFromPtr(reader), 0, .acq_rel, .acquire);
+    }
+
+    pub fn localLease(self: *const State, now: i64) ?struct { reader: usize, remaining_ns: i64 } {
+        const reader = self.local_reader.load(.acquire);
+        if (reader == 0) return null;
+        const until = self.local_until_ns.load(.acquire);
+        return if (until > now) .{ .reader = reader, .remaining_ns = until - now } else null;
     }
 
     /// One nonblocking syscall per address family. Saturated batches grow
@@ -130,6 +171,32 @@ test "application take activity extends the lease without a clock read per sampl
     state.noteTake();
     try std.testing.expectEqual(last, state.last_ns.load(.monotonic));
     try std.testing.expect(state.remainingLeaseNs(types.monotonicNanos()) != null);
+}
+
+test "application polling large takes renew both leases and a UDP stamp does not extend the local lease" {
+    var state = try State.init(std.testing.allocator);
+    defer state.deinit(std.testing.allocator);
+    var first: u8 = 0;
+    var other: u8 = 0;
+    state.noteTakeFor(&first, 64);
+    const initial = state.local_until_ns.load(.acquire);
+    try std.testing.expectEqual(@intFromPtr(&first), state.localLease(initial - 1).?.reader);
+    state.last_ns.store(initial, .monotonic);
+    try std.testing.expectEqual(@as(i64, State.lease_ns), state.remainingLeaseNs(initial).?);
+    try std.testing.expect(state.localLease(initial) == null);
+    state.releaseLocalReader(&other);
+    try std.testing.expectEqual(@intFromPtr(&first), state.local_reader.load(.acquire));
+
+    // Let the timestamps age without consuming the rest of the message quota.
+    state.last_ns.store(1, .monotonic);
+    state.local_until_ns.store(1, .monotonic);
+    state.noteTakeFor(&first, 64);
+    try std.testing.expectEqual(@as(i64, 1), state.local_until_ns.load(.acquire));
+    state.noteTakeFor(&first, State.lease_bytes);
+    try std.testing.expect(state.last_ns.load(.monotonic) > 1);
+    try std.testing.expectEqual(@intFromPtr(&first), state.localLease(state.local_until_ns.load(.acquire) - 1).?.reader);
+    state.releaseLocalReader(&first);
+    try std.testing.expect(state.localLease(types.monotonicNanos()) == null);
 }
 
 test "application polling lease waits expire and long receives keep a bounded recheck" {

@@ -2551,3 +2551,17 @@ On Tegra AArch64, Zig 0.16.0 ReleaseFast, CPU 6, the diagnostic prefills an unke
 | 2048 | 4857.66 µs | 33.64 µs | -99.31% [-99.31%, -99.30%] |
 
 The 36 diagnostic executions validated every sample and rank. The original and modified diagnostic executables have SHA-256 hashes `d363dc2d6271fb3fe0d443e06fd6ce56395f1330acfba7f000b344272afd81d1` and `e6259cd42003c652ec429d0e609e5db0b68d9360290076eb9cb6bbf7cc997b09`. The SHM regression uses `zig build test-integration -Doptimize=ReleaseFast -Dtest-filter="shared batch loan preserves unkeyed ranks" -j1 --summary all`.
+
+## Reader-local SHM application lease (2026-12-12)
+
+Background SHM ingress leaves the application reader's subscription to the
+application while continuing to drain other readers. The local lease expires
+after 1 ms and bounds the wake-thread sleep. The UDP ingress lease has its own
+timestamp. Successful takes refresh activity after up to 64 takes or 256 KiB,
+and reader destruction releases its local lease.
+
+The ReleaseFast DDS package passes 561 unit tests with one skip and 292
+integration tests on the native AArch64 host. The scoped-lease regression
+publishes real SHM loans to two readers, verifies background delivery to the
+other reader, and exercises expiry, foreground stepping and reader deletion.
+Command: zig build test test-integration -Doptimize=ReleaseFast -j1 --summary all.

@@ -680,7 +680,7 @@ pub const LocalReader = struct {
             self.clearQueueLocked();
         }
         self.publishQueueStateLocked();
-        self.participant.application_poll.noteTake();
+        self.participant.application_poll.noteTakeFor(self, entry.len);
         return .{
             .sn = entry.sn,
             .writer_guid = entry.writer_guid,
@@ -725,7 +725,7 @@ pub const LocalReader = struct {
             self.clearQueueLocked();
         }
         self.publishQueueStateLocked();
-        self.participant.application_poll.noteTake();
+        self.participant.application_poll.noteTakeFor(self, entry.len);
         return .{
             .sn = entry.sn,
             .writer_guid = entry.writer_guid,
@@ -831,7 +831,7 @@ pub const LocalReader = struct {
             .sample_identity = .{ .writer_guid = env.header.writer_guid, .sequence_number = env.header.sn },
             .related_sample_identity = env.related_identity orelse .{},
         };
-        self.participant.application_poll.noteTake();
+        self.participant.application_poll.noteTakeFor(self, env.payload_len);
         return loan;
     }
 
@@ -989,7 +989,7 @@ pub const LocalReader = struct {
             received.release();
             return null;
         }
-        self.participant.application_poll.noteTake();
+        self.participant.application_poll.noteTakeFor(self, env.payload_len);
         return .{
             .received = received,
             .payload = received.payload[env.payload_offset..][0..env.payload_len],
@@ -1069,6 +1069,7 @@ pub const LocalReader = struct {
         }
         errdefer if (ipc_held.len != 0 and storage == null) gpa.free(ipc_held);
 
+        var taken_bytes: usize = 0;
         var i: usize = 0;
         while (i < count) : (i += 1) {
             const entry = &self.queue.items[self.queue_head];
@@ -1109,6 +1110,7 @@ pub const LocalReader = struct {
                 .sample_identity = .{ .writer_guid = entry.writer_guid, .sequence_number = entry.sn },
                 .related_sample_identity = entry.related_identity orelse .{},
             };
+            taken_bytes +|= payload.len;
             self.noteRemoved(entry.key_hash);
             // Keep the logical head in sync with the instance counts used
             // by ranksOf. All returned storage was reserved before this loop.
@@ -1121,7 +1123,7 @@ pub const LocalReader = struct {
         } else {
             self.publishQueueStateLocked();
         }
-        self.participant.application_poll.noteTake();
+        self.participant.application_poll.noteTakeFor(self, taken_bytes);
         return .{ .reader = self, .samples = samples, .arena = loan_arena, .ipc_held = ipc_held, .storage = storage };
     }
 
@@ -1182,7 +1184,7 @@ pub const LocalReader = struct {
                 gpa.dupe(u8, self.entryPayload(entry.*)) catch return null;
             const was_read = entry.read;
             entry.read = true;
-            self.participant.application_poll.noteTake();
+            self.participant.application_poll.noteTakeFor(self, entry.len);
             return .{
                 .sn = entry.sn,
                 .writer_guid = entry.writer_guid,

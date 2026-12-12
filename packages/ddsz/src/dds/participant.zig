@@ -162,6 +162,7 @@ const xtypes = @import("xtypes.zig");
 const coercion = @import("xtypes/coercion.zig");
 const transport = @import("../transport/socket.zig");
 const local_bus_mod = @import("../local_bus.zig");
+pub const local_background = @import("../local_ipc/background_poll.zig");
 const acceptance_mod = @import("reader/acceptance.zig");
 const ipc_capability_mod = @import("../local_ipc/capability.zig");
 const in_process_mod = @import("in_process.zig");
@@ -2556,12 +2557,8 @@ pub const Participant = struct {
     fn localWakeThread(self: *Participant, bus: *local_bus_mod.Bus) void {
         while (!self.local_wake_stop.load(.acquire)) {
             const observed = bus.wakeSequence();
-            // While the application is actively polling readers, leave the
-            // local-bus drain to it: the direct take then avoids the reader
-            // queue and the bus-lock handoff. Listener callbacks and the
-            // reactor resume once the application-poll lease expires.
-            if (!self.appPollingActive(types.monotonicNanos()) and bus.poll()) self.wake();
-            bus.waitWake(observed, 100 * std.time.ns_per_ms);
+            if (local_background.poll(self, bus, null)) self.wake();
+            bus.waitWake(observed, @intCast(local_background.wakeDelay(self, null)));
         }
     }
 
@@ -3406,7 +3403,7 @@ pub const Participant = struct {
     pub fn step(self: *Participant, timeout_ms: i32) Error!void {
         self.bindDiscoveryServerTransport();
         if (self.local_bus) |bus| {
-            _ = bus.poll();
+            _ = local_background.poll(self, bus, null);
             bus.tick();
             self.flushIpcAnnouncements();
         }
@@ -3826,7 +3823,9 @@ pub const Participant = struct {
     pub fn pollLocalReader(self: *Participant, reader: *LocalReader) local_bus_mod.ReaderPoll {
         if (!self.config.app_thread_data_poll) return .no_subscription;
         const bus = self.local_bus orelse return .no_subscription;
-        return bus.pollReader(reader);
+        const result = bus.pollReader(reader);
+        if (result != .no_subscription) self.application_poll.claimLocalReader(reader);
+        return result;
     }
 
     /// Number of user datagrams handled by application-thread polling.
@@ -6121,6 +6120,7 @@ pub const Participant = struct {
     /// Delete a local reader: remove it, announce the SEDP dispose and free
     /// its storage. The caller must not use the reader afterwards.
     pub fn destroyReader(self: *Participant, reader: *LocalReader) void {
+        self.application_poll.releaseLocalReader(reader);
         if (self.local_bus) |bus| bus.unregisterReader(reader);
         var found = false;
         self.mutex.lock();

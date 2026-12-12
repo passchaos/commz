@@ -1213,6 +1213,12 @@ pub const Bus = struct {
     /// and from the wake thread; returns true when at least one sample was
     /// delivered so the caller can wake the reactor for callbacks.
     pub fn poll(self: *Bus) bool {
+        return self.pollExcept(0);
+    }
+
+    /// Yield the application reader's subscription while draining other
+    /// subscriptions and processing generation notices.
+    pub fn pollExcept(self: *Bus, application_reader: usize) bool {
         var acks: [32]AckTarget = undefined;
         var ack_count: usize = 0;
         var delivered = false;
@@ -1225,6 +1231,7 @@ pub const Bus = struct {
             if (changed) self.maybeMigrateLocked(entry);
             var entry_delivered = false;
             for (entry.reader_slots.items) |*slot| {
+                if (@intFromPtr(slot.reader) == application_reader) continue;
                 if (self.drainSlotLocked(slot, &acks, &ack_count)) entry_delivered = true;
             }
             delivered = delivered or entry_delivered;

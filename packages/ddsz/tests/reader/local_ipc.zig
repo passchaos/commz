@@ -69,6 +69,79 @@ fn reject(_: ?*anyopaque, _: []const u8) bool {
     return false;
 }
 
+test "local IPC application polling yields one reader and drains the other" {
+    const background = ddsz.dds.participant.local_background;
+    const dir = try std.fmt.allocPrint(gpa, "/tmp/ddsz-reader-lease-{d}", .{std.os.linux.getpid()});
+    defer gpa.free(dir);
+    defer std.Io.Dir.cwd().deleteTree(std.testing.io, dir) catch {};
+    var participant = try ddsz.Participant.init(gpa, .{
+        .domain_id = 217,
+        .interface_ip = .{ 127, 0, 0, 1 },
+        .app_thread_data_poll = true,
+        .local_ipc = true,
+        .local_ipc_lean = true,
+        .local_ipc_registry_dir = dir,
+        .local_ipc_max_payload = 2 * 1024 * 1024,
+        .local_ipc_zero_copy_threshold = 0,
+    });
+    defer participant.deinit();
+    const bus = participant.local_bus.?;
+    const Fixture = struct {
+        const Writer = ddsz.dds.participant.LocalWriter;
+
+        fn publish(p: *ddsz.Participant, writer: *Writer, bytes: []const u8) !void {
+            var loan = p.tryLoan(writer, &.{}, @intCast(bytes.len)) orelse return error.NoNativeLoan;
+            defer loan.discard();
+            @memcpy(loan.payload[0..bytes.len], bytes);
+            try loan.publish(@intCast(bytes.len));
+        }
+    };
+    const policy: qos.Reliability = .{ .kind = .best_effort };
+    const writer = try participant.createWriter("lease/application", "Raw", .{ .qos = .{ .reliability = policy } });
+    const reader = try participant.createReader(writer.topic_name, "Raw", .{ .qos = .{ .reliability = policy } });
+    const other_writer = try participant.createWriter("lease/background", "Raw", .{ .qos = .{ .reliability = policy } });
+    const other_reader = try participant.createReader(other_writer.topic_name, "Raw", .{ .qos = .{ .reliability = policy } });
+
+    try Fixture.publish(&participant, writer, "initial");
+    {
+        var loan = try reader.takeLoan(gpa, 1);
+        defer reader.returnLoan(&loan, gpa);
+        try std.testing.expectEqual(@as(usize, 1), loan.samples.len);
+        try std.testing.expectEqualStrings("initial", loan.samples[0].payload);
+    }
+    try std.testing.expectEqual(@intFromPtr(reader), participant.application_poll.local_reader.load(.acquire));
+    const expiry = participant.application_poll.local_until_ns.load(.acquire);
+    try Fixture.publish(&participant, writer, "leased");
+    try Fixture.publish(&participant, other_writer, "other");
+    {
+        // Exercise the actual drain with a deterministic lease boundary.
+        participant.running.store(true, .release);
+        defer participant.running.store(false, .release);
+        try std.testing.expect(background.poll(&participant, bus, expiry - 1));
+        try std.testing.expect(!reader.queue_nonempty.load(.acquire));
+        try std.testing.expect(other_reader.queue_nonempty.load(.acquire));
+        try std.testing.expectEqual(@as(i64, 1), background.wakeDelay(&participant, expiry - 1));
+        try std.testing.expect(background.poll(&participant, bus, expiry));
+        try std.testing.expect(reader.queue_nonempty.load(.acquire));
+    }
+    {
+        var other = try other_reader.takeLoan(gpa, 1);
+        defer other_reader.returnLoan(&other, gpa);
+        try std.testing.expectEqual(@as(usize, 1), other.samples.len);
+        try std.testing.expectEqualStrings("other", other.samples[0].payload);
+        var leased = try reader.takeLoan(gpa, 1);
+        defer reader.returnLoan(&leased, gpa);
+        try std.testing.expectEqual(@as(usize, 1), leased.samples.len);
+        try std.testing.expectEqualStrings("leased", leased.samples[0].payload);
+    }
+    participant.application_poll.claimLocalReader(reader);
+    try Fixture.publish(&participant, writer, "foreground");
+    try participant.step(0);
+    try std.testing.expect(reader.queue_nonempty.load(.acquire));
+    participant.destroyReader(reader);
+    try std.testing.expectEqual(@as(usize, 0), participant.application_poll.local_reader.load(.acquire));
+}
+
 test "local IPC capability mixed switches preserve copy and loan delivery" {
     for ([_]bool{ true, false }, 0..) |writer_ipc, index| {
         var pair = try Pair.initSettings(220 + @as(u32, @intCast(index)), false, 0, writer_ipc, !writer_ipc, false);
