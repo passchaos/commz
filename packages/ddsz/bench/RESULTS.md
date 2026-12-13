@@ -2708,6 +2708,20 @@ within host noise. The borrow path still trails and ddsz still trails
 iceoryx2 at 64 B, so this is recorded as a lock-elision change, not a
 cross-engine lead.
 
+### Fused single-reader local publish (2026-12-13)
+
+A single-threaded best-effort volatile writer whose only matched reader is a
+local, best-effort, unprotected endpoint with a matching IPC capability now
+publishes directly to the shared block and returns. It skips the matched
+snapshot, the in-process fallback and the UDP send loop. Growth mode keeps the
+generic path: a grow replaces the generation inside the publish, so the
+reader's announced capability would go stale and the RTPS fallback would be
+skipped (the wake-generation integration test reproduced exactly that).
+
+64 B takeInto p50 moved to 2.38-2.50 us from 2.43-2.72 us in the same window;
+per-sample throughput is unchanged (64 B 675k/s, 4 KiB 362k/s). Unit 561/562
+(1 skipped), integration 292/292.
+
 ### Reader bypass predicate cache and content-filter guard (2026-12-13)
 
 The single-threaded take paths evaluated `canBypassLocalAcceptance` on every

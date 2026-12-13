@@ -10365,6 +10365,28 @@ pub const Participant = struct {
                 return err;
             };
         }
+        // Fused single-reader local publish: no matched snapshot, loopback
+        // fan-out or UDP fallback is needed when the only matched reader is on
+        // this host and its shared-memory subscription matches this writer's
+        // segment. A failed publish falls through to the generic path.
+        if (!locked and writer.security == null and writer.matched.items.len == 1) {
+            if (self.local_bus) |bus| {
+                // Growth replaces the generation under the publish; the
+                // reader's announced capability would go stale, so keep the
+                // generic path that also sends the RTPS fallback.
+                if (!bus.grow) {
+                    const route = writer.matched.items[0];
+                    if (!route.in_process and !route.protected and !route.reliable and
+                        self.localReaderIpcReady(writer, route))
+                    {
+                        const qos_bytes = if (inline_qos) |bytes| bytes else &.{};
+                        if (bus.publishUnlocked(writer, payload, sn, timestamp, qos_bytes)) {
+                            return .{ .writer_guid = writer.guid, .sequence_number = sn };
+                        }
+                    }
+                }
+            }
+        }
         const matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
         if (locked) self.mutex.unlock();
 
