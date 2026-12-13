@@ -2771,6 +2771,17 @@ docs/validation/2026-11-07-ipc-performance/harness/iceoryx2-proc-bench/target/re
   --payload 64 --iterations 100000 --cpu 6 --prefix bench64
 ```
 
+### Fast-take clock and empty-map guards (2026-12-13)
+
+`noteDirectLocalLocked` read the coarse clock and stamped the reader/writer
+liveliness fields on every fast take even though the direct paths require
+infinite deadline and liveliness leases. The stamps are now skipped in that
+case, and the ignored-endpoint/prefix hash lookups are guarded by their empty
+counts. 64 B takeInto p50 moved from 2.44-2.69 us to 2.19-2.33 us and borrow
+from 2.44-2.61 us to 2.17-2.31 us in the same window; iceoryx2 measured
+1.74-1.83 us. The remaining gap is about 0.45-0.55 us per round trip. Unit
+561/562 (1 skipped), integration 292/292.
+
 ### Fused route check against cached writer identity (2026-12-13)
 
 The fused publish now compares the reader's announced IPC capability against

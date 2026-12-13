@@ -11791,15 +11791,20 @@ pub const Participant = struct {
     pub fn noteDirectLocalLocked(self: *Participant, reader: *LocalReader, writer_guid: types.Guid, sn: types.SequenceNumber) bool {
         if (reader.matched.items.len != 1 or !reader.matched.items[0].guid.eql(writer_guid)) return false;
         if (sn.toI64() < reader.matched.items[0].first_sn) return false;
-        if (self.ignored_endpoints.contains(writer_guid) or self.ignored_prefixes.contains(writer_guid.prefix)) return false;
+        if (self.ignored_endpoints.count() != 0 and self.ignored_endpoints.contains(writer_guid)) return false;
+        if (self.ignored_prefixes.count() != 0 and self.ignored_prefixes.contains(writer_guid.prefix)) return false;
         const endpoint = self.endpointForWriterLocked(writer_guid) orelse return false;
         const rx = endpoint.ensureRx(self.gpa) catch return false;
         if (endpoint.reliability == .reliable) {
             if (!rx.note(sn.toI64())) return false;
         } else if (!rx.noteBestEffort(sn.toI64())) return false;
-        const now = types.monotonicCoarseNanos();
-        reader.last_receive_ns = now;
-        reader.matched.items[0].last_liveliness_ns = now;
+        // The direct fast paths require infinite deadline and liveliness
+        // leases, so the clock and the status stamps are dead work there.
+        if (!reader.qos.deadline.isInfinite() or !reader.qos.liveliness.lease_duration.isInfinite()) {
+            const now = types.monotonicCoarseNanos();
+            reader.last_receive_ns = now;
+            reader.matched.items[0].last_liveliness_ns = now;
+        }
         reader.enqueued_total +%= 1;
         return true;
     }
