@@ -10304,7 +10304,16 @@ pub const Participant = struct {
         var coherent_buf: [coherent.TAGS_LEN]u8 = undefined;
         var inline_qos: ?[]const u8 = null;
 
-        self.mutex.lock();
+        // A single-threaded best-effort volatile writer with no remote
+        // matched reader needs no participant lock: the sequence number,
+        // timestamp and liveliness fields are writer-local, and history and
+        // the matched snapshot are either skipped or only read by this
+        // thread.
+        const locked = self.reactorRunning() or
+            writer.remote_matched != 0 or
+            writer.qos.isReliable() or
+            writer.qos.durability.kind != .volatile_;
+        if (locked) self.mutex.lock();
         sn = types.SequenceNumber.fromI64(writer.next_sn);
         writer.next_sn += 1;
         const write_now = if (self.useCoarseTimestampLocked(writer)) types.monotonicCoarseNanos() else types.monotonicNanos();
@@ -10318,14 +10327,14 @@ pub const Participant = struct {
         }
         if (writer.qos.isReliable() or writer.qos.durability.kind != .volatile_) {
             const copy = self.historyPayloadCopy(writer, payload) catch {
-                self.mutex.unlock();
+                if (locked) self.mutex.unlock();
                 return error.OutOfMemory;
             };
             var qos_copy: ?[]u8 = null;
             if (inline_qos) |qos_bytes| {
                 qos_copy = self.gpa.dupe(u8, qos_bytes) catch {
                     self.releaseHistoryPayload(writer, copy.bytes, copy.chunk);
-                    self.mutex.unlock();
+                    if (locked) self.mutex.unlock();
                     return error.OutOfMemory;
                 };
             }
@@ -10339,18 +10348,20 @@ pub const Participant = struct {
             }) catch |err| {
                 self.releaseHistoryPayload(writer, copy.bytes, copy.chunk);
                 if (qos_copy) |qos_bytes| self.gpa.free(qos_bytes);
-                self.mutex.unlock();
+                if (locked) self.mutex.unlock();
                 return err;
             };
         }
         const matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
-        self.mutex.unlock();
+        if (locked) self.mutex.unlock();
 
         // Protected writers keep every sample on the encrypted RTPS path;
         // the shared-memory bus is plaintext.
+        const effective_qos = if (inline_qos) |qos_bytes| qos_bytes else &.{};
         const local_published = if (self.local_bus) |bus| blk: {
             if (writer.security != null) break :blk false;
-            break :blk bus.publish(writer, payload, sn, timestamp, if (inline_qos) |qos_bytes| qos_bytes else &.{});
+            if (!locked and bus.publishUnlocked(writer, payload, sn, timestamp, effective_qos)) break :blk true;
+            break :blk bus.publish(writer, payload, sn, timestamp, effective_qos);
         } else false;
 
         self.deliverInProcessFallback(writer, payload, sn, timestamp, inline_qos orelse &.{}, local_published);
@@ -14230,6 +14241,7 @@ pub const Participant = struct {
         if (!self.isLocalLocator(locator)) return false;
         const capability = reader.ipc_capability orelse return false;
         const bus = self.local_bus orelse return false;
+        if (!self.reactorRunning()) return bus.readerReadyUnlocked(writer, capability);
         return bus.readerReady(writer, capability);
     }
 

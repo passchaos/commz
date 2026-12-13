@@ -371,6 +371,15 @@ pub const Bus = struct {
         return !entry.degraded and capability.matches(entry.topic);
     }
 
+    /// Lock-free route check for a single-threaded participant. Entry records
+    /// and retired topics outlive the check, and the caller is the only
+    /// thread that can change the route.
+    pub fn readerReadyUnlocked(_: *Bus, writer: *LocalWriter, capability: capability_mod.Capability) bool {
+        const opaque_entry = writer.bus_entry orelse return false;
+        const entry: *Entry = @ptrCast(@alignCast(opaque_entry));
+        return !entry.degraded and capability.matches(entry.topic);
+    }
+
     pub fn writerReady(self: *Bus, reader: *LocalReader, capability: capability_mod.Capability) bool {
         if (!self.mutex.tryLock()) return false;
         defer self.mutex.unlock();
@@ -1012,6 +1021,26 @@ pub const Bus = struct {
         self.lock();
         defer self.mutex.unlock();
         const target = self.entryFor(writer) orelse return false;
+        const published = self.publishEntry(target, writer, payload, sn, timestamp, inline_qos);
+        if (published) self.notifyEntryReaders(target);
+        return published;
+    }
+
+    /// Lock-free publish for a single-threaded participant (no reactor or
+    /// wake thread). Refuses degraded or stale topics so the caller falls
+    /// back to the locked path, which owns migration and recovery.
+    pub fn publishUnlocked(
+        self: *Bus,
+        writer: *LocalWriter,
+        payload: []const u8,
+        sn: types.SequenceNumber,
+        timestamp: types.Timestamp,
+        inline_qos: []const u8,
+    ) bool {
+        const cached = writer.bus_entry orelse return false;
+        const target: *Entry = @ptrCast(@alignCast(cached));
+        if (target.degraded or target.topic.header.flags & ipc.abi.Flags.stale != 0) return false;
+        if (target.topic.fanout and target.topic.header.subscriber_count.load(.acquire) == 0) return false;
         const published = self.publishEntry(target, writer, payload, sn, timestamp, inline_qos);
         if (published) self.notifyEntryReaders(target);
         return published;

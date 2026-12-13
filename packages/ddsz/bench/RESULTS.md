@@ -2698,6 +2698,16 @@ the take path. No cross-engine lead is claimed.
 Validation: DDS ReleaseFast passes 561/562 unit tests (1 skipped) and 292/292
 integration tests.
 
+A further single-threaded pass elides the participant mutex for best-effort
+volatile writers with no remote matched reader, uses `Bus.publishUnlocked`
+(no bus lock, refuses degraded/stale topics so migration falls back to the
+locked path), and checks the writer route without the bus lock. Same-window
+64 B takeInto p50 is 2.44-2.87 us versus 2.52-2.59 us for `adf57fd`; the
+minima improve (2.04-2.20 us versus 2.25-2.34 us) but the p50 change is
+within host noise. The borrow path still trails and ddsz still trails
+iceoryx2 at 64 B, so this is recorded as a lock-elision change, not a
+cross-engine lead.
+
 ### Direct-token lock-free handoff (2026-12-13)
 
 `direct_runtime.Token` serialized every take and release with a token mutex
