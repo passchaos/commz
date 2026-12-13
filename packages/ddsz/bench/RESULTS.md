@@ -3167,3 +3167,20 @@ measured 2.83-2.95 us (iceoryx2 4.10 us in the same series).
 Validation: IPC Debug and ReleaseFast each pass 157/158 tests (1 skipped),
 including the generation and fork/recovery suites; DDS ReleaseFast passes
 561/562 unit tests (1 skipped) and 292/292 integration tests.
+
+### Lean ring envelope experiment (reverted) and 64 KiB parity (2026-12-13)
+
+Moving the lean envelope into the block header for ring topics was tried:
+the 32-byte metadata went into the block header scratch and the timestamp
+into the refcount/pad pair, because `next_free` is the flat free-list block
+index and writing it corrupted the allocator (a SIGSEGV in the first
+experiment). After that fix it worked, but five interleaved pairs measured
+2.5% slower at 64 B per-sample (1.470M vs 1.507M samples/s): the flat
+ring's block header line already bounces between release and allocation, and
+the extra atomic metadata stores cost more than the removed contiguous
+64-byte envelope write. The experiment was reverted; the payload-area
+envelope stays.
+
+The final 64 KiB checked latency with the rebuilt tree is at parity:
+p50 median 11.75 us versus iceoryx2 11.76 us, p99 12.21 versus 12.31 us
+(3 interleaved pairs); the earlier ~2% deficit was window noise.
