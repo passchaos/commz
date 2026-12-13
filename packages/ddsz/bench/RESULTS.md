@@ -2708,6 +2708,36 @@ within host noise. The borrow path still trails and ddsz still trails
 iceoryx2 at 64 B, so this is recorded as a lock-elision change, not a
 cross-engine lead.
 
+### Raw transport vs iceoryx2 on the Jetson Thor (2026-12-13)
+
+The shared-memory transport is compared directly, without the DDS layer:
+cross-process ping-pong, both sides pinned to CPUs 6/8, zero-copy loans, no
+payload copy or validation on either side, total-loop timing. commz uses
+`commz-ipc-bench --processes --total-timing`; the reference is
+`docs/validation/2026-11-07-ipc-performance/harness/iceoryx2-proc-bench`
+built against the local iceoryx2 checkout.
+
+| Payload | commz one-way | iceoryx2 one-way | commz / iceoryx2 |
+| --- | --- | --- | --- |
+| 64 B | 457-477 ns | 748-772 ns | 1.57-1.69x faster |
+| 4 KiB | 442-474 ns | 745-759 ns | 1.57-1.72x faster |
+| 1 MiB | 440-476 ns | 717-744 ns | 1.51-1.69x faster |
+
+`--total-timing` reports only the loop average (p50/p99 print as zero); the
+iceoryx2 harness reports the same total-loop average. This confirms the
+transport layer is 1.5-1.7x faster than iceoryx2 on this host. The end-to-end
+ddsz 64 B latency gap is therefore the DDS layer, not the shared-memory
+transport.
+
+Commands:
+
+```sh
+./zig-out/bin/commz-ipc-bench --payload 64 --iterations 100000 --warmup 10000 \
+  --spins 0 --cpu-base 6 --blocks 1 --ring 2 --processes --total-timing
+docs/validation/2026-11-07-ipc-performance/harness/iceoryx2-proc-bench/target/release/iceoryx2-proc-bench \
+  --payload 64 --iterations 100000 --cpu 6 --prefix bench64
+```
+
 ### Fused single-reader local publish (2026-12-13)
 
 A single-threaded best-effort volatile writer whose only matched reader is a
