@@ -87,6 +87,10 @@ pub const Arena = struct {
     recover_direct: bool = false,
     direct_actor: ?direct_owner.Actor = null,
     direct_retries: u32 = 0,
+    /// A failed loan CAS means the consumer still owns the block; poll
+    /// read-only until it releases so repeated failed CASes do not keep
+    /// stealing the line. Reset after a successful loan.
+    direct_poll: bool = false,
     last_direct_reap_ns: u64 = 0,
 
     pub fn init(segment: *Segment) Arena {
@@ -691,14 +695,12 @@ pub const Arena = struct {
         const offset = header.data_offset;
         const block = self.blockAtOffset(offset);
         if (self.recover_direct) {
-            // Poll read-only while a consumer owns the block. A failed CAS
-            // would repeatedly request exclusive cache-line ownership and
-            // delay that consumer's final release.
-            if (direct_runtime.word(block).load(.acquire) != 0) {
-                self.direct_retries +%= 1;
-                if (self.direct_retries & 0xff == 0) try self.maybeRecoverDirect();
-                return error.Exhausted;
-            }
+            // A free block is claimed with one ownership transfer: the
+            // direct CAS fetches the line exclusively instead of loading it
+            // shared and then upgrading. After a failed CAS the consumer
+            // still owns the block, so poll read-only until it releases;
+            // repeated failed CASes would otherwise keep stealing the line
+            // from the consumer's release.
             if (header.recovery_gate.load(.acquire) != 0) {
                 self.direct_retries +%= 1;
                 if (self.direct_retries & 0xff == 0) try self.maybeRecoverDirect();
@@ -711,12 +713,21 @@ pub const Arena = struct {
                 self.direct_actor = direct_runtime.producer(self.segment) catch |err| return if (err == error.GenerationExhausted) error.GenerationExhausted else error.InvalidState;
             }
             const owned = direct_owner.encode(.loaned, self.direct_actor.?) catch unreachable;
+            if (self.direct_poll) {
+                if (direct_runtime.word(block).load(.acquire) != 0) {
+                    self.direct_retries +%= 1;
+                    if (self.direct_retries & 0xff == 0) try self.maybeRecoverDirect();
+                    return error.Exhausted;
+                }
+            }
             if (direct_runtime.word(block).cmpxchgStrong(0, owned, .acq_rel, .acquire) != null) {
+                self.direct_poll = true;
                 self.direct_retries +%= 1;
                 if (self.direct_retries & 0xff != 0) return error.Exhausted;
                 try self.maybeRecoverDirect();
                 if (direct_runtime.word(block).cmpxchgStrong(0, owned, .acq_rel, .acquire) != null) return error.Exhausted;
             }
+            self.direct_poll = false;
             const claimed_actor = self.direct_actor.?;
             const claimed_row = &self.segment.processSlots()[claimed_actor.index];
             if (header.recovery_gate.load(.acquire) != 0 or

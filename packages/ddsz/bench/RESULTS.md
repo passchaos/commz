@@ -3143,3 +3143,27 @@ subscriber (36M samples published versus 11M delivered in the 64 B runs),
 so the lean ring drops with its drop-newest policy and the number measures
 consumer capacity, not a lossless transfer; the per-sample rows remain the
 lossless comparison.
+
+### Direct loan CAS without the shared load (2026-12-13)
+
+A free direct block used to be claimed with a shared load (fast-path check)
+followed by the CAS, which upgrades the line: two ownership transactions.
+The loan now CASes `0 -> loaned` directly, so a free block costs one
+transaction. After a failed CAS the consumer still owns the block, so the
+arena polls read-only until the release and only CASes again once the word
+is free, preserving the previous contention behavior.
+
+Interleaved with iceoryx2 (7 pairs, 1M samples, CPUs 6/8):
+
+| Metric | ddsz | iceoryx2 |
+| --- | --- | --- |
+| 64 B p50 | 1.59-1.73 us (median 1.70) | 1.71-1.80 us (median 1.760) |
+| 64 B p99 | 1.75-1.92 us (median 1.86) | 1.84-1.95 us (median 1.889) |
+
+That is a 3.4% p50 / 1.5% p99 lead at 64 B, the first window where both
+medians are ahead. The best runs reached p50 1.59-1.60 us. 4 KiB p50
+measured 2.83-2.95 us (iceoryx2 4.10 us in the same series).
+
+Validation: IPC Debug and ReleaseFast each pass 157/158 tests (1 skipped),
+including the generation and fork/recovery suites; DDS ReleaseFast passes
+561/562 unit tests (1 skipped) and 292/292 integration tests.
