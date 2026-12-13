@@ -84,6 +84,9 @@ const Entry = struct {
     retired_topics: std.ArrayListUnmanaged(*GenerationLease) = .empty,
     /// Throttle for reader-side generation checks (monotonic ns; bus lock).
     last_gen_check_ns: i64 = 0,
+    /// Throttle for the direct-topic dead-borrower sweep. The sweep probes
+    /// process identities, so it must not run on every step.
+    direct_reap_ns: i64 = 0,
     follow_generation_notice: bool = false,
     reader_slots: std.ArrayListUnmanaged(ReaderSlot) = .empty,
     /// All local readers requesting this native topic, including fallback.
@@ -101,6 +104,9 @@ const Entry = struct {
 
 /// How often a writer rescans the reader registrations for wake topics.
 const wake_scan_interval_ns = 100 * std.time.ns_per_ms;
+/// How often the direct-topic dead-borrower sweep may probe process
+/// identities. Explicit reaps stay immediate.
+const direct_reap_interval_ns = 100 * std.time.ns_per_ms;
 /// Throttle for reader-side generation checks (cross-process growth).
 const gen_check_interval_ns = 100 * std.time.ns_per_ms;
 
@@ -452,7 +458,12 @@ pub const Bus = struct {
         var iterator = self.entries.valueIterator();
         while (iterator.next()) |entry_ptr| {
             const entry = entry_ptr.*;
-            if (entry.topic.arena.recover_direct) _ = entry.topic.reapDeadSubscribers();
+            if (entry.topic.arena.recover_direct and
+                (entry.direct_reap_ns == 0 or now - entry.direct_reap_ns >= direct_reap_interval_ns))
+            {
+                entry.direct_reap_ns = now;
+                _ = entry.topic.reapDeadSubscribers();
+            }
             if (entry.wake_scan_ns == 0 or now - entry.wake_scan_ns >= wake_scan_interval_ns) {
                 entry.wake_scan_ns = now;
                 if (entry.topic.arena.recoverable) _ = entry.topic.reapDeadSubscribers();

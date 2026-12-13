@@ -1129,11 +1129,51 @@ fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !
     var wrong: u64 = 0;
     var expected_tail: ?[]u8 = null;
     defer if (expected_tail) |buf| gpa.free(buf);
+    var take_buf: ?[]u8 = null;
+    defer if (take_buf) |buf| gpa.free(buf);
     const start = types.monotonicNanos();
     const deadline = start + @as(i64, @intCast(seconds)) * std.time.ns_per_s;
     while (types.monotonicNanos() < deadline) {
         if (bench_spin_step) try participant.step(0);
         if (bench_validate) {
+            // Single-threaded readers use the direct take path so the
+            // throughput check measures the transport rather than per-call
+            // loan storage.
+            if (bench_spin_step and !bench_loan_take) {
+                const vbuf = take_buf orelse blk: {
+                    const buf = gpa.alloc(u8, bench_local_ipc_max_payload) catch {
+                        std.atomic.spinLoopHint();
+                        continue;
+                    };
+                    take_buf = buf;
+                    break :blk buf;
+                };
+                const sample = reader.takeInto(vbuf) orelse {
+                    std.atomic.spinLoopHint();
+                    continue;
+                };
+                received += 1;
+                if (sample.payload.len < 8) {
+                    wrong += 1;
+                    continue;
+                }
+                if (expected_tail == null) {
+                    const buf = gpa.alloc(u8, sample.payload.len) catch {
+                        wrong += 1;
+                        continue;
+                    };
+                    @memset(buf, 0xab);
+                    expected_tail = buf;
+                }
+                const expected = expected_tail.?;
+                if (sample.payload.len != expected.len or
+                    !payloadEql(sample.payload[0..4], &[_]u8{ 0, 1, 0, 0 }) or
+                    !payloadEql(sample.payload[8..], expected[8..]))
+                {
+                    wrong += 1;
+                }
+                continue;
+            }
             var loan = reader.takeLoan(gpa, 64) catch {
                 std.atomic.spinLoopHint();
                 continue;
@@ -1155,8 +1195,8 @@ fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !
                 }
                 const expected = expected_tail.?;
                 if (sample.payload.len != expected.len or
-                    !std.mem.eql(u8, sample.payload[0..4], &[_]u8{ 0, 1, 0, 0 }) or
-                    !std.mem.eql(u8, sample.payload[8..], expected[8..]))
+                    !payloadEql(sample.payload[0..4], &[_]u8{ 0, 1, 0, 0 }) or
+                    !payloadEql(sample.payload[8..], expected[8..]))
                 {
                     wrong += 1;
                 }

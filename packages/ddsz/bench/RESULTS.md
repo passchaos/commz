@@ -2708,6 +2708,35 @@ within host noise. The borrow path still trails and ddsz still trails
 iceoryx2 at 64 B, so this is recorded as a lock-elision change, not a
 cross-engine lead.
 
+### Checked throughput vs iceoryx2 (2026-12-13)
+
+The iceoryx2 harness gained `pub`/`sub` throughput modes: the subscriber
+validates every payload and reports delivered samples/s and sequence gaps;
+the publisher loans and retries while the subscriber buffer (8 samples,
+overflow disabled) is full. The ddsz subscriber's validated single-threaded
+path now takes directly with `takeInto` and uses glibc `memcmp` for >= 4 KiB,
+matching the reference harness's validation cost.
+
+A `Bus.tick` bug dominated the ddsz per-sample result: every step reaped dead
+direct-topic borrowers, probing process identities on each call. The sweep is
+now throttled to 100 ms (explicit reaps stay immediate). Per-sample checked
+throughput at 64 B rose from 56k to **621k samples/s** and at 4 KiB from 57k
+to **303k samples/s**.
+
+3 s windows, subscriber started 1 s before the publisher (rates include that
+idle second; both engines use the same shape):
+
+| Payload | ddsz per-sample delivered | ddsz batch-32 delivered | iceoryx2 delivered |
+| --- | --- | --- | --- |
+| 64 B | 621k/s | **2.66M/s** | 1.05M/s |
+| 4 KiB | 303k/s | 558k/s | 654k/s |
+
+At 64 B the batched ddsz path delivers 2.5x the iceoryx2 rate; the per-sample
+path is still behind. At 4 KiB iceoryx2 leads both ddsz shapes in this window.
+The 64 KiB batch-32 shape is not a valid ddsz configuration (32 x 64 KiB
+exceeds the configured block budget), so only the borrow latency row is
+reported for that size.
+
 ### Same-window iceoryx2 sweep after the take fast paths (2026-12-13)
 
 Checked ping-pong, two processes pinned to CPUs 6/8, ddsz on the leanest

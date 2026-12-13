@@ -24,11 +24,127 @@ fn pattern(len: usize) -> Vec<u8> {
     v
 }
 
+/// Checked throughput: pub streams as fast as the subscriber allows (loan
+/// retries provide backpressure), sub validates every payload and reports
+/// the delivered rate and sequence gaps.
+fn throughput(
+    role: &str,
+    seconds: u64,
+    payload: usize,
+    _timeout: Duration,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let node = NodeBuilder::new()
+        .name(&NodeName::new(if role == "pub" {
+            "ddsz-iox2-tpub"
+        } else {
+            "ddsz-iox2-tsub"
+        })?)
+        .create::<ipc::Service>()?;
+    let service = node
+        .service_builder(&ServiceName::new("DdszBenchThroughput")?)
+        .publish_subscribe::<[u8]>()
+        .max_publishers(1)
+        .max_subscribers(1)
+        .history_size(0)
+        .subscriber_max_buffer_size(8)
+        .enable_safe_overflow(false)
+        .open_or_create()?;
+    let expected = pattern(payload);
+    let run = Duration::from_secs(seconds);
+
+    if role == "sub" {
+        let subscriber = service.subscriber_builder().create()?;
+        let start = Instant::now();
+        let mut received = 0u64;
+        let mut lost = 0u64;
+        let mut wrong = 0u64;
+        let mut last_seq: Option<u64> = None;
+        while start.elapsed() < run {
+            match subscriber.receive() {
+                Ok(Some(sample)) => {
+                    let bytes = sample.payload();
+                    if bytes.len() != payload || bytes[16..] != expected[16..] {
+                        wrong += 1;
+                    }
+                    let seq = u64::from_le_bytes(bytes[0..8].try_into().unwrap());
+                    if let Some(prev) = last_seq {
+                        if seq > prev + 1 {
+                            lost += seq - prev - 1;
+                        }
+                    }
+                    last_seq = Some(seq);
+                    received += 1;
+                }
+                Ok(None) => std::hint::spin_loop(),
+                Err(e) => {
+                    eprintln!("receive error: {e}");
+                    std::process::exit(6);
+                }
+            }
+        }
+        let elapsed = start.elapsed().as_secs_f64();
+        println!(
+            "{{\"engine\":\"iceoryx2\",\"role\":\"sub\",\"received\":{received},\"lost\":{lost},\"wrong\":{wrong},\"seconds\":{elapsed:.3},\"samples_per_s\":{:.0},\"mib_per_s\":{:.1}}}",
+            received as f64 / elapsed,
+            (received as f64 * payload as f64) / (1024.0 * 1024.0) / elapsed
+        );
+        return Ok(());
+    }
+
+    let publisher = service
+        .publisher_builder()
+        .initial_max_slice_len(payload)
+        .create()?;
+    let start = Instant::now();
+    let mut sent = 0u64;
+    let mut buf = expected.clone();
+    'outer: while start.elapsed() < run {
+        buf[0..8].copy_from_slice(&sent.to_le_bytes());
+        loop {
+            match unsafe { publisher.loan_slice_uninit(payload) } {
+                Ok(uninit) => {
+                    let mut sample = unsafe { uninit.assume_init() };
+                    sample.payload_mut().copy_from_slice(&buf);
+                    sample.send()?;
+                    break;
+                }
+                Err(_) => {
+                    if start.elapsed() >= run {
+                        break 'outer;
+                    }
+                    std::hint::spin_loop();
+                }
+            }
+        }
+        sent += 1;
+    }
+    let elapsed = start.elapsed().as_secs_f64();
+    println!(
+        "{{\"engine\":\"iceoryx2\",\"role\":\"pub\",\"sent\":{sent},\"seconds\":{elapsed:.3},\"samples_per_s\":{:.0},\"mib_per_s\":{:.1}}}",
+        sent as f64 / elapsed,
+        (sent as f64 * payload as f64) / (1024.0 * 1024.0) / elapsed
+    );
+    Ok(())
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
     if args.len() != 5 {
-        eprintln!("usage: {} <pong|ping> <count> <payload> <timeout_s>", args[0]);
+        eprintln!(
+            "usage: {} <pong|ping|pub|sub> <count_or_seconds> <payload> <timeout_s>",
+            args[0]
+        );
         std::process::exit(2);
+    }
+    if args[1] == "pub" || args[1] == "sub" {
+        let seconds: u64 = args[2].parse()?;
+        let payload: usize = args[3].parse()?;
+        let timeout = Duration::from_secs(args[4].parse()?);
+        if payload < 16 || payload > 100 * 1024 * 1024 || seconds == 0 {
+            eprintln!("invalid workload");
+            std::process::exit(2);
+        }
+        return throughput(&args[1], seconds, payload, timeout);
     }
     let pong = args[1] == "pong";
     let count: u64 = args[2].parse()?;
