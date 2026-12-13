@@ -2792,6 +2792,14 @@ window, lean direct topics deliver 736k-792k samples/s at 64 B and 383k at
 iceoryx2 delivers 1.01M/s at 64 B and 643k/s at 4 KiB. The lean shape remains
 the best small-payload choice; the fanout ring is slightly better at 4 KiB.
 
+A `perf` profile of the 4 KiB fanout borrow subscriber attributes 22.65% of
+cycles to `bench.payloadEql` (the glibc memcmp validation of the cross-core
+dirty payload) and 19.09% to `shm.topic.Subscriber.takeAt` (the ring pop and
+its per-sample operation/borrower guards). The remainder is spread over the
+take/parse/release bookkeeping and memory stalls. This is consistent with the
+isolation matrix: the payload traffic and the take path, not pool depth or
+copy choice, dominate the 4 KiB per-sample shape.
+
 ### 4 KiB per-sample bottleneck isolation (2026-12-13)
 
 The 4 KiB per-sample gap was isolated against pool depth, zero-copy
