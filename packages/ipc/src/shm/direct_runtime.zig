@@ -244,6 +244,10 @@ pub const Token = struct {
         const probe = word(block).load(.acquire);
         const probe_state = owner.decode(probe) catch return error.InvalidState;
         if (probe_state.state != .published) return null;
+        // The producer wrote the payload before its release store, so the
+        // bytes cannot change until this consumer releases the block. Start
+        // fetching the payload line while the owner-word claim is in flight.
+        @prefetch(self.payload, .{ .rw = .read, .locality = 3, .cache = .data });
         if (try self.takeFast(probe, probe_state)) |handle| return handle;
         self.lock();
         defer self.mutex.unlock();

@@ -743,6 +743,10 @@ pub const Arena = struct {
         if (header.flags & abi.Flags.no_stats == 0) {
             if (self.recover_direct) header.free_count.store(0, .release) else _ = header.free_count.fetchSub(1, .acq_rel);
         }
+        // The previous consumer read the payload, so the line is in its
+        // cache. Start the ownership fetch for this producer's writes while
+        // the loan bookkeeping above drains.
+        @prefetch(self.payloadAt(offset, self.payloadCapacity()).ptr, .{ .rw = .write, .locality = 3, .cache = .data });
         return .{
             .handle = .{
                 .segment_id = header.segment_id,

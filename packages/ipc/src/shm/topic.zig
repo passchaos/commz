@@ -998,6 +998,16 @@ pub const Topic = struct {
     }
 
     pub fn notePublished(self: *Topic, handle: ?abi.MessageHandle, timestamp_ns: u64) void {
+        // Hot path: no timestamp bookkeeping and no latch. Keeping this
+        // function tiny avoids spilling the handle and registers for the
+        // cold timestamp/transient-local branches on every publish.
+        if (timestamp_ns != 0 or self.qos.durability == .transient_local) {
+            return self.notePublishedSlow(handle, timestamp_ns);
+        }
+        self.wakeSubscribers();
+    }
+
+    fn notePublishedSlow(self: *Topic, handle: ?abi.MessageHandle, timestamp_ns: u64) void {
         if (timestamp_ns != 0) {
             self.header.last_publish_ns.store(timestamp_ns, .release);
             if (self.qos.liveliness == .automatic) {

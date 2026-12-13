@@ -3083,3 +3083,36 @@ DDSZ_BENCH_READER_DEPTH=8 DDSZ_BENCH_LEAN=1 DDSZ_BENCH_LOCAL_IPC=1 \
 Validation: IPC Debug and ReleaseFast each pass 157/158 tests (1 skipped),
 including the fanout and generation suites. DDS ReleaseFast passes 561/562
 unit tests (1 skipped) and 292/292 integration tests.
+
+### Direct-handoff prefetch and notePublished fast path (2026-12-13)
+
+The checked ping-pong still trailed the raw transport by about 0.4 us per
+hop, so the remaining direct-handoff work was profiled. Two changes came
+out of it:
+
+- `Token.take` prefetches the payload line as soon as it observes the
+  published owner word; the producer wrote the payload before its release
+  store, so the bytes cannot change until this consumer releases the
+  block. `Arena.allocDirect` prefetches the payload line for write after
+  the loan CAS, starting the ownership fetch while the loan bookkeeping
+  drains. The 64 B minimum RTT dropped from 1.35-1.44 us to 1.12-1.24 us
+  and the p50 median from about 1.79 us to 1.72 us in the same window.
+- `Topic.notePublished` now keeps the timestamp/latch branches in an
+  outlined `notePublishedSlow`; the hot path is two loads plus the
+  waiter check instead of spilling the handle and registers for the
+  transient-local latch. Same-window p50 moved to 1.69-1.71 us.
+
+Interleaved with iceoryx2 (1M samples per run, CPUs 6/8):
+
+| Metric | ddsz | iceoryx2 |
+| --- | --- | --- |
+| 64 B p50 | 1.70-1.76 us (median 1.74) | 1.72-1.77 us (median 1.750) |
+| 64 B p99 | 1.76-1.91 us (median 1.88) | 1.85-1.91 us (median 1.880) |
+
+The 64 B round trip is now a statistical tie; 4 KiB latency, per-sample
+throughput, raw transport and batch throughput remain ahead as recorded
+above.
+
+Validation: IPC Debug and ReleaseFast each pass 157/158 tests (1 skipped);
+DDS ReleaseFast passes 561/562 unit tests (1 skipped) and 292/292
+integration tests.
