@@ -512,9 +512,16 @@ pub const Bus = struct {
         return topic.wakeSequence();
     }
 
-    pub fn waitWake(self: *Bus, observed: u32, timeout_ns: ?u64) void {
-        const topic = self.wake_topic orelse return;
-        topic.waitWake(observed, timeout_ns);
+    /// Wait for a wake after registering as a waiter and rechecking the bus.
+    /// Returns true when the recheck delivered a sample. The register-before-
+    /// poll order lets publishers skip the wake sequence when nobody waits.
+    pub fn waitWake(self: *Bus, observed: u32, timeout_ns: ?u64) bool {
+        const topic = self.wake_topic orelse return false;
+        topic.registerWaiter();
+        defer topic.unregisterWaiter();
+        if (self.poll()) return true;
+        topic.waitForWakeRegistered(observed, timeout_ns);
+        return false;
     }
 
     /// Wake a participant thread blocked in `waitWake` (used on shutdown).

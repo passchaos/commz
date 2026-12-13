@@ -812,9 +812,14 @@ pub const Topic = struct {
     /// its queues cannot miss the notification; the futex syscall is skipped
     /// when nobody is waiting. Cross-process waiters use `waitWake`.
     pub fn notifyWaiters(self: *Topic) void {
-        const waiters = self.header.waiters.load(.acquire);
+        // The publish store precedes this call. If the first load sees no
+        // waiter, a registration that lands afterwards is followed by a
+        // queue recheck (takeBlocking/checked waitWake), so a second load is
+        // enough to catch a waiter that registered during the store.
+        if (self.header.waiters.load(.acquire) == 0 and
+            self.header.waiters.load(.acquire) == 0) return;
         _ = self.header.wake_seq.fetchAdd(1, .release);
-        if (waiters != 0) waitword.wake32(&self.header.wake_seq.raw, std.math.maxInt(u32));
+        waitword.wake32(&self.header.wake_seq.raw, std.math.maxInt(u32));
     }
 
     /// True when a thread or process is blocked in `waitWake`/`waitEvent`.
@@ -830,8 +835,20 @@ pub const Topic = struct {
         self.waitForWake(observed, timeout_ns);
     }
 
-    fn waitForWakeRegistered(self: *const Topic, observed: u32, timeout_ns: ?u64) void {
+    /// Wait with a waiter already registered by the caller (see
+    /// `registerWaiter`). The caller must recheck its data after registering
+    /// and before calling this, matching `notifyWaiters`'s no-waiter skip.
+    pub fn waitForWakeRegistered(self: *const Topic, observed: u32, timeout_ns: ?u64) void {
         waitword.wait32(&self.header.wake_seq.raw, observed, timeout_ns);
+    }
+
+    /// Register this thread as a wake waiter. Pair with `unregisterWaiter`.
+    pub fn registerWaiter(self: *Topic) void {
+        _ = self.header.waiters.fetchAdd(abi.remote_waiter_increment, .acq_rel);
+    }
+
+    pub fn unregisterWaiter(self: *Topic) void {
+        _ = self.header.waiters.fetchSub(abi.remote_waiter_increment, .acq_rel);
     }
 
     fn wakeSubscribers(self: *Topic) void {

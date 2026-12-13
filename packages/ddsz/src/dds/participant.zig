@@ -2558,7 +2558,7 @@ pub const Participant = struct {
         while (!self.local_wake_stop.load(.acquire)) {
             const observed = bus.wakeSequence();
             if (local_background.poll(self, bus, null)) self.wake();
-            bus.waitWake(observed, @intCast(local_background.wakeDelay(self, null)));
+            if (bus.waitWake(observed, @intCast(local_background.wakeDelay(self, null)))) self.wake();
         }
     }
 

@@ -2708,6 +2708,22 @@ within host noise. The borrow path still trails and ddsz still trails
 iceoryx2 at 64 B, so this is recorded as a lock-elision change, not a
 cross-engine lead.
 
+### Wake-sequence skip with a checked wait (2026-12-13)
+
+`Topic.notifyWaiters` always advanced the shared `wake_seq` even when no
+waiter was registered, costing a cross-process RMW per publish. It now skips
+the sequence update and futex wake when two consecutive waiter loads are
+zero; the publish store precedes both loads, so a waiter that registers after
+them observes the sample in its queue recheck. The DDS wake thread's
+`Bus.waitWake` registers as a waiter, polls the bus, and only then waits, so
+the register-before-check order keeps the skip safe. The IPC `takeBlocking`
+path already registers before its queue check.
+
+The 64 B takeInto p50 moved from 2.51-2.62 us to 2.39-2.50 us in the same
+window (within host noise); per-sample throughput is unchanged (64 B 658k/s,
+4 KiB 356k/s). IPC Debug/ReleaseFast pass 157/158 each, DDS ReleaseFast passes
+561/562 unit (1 skipped) and 292/292 integration.
+
 ### Checked throughput vs iceoryx2 (2026-12-13)
 
 The iceoryx2 harness gained `pub`/`sub` throughput modes: the subscriber
