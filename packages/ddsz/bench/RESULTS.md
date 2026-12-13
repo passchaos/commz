@@ -2771,6 +2771,16 @@ docs/validation/2026-11-07-ipc-performance/harness/iceoryx2-proc-bench/target/re
   --payload 64 --iterations 100000 --cpu 6 --prefix bench64
 ```
 
+### Fused route check against cached writer identity (2026-12-13)
+
+The fused publish now compares the reader's announced IPC capability against
+the writer's cached segment id/generation (updated on bus registration and on
+every generation replacement) instead of re-reading the bus entry and slot.
+This keeps the generation-replacement guard without the bus-lock-free entry
+and subscriber-slot loads. 64 B takeInto p50 is 2.44-2.69 us and borrow
+2.44-2.61 us, within host noise of the previous window. Unit 561/562
+(1 skipped), integration 292/292.
+
 ### Fused single-reader local publish (2026-12-13)
 
 A single-threaded best-effort volatile writer whose only matched reader is a

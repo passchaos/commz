@@ -170,6 +170,12 @@ pub const LocalWriter = struct {
     /// publish path skips the matched-reader snapshot and the UDP fan-out
     /// entirely while this is zero. Guarded by the participant mutex.
     remote_matched: u32 = 0,
+    /// Current shared-memory segment identity, updated by the bus on
+    /// registration and generation replacement. The fused local publish
+    /// compares the reader's announced capability against these without the
+    /// bus lock.
+    ipc_segment_id: u32 = 0,
+    ipc_segment_generation: u64 = 0,
     /// Instance handle of the endpoint that matched or unmatched last.
     matched_last_handle: [16]u8 = [_]u8{0} ** 16,
     deadline_missed_last_read: u64 = 0,

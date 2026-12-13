@@ -261,6 +261,8 @@ pub const Bus = struct {
         const entry = self.ensureEntry(writer.topic_name, writer.type_name, mapWriterQos(writer.qos), writer.type_max_size) catch return;
         self.lock();
         defer self.mutex.unlock();
+        writer.ipc_segment_id = entry.topic.segmentId();
+        writer.ipc_segment_generation = entry.topic.header.generation;
         lifecycle.registerWriterLocked(self, entry, writer);
     }
 
@@ -854,7 +856,11 @@ pub const Bus = struct {
         self.allocator.free(previous_name);
         entry.last_gen_check_ns = 0;
         entry.follow_generation_notice = false;
-        for (entry.writers.items) |writer| writer.requestIpcAnnouncement();
+        for (entry.writers.items) |writer| {
+            writer.ipc_segment_id = entry.topic.segmentId();
+            writer.ipc_segment_generation = entry.topic.header.generation;
+            writer.requestIpcAnnouncement();
+        }
         if (entry.reader_slots.items.len != 0) self.writeReaderRegistration(entry);
         self.notifyGenerationReaders(entry);
         self.pruneRetiredLocked();

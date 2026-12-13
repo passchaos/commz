@@ -10376,8 +10376,11 @@ pub const Participant = struct {
                 // generic path that also sends the RTPS fallback.
                 if (!bus.grow) {
                     const route = writer.matched.items[0];
+                    const capability = route.ipc_capability;
                     if (!route.in_process and !route.protected and !route.reliable and
-                        self.localReaderIpcReady(writer, route))
+                        capability != null and
+                        capability.?.segment_id == writer.ipc_segment_id and
+                        capability.?.segment_generation == writer.ipc_segment_generation)
                     {
                         const qos_bytes = if (inline_qos) |bytes| bytes else &.{};
                         if (bus.publishUnlocked(writer, payload, sn, timestamp, qos_bytes)) {
