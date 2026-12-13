@@ -3201,3 +3201,18 @@ reverted:
   copy it removed.
 
 Both were reverted; the tree stays at the direct-CAS loan commit.
+
+### Why the ring slot redesign was not pursued (2026-12-13)
+
+The remaining idea to close the 64 B per-sample gap was to move the 32-byte
+DDS envelope into the ring slot, removing the payload-area envelope line
+(three cache lines per sample become two). Budgeting the ~671 ns sample from
+the profile: harness clock 113 ns (paid by both engines), WriterLoan.publish
+self 163 ns, Publisher.publish 252 ns, tryLoan 106 ns. The envelope write is
+only 20-40 ns of the publish self time; the slot write, head store and
+free-list handoff remain. The expected gain is 2-5%, inside the +-2-3%
+window noise, while the change needs a new slot interpretation, envelope
+fields on `Received`, batch interop and an ABI bump. The three attempts in
+this area (block-header envelope, payload prefetch, in-place loan) measured
+-2.5%, 0% and -2.7%, so the ring path is treated as at its practical floor
+and the 64 B per-sample rate stays a statistical tie.
