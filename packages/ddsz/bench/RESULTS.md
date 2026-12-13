@@ -2664,6 +2664,40 @@ Validation on the final tree (Zig 0.16.0, AArch64 Linux, ReleaseFast):
 `zig build test-integration` passes 292/292 tests. The probe-handshake harness
 completed 8/8 and 10/10 consecutive cross-process runs with `rc=0`.
 
+### Direct local take and acceptance fast path (2026-12-13)
+
+The default `takeInto` path routed every same-host sample through the reader
+queue: the bus drain copied it into the reader arena, queued it, and the
+application copied it out again. A single-threaded reader with one matched
+writer and no filter, listener, ordering, deadline, lifespan or time-based
+filter now takes the shared block directly and copies it into the caller's
+buffer. Queued samples always win, so ordering is preserved; inline QoS,
+undersized buffers and failed dedup put the sample back on the queue. The
+same reader predicate gates a direct enqueue path in `deliverLocalPayloadLocked`
+for callers that use the queue API.
+
+The per-write `refreshWriterIpcRoutesLocked` call in the timestamp decision was
+redundant: matching, reconcile and generation announcements already refresh
+the route count, and the send loop still performs the authoritative per-reader
+route check. Removing it passes the full suite.
+
+Same-window interleaved 64 B results (1000 samples, CPUs 6/8):
+
+| Shape | adf57fd | current |
+| --- | --- | --- |
+| takeInto p50 | 2.65-2.68 us | **2.59-2.62 us** |
+| borrow p50 | 2.19-2.28 us | 2.50-2.68 us |
+| iceoryx2 64 B p50 | 1.70-1.80 us | (reference) |
+
+The default takeInto path is now slightly ahead of the `adf57fd` reference
+instead of 0.6-0.7 us behind. The borrow path still trails, and ddsz still
+trails iceoryx2 by about 1.5x at 64 B; the remaining DDS per-hop cost is in the
+write-side route check, participant/bus locks and envelope bookkeeping, not in
+the take path. No cross-engine lead is claimed.
+
+Validation: DDS ReleaseFast passes 561/562 unit tests (1 skipped) and 292/292
+integration tests.
+
 ### Direct-token lock-free handoff (2026-12-13)
 
 `direct_runtime.Token` serialized every take and release with a token mutex

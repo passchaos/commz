@@ -703,12 +703,69 @@ pub const LocalReader = struct {
         };
     }
 
+    /// Copy one sample straight from the shared block into `buffer`. Only
+    /// called for a single-threaded simple reader with an empty queue; a
+    /// taken sample that does not fit or carries inline QoS is returned to
+    /// the queue so the normal path preserves ordering.
+    fn tryDirectTakeInto(self: *LocalReader, buffer: []u8) ?ReceivedSample {
+        const bus = self.participant.local_bus orelse return null;
+        var received = switch (bus.pollLocalUnlocked(self)) {
+            .not_applicable, .empty => return null,
+            .taken => |sample| sample,
+        };
+        const env = bus.parseEnvelope(&received) orelse {
+            bus.enqueueTaken(self, received);
+            return null;
+        };
+        if (env.inline_qos.len != 0 or env.payload_len > buffer.len) {
+            bus.enqueueTaken(self, received);
+            return null;
+        }
+        if (!self.participant.noteDirectLocalLocked(self, env.header.writer_guid, env.header.sn)) {
+            received.release();
+            return null;
+        }
+        const view_new = !self.unkeyed_seen;
+        self.unkeyed_seen = true;
+        @memcpy(buffer[0..env.payload_len], received.payload[env.payload_offset..][0..env.payload_len]);
+        received.release();
+        self.participant.application_poll.noteTakeFor(self, env.payload_len);
+        return .{
+            .sn = env.header.sn,
+            .writer_guid = env.header.writer_guid,
+            .payload = buffer[0..env.payload_len],
+            .valid = true,
+            .instance_state = .alive,
+            .key_hash = null,
+            .timestamp = env.header.timestamp,
+            .sample_state = .not_read,
+            .view_state = if (view_new) .new else .not_new,
+            .instance_handle = [_]u8{0} ** 16,
+            .disposed_generation_count = 0,
+            .no_writers_generation_count = 0,
+            .sample_rank = 0,
+            .instance_rank = 0,
+            .generation_rank = 0,
+            .absolute_generation_rank = 0,
+            .sample_identity = .{ .writer_guid = env.header.writer_guid, .sequence_number = env.header.sn },
+            .related_sample_identity = env.related_identity orelse .{},
+        };
+    }
+
     /// Take the oldest sample into a caller-provided buffer. The returned
     /// payload borrows from `buffer`; the caller must not free it. Returns
     /// null when the queue is empty or the sample does not fit. This avoids a
     /// per-sample allocation in low-latency and high-throughput loops.
     pub fn takeInto(self: *LocalReader, buffer: []u8) ?ReceivedSample {
         if (!self.isEnabled()) return null;
+        // Single-threaded simple readers take the shared block directly and
+        // copy it into the caller's buffer instead of routing it through the
+        // reader queue. Queued samples always win so ordering is preserved.
+        if (!self.participant.reactorRunning() and self.participant.config.app_thread_data_poll and
+            !self.queue_nonempty.load(.acquire) and self.canBypassLocalAcceptance())
+        {
+            if (self.tryDirectTakeInto(buffer)) |sample| return sample;
+        }
         if (!application_poll_mod.readyForTake(self, false)) return null;
         self.participant.mutex.lock();
         defer self.participant.mutex.unlock();
@@ -835,7 +892,12 @@ pub const LocalReader = struct {
         return loan;
     }
 
-    fn canBypassLocalAcceptance(self: *LocalReader) bool {
+    /// True when the reader has exactly one matched writer and no filter,
+    /// listener, ordering, deadline, lifespan or time-based-filter
+    /// requirement, so a best-effort local sample can be queued without the
+    /// generic acceptance pipeline. The participant mutex must be held (or
+    /// the participant must be single-threaded).
+    pub fn canBypassLocalAcceptance(self: *LocalReader) bool {
         if (self.with_key or self.qos.isReliable() or self.matched.items.len != 1) return false;
         if (self.listener != null or self.filter_fn != null or self.participant.config.listener != null) return false;
         if (self.subscriber_ref) |subscriber| if (subscriber.listener != null) return false;

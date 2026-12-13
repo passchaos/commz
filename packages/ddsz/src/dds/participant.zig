@@ -9363,7 +9363,6 @@ pub const Participant = struct {
     /// The participant mutex must be held (or the participant must be
     /// single-threaded).
     fn useCoarseTimestampLocked(self: *Participant, writer: *LocalWriter) bool {
-        self.refreshWriterIpcRoutesLocked(writer);
         if (self.config.coarse_source_timestamps) |forced| return forced;
         return self.config.local_ipc_lean and
             writer.remote_matched == 0 and
@@ -11858,9 +11857,75 @@ pub const Participant = struct {
     }
 
     fn deliverLocalPayloadLocked(self: *Participant, payload: []const u8, writer_guid: types.Guid, sn: types.SequenceNumber, timestamp: types.Timestamp, inline_qos: []const u8, has_key: bool, related: ?types.SampleIdentity, shared: ?*acceptance_mod.SharedPayload) usize {
+        if (shared == null and !has_key and inline_qos.len == 0 and related == null and
+            self.deliverLocalFastLocked(payload, writer_guid, sn, timestamp)) return 1;
         const parsed = parseInlineQos(if (inline_qos.len == 0) null else inline_qos, .little);
         const result = self.deliverUserPayloadOwnedLocked(writer_guid, sn, payload, .{ .ip = .{ 127, 0, 0, 1 }, .port = 0 }, writer_guid.prefix, parsed.status_info, parsed.key_hash, has_key, timestamp, types.monotonicNanos(), parsed.coherent_set_first, parsed.coherent_group_set, parsed.coherent_group_sn, parsed.related_identity orelse related, parsed.content_filter_info, null, shared);
         return result.queued_count;
+    }
+
+    /// Queue one unkeyed best-effort local sample without the generic
+    /// acceptance pipeline. The reader must already be the only matched
+    /// reader of this writer, with no filters, listeners, ordering, deadline,
+    /// lifespan or time-based-filter requirements. Returns false when the
+    /// generic path must run (topology, QoS or storage limits).
+    fn deliverLocalFastLocked(self: *Participant, payload: []const u8, writer_guid: types.Guid, sn: types.SequenceNumber, timestamp: types.Timestamp) bool {
+        if (self.ignored_endpoints.count() != 0 and self.ignored_endpoints.contains(writer_guid)) return false;
+        if (self.ignored_prefixes.count() != 0 and self.ignored_prefixes.contains(writer_guid.prefix)) return false;
+        const endpoint = self.endpointForWriterLocked(writer_guid) orelse return false;
+        if (endpoint.kind != .writer or endpoint.reliability != .best_effort) return false;
+        if (self.delivery_cache_dirty) self.rebuildDeliveryCacheLocked();
+        const matches = endpoint.delivery_readers;
+        if (matches.len != 1) return false;
+        const reader = matches[0];
+        if (!reader.canBypassLocalAcceptance()) return false;
+        // Grow/resource-limit decisions stay on the generic path.
+        if (reader.queue.items.len >= reader.queue.capacity) return false;
+        const rx = endpoint.ensureRx(self.gpa) catch return false;
+        if (!rx.noteBestEffort(sn.toI64())) return true;
+        const reject_reason = reader.rejectionReasonLocked(null);
+        if (reject_reason != .not_rejected) {
+            reader.sample_rejected += 1;
+            reader.sample_rejected_last_reason = reject_reason;
+            reader.sample_rejected_last_handle = [_]u8{0} ** 16;
+            notifyReaderStatus(reader, .sample_rejected);
+            return true;
+        }
+        const now = types.monotonicNanos();
+        reader.maybePurgeExpiredLocked(now);
+        const offset = reader.arena.items.len;
+        reader.arena.appendSlice(self.gpa, payload) catch return false;
+        reader.queue.append(self.gpa, .{
+            .offset = offset,
+            .len = payload.len,
+            .sn = sn,
+            .writer_guid = writer_guid,
+            .valid = true,
+            .instance_state = .alive,
+            .key_hash = null,
+            .timestamp = timestamp,
+            .view_new = !reader.unkeyed_seen,
+            .generation = 0,
+            .disposed_generations = 0,
+            .no_writers_generations = 0,
+            .related_identity = null,
+            .owned = null,
+            .ipc = null,
+        }) catch {
+            reader.arena.items.len = offset;
+            return false;
+        };
+        reader.unkeyed_seen = true;
+        reader.enqueued_total +%= 1;
+        reader.noteQueued(null);
+        reader.publishQueueStateLocked();
+        reader.last_receive_ns = now;
+        for (reader.matched.items) |*matched| {
+            if (matched.guid.eql(writer_guid)) matched.last_liveliness_ns = now;
+        }
+        if (reader.data_fd >= 0 and reader.waiters > 0 and
+            reader.waiters > reader.spinning_waiters.load(.acquire)) reader.wake_pending = true;
+        return true;
     }
 
     /// The bus uses the actual DDS match set for cumulative local ACKs.
