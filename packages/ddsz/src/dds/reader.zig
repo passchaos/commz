@@ -118,6 +118,11 @@ pub const LocalReader = struct {
     /// index falls back to the topic-name lookup.
     bus_slot_entry: ?*anyopaque = null,
     bus_slot_index: u32 = 0,
+    /// Cached `canBypassLocalAcceptance` result for single-threaded readers.
+    /// The participant epoch advances on match, QoS, filter and listener
+    /// changes; the delivery cache dirty flag covers topology changes.
+    bypass_epoch: u64 = 0,
+    bypass_value: bool = false,
     /// Recycled one-sample loan storage. Bit i set means entry i is in use.
     loan_storage: [8]LoanStorage = undefined,
     loan_storage_used: std.atomic.Value(u8) = std.atomic.Value(u8).init(0),
@@ -762,7 +767,7 @@ pub const LocalReader = struct {
         // copy it into the caller's buffer instead of routing it through the
         // reader queue. Queued samples always win so ordering is preserved.
         if (!self.participant.reactorRunning() and self.participant.config.app_thread_data_poll and
-            !self.queue_nonempty.load(.acquire) and self.canBypassLocalAcceptance())
+            !self.queue_nonempty.load(.acquire) and self.canBypassLocalAcceptanceCached())
         {
             if (self.tryDirectTakeInto(buffer)) |sample| return sample;
         }
@@ -899,7 +904,8 @@ pub const LocalReader = struct {
     /// the participant must be single-threaded).
     pub fn canBypassLocalAcceptance(self: *LocalReader) bool {
         if (self.with_key or self.qos.isReliable() or self.matched.items.len != 1) return false;
-        if (self.listener != null or self.filter_fn != null or self.participant.config.listener != null) return false;
+        if (self.listener != null or self.filter_fn != null or self.content_filter_signature != null or
+            self.participant.config.listener != null) return false;
         if (self.subscriber_ref) |subscriber| if (subscriber.listener != null) return false;
         if (self.qos.presentation.coherent_access or self.qos.presentation.ordered_access or
             self.qos.ownership != .shared or self.qos.destination_order != .reception or
@@ -907,6 +913,21 @@ pub const LocalReader = struct {
             !self.qos.liveliness.lease_duration.isInfinite()) return false;
         if (self.reliable_matched.load(.monotonic) != 0) return false;
         return self.participant.simpleLocalReaderLocked(self);
+    }
+
+    /// Cached predicate for the single-threaded take paths. Readers that can
+    /// be reconfigured through a subscriber are not cached.
+    pub fn canBypassLocalAcceptanceCached(self: *LocalReader) bool {
+        if (self.participant.reactorRunning() or self.subscriber_ref != null) {
+            return self.canBypassLocalAcceptance();
+        }
+        const epoch = self.participant.reader_bypass_epoch.load(.monotonic);
+        if (self.bypass_epoch == epoch and !self.participant.delivery_cache_dirty) {
+            return self.bypass_value;
+        }
+        self.bypass_value = self.canBypassLocalAcceptance();
+        self.bypass_epoch = epoch;
+        return self.bypass_value;
     }
 
     fn enqueueEnvelope(self: *LocalReader, received: ipc.shm.topic.Received, env: anytype) void {
@@ -935,7 +956,7 @@ pub const LocalReader = struct {
             const simple = self.canBypassLocalAcceptance();
             self.participant.mutex.unlock();
             if (!simple) return .not_applicable;
-        } else if (!self.canBypassLocalAcceptance()) return .not_applicable;
+        } else if (!self.canBypassLocalAcceptanceCached()) return .not_applicable;
         const bus = self.participant.local_bus orelse return .not_applicable;
 
         // A single-threaded participant has no wake thread competing for the
@@ -1029,7 +1050,7 @@ pub const LocalReader = struct {
         if (!self.isEnabled()) return null;
         if (!self.participant.config.app_thread_data_poll) return null;
         if (self.participant.reactorRunning()) return null;
-        if (!self.canBypassLocalAcceptance()) return null;
+        if (!self.canBypassLocalAcceptanceCached()) return null;
         // Queued samples must go through `takeLoan` first so ordering is
         // preserved; a single-threaded participant only queues from its own
         // application polling, so this check cannot change under us.
@@ -1892,12 +1913,14 @@ pub const LocalReader = struct {
         self.participant.mutex.lock();
         defer self.participant.mutex.unlock();
         self.listener = listener;
+        self.participant.bumpReaderBypassEpoch();
     }
 
     pub fn clearListener(self: *LocalReader) void {
         self.participant.mutex.lock();
         defer self.participant.mutex.unlock();
         self.listener = null;
+        self.participant.bumpReaderBypassEpoch();
     }
 
     /// DDS `enable`: announce the reader and join matching. A reader created
@@ -1958,6 +1981,7 @@ pub const LocalReader = struct {
         defer self.participant.mutex.unlock();
         self.filter_context = context;
         self.filter_fn = callback;
+        self.participant.bumpReaderBypassEpoch();
     }
 
     /// Advertise the SQL filter expression applied by this reader through
@@ -1984,6 +2008,7 @@ pub const LocalReader = struct {
         var old = self.content_filter_owned;
         self.content_filter_owned = owned;
         self.content_filter_signature = sig;
+        self.participant.bumpReaderBypassEpoch();
         self.participant.mutex.unlock();
 
         old.deinit(gpa);
@@ -2025,6 +2050,7 @@ pub const LocalReader = struct {
         var old = self.content_filter_owned;
         self.content_filter_owned = owned;
         self.content_filter_signature = sig;
+        self.participant.bumpReaderBypassEpoch();
         self.participant.mutex.unlock();
 
         old.deinit(gpa);
@@ -2038,6 +2064,7 @@ pub const LocalReader = struct {
         var old = self.content_filter_owned;
         self.content_filter_owned = .{};
         self.content_filter_signature = null;
+        self.participant.bumpReaderBypassEpoch();
         self.participant.mutex.unlock();
         old.deinit(gpa);
         self.participant.reannounceReader(self);

@@ -1630,6 +1630,9 @@ pub const Participant = struct {
     /// Set when a reader's matched-writer set changes; the delivery cache is
     /// rebuilt before the next received sample.
     delivery_cache_dirty: bool = true,
+    /// Advances when reader match, QoS, filter or listener state changes so
+    /// the single-threaded fast-path predicate cache is invalidated.
+    reader_bypass_epoch: std.atomic.Value(u64) = .init(0),
     /// Optional RTPS-over-TCP transport, enabled by `tcp_port`.
     tcp: ?tcp_transport.Transport = null,
     /// Reliable TCP writers matched by a reader. The event thread opens the
@@ -5818,7 +5821,7 @@ pub const Participant = struct {
         self.matchLocalReaderLocked(reader);
         self.reconcileReaderMatchesLocked(reader);
         for (self.writers.items) |writer| self.reconcileWriterMatchesLocked(writer);
-        self.delivery_cache_dirty = true;
+        self.bumpReaderBypassEpoch();
         self.delivery_cache_dirty = true;
         self.mutex.unlock();
         self.announceEndpoint(
@@ -6605,6 +6608,7 @@ pub const Participant = struct {
             .last_liveliness_ns = types.monotonicNanos(),
             .protected = endpoint.has_security_info and endpoint.security_info.hasProtection(),
         }) catch return;
+        self.bumpReaderBypassEpoch();
         self.refreshReaderIpcRoutesLocked(reader);
         if (endpoint.reliability == .reliable) _ = reader.reliable_matched.fetchAdd(1, .monotonic);
         // A reliable TCP writer may be waiting for this side to dial (FastDDS
@@ -6695,7 +6699,10 @@ pub const Participant = struct {
 
     fn reconcileReaderMatchesLocked(self: *Participant, reader: *LocalReader) void {
         if (!reader.isEnabled()) return;
-        defer self.refreshReaderIpcRoutesLocked(reader);
+        defer {
+            self.bumpReaderBypassEpoch();
+            self.refreshReaderIpcRoutesLocked(reader);
+        }
         var i: usize = 0;
         while (i < reader.matched.items.len) {
             const guid = reader.matched.items[i].guid;
@@ -6748,6 +6755,7 @@ pub const Participant = struct {
                 const removed = reader.matched.items[i];
                 if (removed.reliable) _ = reader.reliable_matched.fetchSub(1, .monotonic);
                 _ = reader.matched.orderedRemove(i);
+                self.bumpReaderBypassEpoch();
                 self.delivery_cache_dirty = true;
                 notifyReaderStatus(reader, .subscription_matched);
             }
@@ -11751,6 +11759,10 @@ pub const Participant = struct {
             std.meta.eql(reader.type_hash, endpoint.type_hash);
     }
 
+    pub fn bumpReaderBypassEpoch(self: *Participant) void {
+        _ = self.reader_bypass_epoch.fetchAdd(1, .monotonic);
+    }
+
     pub fn noteDirectLocalLocked(self: *Participant, reader: *LocalReader, writer_guid: types.Guid, sn: types.SequenceNumber) bool {
         if (reader.matched.items.len != 1 or !reader.matched.items[0].guid.eql(writer_guid)) return false;
         if (sn.toI64() < reader.matched.items[0].first_sn) return false;
@@ -13804,6 +13816,7 @@ pub const Participant = struct {
                 }
                 if (now - alive_at > lease_ns) {
                     _ = reader.matched.orderedRemove(i);
+                    self.bumpReaderBypassEpoch();
                     reader.liveliness_changed += 1;
                     if (reader.liveliness_alive > 0) reader.liveliness_alive -= 1;
                     reader.liveliness_not_alive += 1;
@@ -14081,6 +14094,7 @@ pub const Participant = struct {
             while (i < reader.matched.items.len) {
                 if (reader.matched.items[i].guid.eql(guid)) {
                     _ = reader.matched.orderedRemove(i);
+                    self.bumpReaderBypassEpoch();
                     reader.matched_last_handle = guid.toBytes();
                     reader.liveliness_changed += 1;
                     if (reader.liveliness_alive > 0) reader.liveliness_alive -= 1;
@@ -14140,6 +14154,7 @@ pub const Participant = struct {
             while (i < reader.matched.items.len) {
                 if (reader.matched.items[i].guid.prefix.eql(prefix)) {
                     _ = reader.matched.orderedRemove(i);
+                    self.bumpReaderBypassEpoch();
                     reader.liveliness_changed += 1;
                     if (reader.liveliness_alive > 0) reader.liveliness_alive -= 1;
                     reader.liveliness_not_alive += 1;

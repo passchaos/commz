@@ -2708,6 +2708,24 @@ within host noise. The borrow path still trails and ddsz still trails
 iceoryx2 at 64 B, so this is recorded as a lock-elision change, not a
 cross-engine lead.
 
+### Reader bypass predicate cache and content-filter guard (2026-12-13)
+
+The single-threaded take paths evaluated `canBypassLocalAcceptance` on every
+sample (QoS, listener, filter and delivery-cache checks). The result is now
+cached per reader and invalidated by a participant epoch advanced on match,
+QoS, filter and listener changes, with the delivery-cache dirty flag covering
+topology changes. Readers created through a Subscriber keep the uncached path.
+
+The predicate now also rejects readers with an advertised content-filter
+signature even when the writer evaluates the filter. Previously the direct
+take path could bypass a reader whose filter had no local callback.
+
+Measured impact is small: 64 B takeInto p50 2.43-2.72 us, borrow 2.39-2.66 us,
+per-sample throughput 676k/s at 64 B and 352k/s at 4 KiB (all within host
+noise of the previous window). The content-filter guard is a correctness fix,
+not a performance claim. DDS ReleaseFast passes 561/562 unit tests (1 skipped)
+and 292/292 integration tests.
+
 ### Wake-sequence skip with a checked wait (2026-12-13)
 
 `Topic.notifyWaiters` always advanced the shared `wake_seq` even when no
