@@ -101,6 +101,8 @@ var bench_warmup: usize = 0;
 var bench_local_ipc_lean: bool = false;
 /// Dynamic local-IPC segment growth for samples larger than the block.
 var bench_grow: bool = false;
+/// Optional reader history depth for local-IPC topic sizing.
+var bench_reader_depth: i32 = 0;
 /// Source-timestamp clock mode: auto (lean local-only writers use the
 /// coarse clock), coarse (force), or exact (force fine).
 var bench_ts_mode: enum { auto, coarse, exact } = .auto;
@@ -297,13 +299,13 @@ fn throughput(
     const writer = try p1.createWriter("ddsz/bench/throughput", "BenchSample", .{
         .qos = .{
             .reliability = .{ .kind = if (reliable) .reliable else .best_effort },
-            .history = .{ .kind = .keep_last, .depth = if (reliable) 32768 else 1 },
+            .history = .{ .kind = .keep_last, .depth = if (bench_reader_depth > 0) bench_reader_depth else if (reliable) 32768 else 1 },
         },
     });
     const reader = try p2.createReader("ddsz/bench/throughput", "BenchSample", .{
         .qos = .{
             .reliability = .{ .kind = if (reliable) .reliable else .best_effort },
-            .history = .{ .kind = .keep_last, .depth = if (reliable) 32768 else 1 },
+            .history = .{ .kind = .keep_last, .depth = if (bench_reader_depth > 0) bench_reader_depth else if (reliable) 32768 else 1 },
             .resource_limits = .{ .max_samples = 1_000_000, .max_instances = 1, .max_samples_per_instance = 1_000_000 },
         },
     });
@@ -1108,7 +1110,7 @@ fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !
     const reader = try participant.createReader("ddsz/bench/xproc", "BenchSample", .{
         .qos = .{
             .reliability = .{ .kind = if (reliable) .reliable else .best_effort },
-            .history = .{ .kind = .keep_last, .depth = if (reliable) 32768 else 1 },
+            .history = .{ .kind = .keep_last, .depth = if (bench_reader_depth > 0) bench_reader_depth else if (reliable) 32768 else 1 },
             .resource_limits = .{ .max_samples = 1_000_000, .max_instances = 1, .max_samples_per_instance = 1_000_000 },
         },
     });
@@ -2357,6 +2359,9 @@ pub fn main(init: std.process.Init.Minimal) !void {
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_GROW")) |text| {
         bench_grow = !std.mem.eql(u8, text, "0");
+    }
+    if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_READER_DEPTH")) |text| {
+        bench_reader_depth = std.fmt.parseInt(i32, text, 10) catch bench_reader_depth;
     }
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_COARSE_TS")) |text| {
         bench_ts_mode = if (std.mem.eql(u8, text, "0")) .auto else .coarse;

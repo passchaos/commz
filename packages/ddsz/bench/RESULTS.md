@@ -2792,6 +2792,22 @@ window, lean direct topics deliver 736k-792k samples/s at 64 B and 383k at
 iceoryx2 delivers 1.01M/s at 64 B and 643k/s at 4 KiB. The lean shape remains
 the best small-payload choice; the fanout ring is slightly better at 4 KiB.
 
+### 4 KiB per-sample bottleneck isolation (2026-12-13)
+
+The 4 KiB per-sample gap was isolated against pool depth, zero-copy
+threshold, take API and validation:
+
+- reader history depth 1/64/256/1024: 407-432k samples/s (no effect);
+- zero-copy threshold 0/4096/8192/1M: 407-430k samples/s (no effect);
+- fanout borrow-sub (no receive copy) 432k/s, fanout takeInto 418k/s;
+- no-validate queue drain 414k/s versus validated 418k/s.
+
+The gap is therefore DDS per-sample bookkeeping and the handoff shape, not
+pool depth, the payload copy or validation. The batched path amortizes that
+bookkeeping and lands within about 10% of iceoryx2 at 4 KiB (582k versus
+643k/s), while the 64 B batch path is 1.7-1.8x ahead. The benchmark gained
+`DDSZ_BENCH_READER_DEPTH` for this isolation.
+
 ### Batched checked throughput (2026-12-13)
 
 Batched ddsz publish (`writeBatch`, no per-sample loan) with the validated
