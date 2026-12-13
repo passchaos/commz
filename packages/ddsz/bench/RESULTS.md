@@ -2708,6 +2708,39 @@ within host noise. The borrow path still trails and ddsz still trails
 iceoryx2 at 64 B, so this is recorded as a lock-elision change, not a
 cross-engine lead.
 
+### Same-window CycloneDDS+iceoryx and FastDDS SHM matrix (2026-12-13)
+
+Checked ping-pong, two processes, separate CPU pins (6/8), RouDi running for
+the CycloneDDS+iceoryx adapter, every delivered payload validated by both
+sides (`wrong=0`). ddsz uses the lean direct topic, `takeBorrowed`, loan
+publish and spin-step. Reference adapters use the checked
+`cyclone-protocol`/`fastdds-shm-protocol` shape with `reliable=0 batched=1`.
+
+| Payload | ddsz p50 / p99 | CycloneDDS+iceoryx p50 / p99 | FastDDS 3.6.2 SHM |
+| --- | --- | --- | --- |
+| 64 B | **2.68 / 3.10 us** | 18.20 / 344.9 us | did not complete in 70 s |
+| 4 KiB | **3.73-3.97 / 4.17-4.40 us** | 20.70-20.86 / 322-353 us | did not complete in 70 s |
+| 64 KiB | **12.76 / 13.69 us** | 52.53 / 971.6 us | 16.0 / 20.0 ms |
+| 1 MiB | **166.6 / 180.5 us** | 1229.4 / 6141.2 us | not measured (earlier run did not complete) |
+
+ddsz is 5.3-7.4x faster than CycloneDDS+iceoryx at p50 and 34-111x at p99 in
+this window. FastDDS 3.6.2 SHM is either ~1250x slower (64 KiB, a 16 ms poll
+cadence in the adapter) or fails to complete the checked 64 B/4 KiB ping-pong
+within 70 s. The earlier 2026-12-04 window measured FastDDS 4 KiB at
+53.3 us p50, still 13x slower than ddsz. These are same-window relative
+comparisons on a loaded host, not an absolute performance guarantee.
+
+Commands (RouDi started first; pong then ping):
+
+```sh
+CYCLONEDDS_URI=file:///tmp/cyclone-iceoryx.xml cyclone-protocol pong <dom> <count> <payload> 0 1 60
+CYCLONEDDS_URI=file:///tmp/cyclone-iceoryx.xml cyclone-protocol ping <dom> <count> <payload> 0 1 60
+fastdds-shm-protocol pong <dom> <count> <payload> 0 1 60
+fastdds-shm-protocol ping <dom> <count> <payload> 0 1 60
+DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_LEAN=1 DDSZ_BENCH_LOAN=1 DDSZ_BENCH_BORROW=1 \
+  DDSZ_BENCH_SPIN_STEP=1 DDSZ_BENCH_PING_SIZE=<payload> ddsz-bench pong|ping <dom> <count>
+```
+
 ### Raw transport vs iceoryx2 on the Jetson Thor (2026-12-13)
 
 The shared-memory transport is compared directly, without the DDS layer:
