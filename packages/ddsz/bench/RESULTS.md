@@ -3116,3 +3116,19 @@ above.
 Validation: IPC Debug and ReleaseFast each pass 157/158 tests (1 skipped);
 DDS ReleaseFast passes 561/562 unit tests (1 skipped) and 292/292
 integration tests.
+
+### Large-payload latency after the clock and copy fixes (2026-12-13)
+
+64 KiB and 1 MiB checked borrow ping-pong, with the local IPC payload sized
+(`DDSZ_BENCH_IPC_PAYLOAD=<payload>`) and the ping/pong loan copies resolved
+through glibc `memcpy` (the reference harness's Rust slice copy). The
+harness's Zig `@memcpy` bound to compiler_rt and cost several microseconds
+at 64 KiB.
+
+| Payload | ddsz p50 | iceoryx2 p50 | ddsz p99 | iceoryx2 p99 |
+| --- | --- | --- | --- | --- |
+| 64 KiB | 10.9-13.4 us (median 12.4) | 11.2-12.4 us (median 12.1) | 11.4-14.2 us | 11.9-12.8 us |
+| 1 MiB | 154.2-157.3 us | 155.7-156.6 us | 165.5-182.3 us | 167.9-168.1 us |
+
+64 KiB is within host noise (about 2%), 1 MiB is at parity; the earlier
+window's 6-8% gap at these sizes is gone.

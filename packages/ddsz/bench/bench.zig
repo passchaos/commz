@@ -20,6 +20,8 @@ const MemcmpFn = *const fn (a: [*]const u8, b: [*]const u8, n: usize) callconv(.
 var libc_memcmp: ?MemcmpFn = null;
 const MemsetFn = *const fn (dst: ?*anyopaque, value: c_int, n: usize) callconv(.c) void;
 var libc_memset: ?MemsetFn = null;
+const MemcpyFn = *const fn (dst: [*]u8, src: [*]const u8, n: usize) callconv(.c) void;
+var libc_memcpy: ?MemcpyFn = null;
 
 /// Fill a loan payload. The reference harness fills its loan with a Rust
 /// slice copy (glibc `memcpy`); Zig's `@memset` binds to compiler_rt, which
@@ -31,6 +33,17 @@ fn fillPayload(payload: []u8, value: u8) void {
         return;
     }
     @memset(payload, value);
+}
+
+/// Copy a ping/pong payload into a loan. The reference harness uses Rust's
+/// slice copy (glibc `memcpy`); compiler_rt's memcpy costs several
+/// microseconds at 64 KiB on this host.
+fn copyPayload(dst: []u8, src: []const u8) void {
+    if (libc_memcpy) |f| {
+        f(dst.ptr, src.ptr, src.len);
+        return;
+    }
+    @memcpy(dst[0..src.len], src);
 }
 
 /// Payload comparison for the checked ping-pong. The reference iceoryx2
@@ -1340,7 +1353,7 @@ fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
                         borrowed.release();
                         continue;
                     };
-                    @memcpy(out.payload, payload);
+                    copyPayload(out.payload, payload);
                     // Return the ping block before publishing the reply, as in
                     // the loan path.
                     borrowed.release();
@@ -1382,7 +1395,7 @@ fn crossPong(gpa: std.mem.Allocator, domain: u32, seconds: u64) !void {
                     loan.deinit(gpa);
                     continue;
                 };
-                @memcpy(out.payload, sample.payload);
+                copyPayload(out.payload, sample.payload);
                 // Return the ping block before publishing the reply: a
                 // single-block direct topic cannot accept the next ping until
                 // this sample is released, and the ping sends it as soon as
@@ -1658,7 +1671,7 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
             std.mem.writeInt(u64, @constCast(payload[4..12]), probe_sn, .little);
             if (bench_loan_publish) {
                 var out = ping_writer.loan(&.{}, payload.len) catch return error.OutOfMemory;
-                @memcpy(out.payload, payload);
+                copyPayload(out.payload, payload);
                 try out.publish(payload.len);
             } else {
                 try ping_writer.write(payload);
@@ -1693,7 +1706,7 @@ fn crossPing(gpa: std.mem.Allocator, domain: u32, samples: u64) !void {
         std.mem.writeInt(u64, @constCast(payload[4..12]), @bitCast(t0), .little);
         if (bench_loan_publish) {
             var out = ping_writer.loan(&.{}, payload.len) catch return error.OutOfMemory;
-            @memcpy(out.payload, payload);
+            copyPayload(out.payload, payload);
             try out.publish(payload.len);
         } else {
             try ping_writer.write(payload);
@@ -2385,6 +2398,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
     }
     if (dlsym(null, "memcmp")) |ptr| libc_memcmp = @ptrCast(@alignCast(ptr));
     if (dlsym(null, "memset")) |ptr| libc_memset = @ptrCast(@alignCast(ptr));
+    if (dlsym(null, "memcpy")) |ptr| libc_memcpy = @ptrCast(@alignCast(ptr));
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_WARMUP")) |text| {
         bench_warmup = std.fmt.parseInt(usize, text, 10) catch bench_warmup;
     }
