@@ -2771,6 +2771,14 @@ docs/validation/2026-11-07-ipc-performance/harness/iceoryx2-proc-bench/target/re
   --payload 64 --iterations 100000 --cpu 6 --prefix bench64
 ```
 
+The checked throughput subscriber can now validate borrowed samples
+(`DDSZ_BENCH_BORROW=1`) and skips the periodic step while borrowing, so the
+zero-copy take shape matches the iceoryx2 reference harness. In the same
+window, lean direct topics deliver 736k-792k samples/s at 64 B and 383k at
+4 KiB; the general fanout ring delivers 603k at 64 B and 419k at 4 KiB.
+iceoryx2 delivers 1.01M/s at 64 B and 643k/s at 4 KiB. The lean shape remains
+the best small-payload choice; the fanout ring is slightly better at 4 KiB.
+
 ### Fast-take clock and empty-map guards (2026-12-13)
 
 `noteDirectLocalLocked` read the coarse clock and stamped the reader/writer

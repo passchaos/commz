@@ -1138,12 +1138,44 @@ fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !
         // Discovery and timers every 64 samples; the direct take path polls
         // the shared subscription itself, so a per-iteration step would only
         // move the sample into the reader queue first.
-        if (bench_spin_step and (step_ticks & 0x3F) == 0) try participant.step(0);
+        if (bench_spin_step and !bench_borrow and (step_ticks & 0x3F) == 0) try participant.step(0);
         if (bench_validate) {
             // Single-threaded readers use the direct take path so the
             // throughput check measures the transport rather than per-call
             // loan storage.
             if (bench_spin_step and !bench_loan_take) {
+                if (bench_borrow) {
+                    var borrowed_opt = reader.takeBorrowed();
+                    if (borrowed_opt) |*borrowed| {
+                        received += 1;
+                        const payload = borrowed.payload;
+                        if (payload.len < 8) {
+                            wrong += 1;
+                            borrowed.release();
+                            continue;
+                        }
+                        if (expected_tail == null) {
+                            const buf = gpa.alloc(u8, payload.len) catch {
+                                wrong += 1;
+                                borrowed.release();
+                                continue;
+                            };
+                            @memset(buf, 0xab);
+                            expected_tail = buf;
+                        }
+                        const expected = expected_tail.?;
+                        if (payload.len != expected.len or
+                            !payloadEql(payload[0..4], &[_]u8{ 0, 1, 0, 0 }) or
+                            !payloadEql(payload[8..], expected[8..]))
+                        {
+                            wrong += 1;
+                        }
+                        borrowed.release();
+                        continue;
+                    }
+                    std.atomic.spinLoopHint();
+                    continue;
+                }
                 const vbuf = take_buf orelse blk: {
                     const buf = gpa.alloc(u8, bench_local_ipc_max_payload) catch {
                         std.atomic.spinLoopHint();
