@@ -596,8 +596,8 @@ pub const Timestamp = struct {
     fraction: u32 = 0,
 
     pub fn now() Timestamp {
-        var ts: std.os.linux.timespec = undefined;
-        _ = std.os.linux.clock_gettime(.REALTIME, &ts);
+        var ts: std.c.timespec = undefined;
+        _ = std.c.clock_gettime(.REALTIME, &ts);
         return .{
             .seconds = @intCast(ts.sec),
             .fraction = @intCast((@as(u64, @intCast(ts.nsec)) << 32) / std.time.ns_per_s),
@@ -630,18 +630,20 @@ pub const Timestamp = struct {
 
 /// Monotonic nanoseconds, used for leases and timers.
 pub fn monotonicNanos() i64 {
-    var ts: std.os.linux.timespec = undefined;
-    _ = std.os.linux.clock_gettime(.MONOTONIC, &ts);
+    var ts: std.c.timespec = undefined;
+    _ = std.c.clock_gettime(.MONOTONIC, &ts);
     return @as(i64, @intCast(ts.sec)) * std.time.ns_per_s + @as(i64, @intCast(ts.nsec));
 }
 
-/// Coarse monotonic time. On hosts without a fast vDSO this is ~9 ns instead
-/// of ~65-70 ns, at the kernel tick's granularity (milliseconds). The write
-/// path can opt into it when sub-millisecond source timestamps are not
-/// required.
+/// Coarse monotonic time at the kernel tick's granularity (milliseconds).
+/// The write path opts into it when sub-millisecond source timestamps are
+/// not required. This goes through libc: `std.os.linux.clock_gettime`
+/// resolves the vDSO from the auxv that a libc-linked Zig process does not
+/// populate, so it degrades to a raw syscall (~126 ns measured) instead of
+/// the vDSO's ~8 ns.
 pub fn monotonicCoarseNanos() i64 {
-    var ts: std.os.linux.timespec = undefined;
-    _ = std.os.linux.clock_gettime(.MONOTONIC_COARSE, &ts);
+    var ts: std.c.timespec = undefined;
+    _ = std.c.clock_gettime(.MONOTONIC_COARSE, &ts);
     return @as(i64, @intCast(ts.sec)) * std.time.ns_per_s + @as(i64, @intCast(ts.nsec));
 }
 

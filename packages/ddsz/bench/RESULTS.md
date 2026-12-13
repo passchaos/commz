@@ -3005,3 +3005,81 @@ left by earlier benchmark and test runs whose processes were killed before
 unlink. They were removed before this window. The leak is a harness/process
 lifecycle artifact (SIGKILL skips deinit), not a change in the library; it is
 recorded here because it affects host memory pressure and benchmark noise.
+
+### vDSO clock path, lean depth ring and Publisher copies (2026-12-13)
+
+Three findings closed the single-machine gap to iceoryx2.
+
+**The DDS clock path was a syscall.** A libc-linked Zig process does not
+populate `std.os.linux.auxv`, so `std.os.linux.clock_gettime` cannot resolve
+the vDSO and falls back to the raw syscall. A 5M-call microbenchmark measured
+0.63 s (126 ns/call, 0.43 s in system time) against 0.043 s (8 ns/call)
+through glibc's vDSO pointer. `rtps/types.zig` read the per-write coarse
+source timestamp through the std path; `Timestamp.now`, `monotonicNanos`,
+`monotonicCoarseNanos` and the 100 ms wallclock offset refresh in
+`participant.zig` now call `std.c.clock_gettime`.
+
+**The lean transport honors a requested depth.** The lean topic forced the
+single direct block for every payload up to 1.25 MiB even when the writer
+asked for a deeper history. A depth above one now selects the lean ring
+(capped at 128 blocks, or two for multi-MiB blocks), so the producer runs
+ahead instead of waiting for the consumer to release the one block. Depth
+one keeps the direct handoff and the latency numbers below.
+
+**The checked publisher no longer copies a 1.1 KiB Publisher.** `Publisher`
+embedded `fanout_rings: [16]Ring` (about 1.1 KiB). Every `topic.publisher()`
+and every returned loan copied the whole struct, which showed up as a
+5% memcpy inside `tryLoan`. The ring views are now rebuilt from the slot
+snapshot with `ringForSlot` at the fanout use sites, shrinking the struct to
+the cache fields. The take fast path also copies and releases the block
+before the acceptance bookkeeping (shortening the writer's wait on the single
+block) and skips the zero-length inline-QoS memcpy.
+
+The checked harness fills each loan with glibc `memset` (resolved via
+`dlsym`, like the existing `memcmp` hook) instead of Zig's compiler_rt
+`@memset`: the reference harness fills its loan with a Rust slice copy, and
+compiler_rt's routine was 58% of the 4 KiB publisher CPU.
+
+Same-window checked ping-pong (two processes pinned to CPUs 6/8, lean borrow):
+
+| Payload | before p50 / p99 | after p50 / p99 | iceoryx2 p50 / p99 |
+| --- | --- | --- | --- |
+| 64 B | 2.26-2.48 / 2.70-2.91 us | 1.75-1.81 / 1.94-1.95 us | 1.72-1.83 / 1.86-1.94 us |
+| 4 KiB | — | 2.97-3.19 / 3.32-3.52 us | 4.10 / 4.29-4.31 us |
+
+At 64 B latency is at parity; at 4 KiB ddsz is about 1.3x faster.
+
+Checked per-sample throughput, same 3 s windows, ddsz lean with reader depth 8
+(16-block ring) against iceoryx2's 8-slot subscriber buffer:
+
+| Payload | ddsz direct (depth 1) | ddsz ring (depth 8) | iceoryx2 |
+| --- | --- | --- | --- |
+| 64 B | 941k-1.00M/s | 1.49M-1.59M/s | 1.54M-1.55M/s |
+| 4 KiB | 440k-464k/s | 956k-976k/s | 943k-947k/s |
+
+At 64 B and 4 KiB the per-sample checked rate is now at parity or slightly
+ahead of iceoryx2 (previously 1.5x and 1.4x behind). Batch-32 remains the
+fastest ddsz shape (about 2.5x iceoryx2 at 64 B).
+
+Commands:
+
+```sh
+# latency (pong first, then ping), per payload
+DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_LEAN=1 DDSZ_BENCH_LOAN=1 DDSZ_BENCH_BORROW=1 \
+  DDSZ_BENCH_SPIN_STEP=1 DDSZ_BENCH_PING_SIZE=<payload> \
+  taskset -c 8 ddsz-bench pong <dom> 25
+DDSZ_BENCH_LOCAL_IPC=1 DDSZ_BENCH_LEAN=1 DDSZ_BENCH_LOAN=1 DDSZ_BENCH_BORROW=1 \
+  DDSZ_BENCH_SPIN_STEP=1 DDSZ_BENCH_PING_SIZE=<payload> \
+  taskset -c 6 ddsz-bench ping <dom> 20000
+
+# throughput ring shape (sub first), per payload
+DDSZ_BENCH_READER_DEPTH=8 DDSZ_BENCH_LEAN=1 DDSZ_BENCH_LOCAL_IPC=1 \
+  DDSZ_BENCH_SPIN_STEP=1 DDSZ_BENCH_VALIDATE=1 taskset -c 8 ddsz-bench sub <dom> 4
+DDSZ_BENCH_READER_DEPTH=8 DDSZ_BENCH_LEAN=1 DDSZ_BENCH_LOCAL_IPC=1 \
+  DDSZ_BENCH_SPIN_STEP=1 DDSZ_BENCH_LOAN=1 DDSZ_BENCH_SERIALIZE=1 \
+  taskset -c 6 ddsz-bench pub <dom> 3 <payload> 1
+```
+
+Validation: IPC Debug and ReleaseFast each pass 157/158 tests (1 skipped),
+including the fanout and generation suites. DDS ReleaseFast passes 561/562
+unit tests (1 skipped) and 292/292 integration tests.

@@ -578,8 +578,10 @@ pub const Bus = struct {
         // long copy to release the one block. The cutoff keeps the reader's
         // hold time (validate + copy of the payload) well under the 200 us
         // writer spin: a 1.25 MiB block is held for roughly 120 us at the
-        // 20-30 GiB/s copies this transport sees.
-        const lean_direct = self.lean and block_size <= 1280 * 1024;
+        // 20-30 GiB/s copies this transport sees. A requested history depth
+        // above one asks for a transport buffer: the lean ring then pipelines
+        // handoffs instead of serializing them on the single block.
+        const lean_direct = self.lean and block_size <= 1280 * 1024 and qos.depth <= 1;
         if (self.lean) {
             ipc_qos.history = .keep_all;
             ipc_qos.lifespan_ns = null;
@@ -591,8 +593,12 @@ pub const Bus = struct {
                 ipc_qos.overflow = .drop_newest;
                 // The lean ring is a latency transport, not a history buffer:
                 // a two-block pool keeps multi-MiB samples cache-resident
-                // and stops a 100 MiB topic from reserving gigabytes.
-                lean_block_count = @min(lean_block_count, 2);
+                // and stops a 100 MiB topic from reserving gigabytes. Small
+                // blocks honor the requested depth so a throughput consumer
+                // can pipeline handoffs, capped at 128 blocks (512 KiB at
+                // 4 KiB blocks) so a large writer depth does not turn into a
+                // multi-megabyte mapping.
+                lean_block_count = @min(lean_block_count, if (block_size > 1280 * 1024) @as(u64, 2) else 128);
                 lean_ring_capacity = @max(2, std.math.floorPowerOfTwo(u64, lean_block_count));
             }
         }
@@ -1142,7 +1148,7 @@ pub const Bus = struct {
                 continue;
             }
             const inline_copy = sample.payload[header_len .. header_len + inline_qos.len];
-            @memcpy(inline_copy, inline_qos);
+            if (inline_qos.len != 0) @memcpy(inline_copy, inline_qos);
             if (!target.lease.acquire()) {
                 publisher.cancel(&sample);
                 return null;
@@ -1156,6 +1162,76 @@ pub const Bus = struct {
                 .generation_lease = target.lease,
             };
         }
+    }
+
+    /// True when the writer's cached local topic can serve a lock-free loan:
+    /// the mapping exists, is not degraded or stale, and (for fan-out) still
+    /// has a subscriber. Migration and recovery stay on the locked path.
+    pub fn entryUsable(self: *Bus, writer: *LocalWriter) bool {
+        _ = self;
+        const cached = writer.bus_entry orelse return false;
+        const entry: *Entry = @ptrCast(@alignCast(cached));
+        if (entry.degraded or entry.topic.header.flags & ipc.abi.Flags.stale != 0) return false;
+        if (entry.topic.fanout and entry.topic.header.subscriber_count.load(.acquire) == 0) return false;
+        return std.mem.eql(u8, entry.type_name, writer.type_name);
+    }
+
+    /// Lock-free loan creation for a single-threaded participant (no reactor
+    /// or wake thread) on a topic that cannot grow. The caller checks
+    /// `entryUsable` first. A null result is final for this attempt: recovery
+    /// and migration belong to the locked `beginLoan`, which the caller
+    /// reaches on the next attempt once the cached mapping turns stale, so
+    /// generation exhaustion keeps its documented retry sequence.
+    pub fn beginLoanUnlocked(self: *Bus, writer: *LocalWriter, inline_qos: []const u8, max_payload: usize) ?Loan {
+        if (self.grow) return null;
+        const cached = writer.bus_entry orelse return null;
+        const target: *Entry = @ptrCast(@alignCast(cached));
+        if (target.degraded or target.topic.header.flags & ipc.abi.Flags.stale != 0) return null;
+        if (target.topic.fanout and target.topic.header.subscriber_count.load(.acquire) == 0) return null;
+        var publisher = target.topic.publisher();
+        var sample = publisher.loan() catch |err| switch (err) {
+            // `allocDirect` already marked the segment stale; the next
+            // attempt observes that and recovers through the locked path.
+            error.GenerationExhausted => return null,
+            error.Exhausted => blk: {
+                if (!target.topic.direct) return null;
+                // The single block is owned by the consumer; poll until it
+                // is released, mirroring the locked wait.
+                const deadline = types.monotonicNanos() + 200_000;
+                var spins: u32 = 0;
+                while (true) {
+                    spins +%= 1;
+                    if ((spins & 0x3FF) == 0 and types.monotonicNanos() >= deadline) return null;
+                    std.atomic.spinLoopHint();
+                    break :blk publisher.loan() catch continue;
+                }
+            },
+            else => return null,
+        };
+        // Direct topics with no inline QoS use the lean header-in-block
+        // envelope, exactly like the locked path.
+        const lean = target.topic.direct and inline_qos.len == 0;
+        const prefix: usize = if (lean) 0 else header_len + inline_qos.len;
+        const available = sample.capacity() -| prefix;
+        const want = if (max_payload == 0) available else max_payload;
+        if (prefix > sample.capacity() or want > available) {
+            publisher.cancel(&sample);
+            return null;
+        }
+        const inline_copy = sample.payload[header_len .. header_len + inline_qos.len];
+        if (inline_qos.len != 0) @memcpy(inline_copy, inline_qos);
+        if (!target.lease.acquire()) {
+            publisher.cancel(&sample);
+            return null;
+        }
+        return .{
+            .publisher = publisher,
+            .sample = sample,
+            .entry = target,
+            .inline_qos = inline_copy,
+            .payload = sample.payload[prefix..][0..want],
+            .generation_lease = target.lease,
+        };
     }
 
     /// Publish a loaned block. Returns false when the block could not be

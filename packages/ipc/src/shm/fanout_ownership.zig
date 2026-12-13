@@ -53,9 +53,9 @@ pub fn publish(publisher: *topic_mod.Publisher, sample: ?*topic_mod.Loan, entry:
     Arena.references(block).reserveQueues(owners) catch return error.InvalidState;
     var delivered: usize = 0;
     var dropped: usize = 0;
-    for (publisher.slot_snapshot[0..publisher.slot_snapshot_count], 0..) |index, position| {
+    for (publisher.slot_snapshot[0..publisher.slot_snapshot_count]) |index| {
         if (owners & (@as(u16, 1) << @as(u4, @intCast(index))) == 0) continue;
-        var ring = publisher.fanout_rings[position];
+        var ring = topic.ringForSlot(index);
         if (topic.compact_ring) {
             if (publisher.pushFanoutCompact(index, ring, entry.handle)) {
                 delivered += 1;
@@ -118,8 +118,8 @@ pub fn publishBatch(publisher: *topic_mod.Publisher, loans: []topic_mod.Loan, ti
         owners |= @as(u16, 1) << @as(u4, @intCast(index));
     }
     var count: usize = @min(loans.len, 128);
-    for (publisher.slot_snapshot[0..active], 0..) |index, position| {
-        var ring = publisher.fanout_rings[position];
+    for (publisher.slot_snapshot[0..active]) |index| {
+        var ring = topic.ringForSlot(index);
         const pos = ring.head.load(.monotonic);
         const capacity = ring.logicalCapacity();
         if (!publisher.fanout_cache_valid[index]) {
@@ -140,11 +140,11 @@ pub fn publishBatch(publisher: *topic_mod.Publisher, loans: []topic_mod.Loan, ti
         handles[index] = pending.handle;
         blocks[index] = block;
     }
-    for (publisher.slot_snapshot[0..active], 0..) |_, position| {
-        var ring = publisher.fanout_rings[position];
+    for (publisher.slot_snapshot[0..active]) |index| {
+        var ring = topic.ringForSlot(index);
         if (topic.compact_ring) {
             const pos = ring.head.load(.monotonic);
-            for (handles[0..count], 0..) |handle, index| ring.writeCompactHandle(pos + index, handle);
+            for (handles[0..count], 0..) |handle, offset| ring.writeCompactHandle(pos + offset, handle);
             ring.head.store(pos + count, .release);
         } else {
             const pushed = ring.tryPushBlockBatch(handles[0..count], timestamp, topic.inline_max_bytes != 0, topic.needsTimestamp());

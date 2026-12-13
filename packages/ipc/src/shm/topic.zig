@@ -853,14 +853,14 @@ pub const Topic = struct {
 
     fn wakeSubscribers(self: *Topic) void {
         const header = self.header;
-        const shared = self.isShared();
-
-        const waiters = header.waiters.load(.acquire);
-        const local_waiters = waiters & abi.local_waiter_mask;
 
         // Fast path: no blocked subscribers, so no syscall and no need to
-        // touch the shared flag.
+        // touch the shared flag. The waiter load comes first so a publish
+        // with no waiters pays one shared load instead of two.
+        const waiters = header.waiters.load(.acquire);
         if (waiters == 0) return;
+        const shared = self.isShared();
+        const local_waiters = waiters & abi.local_waiter_mask;
 
         // Non-shared topics only have local waiters; the eventfd is enough.
         if (!shared) {
@@ -1056,10 +1056,6 @@ pub const Publisher = struct {
     /// whenever the subscriber snapshot changes.
     fanout_tail_cache: [abi.max_fanout_subscribers]u64 = [_]u64{0} ** abi.max_fanout_subscribers,
     fanout_cache_valid: [abi.max_fanout_subscribers]bool = [_]bool{false} ** abi.max_fanout_subscribers,
-    /// Ring views for the current snapshot, in snapshot order. The head/tail
-    /// pointers are stable for a subscriber slot, so they only need rebuilding
-    /// when the snapshot changes.
-    fanout_rings: [abi.max_fanout_subscribers]Ring = undefined,
 
     fn refreshCache(self: *Publisher) void {
         const header = self.topic.header;
@@ -1139,10 +1135,6 @@ pub const Publisher = struct {
         self.slot_snapshot_count = count;
         self.slot_snapshot_word = topic.header.membership_epoch.load(.acquire);
         @memset(self.fanout_cache_valid[0..], false);
-        var ring_index: u32 = 0;
-        while (ring_index < count) : (ring_index += 1) {
-            self.fanout_rings[ring_index] = topic.ringForSlot(self.slot_snapshot[ring_index]);
-        }
     }
 
     /// Push one handle into a compact fan-out ring without a per-slot
@@ -1251,8 +1243,8 @@ pub const Publisher = struct {
         }
 
         var max_count: usize = @min(loans.len, max_batch);
-        for (self.slot_snapshot[0..active], 0..) |slot_index, position| {
-            var ring = self.fanout_rings[position];
+        for (self.slot_snapshot[0..active]) |slot_index| {
+            var ring = topic.ringForSlot(slot_index);
             const capacity = ring.logicalCapacity();
             const pos = ring.head.load(.monotonic);
             if (!self.fanout_cache_valid[slot_index]) {
@@ -1289,8 +1281,8 @@ pub const Publisher = struct {
         }
 
         if (topic.compact_ring) {
-            for (self.slot_snapshot[0..active], 0..) |_, position| {
-                var ring = self.fanout_rings[position];
+            for (self.slot_snapshot[0..active]) |slot_index| {
+                var ring = topic.ringForSlot(slot_index);
                 const pos = ring.head.load(.monotonic);
                 var index: usize = 0;
                 while (index < max_count) : (index += 1) {
@@ -1306,8 +1298,8 @@ pub const Publisher = struct {
             for (loans[0..max_count], 0..) |pending, index| handles[index] = pending.handle;
             const write_timestamp = topic.needsTimestamp();
             const clear_metadata = topic.inline_max_bytes != 0;
-            for (self.slot_snapshot[0..active], 0..) |_, position| {
-                var ring = self.fanout_rings[position];
+            for (self.slot_snapshot[0..active]) |slot_index| {
+                var ring = topic.ringForSlot(slot_index);
                 const pushed = ring.tryPushBlockBatch(
                     handles[0..max_count],
                     timestamp_ns,
@@ -1383,7 +1375,7 @@ pub const Publisher = struct {
                 continue;
             }
             defer _ = slot.inflight.fetchSub(1, .release);
-            var ring = self.fanout_rings[position];
+            var ring = topic.ringForSlot(slot_index);
 
             if (!is_block) {
                 ring.tryPush(entry) catch {

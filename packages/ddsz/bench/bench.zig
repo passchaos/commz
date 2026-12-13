@@ -18,6 +18,20 @@ const types = ddsz.rtps.types;
 extern "c" fn dlsym(handle: ?*anyopaque, symbol: [*:0]const u8) ?*anyopaque;
 const MemcmpFn = *const fn (a: [*]const u8, b: [*]const u8, n: usize) callconv(.c) c_int;
 var libc_memcmp: ?MemcmpFn = null;
+const MemsetFn = *const fn (dst: ?*anyopaque, value: c_int, n: usize) callconv(.c) void;
+var libc_memset: ?MemsetFn = null;
+
+/// Fill a loan payload. The reference harness fills its loan with a Rust
+/// slice copy (glibc `memcpy`); Zig's `@memset` binds to compiler_rt, which
+/// is about 2x slower than glibc's SVE routine for multi-KiB payloads, so
+/// the checked throughput shape resolves glibc `memset` the same way.
+fn fillPayload(payload: []u8, value: u8) void {
+    if (libc_memset) |f| {
+        f(payload.ptr, value, payload.len);
+        return;
+    }
+    @memset(payload, value);
+}
 
 /// Payload comparison for the checked ping-pong. The reference iceoryx2
 /// harness compares Rust slices (glibc `bcmp`); for payloads >= 4 KiB this
@@ -1054,7 +1068,7 @@ fn crossPub(gpa: std.mem.Allocator, domain: u32, seconds: u64, payload_size: usi
                     continue;
                 };
                 if (bench_serialize) {
-                    @memset(loan.payload, 0xab);
+                    fillPayload(loan.payload, 0xab);
                     loan.payload[0] = 0;
                     loan.payload[1] = 1;
                     loan.payload[2] = 0;
@@ -2370,6 +2384,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
         bench_ts_mode = if (std.mem.eql(u8, text, "0")) .auto else .exact;
     }
     if (dlsym(null, "memcmp")) |ptr| libc_memcmp = @ptrCast(@alignCast(ptr));
+    if (dlsym(null, "memset")) |ptr| libc_memset = @ptrCast(@alignCast(ptr));
     if (std.process.Environ.getPosix(init.environ, "DDSZ_BENCH_WARMUP")) |text| {
         bench_warmup = std.fmt.parseInt(usize, text, 10) catch bench_warmup;
     }

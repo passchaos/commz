@@ -9386,10 +9386,10 @@ pub const Participant = struct {
         if (self.wallclock_offset_at_ns == 0 or
             now_mono - self.wallclock_offset_at_ns >= 100 * std.time.ns_per_ms)
         {
-            var rt: std.os.linux.timespec = undefined;
-            var mono: std.os.linux.timespec = undefined;
-            _ = std.os.linux.clock_gettime(.REALTIME, &rt);
-            _ = std.os.linux.clock_gettime(.MONOTONIC, &mono);
+            var rt: std.c.timespec = undefined;
+            var mono: std.c.timespec = undefined;
+            _ = std.c.clock_gettime(.REALTIME, &rt);
+            _ = std.c.clock_gettime(.MONOTONIC, &mono);
             const rt_ns = @as(i64, @intCast(rt.sec)) * std.time.ns_per_s + @as(i64, @intCast(rt.nsec));
             const mono_ns = @as(i64, @intCast(mono.sec)) * std.time.ns_per_s + @as(i64, @intCast(mono.nsec));
             self.wallclock_offset_ns = rt_ns - mono_ns;
@@ -10148,11 +10148,20 @@ pub const Participant = struct {
     ) ?WriterLoan {
         if (self.local_bus) |bus| {
             if (writer.security == null) {
-                if (bus.beginLoan(writer, inline_qos, max_payload)) |bus_loan| {
+                // A single-threaded participant can create the loan without
+                // the bus lock. Stale or degraded mappings and growth stay on
+                // the locked path; a failed unlocked loan is final for this
+                // call, so recovery happens on the next attempt once the
+                // cached mapping is observed stale.
+                const bus_loan = if (!self.reactorRunning() and !bus.grow and bus.entryUsable(writer))
+                    bus.beginLoanUnlocked(writer, inline_qos, max_payload)
+                else
+                    bus.beginLoan(writer, inline_qos, max_payload);
+                if (bus_loan) |loan| {
                     var result = WriterLoan{ .participant = self, .writer = writer };
-                    result.bus = bus_loan;
-                    result.inline_qos = bus_loan.inline_qos;
-                    result.payload = bus_loan.payload;
+                    result.bus = loan;
+                    result.inline_qos = loan.inline_qos;
+                    result.payload = loan.payload;
                     return result;
                 }
             }

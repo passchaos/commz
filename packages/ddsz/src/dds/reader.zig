@@ -726,19 +726,20 @@ pub const LocalReader = struct {
             bus.enqueueTaken(self, received);
             return null;
         }
-        if (!self.participant.noteDirectLocalLocked(self, env.header.writer_guid, env.header.sn)) {
-            received.release();
-            return null;
-        }
+        // Copy and release before the acceptance bookkeeping so the writer's
+        // single direct block is free as early as possible; the acceptance
+        // result still gates the sample, and a rejected copy is discarded.
+        const payload_len = env.payload_len;
+        @memcpy(buffer[0..payload_len], received.payload[env.payload_offset..][0..payload_len]);
+        received.release();
+        if (!self.participant.noteDirectLocalLocked(self, env.header.writer_guid, env.header.sn)) return null;
         const view_new = !self.unkeyed_seen;
         self.unkeyed_seen = true;
-        @memcpy(buffer[0..env.payload_len], received.payload[env.payload_offset..][0..env.payload_len]);
-        received.release();
-        self.participant.application_poll.noteTakeFor(self, env.payload_len);
+        self.participant.application_poll.noteTakeFor(self, payload_len);
         return .{
             .sn = env.header.sn,
             .writer_guid = env.header.writer_guid,
-            .payload = buffer[0..env.payload_len],
+            .payload = buffer[0..payload_len],
             .valid = true,
             .instance_state = .alive,
             .key_hash = null,
