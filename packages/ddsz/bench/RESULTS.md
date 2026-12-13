@@ -2785,6 +2785,24 @@ window, lean direct topics deliver 736k-792k samples/s at 64 B and 383k at
 iceoryx2 delivers 1.01M/s at 64 B and 643k/s at 4 KiB. The lean shape remains
 the best small-payload choice; the fanout ring is slightly better at 4 KiB.
 
+### Batched checked throughput (2026-12-13)
+
+Batched ddsz publish (`writeBatch`, no per-sample loan) with the validated
+subscriber, same 3 s window and CPU pins as the iceoryx2 throughput harness:
+
+| Payload | batch | ddsz delivered | iceoryx2 delivered |
+| --- | --- | --- | --- |
+| 64 B | 16 | 1.72M/s | 1.01M/s |
+| 64 B | 32 | **1.81M/s** | 1.01M/s |
+| 4 KiB | 8 | 558k/s | 643k/s |
+| 4 KiB | 16 | 553k/s | 643k/s |
+| 4 KiB | 32 | 582k/s | 643k/s |
+
+At 64 B the batched path delivers 1.7-1.8x the iceoryx2 rate; at 4 KiB it is
+about 10% behind. The per-sample path remains the weaker shape (400-418k/s at
+4 KiB). The subscriber validates every payload; the publisher writes 1.5-1.8M
+samples/s at 4 KiB and 6-9.7M/s at 64 B.
+
 ### Fast-take clock and empty-map guards (2026-12-13)
 
 `noteDirectLocalLocked` read the coarse clock and stamped the reader/writer
