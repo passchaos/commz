@@ -2771,6 +2771,12 @@ docs/validation/2026-11-07-ipc-performance/harness/iceoryx2-proc-bench/target/re
   --payload 64 --iterations 100000 --cpu 6 --prefix bench64
 ```
 
+The throughput subscriber no longer calls `step(0)` inside the timed loop;
+the take paths poll the shared subscription and user sockets themselves, and
+discovery/timers ran before the loop. The numbers are unchanged within noise
+(lean 64 B 800k/s, 4 KiB 400k/s; fanout 64 B 664k/s, 4 KiB 418k/s), which
+confirms the loop was not paying for a queue round-trip.
+
 The checked throughput subscriber can now validate borrowed samples
 (`DDSZ_BENCH_BORROW=1`) and skips the periodic step while borrowing, so the
 zero-copy take shape matches the iceoryx2 reference harness. In the same
