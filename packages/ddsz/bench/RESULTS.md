@@ -3184,3 +3184,20 @@ envelope stays.
 The final 64 KiB checked latency with the rebuilt tree is at parity:
 p50 median 11.75 us versus iceoryx2 11.76 us, p99 12.21 versus 12.31 us
 (3 interleaved pairs); the earlier ~2% deficit was window noise.
+
+### Ring-path micro-optimizations that did not pay (2026-12-13)
+
+Two more attempts to close the 64 B per-sample gap were measured and
+reverted:
+
+- Write-prefetching the first two payload-area lines in the ring allocator:
+  five interleaved pairs against the previous binary gave identical medians
+  (1.534M vs 1.534M samples/s). The caller's payload fill issues the RFO
+  immediately anyway.
+- Writing the loan result in place (`tryLoanInto` with an out-parameter)
+  removed the 320-byte `WriterLoan` copy from the return, but five
+  interleaved pairs measured 2.7% slower (1.503M vs 1.544M): taking the
+  address of the loan forces it to stay in memory and costs more than the
+  copy it removed.
+
+Both were reverted; the tree stays at the direct-CAS loan commit.
