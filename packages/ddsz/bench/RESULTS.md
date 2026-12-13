@@ -2737,6 +2737,16 @@ The 64 KiB batch-32 shape is not a valid ddsz configuration (32 x 64 KiB
 exceeds the configured block budget), so only the borrow latency row is
 reported for that size.
 
+The checked subscriber now calls `step(0)` every 64 samples instead of every
+sample, so the direct take path polls the shared subscription itself; this
+moved the 4 KiB per-sample rate from 303k to 368k samples/s. The writer-loan
+publication also skips the bus lock for single-threaded participants
+(`publishLoanUnlocked`); an unlocked loan-*creation* experiment was reverted
+because it changed the documented exhausted-generation sequence (the locked
+`beginLoan` must return null before the next call restores the topic). The
+publish-side elision is a small additional gain (64 B 645k to 665k
+samples/s, 4 KiB within noise) with the full suite passing.
+
 ### Same-window iceoryx2 sweep after the take fast paths (2026-12-13)
 
 Checked ping-pong, two processes pinned to CPUs 6/8, ddsz on the leanest

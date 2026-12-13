@@ -1133,8 +1133,12 @@ fn crossSub(gpa: std.mem.Allocator, domain: u32, seconds: u64, reliable: bool) !
     defer if (take_buf) |buf| gpa.free(buf);
     const start = types.monotonicNanos();
     const deadline = start + @as(i64, @intCast(seconds)) * std.time.ns_per_s;
-    while (types.monotonicNanos() < deadline) {
-        if (bench_spin_step) try participant.step(0);
+    var step_ticks: u32 = 0;
+    while (types.monotonicNanos() < deadline) : (step_ticks +%= 1) {
+        // Discovery and timers every 64 samples; the direct take path polls
+        // the shared subscription itself, so a per-iteration step would only
+        // move the sample into the reader queue first.
+        if (bench_spin_step and (step_ticks & 0x3F) == 0) try participant.step(0);
         if (bench_validate) {
             // Single-threaded readers use the direct take path so the
             // throughput check measures the transport rather than per-call

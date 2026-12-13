@@ -1189,6 +1189,32 @@ pub const Bus = struct {
         loan.unpin();
     }
 
+    /// Lock-free loan publication for a single-threaded participant. The loan
+    /// was created by `beginLoanUnlocked`; a migrated entry rejects it so the
+    /// caller can retry through the locked path.
+    pub fn publishLoanUnlocked(self: *Bus, loan: *Loan, writer: *LocalWriter, payload_len: usize, sn: types.SequenceNumber, timestamp: types.Timestamp) bool {
+        if (payload_len > loan.payload.len) return false;
+        const topic = loan.sample.topic;
+        if (topic != loan.entry.topic or loan.entry.degraded) return false;
+        if (topic.direct and loan.inline_qos.len == 0) {
+            const block = loan.sample.block orelse return false;
+            writeLeanHeader(block, writer.guid, sn, timestamp);
+            loan.sample.setLength(payload_len) catch return false;
+            _ = loan.publisher.publish(&loan.sample) catch return false;
+        } else {
+            writeHeader(loan.sample.payload[0..header_len], writer.guid, sn, timestamp, loan.inline_qos.len, payload_len);
+            const total = header_len + loan.inline_qos.len + payload_len;
+            loan.sample.setLength(total) catch return false;
+            if (topic.direct) stampLegacyLayout(loan.sample.block);
+            _ = loan.publisher.publish(&loan.sample) catch return false;
+        }
+        self.published += 1;
+        self.loans_published += 1;
+        loan.unpin();
+        self.notifyEntryReaders(loan.entry);
+        return true;
+    }
+
     /// Publish a contiguous sequence number range. Returns the number of
     /// samples accepted; the caller only skips the UDP path for local readers
     /// when every sample made it into shared memory. Samples are packed into

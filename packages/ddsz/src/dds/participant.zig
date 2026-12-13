@@ -10233,7 +10233,6 @@ pub const Participant = struct {
                     return err;
                 };
             }
-            self.refreshWriterIpcRoutesLocked(writer);
             const matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
             if (locked) self.mutex.unlock();
 
@@ -10263,7 +10262,13 @@ pub const Participant = struct {
                 }
                 pub fn publish(context: *@This()) bool {
                     const value = context.loan;
-                    return context.participant.local_bus.?.publishLoan(&value.bus.?, value.writer, context.len, context.sn, context.timestamp);
+                    const bus = context.participant.local_bus.?;
+                    if (!context.participant.reactorRunning() and
+                        bus.publishLoanUnlocked(&value.bus.?, value.writer, context.len, context.sn, context.timestamp))
+                    {
+                        return true;
+                    }
+                    return bus.publishLoan(&value.bus.?, value.writer, context.len, context.sn, context.timestamp);
                 }
                 pub fn close(context: *@This(), native: bool) void {
                     const value = context.loan;
