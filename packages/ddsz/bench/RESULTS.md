@@ -2800,6 +2800,17 @@ take/parse/release bookkeeping and memory stalls. This is consistent with the
 isolation matrix: the payload traffic and the take path, not pool depth or
 copy choice, dominate the 4 KiB per-sample shape.
 
+### Fused single-reader loan publish (2026-12-13)
+
+The writer-loan publish path has the same single-reader fusion as the copy
+path: a single-threaded best-effort volatile writer with one local,
+best-effort, unprotected reader whose cached capability matches now calls
+`publishLoanUnlocked` directly and returns, skipping the matched snapshot,
+Delivery partition and UDP loop. Growth keeps the generic path. 4 KiB
+per-sample checked throughput moved to 431k samples/s (from 418k with
+takeInto and 432k with the borrow subscriber); 64 B borrow p50 is 2.18 us.
+Unit 561/562 (1 skipped), integration 292/292.
+
 ### 4 KiB per-sample bottleneck isolation (2026-12-13)
 
 The 4 KiB per-sample gap was isolated against pool depth, zero-copy

@@ -10241,6 +10241,28 @@ pub const Participant = struct {
                     return err;
                 };
             }
+            // Fused single-reader local loan publish: the only matched reader
+            // is local and its capability matches the writer's cached
+            // segment, so skip the snapshot, Delivery partition and UDP loop.
+            // A failed publish falls through to the generic Delivery path.
+            if (!locked and writer.security == null and writer.matched.items.len == 1) {
+                if (self.local_bus) |bus| {
+                    if (!bus.grow) {
+                        const route = writer.matched.items[0];
+                        const capability = route.ipc_capability;
+                        if (!route.in_process and !route.protected and !route.reliable and
+                            capability != null and
+                            capability.?.segment_id == writer.ipc_segment_id and
+                            capability.?.segment_generation == writer.ipc_segment_generation)
+                        {
+                            if (bus.publishLoanUnlocked(&loan.bus.?, writer, payload_len, sn, timestamp)) {
+                                loan.done = true;
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
             const matched = self.snapshotMatchedReaders(writer, &matched_stack, &matched_heap);
             if (locked) self.mutex.unlock();
 
