@@ -2708,6 +2708,25 @@ within host noise. The borrow path still trails and ddsz still trails
 iceoryx2 at 64 B, so this is recorded as a lock-elision change, not a
 cross-engine lead.
 
+### Same-window iceoryx2 sweep after the take fast paths (2026-12-13)
+
+Checked ping-pong, two processes pinned to CPUs 6/8, ddsz on the leanest
+checked API (`DDSZ_BENCH_BORROW=1`, no receive-side copy) and iceoryx2 on its
+matching loan/borrow harness:
+
+| Payload | ddsz p50 / p99 | iceoryx2 p50 / p99 | ddsz / iceoryx2 |
+| --- | --- | --- | --- |
+| 64 B | 2.54-2.68 / 3.1-3.4 us | 1.70-1.80 / 1.82-1.86 us | 1.45-1.55x slower |
+| 4 KiB | 4.05-4.09 / 4.56-4.60 us | 3.77-3.88 / 4.04-4.06 us | 1.05-1.08x slower |
+| 64 KiB | 12.02-12.18 / 12.9-14.3 us | 11.27-11.33 / 11.59-11.63 us | 1.06-1.08x slower |
+| 1 MiB | 164.7-165.1 / 177-181 us | 155.5-156.3 / 167.5-168.9 us | 1.06x slower |
+
+The default `takeInto` path copies the payload into the caller's buffer; at
+64 KiB and 1 MiB it measures 15.9-16.1 us and 236 us, so the borrow API is the
+correct comparison shape for large payloads. ddsz is close at 4 KiB-1 MiB
+(5-8%) but still trails at 64 B by about 1.5x; the remaining cost is DDS
+per-hop bookkeeping and wake notification, not the shared-memory handoff.
+
 ### Direct-token lock-free handoff (2026-12-13)
 
 `direct_runtime.Token` serialized every take and release with a token mutex
