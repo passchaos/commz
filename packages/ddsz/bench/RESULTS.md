@@ -3132,3 +3132,14 @@ at 64 KiB.
 
 64 KiB is within host noise (about 2%), 1 MiB is at parity; the earlier
 window's 6-8% gap at these sizes is gone.
+
+### Batch envelope re-check after the geometry change (2026-12-13)
+
+The envelope batch shape (`writeBatch`, batch 32, no loan publish) with the
+same subscriber as the per-sample rows delivers 2.75-2.77M samples/s over
+the 4 s subscriber window at 64 B (3.7M/s over the 3 s the publisher runs)
+and 1.30-1.34M/s at 4 KiB (1.73-1.79M/s active). The publisher outruns the
+subscriber (36M samples published versus 11M delivered in the 64 B runs),
+so the lean ring drops with its drop-newest policy and the number measures
+consumer capacity, not a lossless transfer; the per-sample rows remain the
+lossless comparison.
