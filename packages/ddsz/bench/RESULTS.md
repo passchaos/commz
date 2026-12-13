@@ -2664,6 +2664,30 @@ Validation on the final tree (Zig 0.16.0, AArch64 Linux, ReleaseFast):
 `zig build test-integration` passes 292/292 tests. The probe-handshake harness
 completed 8/8 and 10/10 consecutive cross-process runs with `rc=0`.
 
+### Direct-token lock-free handoff (2026-12-13)
+
+`direct_runtime.Token` serialized every take and release with a token mutex
+and several owner-word loads/stores. The common case (one outstanding
+reference, no retained view, no teardown) now uses one CAS per side:
+
+- `take` compare-exchanges the exact published owner word into the
+  consumer's reading word; a stale epoch, another taker or recovery makes
+  the CAS fail and the locked path re-validates.
+- `release` claims the last reference with a 1-to-0 CAS before returning
+  the block; a concurrent `retain` either wins first (locked path) or sees
+  zero and rejects the stale handle. Retained views, closing and recovery
+  keep the mutex path.
+- `references`, `generation` and `closing` are atomics so the fast paths
+  do not race the locked path.
+
+Validation: IPC Debug and ReleaseFast each pass 157/158 tests (1 skipped),
+including the fork/recovery, canonical-view and generation suites. DDS
+ReleaseFast passes 561/562 unit tests (1 skipped) and 292/292 integration
+tests. Same-window IPC benchmark at 64 B: 963-1000 ns p50 versus
+1055-1084 ns for `adf57fd` (about 9% ahead). The DDS-level borrow p50 is
+unchanged within host noise (2.70 us versus 2.23 us for `adf57fd` in that
+window); the DDS delivery/write gap is not closed by this change.
+
 ### Host hygiene
 
 Before measuring, `/dev/shm` contained 8831 leaked `cz-*` segments (28 GB)

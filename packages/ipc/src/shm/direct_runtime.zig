@@ -150,9 +150,12 @@ pub const Token = struct {
     offset: u64,
     held_word: u64,
     free_count: ?*std.atomic.Value(u64),
-    references: usize = 0,
-    generation: u32 = 0,
-    closing: bool = false,
+    /// Outstanding references owned by the application (a taken sample plus
+    /// any retained views). Atomic so the lock-free take/release fast paths
+    /// can reject a busy token without the mutex.
+    references: std.atomic.Value(usize) = .init(0),
+    generation: std.atomic.Value(u32) = .init(0),
+    closing: std.atomic.Value(bool) = .init(false),
     mutex: std.atomic.Mutex = .unlocked,
 
     pub fn create(topic: *Topic) (Error || std.mem.Allocator.Error)!*Token {
@@ -199,20 +202,54 @@ pub const Token = struct {
         while (!self.mutex.tryLock()) std.atomic.spinLoopHint();
     }
     fn valid(self: *Token, handle: abi.MessageHandle) bool {
-        return handle.segment_id == self.segment_id and handle.offset == self.offset and handle.length <= self.capacity and handle.generation == self.generation and @as(u32, @truncate(self.block.generation.load(.acquire))) == self.generation;
+        const generation = self.generation.load(.acquire);
+        return handle.segment_id == self.segment_id and handle.offset == self.offset and
+            handle.length <= self.capacity and handle.generation == generation and
+            @as(u32, @truncate(self.block.generation.load(.acquire))) == generation;
+    }
+    /// Try the single-CAS handoff. Returns the handle, null when the block is
+    /// not published for this consumer, or falls through to the locked path
+    /// when a retained view or teardown owns the token.
+    fn takeFast(self: *Token, probe: u64, parsed: owner.Decoded) Error!?abi.MessageHandle {
+        if (self.closing.load(.acquire)) return null;
+        if (self.references.load(.monotonic) != 0) return null;
+        if (parsed.actor) |actor| {
+            if (!std.meta.eql(actor, self.actor)) return error.StaleHandle;
+        }
+        if (self.slot.generation.load(.acquire) != self.actor.generation) return error.StaleHandle;
+        const block = self.block;
+        // The exact published word is the compare value: a stale epoch, a
+        // concurrent taker or recovery makes the CAS fail without touching
+        // the block.
+        if (word(block).cmpxchgStrong(probe, self.held_word, .acq_rel, .acquire) != null) return null;
+        self.references.store(1, .monotonic);
+        self.generation.store(@truncate(block.generation.load(.acquire)), .release);
+        const length = block.payload_len.load(.acquire);
+        if (length > self.capacity) {
+            self.references.store(0, .monotonic);
+            _ = resetBlock(&self.topic.segment, block, self.held_word);
+            return error.InvalidState;
+        }
+        return .{
+            .segment_id = self.segment_id,
+            .generation = self.generation.load(.acquire),
+            .offset = self.offset,
+            .length = length,
+        };
     }
     pub fn take(self: *Token) Error!?abi.MessageHandle {
         // Empty probes dominate spinning readers. Only a published word needs
         // the local mutex that serializes take with retained-view teardown.
-        const probe = word(self.block).load(.acquire);
+        const block = self.block;
+        const probe = word(block).load(.acquire);
         const probe_state = owner.decode(probe) catch return error.InvalidState;
         if (probe_state.state != .published) return null;
+        if (try self.takeFast(probe, probe_state)) |handle| return handle;
         self.lock();
         defer self.mutex.unlock();
-        if (self.closing) return error.InvalidState;
+        if (self.closing.load(.acquire)) return error.InvalidState;
         if (self.slot.generation.load(.acquire) != self.actor.generation) return error.StaleHandle;
-        if (self.references != 0) return null;
-        const block = self.block;
+        if (self.references.load(.monotonic) != 0) return null;
         const current = word(block).load(.acquire);
         const parsed = owner.decode(current) catch return error.InvalidState;
         if (parsed.state != .published) return null;
@@ -224,15 +261,15 @@ pub const Token = struct {
         // excludes another take or detach. Dead-owner recovery cannot clear
         // a word belonging to this epoch, including its queued state.
         word(block).store(held, .release);
-        self.references = 1;
-        self.generation = @truncate(block.generation.load(.acquire));
+        self.references.store(1, .monotonic);
+        self.generation.store(@truncate(block.generation.load(.acquire)), .release);
         const length = block.payload_len.load(.acquire);
         if (length > self.capacity) {
-            self.references = 0;
+            self.references.store(0, .monotonic);
             _ = resetBlock(&self.topic.segment, block, held);
             return error.InvalidState;
         }
-        return .{ .segment_id = self.segment_id, .generation = self.generation, .offset = self.offset, .length = length };
+        return .{ .segment_id = self.segment_id, .generation = self.generation.load(.acquire), .offset = self.offset, .length = length };
     }
     pub fn receive(self: *Token) Error!?Received {
         const handle = (try self.take()) orelse return null;
@@ -241,29 +278,40 @@ pub const Token = struct {
     pub fn retain(self: *Token, handle: abi.MessageHandle) Error!void {
         self.lock();
         defer self.mutex.unlock();
-        if (self.references == 0 or !self.valid(handle)) return error.StaleHandle;
-        self.references += 1;
+        if (self.references.load(.monotonic) == 0 or !self.valid(handle)) return error.StaleHandle;
+        _ = self.references.fetchAdd(1, .monotonic);
     }
     pub fn release(self: *Token, handle: abi.MessageHandle) void {
+        // Fast path: claim the last reference before returning the block, so
+        // a concurrent retain either wins first (CAS fails, locked path) or
+        // observes zero and rejects the stale handle.
+        if (!self.closing.load(.acquire) and self.valid(handle) and
+            self.references.cmpxchgStrong(1, 0, .acq_rel, .acquire) == null)
+        {
+            if (returnBlock(self.block, self.held_word, self.free_count)) return;
+            // Recovery or another owner changed the block word; restore the
+            // reference and let the locked path report the stale handle.
+            self.references.store(1, .release);
+        }
         self.lock();
-        if (self.references == 0 or !self.valid(handle)) {
+        const refs = self.references.load(.monotonic);
+        if (refs == 0 or !self.valid(handle)) {
             self.mutex.unlock();
             return;
         }
-        self.references -= 1;
-        if (self.references == 0) {
+        if (self.references.fetchSub(1, .acq_rel) == 1) {
             _ = returnBlock(self.block, self.held_word, self.free_count);
         }
-        const should_destroy = self.closing and self.references == 0;
+        const should_destroy = self.closing.load(.acquire) and self.references.load(.acquire) == 0;
         self.mutex.unlock();
         if (should_destroy) self.destroy();
     }
     pub fn close(self: *Token) void {
         self.lock();
-        self.closing = true;
+        self.closing.store(true, .release);
         const slot = &self.topic.segment.subscriberSlots()[0];
         slot.state.store(abi.subscriber_retired, .release);
-        const should_destroy = self.references == 0;
+        const should_destroy = self.references.load(.acquire) == 0;
         self.mutex.unlock();
         if (should_destroy) self.destroy();
     }
