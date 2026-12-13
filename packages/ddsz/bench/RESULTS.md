@@ -2771,6 +2771,13 @@ docs/validation/2026-11-07-ipc-performance/harness/iceoryx2-proc-bench/target/re
   --payload 64 --iterations 100000 --cpu 6 --prefix bench64
 ```
 
+The queue-drain subscriber shapes (`DDSZ_BENCH_DRAIN=count`) still step every
+64 iterations because they read the reader queue rather than polling the
+subscription; the validated and borrowed shapes poll directly and need no
+step. A no-validate fanout drain at 4 KiB delivers 414k/s, essentially the
+same as the validated 418k/s, so payload validation is not the throughput
+bottleneck at that size.
+
 The throughput subscriber no longer calls `step(0)` inside the timed loop;
 the take paths poll the shared subscription and user sockets themselves, and
 discovery/timers ran before the loop. The numbers are unchanged within noise
