@@ -1,5 +1,5 @@
 # Cross-process checked ping-pong on iceoryx2. Build against a local
-# iceoryx2 checkout (adjust the path below):
+# iceoryx2 sibling checkout pinned by tools/dependencies.tsv:
 #   cargo build --release
 #   ./target/release/iceoryx2-pingpong pong <count> <payload> <timeout_s> &
 #   ./target/release/iceoryx2-pingpong ping <count> <payload> <timeout_s>
@@ -9,7 +9,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-iceoryx2 = { path = "/home/passchaos/Work/iceoryx2/iceoryx2", features = ["std"] }
+iceoryx2 = { path = "../../../../../../iceoryx2/iceoryx2", features = ["std"] }
 
 [profile.release]
 opt-level = 3

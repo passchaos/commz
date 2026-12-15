@@ -1,0 +1,39 @@
+name: Verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: commz
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - working-directory: commz
+        run: tools/checkout-deps.sh
+      - working-directory: commz
+        run: tools/verify.sh quick
+
+  dds-full:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: commz
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.16.0
+      - working-directory: commz
+        run: tools/checkout-deps.sh
+      - working-directory: commz
+        run: tools/verify.sh dds

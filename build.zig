@@ -15,7 +15,7 @@ pub fn build(b: *std.Build) void {
     const test_filter = b.option([]const u8, "test-filter", "Only run tests whose name contains this substring");
     const filters: []const []const u8 = if (test_filter) |filter| &.{filter} else &.{};
 
-    // Mainline dependencies. Cross-machine transport, gRPC, ROS2, Zenoh, MCAP
+    // Mainline dependencies. Generic cross-machine transport, gRPC, the legacy ROS bridge, Zenoh, MCAP
     // and the extended RPC codecs are deferred; their source stays in the tree
     // but is not part of the default module graph.
     const cpz_dep = b.dependency("cpz", .{
@@ -223,7 +223,11 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(broker_tool);
 
-    const fmt_paths: []const []const u8 = &.{ "build.zig", "src", "test", "bench", "examples", "tools" };
+    const fmt_paths: []const []const u8 = &.{
+        "build.zig",               "src",               "test",                           "bench",                    "examples",                  "tools",
+        "packages/ipc/build.zig",  "packages/ipc/src",  "packages/discovery/build.zig",   "packages/discovery/src",   "packages/device/build.zig", "packages/device/src",
+        "packages/ddsz/build.zig", "packages/ddsz/src", "packages/ros2-client/build.zig", "packages/ros2-client/src",
+    };
     const fmt_step = b.step("fmt", "Format the source tree");
     const fmt = b.addFmt(.{ .paths = fmt_paths });
     fmt_step.dependOn(&fmt.step);

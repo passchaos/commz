@@ -62,12 +62,19 @@ pub fn build(b: *std.Build) void {
 
     // Generate types from the checked-in fixtures and compile them.
     const gen_run = b.addRunArtifact(msg_gen_cli);
-    gen_run.addArgs(&.{
-        "generate",
-        "--interface-dir",
-        b.path("tests/msg_gen/fixtures").getPath(b),
-        "--out",
-    });
+    const fixture_path = "tests/msg_gen/fixtures";
+    gen_run.addArgs(&.{ "generate", "--interface-dir" });
+    gen_run.addDirectoryArg(b.path(fixture_path));
+    const io = b.graph.io;
+    var fixture_dir = b.build_root.handle.openDir(io, fixture_path, .{ .iterate = true }) catch
+        @panic("cannot open ROS interface test fixtures");
+    defer fixture_dir.close(io);
+    var fixtures = fixture_dir.walk(b.allocator) catch @panic("cannot walk ROS interface test fixtures");
+    defer fixtures.deinit();
+    while (fixtures.next(io) catch @panic("cannot read ROS interface test fixtures")) |entry| {
+        if (entry.kind == .file) gen_run.addFileInput(b.path(b.pathJoin(&.{ fixture_path, entry.path })));
+    }
+    gen_run.addArg("--out");
     const generated = gen_run.addOutputFileArg("generated.zig");
     const generated_mod = b.createModule(.{
         .root_source_file = generated,

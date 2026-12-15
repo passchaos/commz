@@ -613,7 +613,6 @@ test "security cert: adjusted participant GUID prefix matches CycloneDDS" {
     try testing.expect((prefix[0] & 0x80) != 0);
 }
 
-
 test "security cert: DER to PEM and parseAny round trip" {
     const rsa = try Certificate.parseDer(test_rsa_leaf_der);
     const pem = try derToPem(testing.allocator, test_rsa_leaf_der);
