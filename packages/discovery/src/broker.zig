@@ -84,11 +84,27 @@ pub const Broker = struct {
         while (try self.serveOnceWithTtl(ttl_ns)) {}
     }
 
-    /// Serve one request, purging expired entries after accepting the
-    /// connection and before handling it.
+    /// Wait for a request or the next registration expiry.
     pub fn serveOnceWithTtl(self: *Broker, ttl_ns: u64) !bool {
+        const now = platform.monotonicNanos();
+        _ = self.purgeExpired(ttl_ns, now);
+        var timeout_ms: c_int = -1;
+        for (self.entries.items) |entry| {
+            const age = now -| entry.last_seen_ns;
+            const left = ttl_ns -| age;
+            const wait_ms: c_int = @intCast(@min(left / std.time.ns_per_ms + 1, std.math.maxInt(c_int)));
+            if (timeout_ms == -1 or wait_ms < timeout_ms) timeout_ms = wait_ms;
+        }
+        var ready = [_]posix.pollfd{.{ .fd = self.server.fd, .events = posix.POLL.IN, .revents = 0 }};
+        const rc = std.c.poll(&ready, ready.len, timeout_ms);
+        if (rc < 0) {
+            if (posix.errno(rc) == .INTR) return true;
+            return error.PollFailed;
+        }
+        _ = self.purgeExpired(ttl_ns, platform.monotonicNanos());
+        if (rc == 0) return true;
+        if (ready[0].revents & posix.POLL.IN == 0) return error.PollFailed;
         var connection = try self.server.accept();
-        _ = self.purgeExpired(ttl_ns, platform.epochNanos());
         return self.serveConnection(&connection);
     }
 
@@ -279,7 +295,7 @@ pub const Broker = struct {
     }
 
     fn handleUnregister(self: *Broker, connection: *control.Connection, message: control.ControlMessage) !bool {
-        if (self.remove(message.nameSlice())) {
+        if (self.remove(message.nameSlice(), message.segment_id, message.generation)) {
             self.replyStatus(connection, .accept_segment, control.Status.ok) catch {};
         } else {
             self.replyStatus(connection, .reject, control.Status.not_found) catch {};
@@ -301,9 +317,10 @@ pub const Broker = struct {
         return null;
     }
 
-    fn remove(self: *Broker, name: []const u8) bool {
+    fn remove(self: *Broker, name: []const u8, segment_id: u32, generation: u64) bool {
         for (self.entries.items, 0..) |entry, index| {
             if (std.mem.eql(u8, entry.name, name)) {
+                if ((segment_id != 0 or generation != 0) and (entry.segment_id != segment_id or entry.generation != generation)) return false;
                 _ = std.c.close(entry.fd);
                 self.allocator.free(entry.name);
                 _ = self.entries.swapRemove(index);
@@ -381,6 +398,10 @@ pub const Client = struct {
     /// connect path: the broker returns the segment descriptor, the caller
     /// does not need an out-of-band offer. The caller owns the topic.
     pub fn openTopic(self: *const Client, allocator: std.mem.Allocator, name: []const u8, qos: qos_mod.Qos) !?*Topic {
+        return self.openTopicBounded(allocator, name, qos, std.math.maxInt(u64));
+    }
+
+    pub fn openTopicBounded(self: *const Client, allocator: std.mem.Allocator, name: []const u8, qos: qos_mod.Qos, max_mapping_bytes: u64) !?*Topic {
         var offer = (try self.lookup(name)) orelse return null;
         defer {
             if (offer.fd >= 0) _ = std.c.close(offer.fd);
@@ -392,7 +413,7 @@ pub const Client = struct {
         effective_qos.deadline_ns = qos.deadline_ns;
         effective_qos.lifespan_ns = qos.lifespan_ns;
         effective_qos.liveliness_lease_ns = qos.liveliness_lease_ns;
-        const topic = try Topic.attach(allocator, offer.fd, effective_qos);
+        const topic = try Topic.attachBounded(allocator, offer.fd, effective_qos, max_mapping_bytes);
         offer.fd = -1;
         // The broker record is only a lookup hint. Verify that the transferred
         // descriptor still describes the registered segment before handing the
@@ -468,7 +489,17 @@ pub const Client = struct {
     }
 
     pub fn unregister(self: *const Client, name: []const u8) Error!bool {
+        return self.unregisterIdentity(name, 0, 0);
+    }
+
+    pub fn unregisterTopic(self: *const Client, topic: *const Topic) Error!bool {
+        return self.unregisterIdentity(topic.name(), topic.segmentId(), topic.header.generation);
+    }
+
+    fn unregisterIdentity(self: *const Client, name: []const u8, segment_id: u32, generation: u64) Error!bool {
         var message = control.ControlMessage.initControl(.unregister);
+        message.segment_id = segment_id;
+        message.generation = generation;
         if (name.len == 0 or name.len > abi.max_name_len) return error.InvalidName;
         @memcpy(message.name[0..name.len], name);
         message.validate() catch return error.InvalidName;

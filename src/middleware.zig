@@ -38,7 +38,7 @@ pub const Middleware = struct {
             .local => .{
                 .allocator = allocator,
                 .options = options,
-                .backend = .{ .local = .{} },
+                .backend = .{ .local = try LocalBackend.init(allocator, options) },
             },
             .dds => .{
                 .allocator = allocator,
@@ -55,18 +55,17 @@ pub const Middleware = struct {
 
     pub fn deinit(self: *Middleware) void {
         switch (self.backend) {
-            .local => {},
+            .local => |*backend| backend.deinit(),
             .dds => |*backend| backend.deinit(),
             .ros2 => |*backend| backend.deinit(),
         }
         self.* = undefined;
     }
 
-    /// Advance backend discovery/timers. Local IPC topics are lock-free and
-    /// need no polling.
+    /// Advance backend discovery/timers or refresh broker registrations.
     pub fn step(self: *Middleware, timeout_ms: i32) !void {
         switch (self.backend) {
-            .local => {},
+            .local => |*backend| backend.participant.heartbeat(),
             .dds => |*backend| try backend.step(timeout_ms),
             .ros2 => |*backend| try backend.context.step(timeout_ms),
         }
@@ -75,7 +74,7 @@ pub const Middleware = struct {
     pub fn createRawTopic(self: *Middleware, spec: TopicSpec) !RawTopic {
         try spec.qos.validate();
         return switch (self.backend) {
-            .local => |*backend| backend.createRawTopic(self.allocator, self.options, spec),
+            .local => |*backend| backend.createRawTopic(self.allocator, spec),
             .dds => |*backend| backend.createRawTopic(self.allocator, spec),
             .ros2 => |*backend| backend.createRawTopic(self.allocator, spec),
         };

@@ -1,5 +1,5 @@
 const ipc = @import("ipc");
-const discovery = @import("discovery");
+const Participant = @import("../../local/participant.zig").Participant;
 const std = @import("std");
 const api = @import("../api.zig");
 const Options = api.Options;
@@ -10,29 +10,26 @@ const Loan = api.Loan;
 const ReceivedView = api.ReceivedView;
 
 pub const Backend = struct {
-    pub fn createRawTopic(
-        self: *Backend,
-        allocator: std.mem.Allocator,
-        options: Options,
-        spec: TopicSpec,
-    ) !RawTopic {
-        _ = self;
-        const topic = if (options.registry_dir) |dir| blk: {
-            const registry = discovery.fs_registry.Registry.init(allocator, dir);
-            const opened = try registry.createOrOpen(spec.name, .{
-                .name = spec.name,
-                .max_mapping_bytes = spec.max_mapping_bytes,
-                .spsc = spec.spsc,
-                .track_stats = spec.track_stats,
-                .block_size = spec.block_size,
-                .block_count = spec.block_count,
-                .ring_capacity = spec.ring_capacity,
-                .qos = spec.qos,
-                .max_subscribers = spec.max_subscribers,
-                .inline_max_bytes = spec.inline_max_bytes,
-            });
-            break :blk opened.topic;
-        } else try ipc.shm.topic.Topic.create(allocator, .{
+    participant: *Participant,
+
+    pub fn init(allocator: std.mem.Allocator, options: Options) !Backend {
+        const participant = try allocator.create(Participant);
+        errdefer allocator.destroy(participant);
+        participant.* = try Participant.init(allocator, .{
+            .broker_path = options.broker_path,
+            .registry_dir = options.registry_dir,
+        });
+        return .{ .participant = participant };
+    }
+
+    pub fn deinit(self: *Backend) void {
+        const allocator = self.participant.allocator;
+        self.participant.deinit();
+        allocator.destroy(self.participant);
+    }
+
+    pub fn createRawTopic(self: *Backend, allocator: std.mem.Allocator, spec: TopicSpec) !RawTopic {
+        const topic = try self.participant.createOrOpenTopic(spec.name, .{
             .name = spec.name,
             .max_mapping_bytes = spec.max_mapping_bytes,
             .spsc = spec.spsc,
@@ -45,11 +42,12 @@ pub const Backend = struct {
             .inline_max_bytes = spec.inline_max_bytes,
         });
 
-        errdefer topic.deinit();
+        errdefer self.participant.destroyTopic(topic);
         const state = try allocator.create(LocalRawState);
         errdefer allocator.destroy(state);
         state.* = .{
             .allocator = allocator,
+            .participant = self.participant,
             .topic = topic,
             .publisher = topic.publisher(),
             .subscriber = try topic.subscribe(),
@@ -60,6 +58,7 @@ pub const Backend = struct {
 
 const LocalRawState = struct {
     allocator: std.mem.Allocator,
+    participant: *Participant,
     topic: *ipc.shm.topic.Topic,
     publisher: ipc.shm.topic.Publisher,
     subscriber: ipc.shm.topic.Subscriber,
@@ -155,7 +154,7 @@ const LocalRawState = struct {
     fn deinit(ctx: *anyopaque) void {
         const self: *LocalRawState = @ptrCast(@alignCast(ctx));
         self.subscriber.deinit();
-        self.topic.deinit();
+        self.participant.destroyTopic(self.topic);
         self.allocator.destroy(self);
     }
 };

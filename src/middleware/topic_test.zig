@@ -130,3 +130,45 @@ test "middleware: fixed typed native publish and take do not allocate" {
     try std.testing.expectEqual(@as(usize, 0), topic.encoding_buffer.capacity);
     try std.testing.expect(!failing.has_induced_failure);
 }
+
+test "middleware: ROS 2 resolves relative and absolute topic names" {
+    const type_name = "commz::msg::dds_::Raw_";
+    var mw = try middleware.Middleware.init(std.testing.allocator, .{
+        .backend = .ros2,
+        .domain_id = 184,
+        .node_namespace = "/robot",
+        .interface_ip = .{ 127, 0, 0, 1 },
+        .start_reactor = false,
+    });
+    defer mw.deinit();
+    var relative = try mw.createRawTopic(.{ .name = "state", .type_name = type_name });
+    defer relative.deinit();
+    var absolute = try mw.createRawTopic(.{ .name = "/state", .type_name = type_name });
+    defer absolute.deinit();
+    const participant = mw.backend.ros2.context.participant;
+    try std.testing.expect(participant.lookupWriter("rt/robot/state", type_name) != null);
+    try std.testing.expect(participant.lookupReader("rt/state", type_name) != null);
+    try std.testing.expectError(error.BadSlash, mw.createRawTopic(.{ .name = "/robot//state" }));
+}
+
+test "middleware: closing a filesystem creator retires its registration" {
+    const allocator = std.testing.allocator;
+    const path = try std.fmt.allocPrint(allocator, "/tmp/commz-facade-retire-{d}", .{@import("ipc").platform.pid()});
+    defer allocator.free(path);
+    defer std.Io.Dir.cwd().deleteTree(std.testing.io, path) catch {};
+    const registry = @import("discovery").fs_registry.Registry.init(allocator, path);
+    var mw = try middleware.Middleware.init(allocator, .{ .registry_dir = path });
+    defer mw.deinit();
+    {
+        var topic = try mw.createRawTopic(.{ .name = "state" });
+        defer topic.deinit();
+        try std.testing.expect((try registry.metadata("state")) != null);
+    }
+    try std.testing.expect((try registry.metadata("state")) == null);
+}
+
+test "middleware: a configured broker is consulted" {
+    var mw = try middleware.Middleware.init(std.testing.allocator, .{ .broker_path = "/tmp/commz-nonexistent-broker/endpoint.sock" });
+    defer mw.deinit();
+    try std.testing.expectError(error.InvalidPath, mw.createRawTopic(.{ .name = "state" }));
+}

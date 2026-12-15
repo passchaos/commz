@@ -46,6 +46,7 @@ pub const Error = error{
     DeadlineExceeded,
     ReplyQueueFull,
     NoReplyExpected,
+    RequestInFlight,
 } || topic_mod.Error;
 
 pub const CallOptions = struct {
@@ -87,9 +88,21 @@ pub const RequestLoan = struct {
     }
 
     pub fn send(self: *RequestLoan) Error!u64 {
+        const pending = self.client.pending orelse return error.InvalidState;
+        if (pending.id != self.request_id or pending.sent) return error.InvalidState;
+        errdefer self.discard();
         try self.loan.setLength(self.payload_len);
         try Client.publishLoan(&self.client.request_pub, &self.loan);
+        self.client.pending.?.sent = true;
         return self.request_id;
+    }
+
+    /// Give back an unsent block. Finish each loan before destroying its client.
+    pub fn discard(self: *RequestLoan) void {
+        const pending = self.client.pending orelse return;
+        if (pending.id != self.request_id or pending.sent) return;
+        self.client.request_pub.cancel(&self.loan);
+        self.client.pending = null;
     }
 };
 
@@ -351,7 +364,7 @@ pub const Server = struct {
         const client = broker_mod.Client.init(broker_path);
         try client.registerTopic(self.request_topic);
         client.registerTopic(self.reply_topic) catch |err| {
-            _ = client.unregister(self.request_topic.name()) catch {};
+            _ = client.unregisterTopic(self.request_topic) catch {};
             return err;
         };
         self.broker_path = broker_path;
@@ -370,15 +383,15 @@ pub const Server = struct {
         if (self.registered) {
             if (self.broker_path) |path| {
                 const client = broker_mod.Client.init(path);
-                _ = client.unregister(self.request_topic.name()) catch false;
-                _ = client.unregister(self.reply_topic.name()) catch false;
+                _ = client.unregisterTopic(self.request_topic) catch false;
+                _ = client.unregisterTopic(self.reply_topic) catch false;
             }
         }
         if (self.owns_registry) {
             if (self.registry_dir) |dir| {
                 const registry = fs_registry.Registry.init(self.allocator, dir);
-                _ = registry.remove(self.request_topic.name());
-                _ = registry.remove(self.reply_topic.name());
+                _ = registry.retire(self.request_topic.name(), self.request_topic.segmentId(), self.request_topic.header.generation);
+                _ = registry.retire(self.reply_topic.name(), self.reply_topic.segmentId(), self.reply_topic.header.generation);
             }
         }
         self.reply_topic.deinit();
@@ -410,15 +423,17 @@ pub const Server = struct {
 
         const registry = fs_registry.Registry.init(allocator, registry_dir);
         const request = try registry.createOrOpen(request_name, rpcTopicConfig(config, 1));
-        errdefer request.topic.deinit();
-        const reply = try registry.createOrOpen(reply_name, rpcTopicConfig(config, config.max_clients));
-        errdefer reply.topic.deinit();
-
-        if (request.created != reply.created) {
-            if (request.created) _ = registry.remove(request_name);
-            if (reply.created) _ = registry.remove(reply_name);
-            return error.IncompatibleService;
+        errdefer {
+            if (request.created) _ = registry.retire(request_name, request.topic.segmentId(), request.topic.header.generation);
+            request.topic.deinit();
         }
+        const reply = try registry.createOrOpen(reply_name, rpcTopicConfig(config, config.max_clients));
+        errdefer {
+            if (reply.created) _ = registry.retire(reply_name, reply.topic.segmentId(), reply.topic.header.generation);
+            reply.topic.deinit();
+        }
+
+        if (request.created != reply.created) return error.IncompatibleService;
         if (!request.created and request.topic.header.flags & abi.Flags.spsc != 0) {
             // The errdefers above own both topics; let them release exactly
             // once instead of deinitializing here as well.
@@ -713,12 +728,7 @@ pub const Client = struct {
     /// Plain counter: the request/reply topics are SPSC, so a `Client` is
     /// single-threaded like its `Publisher`.
     next_request_id: u64 = 0,
-    /// Absolute deadline of the most recent request, reused by
-    /// `receiveReply`/`receiveReplyView` so the common path needs one clock
-    /// read per wait instead of two. `last_request_id` guards the reuse for
-    /// out-of-order receives.
-    last_request_id: u64 = 0,
-    last_deadline_ns: u64 = 0,
+    pending: ?struct { id: u64, deadline: u64, sent: bool } = null,
     options: CallOptions,
 
     /// Borrow topics owned by a same-process `Server`.
@@ -864,168 +874,72 @@ pub const Client = struct {
         self.allocator.destroy(self);
     }
 
-    /// Loan a request block and write the header, leaving the payload region
-    /// for the caller. Call `RequestLoan.send` when the payload is ready.
+    /// Reserve the single in-flight request slot and borrow a payload block.
+    /// Finish the loan with send or discard.
     pub fn loanRequest(self: *Client, method_id: u32, payload_len: usize) Error!RequestLoan {
-        self.next_request_id +%= 1;
-        const request_id = self.next_request_id;
-        const deadline_ns: u64 = if (self.options.timeout_ns) |timeout|
-            deadlineAfter(timeout)
-        else
-            0;
-
-        var loan = try self.request_pub.loan();
-        if (payload_len > loan.capacity()) {
-            self.request_pub.cancel(&loan);
-            return error.RequestTooLarge;
-        }
-
-        const block = loan.block orelse {
-            self.request_pub.cancel(&loan);
-            return error.InvalidState;
-        };
-        const header = wire.RequestHeader{
-            .method_id = method_id,
-            .codec = @intFromEnum(self.options.codec),
-            .request_id = request_id,
-            .deadline_ns = deadline_ns,
-        };
-        @memcpy(block.metadata(), std.mem.asBytes(&header));
-        self.last_request_id = request_id;
-        self.last_deadline_ns = deadline_ns;
-        return .{
-            .client = self,
-            .loan = loan,
-            .request_id = request_id,
-            .payload_len = payload_len,
-        };
+        if (self.pending != null) return error.RequestInFlight;
+        const deadline = if (self.options.timeout_ns) |timeout| deadlineAfter(timeout) else 0;
+        const id = self.nextRequestId();
+        const loan = try self.prepareRequest(id, method_id, payload_len, 0, deadline);
+        self.pending = .{ .id = id, .deadline = deadline, .sent = false };
+        return .{ .client = self, .loan = loan, .request_id = id, .payload_len = payload_len };
     }
 
-    /// Publish a request and return its id. The caller must separately receive
-    /// the reply (or use `call`).
     pub fn sendRequest(self: *Client, method_id: u32, payload: []const u8) Error!u64 {
-        self.next_request_id +%= 1;
-        const request_id = self.next_request_id;
-        const deadline_ns: u64 = if (self.options.timeout_ns) |timeout|
-            deadlineAfter(timeout)
-        else
-            0;
-
-        var loan = try self.request_pub.loan();
-        if (payload.len > loan.capacity()) {
-            self.request_pub.cancel(&loan);
-            return error.RequestTooLarge;
-        }
-
-        const block = loan.block orelse {
-            self.request_pub.cancel(&loan);
-            return error.InvalidState;
-        };
-        const header = wire.RequestHeader{
-            .method_id = method_id,
-            .codec = @intFromEnum(self.options.codec),
-            .request_id = request_id,
-            .deadline_ns = deadline_ns,
-        };
-        @memcpy(block.metadata(), std.mem.asBytes(&header));
-        @memcpy(loan.payload[0..payload.len], payload);
-        try loan.setLength(payload.len);
-        self.last_request_id = request_id;
-        self.last_deadline_ns = deadline_ns;
-        try publishLoan(&self.request_pub, &loan);
-        return request_id;
+        var request = try self.loanRequest(method_id, payload.len);
+        @memcpy(request.payload(), payload);
+        return request.send();
     }
 
-    /// Publish a request without waiting for a reply. The server still
-    /// dispatches the handler, but a reply is neither expected nor sent.
+    /// Fire-and-forget does not occupy the reply slot.
     pub fn sendRequestFireAndForget(self: *Client, method_id: u32, payload: []const u8) Error!void {
-        self.next_request_id +%= 1;
-        const request_id = self.next_request_id;
-        var loan = try self.request_pub.loan();
-        if (payload.len > loan.capacity()) {
-            self.request_pub.cancel(&loan);
-            return error.RequestTooLarge;
-        }
-        const block = loan.block orelse {
-            self.request_pub.cancel(&loan);
-            return error.InvalidState;
-        };
-        const header = wire.RequestHeader{
-            .flags = wire.RequestFlags.no_reply,
-            .method_id = method_id,
-            .codec = @intFromEnum(self.options.codec),
-            .request_id = request_id,
-            .deadline_ns = 0,
-        };
-        @memcpy(block.metadata(), std.mem.asBytes(&header));
+        var loan = try self.prepareRequest(self.nextRequestId(), method_id, payload.len, wire.RequestFlags.no_reply, 0);
+        errdefer self.request_pub.cancel(&loan);
         @memcpy(loan.payload[0..payload.len], payload);
         try loan.setLength(payload.len);
         try publishLoan(&self.request_pub, &loan);
     }
 
-    /// Receive one reply chunk. `is_final` is false for a streamed chunk; the
-    /// caller must release the view and call again with the same request id.
-    pub fn receiveReplyChunk(self: *Client, request_id: u64, timeout_ns: ?u64) Error!CallView {
-        const deadline_ns = self.replyDeadline(request_id, timeout_ns);
-        while (true) {
-            const remaining = remainingUntil(deadline_ns) catch return error.DeadlineExceeded;
-            var entry = (try self.reply_sub.takeSpinBlocking(remaining, self.options.spin_ns)) orelse
-                return error.DeadlineExceeded;
-
-            const parsed = self.parseReply(&entry) orelse {
-                entry.release();
-                continue;
-            };
-            if (parsed.header.request_id != request_id) {
-                entry.release();
-                continue;
-            }
-            return .{
-                .status = parsed.header.statusValue(),
-                .payload = parsed.payload,
-                .sample = entry,
-                .is_final = parsed.header.isFinal(),
-            };
-        }
+    fn nextRequestId(self: *Client) u64 {
+        self.next_request_id +%= 1;
+        return self.next_request_id;
     }
 
-    /// Receive the final reply for `request_id`.
-    pub fn receiveReply(self: *Client, request_id: u64, out: []u8, timeout_ns: ?u64) Error!CallResult {
-        const deadline_ns = self.replyDeadline(request_id, timeout_ns);
-        while (true) {
-            const remaining = remainingUntil(deadline_ns) catch return error.DeadlineExceeded;
-            var entry = (try self.reply_sub.takeSpinBlocking(remaining, self.options.spin_ns)) orelse return error.DeadlineExceeded;
-            defer entry.release();
+    fn prepareRequest(self: *Client, id: u64, method_id: u32, payload_len: usize, flags: u16, deadline: u64) Error!topic_mod.Loan {
+        var loan = try self.request_pub.loan();
+        errdefer self.request_pub.cancel(&loan);
+        if (payload_len > loan.capacity()) return error.RequestTooLarge;
+        const block = loan.block orelse return error.InvalidState;
+        const header = wire.RequestHeader{
+            .flags = flags,
+            .method_id = method_id,
+            .codec = @intFromEnum(self.options.codec),
+            .request_id = id,
+            .deadline_ns = deadline,
+        };
+        @memcpy(block.metadata(), std.mem.asBytes(&header));
+        return loan;
+    }
 
-            const parsed = self.parseReply(&entry) orelse continue;
-            if (parsed.header.request_id != request_id) continue;
-            if (!parsed.header.isChunk()) {
-                return self.copyResult(parsed, out);
-            }
-            // Streamed chunk: append it and keep receiving.
-            if (parsed.payload.len > out.len) return error.OutputTooSmall;
-            @memcpy(out[0..parsed.payload.len], parsed.payload);
-            var written = parsed.payload.len;
-            while (true) {
-                const next_remaining = remainingUntil(deadline_ns) catch return error.DeadlineExceeded;
-                var next_entry = (try self.reply_sub.takeSpinBlocking(next_remaining, self.options.spin_ns)) orelse
-                    return error.DeadlineExceeded;
-                const next = self.parseReply(&next_entry) orelse {
-                    next_entry.release();
-                    continue;
-                };
-                if (next.header.request_id != request_id) {
-                    next_entry.release();
-                    continue;
-                }
-                defer next_entry.release();
-                if (next.payload.len > out.len - written) return error.OutputTooSmall;
-                @memcpy(out[written..][0..next.payload.len], next.payload);
-                written += next.payload.len;
-                if (!next.header.isChunk()) {
-                    return .{ .status = next.header.statusValue(), .written = written };
-                }
-            }
+    /// A terminal reply or a receive error ends the in-flight request.
+    /// Release each streamed view before receiving the next chunk.
+    pub fn receiveReplyChunk(self: *Client, request_id: u64, timeout_ns: ?u64) Error!CallView {
+        const deadline = try self.replyDeadline(request_id, timeout_ns);
+        return self.nextReply(request_id, deadline);
+    }
+
+    /// Copy the response, including any streamed chunks, into caller storage.
+    pub fn receiveReply(self: *Client, request_id: u64, out: []u8, timeout_ns: ?u64) Error!CallResult {
+        const deadline = try self.replyDeadline(request_id, timeout_ns);
+        errdefer self.pending = null;
+        var written: usize = 0;
+        while (true) {
+            var reply = try self.nextReply(request_id, deadline);
+            defer reply.release();
+            if (reply.payload.len > out.len - written) return error.OutputTooSmall;
+            @memcpy(out[written..][0..reply.payload.len], reply.payload);
+            written += reply.payload.len;
+            if (reply.is_final) return .{ .status = reply.status, .written = written };
         }
     }
 
@@ -1040,25 +954,35 @@ pub const Client = struct {
 
     /// Receive the final reply without copying it out of shared memory.
     pub fn receiveReplyView(self: *Client, request_id: u64, timeout_ns: ?u64) Error!CallView {
-        const deadline_ns = self.replyDeadline(request_id, timeout_ns);
+        const deadline = try self.replyDeadline(request_id, timeout_ns);
         while (true) {
-            const remaining = remainingUntil(deadline_ns) catch return error.DeadlineExceeded;
+            var reply = try self.nextReply(request_id, deadline);
+            if (reply.is_final) return reply;
+            reply.release();
+        }
+    }
+
+    fn nextReply(self: *Client, request_id: u64, deadline: u64) Error!CallView {
+        errdefer self.pending = null;
+        while (true) {
+            const remaining = try remainingUntil(deadline);
             var entry = (try self.reply_sub.takeSpinBlocking(remaining, self.options.spin_ns)) orelse
                 return error.DeadlineExceeded;
-
-            const parsed = self.parseReply(&entry) orelse {
+            const parsed = parseReply(&entry) orelse {
                 entry.release();
                 continue;
             };
-            if (parsed.header.request_id != request_id or parsed.header.isChunk()) {
+            if (parsed.header.request_id != request_id) {
                 entry.release();
                 continue;
             }
+            const is_final = parsed.header.isFinal();
+            if (is_final) self.pending = null;
             return .{
                 .status = parsed.header.statusValue(),
                 .payload = parsed.payload,
                 .sample = entry,
-                .is_final = true,
+                .is_final = is_final,
             };
         }
     }
@@ -1078,8 +1002,7 @@ pub const Client = struct {
         payload: []const u8,
     };
 
-    fn parseReply(self: *Client, entry: *const topic_mod.Received) ?ParsedReply {
-        _ = self;
+    fn parseReply(entry: *const topic_mod.Received) ?ParsedReply {
         const block = entry.block orelse return null;
         const header = std.mem.bytesToValue(
             wire.ReplyHeader,
@@ -1090,16 +1013,6 @@ pub const Client = struct {
         const codec_value = header.codecValue() catch return null;
         codec.validate(codec_value, payload) catch return null;
         return .{ .header = header, .payload = payload };
-    }
-
-    fn copyResult(self: *Client, parsed: ParsedReply, out: []u8) Error!CallResult {
-        _ = self;
-        if (parsed.payload.len > out.len) return error.OutputTooSmall;
-        @memcpy(out[0..parsed.payload.len], parsed.payload);
-        return .{
-            .status = parsed.header.statusValue(),
-            .written = parsed.payload.len,
-        };
     }
 
     fn publishLoan(publisher: *Publisher, loan: *topic_mod.Loan) Error!void {
@@ -1125,13 +1038,11 @@ pub const Client = struct {
 
     /// Reuse the request deadline when the caller passes the client's
     /// configured timeout; otherwise compute a fresh absolute deadline.
-    fn replyDeadline(self: *Client, request_id: u64, timeout_ns: ?u64) u64 {
-        const timeout = timeout_ns orelse return 0;
-        if (request_id == self.last_request_id and self.last_deadline_ns != 0) {
-            if (self.options.timeout_ns) |configured| {
-                if (timeout == configured) return self.last_deadline_ns;
-            }
-        }
+    fn replyDeadline(self: *Client, request_id: u64, timeout_ns: ?u64) Error!u64 {
+        const pending = self.pending orelse return error.InvalidState;
+        if (!pending.sent or pending.id != request_id) return error.InvalidRequest;
+        const timeout = timeout_ns orelse return pending.deadline;
+        if (pending.deadline != 0 and self.options.timeout_ns == timeout) return pending.deadline;
         return deadlineAfter(timeout);
     }
 };
@@ -1149,7 +1060,7 @@ fn deadlineAfter(timeout_ns: u64) u64 {
         platform.coarseMonotonicNanos()
     else
         platform.epochNanos();
-    return now + timeout_ns;
+    return now +| timeout_ns;
 }
 
 /// Remaining time until an absolute deadline. Zero means wait forever.

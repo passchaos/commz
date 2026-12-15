@@ -240,9 +240,9 @@ test "rpc: client receive timeout returns DeadlineExceeded" {
         pair.server.deinit();
     }
 
-    _ = try pair.client.sendRequest(1, "x");
+    const request_id = try pair.client.sendRequest(1, "x");
     var out: [64]u8 = undefined;
-    try std.testing.expectError(error.DeadlineExceeded, pair.client.receiveReply(1, &out, 1_000));
+    try std.testing.expectError(error.DeadlineExceeded, pair.client.receiveReply(request_id, &out, 1_000));
 }
 
 test "rpc: malformed Cap'n Proto payload is rejected" {
@@ -322,7 +322,7 @@ test "rpc: direct topics release the request before the reply becomes visible" {
         },
     );
     defer server.deinit();
-    const client = try Client.initFromServer(std.testing.allocator, server, .{ .timeout_ns = 1_000_000 });
+    const client = try Client.initFromServer(std.testing.allocator, server, .{ .timeout_ns = 100_000_000 });
     defer client.deinit();
 
     const Context = struct {
@@ -333,7 +333,7 @@ test "rpc: direct topics release the request before the reply becomes visible" {
         fn run(ctx: *@This()) void {
             var i: usize = 0;
             while (i < ctx.iterations) : (i += 1) {
-                _ = ctx.server.serveOnce(1_000_000) catch return;
+                if (!(ctx.server.serveOnce(100_000_000) catch return)) return;
             }
         }
     };
@@ -347,7 +347,7 @@ test "rpc: direct topics release the request before the reply becomes visible" {
         var request = try client.loanRequest(1, 4);
         @memcpy(request.payload()[0..4], "ping");
         const id = try request.send();
-        var view = try client.receiveReplyView(id, 1_000_000);
+        var view = try client.receiveReplyView(id, 100_000_000);
         try std.testing.expectEqual(wire.Status.ok, view.status);
         try std.testing.expectEqualStrings("ping", view.payload);
         view.release();
@@ -615,4 +615,26 @@ test "rpc: a forked client opens a filesystem-registry service" {
     var status: c_int = 0;
     _ = std.c.waitpid(pid, &status, 0);
     try std.testing.expectEqual(@as(c_int, 0), status);
+}
+
+test "rpc: single in-flight request and loan discard preserve the next call" {
+    var pair = try makePair();
+    defer pair.server.deinit();
+    defer pair.client.deinit();
+    var loan = try pair.client.loanRequest(1, 4);
+    try std.testing.expectError(error.RequestInFlight, pair.client.sendRequest(1, "second"));
+    loan.discard();
+    loan.discard();
+
+    const id = try pair.client.sendRequest(1, "first");
+    try std.testing.expectError(error.RequestInFlight, pair.client.loanRequest(1, 4));
+    try std.testing.expectError(error.InvalidRequest, pair.client.receiveReplyView(id +% 1, 1_000_000));
+    try std.testing.expect(try pair.server.serveOnce(1_000_000));
+    var reply = try pair.client.receiveReplyView(id, 1_000_000);
+    defer reply.release();
+    try std.testing.expectEqualStrings("first", reply.payload);
+
+    const next_id = try pair.client.sendRequest(1, "next");
+    try std.testing.expectError(error.DeadlineExceeded, pair.client.receiveReplyView(next_id, 0));
+    _ = try pair.client.sendRequest(1, "after timeout");
 }

@@ -56,7 +56,7 @@ pub const Backend = struct {
 
     pub fn createRawTopic(self: *Backend, allocator: std.mem.Allocator, spec: TopicSpec) !RawTopic {
         const allocator_ = self.context.allocator;
-        const topic_name = try ros2TopicName(allocator_, spec.name);
+        const topic_name = try self.node.ddsTopicName(spec.name);
         defer allocator_.free(topic_name);
         const participant = self.context.participant;
         const writer = try participant.createWriter(topic_name, spec.type_name, .{
@@ -79,8 +79,3 @@ pub const Backend = struct {
         return .{ .ctx = state, .vtable = &dds_vtable };
     }
 };
-
-fn ros2TopicName(allocator: std.mem.Allocator, name: []const u8) ![]u8 {
-    const trimmed = if (name.len != 0 and name[0] == '/') name[1..] else name;
-    return std.fmt.allocPrint(allocator, "rt/{s}", .{trimmed});
-}

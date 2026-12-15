@@ -208,8 +208,9 @@ pub const Node = struct {
         return self.fully_qualified_name;
     }
 
-    /// Resolve a topic name to its DDS wire name (`rt/...`).
-    fn ddsTopicName(self: *Node, topic: []const u8) ![]u8 {
+    /// Resolve a topic name to its DDS wire name. The caller frees the result
+    /// with the context allocator.
+    pub fn ddsTopicName(self: *Node, topic: []const u8) ![]u8 {
         var name = try names.Name.parse(self.context.allocator, topic);
         defer name.deinit();
         return name.toDdsName(self.context.allocator, "rt", self.nodeName(), "");

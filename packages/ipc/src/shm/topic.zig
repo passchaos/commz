@@ -497,6 +497,15 @@ pub const Topic = struct {
         return attachFromSegment(allocator, segment, qos);
     }
 
+    /// Bounded attach for callers that retain the descriptor on any error.
+    pub fn attachBounded(allocator: std.mem.Allocator, fd: std.posix.fd_t, qos: qos_mod.Qos, max_mapping_bytes: u64) Error!*Topic {
+        var segment = try Segment.attachBounded(fd, max_mapping_bytes);
+        segment.owns_fd = false;
+        const topic = try attachFromSegment(allocator, segment, qos);
+        topic.segment.owns_fd = true;
+        return topic;
+    }
+
     /// Attach to a named POSIX shared-memory segment.
     pub fn attachNamed(allocator: std.mem.Allocator, shm_name: []const u8, qos: qos_mod.Qos) Error!*Topic {
         return attachNamedBounded(allocator, shm_name, qos, std.math.maxInt(u64));

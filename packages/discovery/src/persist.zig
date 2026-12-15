@@ -64,15 +64,30 @@ pub fn save(allocator: std.mem.Allocator, path: [:0]const u8, entries: []const r
     }
     if (out.items.len > max_file_bytes) return error.TooLarge;
 
-    const fd = std.c.open(path.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .TRUNC = true }, @as(c_int, 0o644));
+    const temp = try std.fmt.allocPrintSentinel(allocator, "{s}.tmp-{d}-{x}", .{
+        path, ipc.platform.pid(), ipc.platform.randomU32(),
+    }, 0);
+    defer allocator.free(temp);
+    const parent = try allocator.dupeZ(u8, std.fs.path.dirname(path) orelse ".");
+    defer allocator.free(parent);
+    const directory = std.c.open(parent.ptr, .{ .ACCMODE = .RDONLY, .DIRECTORY = true, .CLOEXEC = true });
+    if (directory < 0) return error.OpenFailed;
+    defer _ = std.c.close(directory);
+    const fd = std.c.open(temp.ptr, .{ .ACCMODE = .WRONLY, .CREAT = true, .EXCL = true, .CLOEXEC = true }, @as(c_int, 0o644));
     if (fd < 0) return error.OpenFailed;
     defer _ = std.c.close(fd);
+    errdefer _ = std.c.unlink(temp.ptr);
+
     var offset: usize = 0;
     while (offset < out.items.len) {
         const written = std.c.write(fd, out.items[offset..].ptr, out.items.len - offset);
+        if (written < 0 and std.posix.errno(written) == .INTR) continue;
         if (written <= 0) return error.WriteFailed;
         offset += @intCast(written);
     }
+    if (std.c.fsync(fd) != 0) return error.WriteFailed;
+    if (std.c.rename(temp.ptr, path.ptr) != 0) return error.WriteFailed;
+    if (std.c.fsync(directory) != 0) return error.WriteFailed;
 }
 
 pub fn load(allocator: std.mem.Allocator, path: [:0]const u8) Error![]registry.Entry {

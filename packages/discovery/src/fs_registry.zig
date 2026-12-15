@@ -99,7 +99,9 @@ pub const Registry = struct {
 
     pub fn createOrOpen(self: Registry, name: []const u8, config: topic_mod.CreateConfig) !OpenResult {
         try self.ensureRoot();
-        if (try self.openBounded(name, config.max_mapping_bytes)) |topic| return .{ .topic = topic, .created = false };
+        const lock = try self.lockMutations();
+        defer _ = std.c.close(lock);
+        if (try self.openWithCleanup(name, config.max_mapping_bytes, true)) |topic| return .{ .topic = topic, .created = false };
 
         var shm_buf: [max_shm_name]u8 = undefined;
         // macOS limits POSIX shm names to 31 bytes including the leading
@@ -113,6 +115,7 @@ pub const Registry = struct {
         var topic_config = config;
         topic_config.name = name;
         const topic = try Topic.createNamed(self.allocator, topic_config, shm_name);
+        errdefer unlinkShm(shm_name);
         // The race-loser path may return another creator's topic, so a plain
         // `errdefer` is not enough: the local topic must be released on both
         // error and losing the race, but not on the success path.
@@ -128,7 +131,7 @@ pub const Registry = struct {
             platform.pid(),
             platform.randomU32(),
         });
-        try writeFile(temp.ptr, std.mem.asBytes(&entry));
+        try writeFile(temp.ptr, std.mem.asBytes(&entry), true);
         defer _ = std.c.unlink(temp.ptr);
 
         if (std.c.link(temp.ptr, meta.ptr) != 0) {
@@ -140,7 +143,7 @@ pub const Registry = struct {
             keep_topic = true;
             var attempt: usize = 0;
             while (attempt < 100) : (attempt += 1) {
-                if (try self.openBounded(name, config.max_mapping_bytes)) |existing| return .{ .topic = existing, .created = false };
+                if (try self.openWithCleanup(name, config.max_mapping_bytes, true)) |existing| return .{ .topic = existing, .created = false };
                 platform.sleepNanos(1_000_000);
             }
             return error.CreateFailed;
@@ -169,18 +172,22 @@ pub const Registry = struct {
     /// Enforce the caller's mapping budget against the validated segment
     /// header before mmap, including when another creator wins the race.
     pub fn openBounded(self: Registry, name: []const u8, max_mapping_bytes: u64) !?*Topic {
+        return self.openWithCleanup(name, max_mapping_bytes, false);
+    }
+
+    fn openWithCleanup(self: Registry, name: []const u8, max_mapping_bytes: u64, locked: bool) !?*Topic {
         const entry = (self.metadata(name) catch return null) orelse return null;
         if (!platform.processAlive(entry.owner_pid)) {
-            self.removeEntry(&entry);
+            self.removeStale(&entry, locked);
             return null;
         }
         const qos = entry.qos() catch {
-            self.removeEntry(&entry);
+            self.removeStale(&entry, locked);
             return null;
         };
         const topic = Topic.attachNamedBounded(self.allocator, entry.shmNameSlice(), qos, max_mapping_bytes) catch |err| switch (err) {
             error.DoesNotExist => {
-                self.removeEntry(&entry);
+                self.removeStale(&entry, locked);
                 return null;
             },
             else => return err,
@@ -194,7 +201,7 @@ pub const Registry = struct {
             topic.header.total_size != entry.total_size)
         {
             topic.deinit();
-            self.removeEntry(&entry);
+            self.removeStale(&entry, locked);
             return null;
         }
         return topic;
@@ -227,18 +234,37 @@ pub const Registry = struct {
     /// Remove a topic's metadata and segment name. Returns true when an entry
     /// was found and removed.
     pub fn remove(self: Registry, name: []const u8) bool {
+        const lock = self.lockMutations() catch return false;
+        defer _ = std.c.close(lock);
+        return self.removeLocked(name, null);
+    }
+
+    /// Retire only the generation the caller owns.
+    pub fn retire(self: Registry, name: []const u8, segment_id: u32, generation: u64) bool {
+        const lock = self.lockMutations() catch return false;
+        defer _ = std.c.close(lock);
+        return self.removeLocked(name, .{ .segment_id = segment_id, .generation = generation });
+    }
+
+    const Identity = struct { segment_id: u32, generation: u64 };
+
+    fn removeLocked(self: Registry, name: []const u8, expected: ?Identity) bool {
         var meta_buf: [256]u8 = undefined;
         const meta = self.metaPathZ(name, &meta_buf) catch return false;
         var entry: Entry = undefined;
-        if (readEntry(meta.ptr, &entry) and entry.magic == magic) {
-            unlinkShm(entry.shmNameSlice());
+        if (!readEntry(meta.ptr, &entry) or entry.magic != magic or entry.version != version) return false;
+        if (!std.mem.eql(u8, entry.nameSlice(), name)) return false;
+        if (expected) |id| {
+            if (entry.segment_id != id.segment_id or entry.generation != id.generation) return false;
         }
-        _ = std.c.unlink(meta.ptr);
-        return true;
+        unlinkShm(entry.shmNameSlice());
+        return std.c.unlink(meta.ptr) == 0;
     }
 
     /// Scan the registry and remove entries whose owner process is dead.
     pub fn reap(self: Registry) usize {
+        const lock = self.lockMutations() catch return 0;
+        defer _ = std.c.close(lock);
         var root_buf: [256]u8 = undefined;
         const root = std.fmt.bufPrintZ(&root_buf, "{s}", .{self.root}) catch return 0;
         const dir = std.c.opendir(root.ptr) orelse return 0;
@@ -254,9 +280,9 @@ pub const Registry = struct {
             if (!readEntry(path.ptr, &entry)) continue;
             if (entry.magic != magic or entry.version != version) continue;
             if (platform.processAlive(entry.owner_pid)) continue;
-            unlinkShm(entry.shmNameSlice());
-            _ = std.c.unlink(path.ptr);
-            reaped += 1;
+            if (self.removeLocked(entry.nameSlice(), .{ .segment_id = entry.segment_id, .generation = entry.generation })) {
+                reaped += 1;
+            }
         }
         return reaped;
     }
@@ -282,11 +308,29 @@ pub const Registry = struct {
             return error.NameTooLong;
     }
 
-    fn removeEntry(self: Registry, entry: *const Entry) void {
-        unlinkShm(entry.shmNameSlice());
-        var meta_buf: [256]u8 = undefined;
-        const meta = self.metaPathZ(entry.nameSlice(), &meta_buf) catch return;
-        _ = std.c.unlink(meta.ptr);
+    fn removeStale(self: Registry, entry: *const Entry, locked: bool) void {
+        if (locked) {
+            _ = self.removeLocked(entry.nameSlice(), .{ .segment_id = entry.segment_id, .generation = entry.generation });
+        } else {
+            _ = self.retire(entry.nameSlice(), entry.segment_id, entry.generation);
+        }
+    }
+
+    /// Serialize metadata replacement and removal on the registry directory.
+    fn lockMutations(self: Registry) !std.posix.fd_t {
+        var buffer: [256]u8 = undefined;
+        const path = try std.fmt.bufPrintZ(&buffer, "{s}", .{self.root});
+        const fd = std.c.open(path.ptr, .{ .ACCMODE = .RDONLY, .DIRECTORY = true, .CLOEXEC = true });
+        if (fd < 0) return error.RegistryOpenFailed;
+        errdefer _ = std.c.close(fd);
+        while (true) {
+            const rc = std.c.flock(fd, std.posix.LOCK.EX);
+            switch (std.posix.errno(rc)) {
+                .SUCCESS => return fd,
+                .INTR => continue,
+                else => return error.RegistryLockFailed,
+            }
+        }
     }
 };
 
@@ -324,15 +368,20 @@ fn copyName(destination: anytype, value: []const u8) void {
     @memcpy(destination[0..length], value[0..length]);
 }
 
-fn writeFile(path: [*:0]const u8, bytes: []const u8) !void {
+fn writeFile(path: [*:0]const u8, bytes: []const u8, exclusive: bool) !void {
     const flags: std.c.O = .{
         .ACCMODE = .WRONLY,
         .CREAT = true,
-        .TRUNC = true,
+        .EXCL = exclusive,
+        .TRUNC = !exclusive,
+        .CLOEXEC = true,
     };
     const fd = std.c.open(path, flags, @as(c_uint, 0o600));
     if (fd < 0) return error.CreateFailed;
     defer _ = std.c.close(fd);
+    errdefer if (exclusive) {
+        _ = std.c.unlink(path);
+    };
     var offset: usize = 0;
     while (offset < bytes.len) {
         const written = std.c.write(fd, bytes[offset..].ptr, bytes.len - offset);
@@ -414,8 +463,8 @@ test "fs_registry: metadata lookup is bounded and preserves allocation and fd ow
     const meta = try registry.metaPathZ(name, &meta_buf);
     var malformed = expected;
     malformed.name[0] ^= 1;
-    try writeFile(meta.ptr, std.mem.asBytes(&malformed));
-    defer writeFile(meta.ptr, std.mem.asBytes(&expected)) catch {};
+    try writeFile(meta.ptr, std.mem.asBytes(&malformed), false);
+    defer writeFile(meta.ptr, std.mem.asBytes(&expected), false) catch {};
     try std.testing.expectError(error.InvalidEntry, registry.metadata(name));
     try std.testing.expect((try registry.open(name)) == null);
     var bad_buf: [256]u8 = undefined;
@@ -545,4 +594,22 @@ test "fs_registry: bounded create and attach retain valid metadata" {
     defer opened.deinit();
     try std.testing.expectEqual(created.topic.segmentId(), opened.segmentId());
     try std.testing.expectEqual(limit, opened.segment.mappedSize());
+}
+
+test "fs_registry: delayed retirement cannot remove a replacement" {
+    var buf: [128]u8 = undefined;
+    const root = try std.fmt.bufPrintZ(&buf, "/tmp/commz-retire-{d}", .{platform.pid()});
+    defer _ = std.c.rmdir(root.ptr);
+    const registry = Registry.init(std.testing.allocator, root);
+    const config = topic_mod.CreateConfig{ .block_size = 128, .block_count = 2, .ring_capacity = 2 };
+    const first = try registry.createOrOpen("sample", config);
+    defer first.topic.deinit();
+    const first_generation = first.topic.header.generation;
+    try std.testing.expect(registry.retire("sample", first.topic.segmentId(), first_generation));
+    const second = try registry.createOrOpen("sample", config);
+    defer second.topic.deinit();
+    defer _ = registry.retire("sample", second.topic.segmentId(), second.topic.header.generation);
+    try std.testing.expect(second.created);
+    try std.testing.expect(!registry.retire("sample", first.topic.segmentId(), first_generation));
+    try std.testing.expectEqual(second.topic.segmentId(), (try registry.metadata("sample")).?.segment_id);
 }

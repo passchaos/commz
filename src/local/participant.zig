@@ -64,13 +64,13 @@ pub const Participant = struct {
         if (self.registry_dir) |dir| {
             const registry = fs_registry.Registry.init(self.allocator, dir);
             for (self.registered.items) |registration| {
-                _ = registry.remove(registration.topic.name());
+                _ = registry.retire(registration.topic.name(), registration.topic.segmentId(), registration.topic.header.generation);
             }
         } else {
             for (self.registered.items) |registration| {
                 const path = registration.broker_path orelse continue;
                 const client = broker_mod.Client.init(path);
-                _ = client.unregister(registration.topic.name()) catch false;
+                _ = client.unregisterTopic(registration.topic) catch false;
             }
         }
         for (self.topics.items) |topic| topic.deinit();
@@ -99,9 +99,9 @@ pub const Participant = struct {
     /// by name instead of receiving an out-of-band descriptor.
     pub fn registerTopic(self: *Participant, topic: *Topic, broker_path: []const u8) !void {
         const client = broker_mod.Client.init(broker_path);
+        try self.registered.ensureUnusedCapacity(self.allocator, 1);
         try client.registerTopic(topic);
-        errdefer _ = client.unregister(topic.name()) catch false;
-        try self.registered.append(self.allocator, .{ .topic = topic, .broker_path = broker_path });
+        self.registered.appendAssumeCapacity(.{ .topic = topic, .broker_path = broker_path });
     }
 
     /// Look up, attach and adopt a topic by name. The caller can then call
@@ -124,22 +124,14 @@ pub const Participant = struct {
     /// segment with the broker, later participants attach it. The creation
     /// race is resolved by retrying the lookup after `AlreadyRegistered`.
     pub fn createOrOpenTopic(self: *Participant, name: []const u8, config: topic_mod.CreateConfig) !*Topic {
+        if (self.topics.items.len >= types.Limits.max_segments_per_participant) return error.TooManyTopics;
         if (self.registry_dir) |dir| {
             const registry = fs_registry.Registry.init(self.allocator, dir);
+            try self.topics.ensureUnusedCapacity(self.allocator, 1);
+            try self.registered.ensureUnusedCapacity(self.allocator, 1);
             const result = try registry.createOrOpen(name, config);
-            var adopted = false;
-            errdefer if (!adopted) {
-                if (result.created) _ = registry.remove(name);
-                result.topic.deinit();
-            };
-            try self.topics.append(self.allocator, result.topic);
-            adopted = true;
-            if (result.created) {
-                self.registered.append(self.allocator, .{ .topic = result.topic }) catch |err| {
-                    _ = registry.remove(name);
-                    return err;
-                };
-            }
+            self.topics.appendAssumeCapacity(result.topic);
+            if (result.created) self.registered.appendAssumeCapacity(.{ .topic = result.topic });
             return result.topic;
         }
         const broker_path = self.broker_path orelse {
@@ -147,8 +139,9 @@ pub const Participant = struct {
             local.name = name;
             return self.createTopic(local);
         };
+        try self.registered.ensureUnusedCapacity(self.allocator, 1);
         const client = broker_mod.Client.init(broker_path);
-        if (try client.openTopic(self.allocator, name, config.qos)) |existing| {
+        if (try client.openTopicBounded(self.allocator, name, config.qos, config.max_mapping_bytes)) |existing| {
             errdefer existing.deinit();
             try self.topics.append(self.allocator, existing);
             return existing;
@@ -164,7 +157,7 @@ pub const Participant = struct {
                 // broker registration becomes visible and attach it.
                 var attempt: usize = 0;
                 while (attempt < 100) : (attempt += 1) {
-                    if (try client.openTopic(self.allocator, name, config.qos)) |existing| {
+                    if (try client.openTopicBounded(self.allocator, name, config.qos, config.max_mapping_bytes)) |existing| {
                         errdefer existing.deinit();
                         try self.topics.append(self.allocator, existing);
                         return existing;
@@ -178,8 +171,7 @@ pub const Participant = struct {
                 return err;
             },
         };
-        errdefer _ = client.unregister(created.name()) catch false;
-        try self.registered.append(self.allocator, .{ .topic = created, .broker_path = broker_path });
+        self.registered.appendAssumeCapacity(.{ .topic = created, .broker_path = broker_path });
         return created;
     }
 
@@ -188,10 +180,10 @@ pub const Participant = struct {
     /// heartbeating.
     pub fn heartbeat(self: *Participant) void {
         if (self.registry_dir != null) return; // pid liveness replaces TTL
-        const broker_path = self.broker_path orelse return;
-        const client = broker_mod.Client.init(broker_path);
-        for (self.topics.items) |topic| {
-            _ = client.heartbeat(topic.name()) catch false;
+        for (self.registered.items) |registration| {
+            const broker_path = registration.broker_path orelse continue;
+            const client = broker_mod.Client.init(broker_path);
+            _ = client.heartbeat(registration.topic.name()) catch false;
         }
     }
 
@@ -236,10 +228,10 @@ pub const Participant = struct {
         if (registration) |reg| {
             if (self.registry_dir) |dir| {
                 const registry = fs_registry.Registry.init(self.allocator, dir);
-                _ = registry.remove(topic.name());
+                _ = registry.retire(topic.name(), topic.segmentId(), topic.header.generation);
             } else if (reg.broker_path) |path| {
                 const client = broker_mod.Client.init(path);
-                _ = client.unregister(topic.name()) catch false;
+                _ = client.unregisterTopic(topic) catch false;
             }
         }
         for (self.topics.items, 0..) |candidate, index| {
