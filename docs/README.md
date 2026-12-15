@@ -15,7 +15,7 @@
 | Command | Coverage |
 | --- | --- |
 | `tools/checkout-deps.sh` | Pin the Zig sibling checkouts from the dependency manifest. |
-| `tools/verify.sh quick` | Format, root tests, package tests, DDS recovery and batch tests, and benchmark runner tests. |
+| `tools/verify.sh quick` | Format, root tests, package tests, DDS recovery and batch tests, ReleaseFast crypto linking, and benchmark runner tests. |
 | `tools/verify.sh dds` | DDS ReleaseFast unit and integration suites. |
 | `tools/verify.sh interop` | Cross-vendor DDS checks on a host with the test SDKs installed. |
 | `tools/verify.sh hardware` | Device suite with the host's DMA-BUF, CUDA and NVML drivers. Inspect skips when qualifying hardware. |

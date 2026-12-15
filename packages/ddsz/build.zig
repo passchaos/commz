@@ -7,6 +7,8 @@ pub fn build(b: *std.Build) void {
     const test_filters: []const []const u8 = if (test_filter) |filter| &.{filter} else &.{};
 
     const vail_dep = b.dependency("vail", .{ .target = target, .optimize = optimize });
+    const vail = vail_dep.module("vail");
+    addVailArm64Assembly(b, vail_dep, vail, target, optimize);
     const ipc_dep = b.dependency("ipc", .{ .target = target, .optimize = optimize });
     const discovery_dep = b.dependency("discovery", .{ .target = target, .optimize = optimize });
     // Exported as a package module so sibling packages (e.g. ros2-client) can
@@ -17,7 +19,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .link_libc = true,
         .imports = &.{
-            .{ .name = "vail", .module = vail_dep.module("vail") },
+            .{ .name = "vail", .module = vail },
             .{ .name = "ipc", .module = ipc_dep.module("ipc") },
             .{ .name = "discovery", .module = discovery_dep.module("discovery") },
         },
@@ -34,6 +36,16 @@ pub fn build(b: *std.Build) void {
     const run_tests = b.addRunArtifact(tests);
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_tests.step);
+
+    const vail_link = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/vail_link.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{.{ .name = "vail", .module = vail }},
+    }) });
+    const vail_link_step = b.step("test-vail-link", "Verify the Vail crypto dependency links and signs");
+    vail_link_step.dependOn(&b.addRunArtifact(vail_link).step);
 
     const heartbeat_tests = b.addTest(.{ .root_module = root_mod, .filters = &.{"heartbeat emission"} });
     const run_heartbeat_tests = b.addRunArtifact(heartbeat_tests);
@@ -170,4 +182,54 @@ pub fn build(b: *std.Build) void {
     profile_peer_mod.addImport("ddsz", root_mod);
     const profile_peer_exe = b.addExecutable(.{ .name = "ddsz-profile-peer", .root_module = profile_peer_mod });
     b.installArtifact(profile_peer_exe);
+}
+
+fn addVailArm64Assembly(
+    b: *std.Build,
+    dep: *std.Build.Dependency,
+    module: *std.Build.Module,
+    target: std.Build.ResolvedTarget,
+    optimize: std.builtin.OptimizeMode,
+) void {
+    if (target.result.cpu.arch != .aarch64 or target.result.os.tag != .linux) return;
+    if (optimize != .ReleaseFast and optimize != .ReleaseSafe) return;
+
+    // The pinned Vail revision embeds its Linux ARM64 assembly, but these
+    // alternate kernels are separate sources. Link them from the dependency.
+    for ([_][]const u8{
+        "src/crypto/ec/p256_field_mul_alt_arm64.S",
+        "src/crypto/ec/p256_field_square_alt_arm64.S",
+        "src/crypto/ec/p256_point_double_alt_arm64.S",
+        "src/crypto/ec/p256_point_mixed_add_alt_arm64.S",
+    }) |path| module.addAssemblyFile(dep.path(path));
+
+    // The Ed25519 sources use Mach-O page-relocation spelling. Use the
+    // equivalent ELF relocation for the local constant table on Linux.
+    const generated = b.addWriteFiles();
+    for ([_]struct { path: []const u8, table: []const u8 }{
+        .{
+            .path = "src/crypto/kex/ed25519_scalarmulbase_alt_arm64.S",
+            .table = "edwards25519_scalarmulbase_alt_constant",
+        },
+        .{
+            .path = "src/crypto/sign/ed25519_scalarmuldouble_alt_arm64.S",
+            .table = "edwards25519_scalarmuldouble_alt_constant",
+        },
+    }) |kernel| {
+        const source = dep.builder.build_root.handle.readFileAlloc(
+            b.graph.io,
+            kernel.path,
+            b.allocator,
+            .limited(8 * 1024 * 1024),
+        ) catch @panic("cannot read Vail Ed25519 ARM64 assembly");
+        const low = std.mem.replaceOwned(
+            u8,
+            b.allocator,
+            source,
+            b.fmt("{s}@PAGEOFF", .{kernel.table}),
+            b.fmt(":lo12:{s}", .{kernel.table}),
+        ) catch @panic("OOM");
+        const elf = std.mem.replaceOwned(u8, b.allocator, low, "@PAGE", "") catch @panic("OOM");
+        module.addAssemblyFile(generated.add(std.fs.path.basename(kernel.path), elf));
+    }
 }

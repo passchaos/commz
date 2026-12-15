@@ -14,6 +14,7 @@ case "${1:-quick}" in
             (cd "packages/$package" && zig build test -j"$COMMZ_BUILD_JOBS" --summary all)
         done
         (cd packages/ddsz && zig build test-recovery -j"$COMMZ_BUILD_JOBS" --summary all && zig build test -Dtest-filter="batch progress" -j"$COMMZ_BUILD_JOBS" --summary all)
+        (cd packages/ddsz && zig build test-vail-link -Doptimize=ReleaseFast -j"$COMMZ_BUILD_JOBS" --summary all)
         (cd packages/ddsz/bench/protocol && python3 -B -m unittest -q benchmark_tests fragment_relay_tests)
         ;;
     dds)
