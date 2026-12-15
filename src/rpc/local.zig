@@ -93,6 +93,7 @@ pub const RequestLoan = struct {
         errdefer self.discard();
         try self.loan.setLength(self.payload_len);
         try Client.publishLoan(&self.client.request_pub, &self.loan);
+        self.payload_len = 0;
         self.client.pending.?.sent = true;
         return self.request_id;
     }
@@ -102,6 +103,7 @@ pub const RequestLoan = struct {
         const pending = self.client.pending orelse return;
         if (pending.id != self.request_id or pending.sent) return;
         self.client.request_pub.cancel(&self.loan);
+        self.payload_len = 0;
         self.client.pending = null;
     }
 };
@@ -375,8 +377,8 @@ pub const Server = struct {
     pub fn heartbeat(self: *Server) void {
         const path = self.broker_path orelse return;
         const client = broker_mod.Client.init(path);
-        _ = client.heartbeat(self.request_topic.name()) catch false;
-        _ = client.heartbeat(self.reply_topic.name()) catch false;
+        _ = client.heartbeatTopic(self.request_topic) catch false;
+        _ = client.heartbeatTopic(self.reply_topic) catch false;
     }
 
     pub fn deinit(self: *Server) void {

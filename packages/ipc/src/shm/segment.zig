@@ -228,7 +228,9 @@ pub const Segment = struct {
             offset += @intCast(read);
         }
         if (probe.magic != abi.magic) return error.InvalidHeader;
-        if (probe.abi_version != abi.abi_version) return error.VersionMismatch;
+        if (probe.abi_version != abi.abi_version or probe.abi_version_minor != abi.abi_version_minor) {
+            return error.VersionMismatch;
+        }
         if (!probe.isValid()) return error.InvalidHeader;
         if (!layoutMatches(&probe)) return error.InvalidHeader;
 
@@ -896,4 +898,11 @@ test "segment: attach rejects short and truncated files without mapping them" {
     if (std.c.ftruncate(segment.fd, @intCast(declared)) != 0) return error.TruncateFailed;
     if (std.c.ftruncate(segment.fd, @intCast(declared - 1)) != 0) return error.TruncateFailed;
     try std.testing.expectError(error.InvalidHeader, Segment.attachBorrowed(segment.fd));
+}
+
+test "segment: attach distinguishes an incompatible minor version" {
+    var segment = try Segment.create(.{ .name = "commz-mixed-abi", .block_size = 128, .block_count = 2, .ring_capacity = 2 });
+    defer segment.deinit();
+    segment.header.abi_version_minor -%= 1;
+    try std.testing.expectError(error.VersionMismatch, Segment.attach(segment.fd));
 }

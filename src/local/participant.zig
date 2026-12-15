@@ -183,7 +183,7 @@ pub const Participant = struct {
         for (self.registered.items) |registration| {
             const broker_path = registration.broker_path orelse continue;
             const client = broker_mod.Client.init(broker_path);
-            _ = client.heartbeat(registration.topic.name()) catch false;
+            _ = client.heartbeatTopic(registration.topic) catch false;
         }
     }
 

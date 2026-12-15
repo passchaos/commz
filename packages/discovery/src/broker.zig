@@ -87,7 +87,7 @@ pub const Broker = struct {
     /// Wait for a request or the next registration expiry.
     pub fn serveOnceWithTtl(self: *Broker, ttl_ns: u64) !bool {
         const now = platform.monotonicNanos();
-        _ = self.purgeExpired(ttl_ns, now);
+        if (self.purgeExpired(ttl_ns, now) != 0) return true;
         var timeout_ms: c_int = -1;
         for (self.entries.items) |entry| {
             const age = now -| entry.last_seen_ns;
@@ -212,13 +212,11 @@ pub const Broker = struct {
 
     fn handleHeartbeat(self: *Broker, connection: *control.Connection, message: control.ControlMessage) !bool {
         if (message.nameSlice().len != 0) {
-            if (self.find(message.nameSlice())) |entry| {
-                for (self.entries.items) |*candidate| {
-                    if (std.mem.eql(u8, candidate.name, entry.name)) {
-                        candidate.last_seen_ns = platform.epochNanos();
-                        break;
-                    }
-                }
+            for (self.entries.items) |*entry| {
+                if (!std.mem.eql(u8, entry.name, message.nameSlice())) continue;
+                if ((message.segment_id != 0 or message.generation != 0) and
+                    (entry.segment_id != message.segment_id or entry.generation != message.generation)) break;
+                entry.last_seen_ns = platform.monotonicNanos();
                 self.replyStatus(connection, .accept_segment, control.Status.ok) catch {};
                 return true;
             }
@@ -516,7 +514,17 @@ pub const Client = struct {
 
     /// Refresh a registered entry's TTL.
     pub fn heartbeat(self: *const Client, name: []const u8) Error!bool {
+        return self.heartbeatIdentity(name, 0, 0);
+    }
+
+    pub fn heartbeatTopic(self: *const Client, topic: *const Topic) Error!bool {
+        return self.heartbeatIdentity(topic.name(), topic.segmentId(), topic.header.generation);
+    }
+
+    fn heartbeatIdentity(self: *const Client, name: []const u8, segment_id: u32, generation: u64) Error!bool {
         var message = control.ControlMessage.initControl(.heartbeat);
+        message.segment_id = segment_id;
+        message.generation = generation;
         if (name.len == 0 or name.len > abi.max_name_len) return error.InvalidName;
         @memcpy(message.name[0..name.len], name);
         message.validate() catch return error.InvalidName;
