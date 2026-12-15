@@ -172,3 +172,31 @@ test "middleware: a configured broker is consulted" {
     defer mw.deinit();
     try std.testing.expectError(error.InvalidPath, mw.createRawTopic(.{ .name = "state" }));
 }
+
+test "middleware: independent publisher and subscriber share a topic" {
+    const allocator = std.testing.allocator;
+    for ([_]middleware.BackendKind{ .local, .dds, .ros2 }, 0..) |backend, index| {
+        var mw = try middleware.Middleware.init(allocator, .{
+            .backend = backend,
+            .domain_id = @intCast(181 + index),
+            .node_namespace = "/robot",
+            .start_reactor = false,
+            .dds_local_ipc = false,
+        });
+        defer mw.deinit();
+        var publisher = try mw.createRawPublisher(.{ .name = "state" });
+        defer publisher.deinit();
+        try std.testing.expectError(error.UnsupportedOperation, publisher.takeView());
+
+        var subscriber = try mw.createRawSubscriber(.{ .name = "state" });
+        defer subscriber.deinit();
+        try std.testing.expectError(error.UnsupportedOperation, subscriber.publish("data"));
+
+        var accepted: usize = undefined;
+        try publisher.publishBatchProgress(&.{ "abcd", "efgh" }, &accepted);
+        try std.testing.expectEqual(@as(usize, 2), accepted);
+        var received = (try subscriber.takeView()) orelse return error.NoSample;
+        defer received.release();
+        try std.testing.expectEqualStrings("abcd", received.payload());
+    }
+}

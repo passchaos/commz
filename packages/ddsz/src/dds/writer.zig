@@ -487,6 +487,10 @@ pub const LocalWriter = struct {
     }
 
     pub fn write(self: *LocalWriter, payload: []const u8) !void {
+        return self.writeTracked(payload, null);
+    }
+
+    fn writeTracked(self: *LocalWriter, payload: []const u8, accepted: ?*usize) !void {
         if (!self.isEnabled()) return error.NotEnabled;
         const suspended = self.publisherSuspended();
         // Staging needs the event thread to drain it; without one every
@@ -496,7 +500,7 @@ pub const LocalWriter = struct {
         // FastDDS SYNCHRONOUS_PUBLISH_MODE hands the sample to the transport
         // before returning. A suspended publisher still defers until resume.
         if (!suspended and (self.qos.publish_mode == .synchronous or !event_thread_ready)) {
-            return self.participant.writeUserSample(self, payload);
+            return self.participant.writeUserSampleProgress(self, payload, accepted);
         }
         // Application-thread data polling runs the event loop in a sleeping
         // poll; staging would add a wake and a cross-thread flush to every
@@ -505,7 +509,7 @@ pub const LocalWriter = struct {
         if (!suspended and self.qos.publish_mode == .adaptive and
             self.participant.config.app_thread_data_poll)
         {
-            return self.participant.writeUserSample(self, payload);
+            return self.participant.writeUserSampleProgress(self, payload, accepted);
         }
         // Adaptive batching: a writer that has been idle sends immediately
         // (ping-pong latency), while bursts are coalesced on the event thread
@@ -521,7 +525,7 @@ pub const LocalWriter = struct {
                 if (self.pending_count.load(.acquire) == 0) {
                     self.last_flush_ns.store(now, .release);
                     defer self.flush_lock.unlock();
-                    return self.participant.writeUserSample(self, payload);
+                    return self.participant.writeUserSampleProgress(self, payload, accepted);
                 }
                 self.flush_lock.unlock();
             }
@@ -552,6 +556,7 @@ pub const LocalWriter = struct {
         // rest ride along in the same flush. Flushing always happens on the
         // event thread so sequence numbers stay in write order.
         self.pending_lock.unlock();
+        if (accepted) |progress| progress.* += 1;
         if (over_limit) {
             // Bound the burst size when the event thread cannot keep up.
             self.participant.flushWriter(self);
@@ -561,16 +566,24 @@ pub const LocalWriter = struct {
     }
 
     pub fn writeBatch(self: *LocalWriter, payloads: []const []const u8) !void {
+        var accepted: usize = 0;
+        return self.writeBatchProgress(payloads, &accepted);
+    }
+
+    /// Report the prefix committed to the writer or staging queue even when
+    /// the batch fails. Acceptance does not wait for reader acknowledgement.
+    pub fn writeBatchProgress(self: *LocalWriter, payloads: []const []const u8, accepted: *usize) !void {
+        accepted.* = 0;
         if (!self.isEnabled()) return error.NotEnabled;
         // A suspended publisher coalesces the whole batch and sends it on
         // resume, and ASYNCHRONOUS_PUBLISH_MODE queues each sample for the
         // event thread, so both go through the normal write path.
         if (self.publisherSuspended() or self.qos.publish_mode == .asynchronous) {
-            for (payloads) |payload| try self.write(payload);
+            for (payloads) |payload| try self.writeTracked(payload, accepted);
             return;
         }
         self.flushPending();
-        return self.participant.writeUserBatch(self, payloads);
+        return self.participant.writeUserBatchProgress(self, payloads, accepted);
     }
 
     /// Write one sample with explicit parameters: an RTPS source timestamp

@@ -23,6 +23,7 @@ pub const ContextOptions = struct {
     domain_id: ?u32 = null,
     name: []const u8 = "ros2_client",
     interface_ip: [4]u8 = .{ 0, 0, 0, 0 },
+    bind_ipv4_interface: bool = false,
     receive_buffer_bytes: u32 = 8 * 1024 * 1024,
     app_thread_data_poll: bool = true,
     /// Start the background reactor thread. Disable for single-threaded
@@ -87,6 +88,7 @@ pub const Context = struct {
             .domain_id = domain,
             .name = options.name,
             .interface_ip = options.interface_ip,
+            .bind_ipv4_interface = options.bind_ipv4_interface,
             .receive_buffer_bytes = options.receive_buffer_bytes,
             .app_thread_data_poll = options.app_thread_data_poll,
             .announce_interval_ms = options.announce_interval_ms,

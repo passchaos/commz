@@ -1,7 +1,5 @@
 const ros2 = @import("ros2_client");
-const qos = @import("../qos.zig");
-const DdsRawState = @import("dds.zig").RawState;
-const dds_vtable = @import("dds.zig").vtable;
+const dds = @import("dds.zig");
 const std = @import("std");
 const api = @import("../api.zig");
 const Options = api.Options;
@@ -21,6 +19,7 @@ pub const Backend = struct {
             .domain_id = options.domain_id,
             .name = options.node_name,
             .interface_ip = options.interface_ip,
+            .bind_ipv4_interface = true,
             .receive_buffer_bytes = options.receive_buffer_bytes,
             .local_ipc = options.ros2_local_ipc,
             .start_reactor = options.start_reactor,
@@ -58,24 +57,8 @@ pub const Backend = struct {
         const allocator_ = self.context.allocator;
         const topic_name = try self.node.ddsTopicName(spec.name);
         defer allocator_.free(topic_name);
-        const participant = self.context.participant;
-        const writer = try participant.createWriter(topic_name, spec.type_name, .{
-            .qos = qos.writer(spec.qos),
-        });
-        errdefer participant.destroyWriter(writer);
-        const reader = try participant.createReader(topic_name, spec.type_name, .{
-            .qos = qos.reader(spec.qos),
-        });
-        errdefer participant.destroyReader(reader);
-
-        const state = try allocator.create(DdsRawState);
-        errdefer allocator.destroy(state);
-        state.* = .{
-            .allocator = allocator,
-            .participant = participant,
-            .writer = writer,
-            .reader = reader,
-        };
-        return .{ .ctx = state, .vtable = &dds_vtable };
+        var resolved = spec;
+        resolved.name = topic_name;
+        return dds.createRawEndpoint(self.context.participant, allocator, resolved);
     }
 };

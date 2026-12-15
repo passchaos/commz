@@ -1318,10 +1318,23 @@ pub const Bus = struct {
         timestamp: types.Timestamp,
         inline_qos: []const u8,
     ) usize {
-        if (payloads.len == 0) return 0;
+        return self.publishBatchWithRoute(writer, payloads, first_sn, timestamp, inline_qos).accepted;
+    }
+
+    pub const BatchRoute = struct { accepted: usize, has_route: bool };
+
+    pub fn publishBatchWithRoute(
+        self: *Bus,
+        writer: *LocalWriter,
+        payloads: []const []const u8,
+        first_sn: types.SequenceNumber,
+        timestamp: types.Timestamp,
+        inline_qos: []const u8,
+    ) BatchRoute {
+        if (payloads.len == 0) return .{ .accepted = 0, .has_route = false };
         self.lock();
         defer self.mutex.unlock();
-        const target = self.entryFor(writer) orelse return 0;
+        const target = self.entryFor(writer) orelse return .{ .accepted = 0, .has_route = false };
         var published: usize = 0;
         while (published < payloads.len) {
             const capacity = target.topic.arena.payloadCapacity();
@@ -1346,7 +1359,7 @@ pub const Bus = struct {
             published += chunk;
         }
         if (published != 0) self.notifyEntryReaders(target);
-        return published;
+        return .{ .accepted = published, .has_route = true };
     }
 
     fn publishBatchChunk(

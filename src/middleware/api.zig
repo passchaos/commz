@@ -4,6 +4,7 @@ pub const Loan = @import("loan.zig").Loan;
 pub const ReceivedView = @import("view.zig").ReceivedView;
 
 pub const BackendKind = enum { local, dds, ros2 };
+pub const EndpointRole = enum { publisher, subscriber, duplex };
 
 /// DDS and ROS 2 native mapping limits and same-host tuning.
 pub const LocalIpcOptions = struct {
@@ -25,8 +26,10 @@ pub const Options = struct {
     registry_dir: ?[]const u8 = null,
     /// Optional UDS broker path for local IPC (used by older discovery mode).
     broker_path: ?[]const u8 = null,
-    /// DDS/ROS 2 network interface.
-    interface_ip: [4]u8 = .{ 0, 0, 0, 0 },
+    /// DDS/ROS 2 binds its IPv4 unicast sockets to this interface. The
+    /// loopback default keeps discovery and user data on this host.
+    /// Use 0.0.0.0 to select the interface on the multicast route.
+    interface_ip: [4]u8 = .{ 127, 0, 0, 1 },
     receive_buffer_bytes: u32 = 8 * 1024 * 1024,
     /// Disable to drive discovery, timers and receive with Middleware.step.
     start_reactor: bool = true,
@@ -49,6 +52,7 @@ pub const TopicSpec = struct {
     name: []const u8,
     /// DDS/ROS 2 type name. The local backend ignores it.
     type_name: []const u8 = "commz::msg::dds_::Raw_",
+    role: EndpointRole = .duplex,
     qos: ipc.core.qos.Qos = .{},
     /// Complete local IPC VMA admission limit, including metadata and pages.
     max_mapping_bytes: u64 = std.math.maxInt(u64),
@@ -83,6 +87,7 @@ pub const RawTopic = struct {
         deinit: *const fn (ctx: *anyopaque) void,
         loan: ?*const fn (ctx: *anyopaque, max_payload: usize, native_only: bool) anyerror!?Loan = null,
         publish_batch: ?*const fn (ctx: *anyopaque, payloads: []const []const u8) anyerror!usize = null,
+        publish_batch_progress: ?*const fn (ctx: *anyopaque, payloads: []const []const u8, accepted: *usize) anyerror!void = null,
         take_view: ?*const fn (ctx: *anyopaque) anyerror!?ReceivedView = null,
         take_batch: ?*const fn (ctx: *anyopaque, out: []ReceivedView) anyerror!usize = null,
     };
@@ -118,6 +123,17 @@ pub const RawTopic = struct {
         if (self.vtable.publish_batch) |publish_batch| return publish_batch(self.ctx, payloads);
         for (payloads) |payload| try self.publish(payload);
         return payloads.len;
+    }
+
+    /// Report the accepted prefix on success and on error. The count is a
+    /// writer-side commit, independent of subscriber delivery.
+    pub fn publishBatchProgress(self: *RawTopic, payloads: []const []const u8, accepted: *usize) !void {
+        accepted.* = 0;
+        if (self.vtable.publish_batch_progress) |publish_batch| return publish_batch(self.ctx, payloads, accepted);
+        for (payloads) |payload| {
+            try self.publish(payload);
+            accepted.* += 1;
+        }
     }
 
     pub fn takeView(self: *RawTopic) !?ReceivedView {

@@ -3216,3 +3216,19 @@ fields on `Received`, batch interop and an ABI bump. The three attempts in
 this area (block-header envelope, payload prefetch, in-place loan) measured
 -2.5%, 0% and -2.7%, so the ring path is treated as at its practical floor
 and the 64 B per-sample rate stays a statistical tie.
+
+### Batch admission and route diagnostics
+
+A DDS batch reports the prefix accepted by its writer even when allocating
+history fails. The history and sequence number advance through that prefix,
+and the caller can retry the remaining suffix. The batch progress test
+injects allocation failure at each of three positions and verifies contiguous
+history after retry.
+
+Set DDSZ_BENCH_ROUTE_STATS=1 when running the process publisher to report
+accepted batch samples, shared-memory submissions, and RTPS fallback counts
+for disabled IPC, protected writers, an absent route, or a short native write.
+It also reports local mapping usage, peak, limit and retired generations.
+These counters describe the writer route. Receiver checks establish delivery
+and loss rates separately. Keep the counters disabled for comparable timing
+runs and enable them when diagnosing the same workload.

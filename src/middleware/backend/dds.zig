@@ -20,6 +20,7 @@ pub const Backend = struct {
             .domain_id = options.domain_id,
             .name = options.node_name,
             .interface_ip = options.interface_ip,
+            .bind_ipv4_interface = true,
             .receive_buffer_bytes = options.receive_buffer_bytes,
             .app_thread_data_poll = options.app_thread_data_poll,
             .local_ipc = options.dds_local_ipc,
@@ -50,56 +51,60 @@ pub const Backend = struct {
     }
 
     pub fn createRawTopic(self: *Backend, allocator: std.mem.Allocator, spec: TopicSpec) !RawTopic {
-        const writer = try self.participant.createWriter(spec.name, spec.type_name, .{
-            .qos = qos.writer(spec.qos),
-        });
-        errdefer self.participant.destroyWriter(writer);
-        const reader = try self.participant.createReader(spec.name, spec.type_name, .{
-            .qos = qos.reader(spec.qos),
-        });
-        errdefer self.participant.destroyReader(reader);
-
-        const state = try allocator.create(RawState);
-        errdefer allocator.destroy(state);
-        state.* = .{
-            .allocator = allocator,
-            .participant = self.participant,
-            .writer = writer,
-            .reader = reader,
-        };
-        return .{ .ctx = state, .vtable = &vtable };
+        return createRawEndpoint(self.participant, allocator, spec);
     }
 };
 
-pub const RawState = struct {
+pub fn createRawEndpoint(participant: *ddsz.Participant, allocator: std.mem.Allocator, spec: TopicSpec) !RawTopic {
+    const writer = if (spec.role == .subscriber) null else try participant.createWriter(spec.name, spec.type_name, .{
+        .qos = qos.writer(spec.qos),
+    });
+    errdefer if (writer) |w| participant.destroyWriter(w);
+    const reader = if (spec.role == .publisher) null else try participant.createReader(spec.name, spec.type_name, .{
+        .qos = qos.reader(spec.qos),
+    });
+    errdefer if (reader) |r| participant.destroyReader(r);
+    const state = try allocator.create(RawState);
+    state.* = .{ .allocator = allocator, .participant = participant, .writer = writer, .reader = reader };
+    return .{ .ctx = state, .vtable = &vtable };
+}
+
+const RawState = struct {
     allocator: std.mem.Allocator,
     participant: *ddsz.Participant,
-    writer: *ddsz.dds.participant.LocalWriter,
-    reader: *ddsz.dds.participant.LocalReader,
+    writer: ?*ddsz.dds.participant.LocalWriter,
+    reader: ?*ddsz.dds.participant.LocalReader,
 
     fn publish(ctx: *anyopaque, payload: []const u8) anyerror!void {
         const self: *RawState = @ptrCast(@alignCast(ctx));
-        try self.writer.write(payload);
+        try (self.writer orelse return error.UnsupportedOperation).write(payload);
     }
 
     fn loan(ctx: *anyopaque, max_payload: usize, native_only: bool) anyerror!?Loan {
         const self: *RawState = @ptrCast(@alignCast(ctx));
+        const writer = self.writer orelse return error.UnsupportedOperation;
         const native = if (native_only)
-            self.participant.tryLoan(self.writer, &.{}, max_payload) orelse return null
+            self.participant.tryLoan(writer, &.{}, max_payload) orelse return null
         else
-            try self.writer.loan(&.{}, max_payload);
+            try writer.loan(&.{}, max_payload);
         return .{ .owner = ctx, .payload = native.payload, .native = .{ .dds = native } };
     }
 
     fn publishBatch(ctx: *anyopaque, payloads: []const []const u8) anyerror!usize {
         const self: *RawState = @ptrCast(@alignCast(ctx));
-        try self.writer.writeBatch(payloads);
+        try (self.writer orelse return error.UnsupportedOperation).writeBatch(payloads);
         return payloads.len;
+    }
+
+    fn publishBatchProgress(ctx: *anyopaque, payloads: []const []const u8, accepted: *usize) anyerror!void {
+        const self: *RawState = @ptrCast(@alignCast(ctx));
+        return (self.writer orelse return error.UnsupportedOperation).writeBatchProgress(payloads, accepted);
     }
 
     fn takeView(ctx: *anyopaque) anyerror!?ReceivedView {
         const self: *RawState = @ptrCast(@alignCast(ctx));
-        if (self.reader.takeBorrowed()) |sample| {
+        const reader = self.reader orelse return error.UnsupportedOperation;
+        if (reader.takeBorrowed()) |sample| {
             return .{
                 .native = .{ .borrowed = sample },
                 .info = .{
@@ -109,7 +114,7 @@ pub const RawState = struct {
                 },
             };
         }
-        var native = try self.reader.takeLoan(self.allocator, 1);
+        var native = try reader.takeLoan(self.allocator, 1);
         if (native.samples.len == 0) {
             native.deinit(self.allocator);
             return null;
@@ -149,18 +154,19 @@ pub const RawState = struct {
 
     fn deinit(ctx: *anyopaque) void {
         const self: *RawState = @ptrCast(@alignCast(ctx));
-        self.participant.destroyReader(self.reader);
-        self.participant.destroyWriter(self.writer);
+        if (self.reader) |reader| self.participant.destroyReader(reader);
+        if (self.writer) |writer| self.participant.destroyWriter(writer);
         self.allocator.destroy(self);
     }
 };
 
-pub const vtable = RawTopic.VTable{
+const vtable = RawTopic.VTable{
     .publish = RawState.publish,
     .take = RawState.take,
     .deinit = RawState.deinit,
     .loan = RawState.loan,
     .publish_batch = RawState.publishBatch,
+    .publish_batch_progress = RawState.publishBatchProgress,
     .take_view = RawState.takeView,
     .take_batch = RawState.takeBatch,
 };

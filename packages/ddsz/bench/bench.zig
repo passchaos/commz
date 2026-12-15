@@ -135,6 +135,7 @@ var bench_reader_depth: i32 = 0;
 var bench_ts_mode: enum { auto, coarse, exact } = .auto;
 
 fn applyLocalIpc(config: *ddsz.ParticipantConfig) void {
+    config.track_batch_routes = std.c.getenv("DDSZ_BENCH_ROUTE_STATS") != null;
     config.local_ipc = bench_local_ipc;
     if (bench_local_ipc) {
         // Derive the registry from the domain so cross-process runs share it.
@@ -1025,6 +1026,19 @@ fn crossPub(gpa: std.mem.Allocator, domain: u32, seconds: u64, payload_size: usi
     applyLocalIpc(&config);
     var participant = try ddsz.Participant.init(gpa, config);
     defer participant.deinit();
+    defer if (config.track_batch_routes) {
+        const stats = participant.batchRoutingStats();
+        std.debug.print(
+            "batch route samples={d} shm={d} disabled={d} protected={d} no_route={d} short={d}\n",
+            .{ stats.submitted, stats.shared_memory, stats.forReason(.disabled), stats.forReason(.protected), stats.forReason(.missing_route), stats.forReason(.short_write) },
+        );
+        if (participant.local_bus) |bus| {
+            const memory = bus.memoryStats();
+            std.debug.print("shm mapped={d} peak={d} limit={d} retired={d}\n", .{
+                memory.mapped_bytes, memory.peak_bytes, memory.limit, memory.retired_generations,
+            });
+        }
+    };
     try participant.start();
     defer participant.stop();
 

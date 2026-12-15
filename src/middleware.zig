@@ -12,6 +12,7 @@
 const std = @import("std");
 const api = @import("middleware/api.zig");
 pub const BackendKind = api.BackendKind;
+pub const EndpointRole = api.EndpointRole;
 pub const Options = api.Options;
 pub const LocalIpcOptions = api.LocalIpcOptions;
 pub const TopicSpec = api.TopicSpec;
@@ -65,7 +66,7 @@ pub const Middleware = struct {
     /// Advance backend discovery/timers or refresh broker registrations.
     pub fn step(self: *Middleware, timeout_ms: i32) !void {
         switch (self.backend) {
-            .local => |*backend| backend.participant.heartbeat(),
+            .local => |*backend| backend.heartbeat(),
             .dds => |*backend| try backend.step(timeout_ms),
             .ros2 => |*backend| try backend.context.step(timeout_ms),
         }
@@ -78,6 +79,18 @@ pub const Middleware = struct {
             .dds => |*backend| backend.createRawTopic(self.allocator, spec),
             .ros2 => |*backend| backend.createRawTopic(self.allocator, spec),
         };
+    }
+
+    pub fn createRawPublisher(self: *Middleware, spec: TopicSpec) !RawTopic {
+        var publisher = spec;
+        publisher.role = .publisher;
+        return self.createRawTopic(publisher);
+    }
+
+    pub fn createRawSubscriber(self: *Middleware, spec: TopicSpec) !RawTopic {
+        var subscriber = spec;
+        subscriber.role = .subscriber;
+        return self.createRawTopic(subscriber);
     }
 
     pub fn createTypedTopic(self: *Middleware, comptime T: type, spec: TopicSpec) !TypedTopic(T) {
