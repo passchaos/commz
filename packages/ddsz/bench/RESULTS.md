@@ -3232,3 +3232,15 @@ It also reports local mapping usage, peak, limit and retired generations.
 These counters describe the writer route. Receiver checks establish delivery
 and loss rates separately. Keep the counters disabled for comparable timing
 runs and enable them when diagnosing the same workload.
+
+A Linux aarch64 smoke run used Zig 0.16.0, a Debug DDS library and the
+ReleaseFast benchmark adapter. With DDSZ_BENCH_LOCAL_IPC=1 on both
+processes, DDSZ_BENCH_VALIDATE=1 on the subscriber and
+DDSZ_BENCH_ROUTE_STATS=1 on the publisher, the commands were
+sub-reliable 176 8 and pub-reliable 176 1 64 4. The publisher reported
+1,522,048 submitted and native samples, zero fallbacks and acked=true.
+The subscriber reported 1,522,048 received and zero invalid payloads.
+Best-effort smoke runs on domains 179 and 180 exercised the disabled and
+short native route counters. The reader's sequence-statistics lost field
+counts gaps observed when the sequence high-water mark advances, while
+late counts samples that arrive below it.

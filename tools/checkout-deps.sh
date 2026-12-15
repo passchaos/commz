@@ -5,13 +5,13 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 selection=zig
 if [[ $# -ne 0 ]]; then selection=$1; fi
 case "$selection" in
-    zig|bench) ;;
-    *) printf 'usage: %s [zig|bench]\n' "$0" >&2; exit 2 ;;
+    zig|bench|iceoryx2|rustdds) ;;
+    *) printf 'usage: %s [zig|bench|iceoryx2|rustdds]\n' "$0" >&2; exit 2 ;;
 esac
 
 while IFS=$'\t' read -r name revision url; do
     case "$name" in
-        iceoryx2|rustdds) [[ $selection == bench ]] || continue ;;
+        iceoryx2|rustdds) [[ $selection == bench || $selection == "$name" ]] || continue ;;
         *) [[ $selection == zig ]] || continue ;;
     esac
     destination="$repo/../$name"

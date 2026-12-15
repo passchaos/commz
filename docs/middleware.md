@@ -6,6 +6,28 @@ Destroy topics before their Middleware; finish every loan and received view
 before destroying its topic. Loans and views are move-only owners: copying a
 Zig value does not acquire another reference.
 
+## Opening endpoints
+
+`createRawPublisher` and `createRawSubscriber` allocate one endpoint.
+`createRawTopic` and `createTypedTopic` use `TopicSpec.role`, which defaults
+to `.duplex`. Equal local topic names in one Middleware share a mapping.
+Other processes can join through `registry_dir` or `broker_path`. Drive `step`
+periodically to refresh broker registrations. A local creator retires its
+registration after its last endpoint in that Middleware closes. Existing
+peers hold their own mappings. Serialize endpoint creation and destruction on
+one Middleware instance.
+
+ROS 2 relative names resolve against the node namespace. DDS and ROS 2 facade
+instances bind IPv4 unicast and join multicast on loopback by default. Pass
+`Options.interface_ip` with the desired address for external RTPS peers.
+The wildcard address selects the interface on the multicast route.
+
+| Behavior | Local | DDS / ROS 2 |
+| --- | --- | --- |
+| Backpressure | IPC `overflow` and bounded queue or arena. | DDS history, reliability and resource limits. |
+| Writable loan | Shared block. | Shared block when eligible, with heap fallback for `loan`. |
+| Reactor | Application refreshes broker registrations with `step`. | Background or caller-driven participant. |
+
 ## Sending a loan
 
 ```zig
@@ -41,7 +63,9 @@ idempotent. The existing `take(allocator)` API returns an owned payload copy.
 ## Batches and typed messages
 
 `publishBatch(payloads)` returns the accepted prefix length. An error may
-follow partial publication, so do not blindly retry the entire batch.
+follow partial publication. Use `publishBatchProgress(payloads, &accepted)`
+to obtain the writer-accepted prefix on success and error, then retry
+`payloads[accepted..]`. Subscriber delivery is measured separately.
 `takeBatch(out_views)` fills caller-provided storage and returns its populated
 length; release every populated view. Do not overwrite active views with a new
 batch. An error releases the prefix acquired by that call. Local IPC sends

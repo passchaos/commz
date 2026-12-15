@@ -1,8 +1,5 @@
-//! ddsz — a DDS/RTPS implementation in Zig.
-//!
-//! Protocol scope: RTPS 2.5 wire format, SPDP/SEDP discovery, reliable and
-//! best-effort user data over UDP. Shared-memory transport is intentionally out
-//! of scope; the goal is the strongest protocol implementation available.
+//! DDS/RTPS protocol and typed endpoints, including same-host IPC user data.
+//! RTPS carries discovery and serves endpoints outside the native IPC route.
 
 const std = @import("std");
 

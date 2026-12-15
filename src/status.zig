@@ -37,13 +37,13 @@ pub const modules = [_]ModuleStatus{
     .{ .name = "device", .status = .partial, .notes = "DMA-BUF + CUDA alloc/copy/IPC/cross-process + synthetic topology + NVML GPU probe; NCCL/NVSHMEM/GPUDirect deferred" },
     .{ .name = "dds", .status = .partial, .notes = "packages/ddsz RTPS/DDS protocol implementation with ROS 2 interop; same-host user data can take a packages/ipc shared-memory fast path when both peers enable Config.local_ipc" },
     .{ .name = "ros2", .status = .implemented, .notes = "packages/ros2-client: context/node, typed pub/sub, services, actions, parameters, graph discovery, /clock, rosout and .msg codegen" },
-    .{ .name = "middleware", .status = .partial, .notes = "unified backend-selecting facade over ipc/dds/ros2 with raw and ddsz-CDR typed topics" },
+    .{ .name = "middleware", .status = .partial, .notes = "unified backend-selecting facade over ipc/dds/ros2 with raw and ddsz-CDR typed topics, independent endpoints and batch progress" },
     .{ .name = "transport", .status = .deferred, .notes = "TCP/TLS/HTTP2/3/WebTransport over netz+vort+vail; source retained, not built" },
     .{ .name = "ros", .status = .deferred, .notes = "optional r2z ByteMultiArray/Trigger/Fibonacci bridges; source retained, not built" },
     .{ .name = "zenoh", .status = .deferred, .notes = "local key-expression adapter subset; source retained, not built" },
     .{ .name = "record", .status = .deferred, .notes = "MCAP recording/replay/diagnostics via mcap; source retained, not built" },
     .{ .name = "discovery/network", .status = .deferred, .notes = "mDNS/SSDP/UDP gossip; source retained, not built" },
-    .{ .name = "rpc/advanced", .status = .deferred, .notes = "streaming/cancel/capability/pipelining, flatbuffers/protobuf/parquet/arrow codecs and gRPC; source retained, not built" },
+    .{ .name = "rpc/advanced", .status = .deferred, .notes = "cancel/capability/pipelining, flatbuffers/protobuf/parquet/arrow codecs and gRPC; source retained, not built" },
 };
 
 pub fn find(name: []const u8) ?ModuleStatus {

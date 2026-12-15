@@ -328,9 +328,8 @@ following items are deliberate scope limits or known gaps:
 
 ## Build
 
-Requires Zig 0.16.0 or newer. Cryptographic primitives are provided by the
-sibling pure-Zig [`vail`](../vail) package (path dependency; `vail` in turn
-uses [`vort`](../vort)).
+Requires Zig 0.16.x. From the commz root, run `tools/checkout-deps.sh`
+to obtain the pinned `vail` and `vort` sibling checkouts.
 
 ```sh
 zig build test        # unit tests

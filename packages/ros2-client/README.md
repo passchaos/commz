@@ -61,8 +61,8 @@ Verified against ROS 2 Humble:
   mapping);
 - `ros2 service call /parameter_node/{get,set,list,describe}_parameters`
   against `examples/parameter_node.zig` with both `rmw_cyclonedds_cpp` and
-  `rmw_fastrtps_cpp`. `ros2 param` itself additionally needs
-  `ros_discovery_info` graph announcements, which are not implemented yet;
+  `rmw_fastrtps_cpp`. `Context` publishes `ros_discovery_info` graph
+  announcements for node and parameter discovery;
 - `ros2 action list`, `ros2 action send_goal` and
   `ros2 action send_goal --feedback /fibonacci example_interfaces/action/Fibonacci`
   against `examples/fibonacci_action_server.zig`;
@@ -248,8 +248,8 @@ zig build test          # unit tests plus two-context integration tests
 zig build -Doptimize=ReleaseFast
 ```
 
-The package depends on `../ddsz`; inside the commz monorepo the relative paths
-resolve to `packages/ddsz`, `packages/vail` and `packages/vort`.
+The package depends on `../ddsz`. Run `tools/checkout-deps.sh` from the
+commz root to pin ddsz's transitive `vail` and `vort` sibling checkouts.
 
 ## Interop notes
 

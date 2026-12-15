@@ -69,6 +69,19 @@ cd packages/ddsz && zig build test -Doptimize=ReleaseFast
 cd packages/ros2-client && zig build test
 ```
 
+## Quick start
+
+Use Zig 0.16.x and check out the pinned sibling dependencies.
+
+```sh
+tools/checkout-deps.sh
+zig build test
+tools/verify.sh quick
+```
+
+The [documentation index](docs/README.md) links to the middleware API,
+package guides and verification commands.
+
 ## Scope
 
 Mainline:
@@ -85,7 +98,7 @@ Mainline:
 Deferred:
 
 - `transport`: TCP/TLS/HTTP2/3/WebTransport.
-- `rpc` advanced: streaming, cancel, capability, pipelining, gRPC,
+- `rpc` advanced: cancel, capability, pipelining, gRPC,
   FlatBuffers/protobuf/Parquet/Arrow codecs.
 - `discovery` network: mDNS, SSDP, UDP gossip.
 - `ros`: r2z bridge.
@@ -109,11 +122,11 @@ Deferred:
 | `ipc/core/endpoint` | scaffolded | Endpoint descriptor and reader/writer classification only; not wired into the participant lifecycle |
 | `ipc/core/service` | partial | Canonical service/method/config descriptors shared by `commz.rpc`; local transport lives in `rpc/local.zig` |
 | `ipc/core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, automatic publish liveliness + manual heartbeat/lease expiry; no background liveliness timers |
-| `discovery/local` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, durable metadata snapshots, daemonless filesystem registry listing; broker descriptor persistence absent |
-| `rpc` | partial | Local request/reply, deadline, spin-wait, zero-copy request loan and reply view, direct reply loan (`loanFinal`), fan-out reply topic for multiple clients, raw/Cap'n Proto payload validation; FlatBuffers and streaming/cancel/capability/protobuf/Parquet/Arrow/gRPC deferred |
+| `discovery/local` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, durable metadata snapshots, daemonless filesystem registry listing; live owners re-register descriptors after restart |
+| `rpc` | partial | Local request/reply, deadline, streamed reply chunks, one-way requests, spin-wait, zero-copy request loan and reply view, direct reply loan (`loanFinal`), fan-out reply topic for multiple clients, raw/Cap'n Proto payload validation; FlatBuffers and cancel/capability/protobuf/Parquet/Arrow/gRPC deferred |
 | `device` | partial | DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, NVML GPU probe; NCCL/NVSHMEM/GPUDirect deferred |
 | `dds` | partial | `packages/ddsz` RTPS/DDS with ROS 2 interop; same-host user data can use a `packages/ipc` shared-memory fast path |
-| `ros2` | implemented | `packages/ros2-client`: context/node, typed pub/sub, services, actions, parameters, graph discovery, `/clock`, rosout, `.msg` codegen |
+| `ros2` | implemented | `packages/ros2-client`: context/node, typed pub/sub, services, actions, parameters, graph discovery, `/clock`, rosout, `.msg`/`.srv`/`.action` codegen |
 | `middleware` | partial | Backend-selecting `Middleware` facade over local IPC, DDS and ROS 2 with raw/typed topics, send loans, received views, batching and reusable/direct CDR encoding ([API guide](docs/middleware.md)) |
 
 ### Deferred modules
@@ -124,7 +137,7 @@ These modules are retained for later work but are not in `src/root.zig`, not in
 | Module | Status | Notes |
 | --- | --- | --- |
 | `transport` | deferred | TCP, TLS, HTTP/2 h2c, HTTP/3 over QUIC, WebTransport adapters over `netz` + `vort` + `vail` |
-| `rpc/advanced` | deferred | streaming, cancel, capability, pipelining, gRPC, FlatBuffers/protobuf/Parquet/Arrow codecs |
+| `rpc/advanced` | deferred | cancel, capability, pipelining, gRPC, FlatBuffers/protobuf/Parquet/Arrow codecs |
 | `discovery/network` | deferred | mDNS, SSDP, UDP gossip |
 | `ros` | deferred | Optional `r2z` ByteMultiArray, Trigger-service and Fibonacci-action bridges |
 | `zenoh` | deferred | Local key-expression adapter subset |
@@ -136,7 +149,7 @@ These modules are retained for later work but are not in `src/root.zig`, not in
 | Milestone | State |
 | --- | --- |
 | 1. Local IPC MVP | Implemented: shm arena, UDS + `SCM_RIGHTS`, loan/publish/take/release, lock-free ring, cross-process futex wakeup, local eventfd wakeup, refcount/generation, stale reclaim, QoS overflow/lifespan/depth |
-| 2. Minimal local RPC | Partial: request/reply, deadline, raw/Cap'n Proto payload validation; FlatBuffers and streaming/cancel/capability deferred |
+| 2. Minimal local RPC | Partial: request/reply, deadline, raw/Cap'n Proto payload validation; FlatBuffers and cancel/capability deferred |
 | 3. Local discovery | Partial: registry + UDS broker + TTL purge + metadata snapshots; descriptor persistence absent |
 | 4. Device memory | Partial: DMA-BUF, CUDA IPC, topology model, NVML; NCCL/NVSHMEM/GPUDirect deferred |
 | 5. QoS | Partial: policy values + transient-local latch + deadline/liveliness reporting; no background timers |
@@ -252,14 +265,13 @@ var attached = try commz.shm.Topic.attach(allocator, offer.fd, .{});
 - Deadlines are absolute epoch nanoseconds in the request header; expired
   requests are rejected by the server and clients return `DeadlineExceeded`.
 - Payloads are validated according to `wire.Codec`: `raw`, Cap'n Proto flat
-  messages (`cpz`), or FlatBuffers (`fbz`) before a handler sees them.
+  messages (`cpz`) before a handler sees them.
 - Handlers can write the reply directly into a loaned block with
   `ReplySink.loanFinal(payload_len)`, avoiding the `sendFinal` staging copy for
   generated replies; a handler error cancels the staged loan.
 - `schemas/ping.capnp` is compiled by `cpzc` at build time; `test/rpc_capnp.zig`
   encodes a typed `Ping` request, runs a unary RPC, and decodes the typed reply.
-- `schemas/ping.fbs` is compiled by `fbzc`; `test/rpc_flatbuffers.zig` performs
-  the same typed round trip with `codec = .flatbuffers`.
+
 
 Streaming, cancel, capability, pipelining, gRPC and the
 protobuf/Parquet/Arrow codecs are deferred. `src/rpc/grpc.zig`,
@@ -345,7 +357,7 @@ segment layout, RPC headers and message handles.
 `zig build fmt` formats the tree; `zig build fmt-check` verifies formatting
 without modifying files.
 
-The default gate covers:
+The combined quick gate in tools/verify.sh covers:
 
 - ABI layout/validation, allocator exhaustion, stale/foreign/misaligned handles.
 - Ring FIFO/full/empty/wrap, all overflow policies, keep-last depth, best-effort
@@ -364,7 +376,7 @@ The default gate covers:
   crashed-owner reclaim.
 - Minimal RPC unary/deadline/codec paths, malformed/oversized requests and
   multiple clients sharing a fan-out reply topic.
-- Generated `cpz` and `fbz` typed unary round trips.
+- Generated `cpz` typed unary round trips.
 - Broker heartbeat refresh and TTL purge of expired registrations; registry
   metadata snapshots.
 - DMA-BUF `SCM_RIGHTS` transfer, CUDA allocation/copy/handle and cross-process
@@ -483,19 +495,14 @@ macOS wakeup work.
 
 ## Dependencies
 
-Mainline:
-
-- `cpz`: Cap'n Proto payload validation.
-- `fbz`: FlatBuffers payload validation.
-
-Deferred modules previously used `netz`, `vail`, `vort`, `pbz`, `boltha`,
-`mcap`, `r2z` and `zio`; those dependencies are intentionally absent from
-`build.zig.zon` until the corresponding modules are re-enabled.
+`cpz` validates Cap’n Proto RPC payloads. The DDS package uses `vail`
+for cryptography. `vail` depends on `vort`. The pinned revisions and sources
+are in [the dependency manifest](tools/dependencies.tsv).
 
 ## Boundaries
 
-`commz` does not implement media codecs, HTTP/QUIC/TLS codecs, RTP/ICE,
-DDS/RTPS, or vendor NVLink/NVSHMEM/NCCL drivers. Cross-machine transport and
-network discovery are deferred. The shared-memory region is a same-host trust
-boundary, not a security boundary; handles are validated for memory safety, not
-against a malicious same-user peer.
+Commz targets a single host. The DDS and ROS 2 packages implement RTPS for
+interop and can select shared memory for same-host endpoints. The unified
+facade binds to the IPv4 loopback interface by default. Generic cross-machine
+transport, network discovery and vendor multi-node adapters remain deferred.
+The shared-memory region assumes trusted same-host participants.

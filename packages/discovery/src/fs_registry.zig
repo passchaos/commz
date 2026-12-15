@@ -613,3 +613,29 @@ test "fs_registry: delayed retirement cannot remove a replacement" {
     try std.testing.expect(!registry.retire("sample", first.topic.segmentId(), first_generation));
     try std.testing.expectEqual(second.topic.segmentId(), (try registry.metadata("sample")).?.segment_id);
 }
+
+test "fs_registry: create replaces a topic left by a dead process" {
+    var buf: [128]u8 = undefined;
+    const root = try std.fmt.bufPrintZ(&buf, "/tmp/commz-replace-{d}", .{platform.pid()});
+    defer _ = std.c.rmdir(root.ptr);
+    const registry = Registry.init(std.testing.allocator, root);
+    defer _ = registry.remove("sample");
+    const config = topic_mod.CreateConfig{ .block_size = 128, .block_count = 2, .ring_capacity = 2 };
+
+    const child = std.c.fork();
+    if (child < 0) return error.ForkFailed;
+    if (child == 0) {
+        _ = registry.createOrOpen("sample", config) catch std.c._exit(1);
+        std.c._exit(0);
+    }
+    var status: c_int = 0;
+    if (std.c.waitpid(child, &status, 0) != child) return error.ChildFailed;
+    try std.testing.expectEqual(@as(c_int, 0), status);
+    const previous = (try registry.metadata("sample")) orelse return error.MissingTopic;
+
+    const replacement = try registry.createOrOpen("sample", config);
+    defer replacement.topic.deinit();
+    try std.testing.expect(replacement.created);
+    try std.testing.expect(!registry.retire("sample", previous.segment_id, previous.generation));
+    try std.testing.expectEqual(replacement.topic.segmentId(), (try registry.metadata("sample")).?.segment_id);
+}

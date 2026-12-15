@@ -11,7 +11,8 @@ into the default module graph.
 ```text
 application
     |
-    +-- core/participant   composition over shm + discovery
+    +-- Middleware          facade over local IPC, DDS and ROS 2
+    +-- local/participant   composition over shm + discovery
     +-- rpc/               request/reply over IPC topics
     +-- discovery/         in-process registry, UDS broker, filesystem registry
     +-- device/            DMA-BUF, CUDA IPC, topology, NVML
@@ -30,7 +31,7 @@ Dependency direction is downward:
 - `discovery` may use `shm/topic` and `ipc/control`.
 - `rpc` may use `core/service`, `core/qos`, `discovery` and `shm/topic`.
 - `core/qos`, `core/types` and `core/service` are base descriptors.
-  `core/participant` composes `shm` and `discovery`; it must not add
+  `local/participant` composes `shm` and `discovery`; it must not add
   cross-machine semantics.
 - `device` is independent of the topic data plane. It exposes memory handles,
   not a transfer API.
@@ -76,7 +77,7 @@ language-specific layout and no cross-machine wire format.
 - `discovery/broker` is a local UDS broker that stores registered segment fds
   and metadata. `discovery/fs_registry` is a daemonless alternative: metadata
   files plus named `shm_open` segments and pid-liveness reaping.
-- `core/participant` composes topic ownership with either backend and
+- `local/participant` composes topic ownership with either backend and
   unregisters on `deinit`/`destroyTopic`.
 
 ## RPC
@@ -89,8 +90,9 @@ language-specific layout and no cross-machine wire format.
 - `service.Config.max_clients` above one makes the reply topic a fan-out topic,
   so every client receives every reply and filters by request id instead of
   stealing another client's reply.
-- Streaming chunks and fire-and-forget are implemented; cancel, capability and
-  pipelining remain deferred.
+- Each client accepts one in-flight reply-bearing request. Terminal replies and
+  receive failures clear it. Finish a reserved request by sending it or calling
+  RequestLoan.discard. The server supports reply chunks and fire-and-forget.
 
 ## Platforms
 
@@ -128,3 +130,11 @@ These are known and intentionally not hidden:
    `test/fuzz.zig`.
 5. Record benchmark/validation evidence under `docs/validation/` and link it
    from `README.md` or `bench/README.md`.
+
+## Shared-memory upgrades
+
+IPC attach requires the exact ABI major and minor declared by the segment.
+Restart or retire the old creator and create a fresh segment when upgrading
+across layout versions. Existing mappings own their references until released.
+DDS/ROS 2 can keep exchanging data over RTPS while the local capability is
+unavailable.

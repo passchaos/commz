@@ -1,9 +1,6 @@
-//! Minimal local RPC: request/reply, deadline, and raw/Cap'n Proto/FlatBuffers
-//! payload validation.
-//!
-//! Streaming, cancel, capability and the gRPC/protobuf/Parquet/Arrow codecs are
-//! deferred. Their source files remain in the tree but are not part of the
-//! default module graph.
+//! Local RPC over shared-memory request and reply topics. Clients support
+//! one in-flight reply-bearing request, plus fire-and-forget sends. The API
+//! supports raw and Cap'n Proto payload validation and streamed reply chunks.
 
 const std = @import("std");
 

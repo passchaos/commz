@@ -780,3 +780,32 @@ test "broker: list returns registered topic metadata" {
     _ = std.c.waitpid(pid, &status, 0);
     try std.testing.expectEqual(@as(c_int, 0), status);
 }
+
+test "broker: an idle listener closes expired registration descriptors" {
+    var path_buffer: [108]u8 = undefined;
+    const path = try std.fmt.bufPrint(&path_buffer, "/tmp/commz-broker-idle-{d}.sock", .{platform.pid()});
+    const broker = try Broker.init(std.testing.allocator, path);
+    defer broker.deinit();
+    const topic = try Topic.create(std.testing.allocator, .{
+        .name = "idle",
+        .block_size = 128,
+        .block_count = 2,
+        .ring_capacity = 2,
+    });
+    defer topic.deinit();
+
+    const child = std.c.fork();
+    if (child < 0) return error.ForkFailed;
+    if (child == 0) {
+        Client.init(path).registerTopic(topic) catch std.c._exit(1);
+        std.c._exit(0);
+    }
+    try std.testing.expect(try broker.serveOnce());
+    var status: c_int = 0;
+    if (std.c.waitpid(child, &status, 0) != child) return error.ChildFailed;
+    try std.testing.expectEqual(@as(c_int, 0), status);
+    const registered_fd = broker.entries.items[0].fd;
+    try std.testing.expect(try broker.serveOnceWithTtl(2 * std.time.ns_per_ms));
+    try std.testing.expectEqual(@as(usize, 0), broker.count());
+    try std.testing.expectEqual(@as(c_int, -1), std.c.fcntl(registered_fd, std.c.F.GETFD));
+}
