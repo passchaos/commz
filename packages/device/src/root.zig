@@ -32,15 +32,42 @@ pub fn status() Status {
     return .partial;
 }
 
-pub fn available(kind: MemoryKind) bool {
+/// Platform support for importing these handle kinds.
+pub fn supported(kind: MemoryKind) bool {
     return switch (kind) {
-        .dma_buf_fd => builtin.os.tag == .linux,
-        .cuda_ipc_handle => cuda_ipc.available(),
+        .dma_buf_fd, .cuda_ipc_handle => builtin.os.tag == .linux,
         else => false,
     };
 }
 
-test "device: DMA-BUF availability follows the platform" {
-    try std.testing.expectEqual(builtin.os.tag == .linux, available(.dma_buf_fd));
+pub const Probe = enum { unsupported_platform, runtime_missing, unavailable, permission_denied, available };
+
+/// Probe allocation support for this process without selecting a CUDA device.
+pub fn probe(kind: MemoryKind) Probe {
+    if (!supported(kind)) return .unsupported_platform;
+    switch (kind) {
+        .dma_buf_fd => return switch (dmabuf.allocationAccess()) {
+            .unsupported_platform => .unsupported_platform,
+            .unavailable => .unavailable,
+            .permission_denied => .permission_denied,
+            .available => .available,
+        },
+        .cuda_ipc_handle => {
+            var cuda = cuda_ipc.Cuda.init() catch return .runtime_missing;
+            defer cuda.deinit();
+            const count = cuda.deviceCount() catch return .unavailable;
+            return if (count > 0) .available else .unavailable;
+        },
+        else => unreachable,
+    }
+}
+
+pub fn available(kind: MemoryKind) bool {
+    return probe(kind) == .available;
+}
+
+test "device: platform support and allocation availability are separate" {
+    try std.testing.expectEqual(builtin.os.tag == .linux, supported(.dma_buf_fd));
+    try std.testing.expectEqual(Probe.unsupported_platform, probe(.nvshmem_ptr));
     try std.testing.expect(!available(.nvshmem_ptr));
 }

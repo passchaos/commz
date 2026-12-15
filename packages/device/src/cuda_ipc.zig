@@ -23,6 +23,7 @@ pub const Error = error{
     InvalidState,
 };
 
+const CudaGetDeviceCount = *const fn (*c_int) callconv(.c) c_int;
 const CudaSetDevice = *const fn (c_int) callconv(.c) c_int;
 const CudaMalloc = *const fn (*?*anyopaque, usize) callconv(.c) c_int;
 const CudaFree = *const fn (?*anyopaque) callconv(.c) c_int;
@@ -38,6 +39,7 @@ const ipc_open_lazy: c_uint = 1;
 pub const Cuda = struct {
     lib: std.DynLib,
     set_device: CudaSetDevice,
+    get_device_count: CudaGetDeviceCount,
     malloc: CudaMalloc,
     free: CudaFree,
     memcpy: CudaMemcpy,
@@ -62,6 +64,7 @@ pub const Cuda = struct {
         return .{
             .lib = lib,
             .set_device = set_device,
+            .get_device_count = lib.lookup(CudaGetDeviceCount, "cudaGetDeviceCount") orelse return error.MissingSymbol,
             .malloc = malloc,
             .free = free,
             .memcpy = memcpy,
@@ -73,6 +76,12 @@ pub const Cuda = struct {
 
     pub fn deinit(self: *Cuda) void {
         self.lib.close();
+    }
+
+    pub fn deviceCount(self: *Cuda) Error!u32 {
+        var count: c_int = 0;
+        if (self.get_device_count(&count) != 0 or count < 0) return error.InitializationFailed;
+        return @intCast(count);
     }
 
     pub fn selectDevice(self: *Cuda, ordinal: c_int) Error!void {
@@ -145,8 +154,7 @@ pub const DeviceBuffer = struct {
 pub fn available() bool {
     var cuda = Cuda.init() catch return false;
     defer cuda.deinit();
-    cuda.selectDevice(0) catch return false;
-    return true;
+    return (cuda.deviceCount() catch return false) > 0;
 }
 
 test "cuda: allocate, copy and generate an IPC handle" {

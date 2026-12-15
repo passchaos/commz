@@ -63,6 +63,27 @@ pub fn sealForUdmaBuf(fd: posix.fd_t) Error!void {
     if (std.c.fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK) != 0) return error.SealFailed;
 }
 
+pub const AllocationAccess = enum { unsupported_platform, unavailable, permission_denied, available };
+
+/// Check whether the current process can open a Linux allocation endpoint.
+/// Descriptor import works independently of these allocation endpoints.
+pub fn allocationAccess() AllocationAccess {
+    if (builtin.os.tag != .linux) return .unsupported_platform;
+    var denied = false;
+    for ([_][:0]const u8{ "/dev/udmabuf", "/dev/dma_heap/system" }) |path| {
+        const fd = std.c.open(path.ptr, .{ .ACCMODE = .RDWR, .CLOEXEC = true });
+        switch (posix.errno(fd)) {
+            .SUCCESS => {
+                _ = std.c.close(fd);
+                return .available;
+            },
+            .ACCES, .PERM => denied = true,
+            else => {},
+        }
+    }
+    return if (denied) .permission_denied else .unavailable;
+}
+
 pub const DmaBuf = struct {
     fd: posix.fd_t,
     len: u64,
