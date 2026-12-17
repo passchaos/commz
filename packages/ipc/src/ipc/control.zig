@@ -347,9 +347,11 @@ fn configureSocket(fd: posix.fd_t) void {
             @sizeOf(c_int),
         );
     }
-    // A stalled peer must not block the single-threaded broker forever. The
-    // control protocol is one request/reply per connection, so a short
-    // timeout is enough for legitimate clients.
+    // Bound the blocking first recvmsg. Partial records additionally enforce
+    // a total deadline in `Reader` so a byte-at-a-time peer cannot hold a
+    // reader forever. Sends are nonblocking (`MSG_DONTWAIT`) and wait with
+    // `poll` only when the peer's receive buffer is full, so no send timeout
+    // socket option is needed.
     var timeout = std.c.timeval{ .sec = 5, .usec = 0 };
     _ = std.c.setsockopt(
         fd,
@@ -358,13 +360,25 @@ fn configureSocket(fd: posix.fd_t) void {
         @ptrCast(&timeout),
         @sizeOf(std.c.timeval),
     );
-    _ = std.c.setsockopt(
-        fd,
-        std.c.SOL.SOCKET,
-        std.c.SO.SNDTIMEO,
-        @ptrCast(&timeout),
-        @sizeOf(std.c.timeval),
-    );
+}
+
+/// Wait until `fd` is writable or the total deadline expires. Used only when
+/// a blocking caller hits EAGAIN on a full socket send buffer.
+fn waitWritable(fd: posix.fd_t, deadline: u64) !void {
+    while (true) {
+        const now = platform.monotonicNanos();
+        if (now >= deadline) return error.Timeout;
+        const left_ns = deadline - now;
+        const left_ms = (left_ns + std.time.ns_per_ms - 1) / std.time.ns_per_ms;
+        const wait_ms: c_int = @intCast(@min(left_ms, @as(u64, std.math.maxInt(c_int))));
+        var poll_fds = [_]posix.pollfd{.{ .fd = fd, .events = posix.POLL.OUT, .revents = 0 }};
+        const ready = posix.poll(&poll_fds, wait_ms) catch return error.SendFailed;
+        if (ready == 0) return error.Timeout;
+        if (poll_fds[0].revents & posix.POLL.OUT != 0) return;
+        if (poll_fds[0].revents & (posix.POLL.ERR | posix.POLL.HUP | posix.POLL.NVAL) != 0) {
+            return error.ConnectionClosed;
+        }
+    }
 }
 
 fn unixStreamSocket() !posix.fd_t {
@@ -417,21 +431,26 @@ pub const Connection = struct {
         self.nonblocking = true;
     }
 
-    fn sendFlags(self: *const Connection) u32 {
-        var flags: u32 = if (builtin.os.tag == .linux) std.posix.system.MSG.NOSIGNAL else 0;
-        if (self.nonblocking) flags |= std.posix.system.MSG.DONTWAIT;
-        return flags;
+    fn sendFlags() u32 {
+        return (if (builtin.os.tag == .linux) std.posix.system.MSG.NOSIGNAL else 0) |
+            std.posix.system.MSG.DONTWAIT;
     }
 
     fn sendBytes(self: *Connection, bytes: []const u8) !void {
-        const flags = self.sendFlags();
+        const flags = sendFlags();
+        const deadline = platform.monotonicNanos() +| default_timeout_ns;
         var sent: usize = 0;
         while (sent < bytes.len) {
             const written = std.c.send(self.fd, @ptrCast(bytes.ptr + sent), bytes.len - sent, flags);
             if (written < 0) {
                 switch (posix.errno(written)) {
                     .INTR => continue,
-                    .AGAIN, .TIMEDOUT => return error.Timeout,
+                    .AGAIN => {
+                        if (self.nonblocking) return error.Timeout;
+                        try waitWritable(self.fd, deadline);
+                        continue;
+                    },
+                    .TIMEDOUT => return error.Timeout,
                     .PIPE, .CONNRESET, .NOTCONN => return error.ConnectionClosed,
                     else => return error.SendFailed,
                 }
@@ -462,7 +481,8 @@ pub const Connection = struct {
             slot.* = fd;
         }
 
-        const flags = self.sendFlags();
+        const flags = sendFlags();
+        const deadline = platform.monotonicNanos() +| default_timeout_ns;
         const total = @sizeOf(ControlMessage);
         const message_bytes: [*]const u8 = @ptrCast(&message);
         var sent: usize = 0;
@@ -485,7 +505,12 @@ pub const Connection = struct {
             if (written < 0) {
                 switch (posix.errno(written)) {
                     .INTR => continue,
-                    .AGAIN, .TIMEDOUT => return error.Timeout,
+                    .AGAIN => {
+                        if (self.nonblocking) return error.Timeout;
+                        try waitWritable(self.fd, deadline);
+                        continue;
+                    },
+                    .TIMEDOUT => return error.Timeout,
                     .PIPE, .CONNRESET, .NOTCONN => return error.ConnectionClosed,
                     else => return error.SendFailed,
                 }
@@ -698,7 +723,7 @@ pub const Reader = struct {
             const truncated = header.flags & std.posix.system.MSG.CTRUNC != 0;
             self.parseControl(control[0..], header.controllen) catch |err| {
                 self.reset();
-                return err;
+                return if (truncated) error.ControlTruncated else err;
             };
             self.cmsg_parsed = true;
             if (truncated) {
@@ -879,6 +904,7 @@ const Address = struct {
     fn filesystem(path: []const u8) !Address {
         if (builtin.os.tag == .windows) return error.UnsupportedPlatform;
         if (path.len == 0 or path.len > max_path_len) return error.InvalidPath;
+        if (std.mem.indexOfScalar(u8, path, 0) != null) return error.InvalidPath;
         var address = Address{
             .storage = .{ .path = undefined },
             .len = @sizeOf(std.posix.system.sockaddr.un),
