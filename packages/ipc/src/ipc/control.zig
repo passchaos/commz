@@ -995,12 +995,19 @@ pub const Server = struct {
     }
 
     pub fn accept(self: *Server) !Connection {
-        const fd = if (builtin.os.tag == .linux)
-            std.c.accept4(self.fd, null, null, posix.SOCK.CLOEXEC)
-        else blk: {
-            const client = std.c.accept(self.fd, null, null);
-            if (client >= 0) _ = std.c.fcntl(client, @as(c_int, std.c.F.SETFD), @as(c_int, std.c.FD_CLOEXEC));
-            break :blk client;
+        const fd = if (builtin.os.tag == .linux) blk: {
+            while (true) {
+                const client = std.c.accept4(self.fd, null, null, posix.SOCK.CLOEXEC);
+                if (client < 0 and posix.errno(client) == .INTR) continue;
+                break :blk client;
+            }
+        } else blk: {
+            while (true) {
+                const client = std.c.accept(self.fd, null, null);
+                if (client < 0 and posix.errno(client) == .INTR) continue;
+                if (client >= 0) _ = std.c.fcntl(client, @as(c_int, std.c.F.SETFD), @as(c_int, std.c.FD_CLOEXEC));
+                break :blk client;
+            }
         };
         if (fd < 0) return error.AcceptFailed;
         configureSocket(fd);
