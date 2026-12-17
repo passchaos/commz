@@ -132,7 +132,7 @@ pub const Broker = struct {
                     client.partial_since_ns = 0;
                 } else if (client.partial_since_ns == 0) {
                     client.partial_since_ns = now;
-                } else if (now -| client.partial_since_ns > partial_timeout_ns) {
+                } else if (now -| client.partial_since_ns >= partial_timeout_ns) {
                     client.dead = true;
                 }
             }
