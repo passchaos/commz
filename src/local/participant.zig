@@ -67,10 +67,22 @@ pub const Participant = struct {
                 _ = registry.retire(registration.topic.name(), registration.topic.segmentId(), registration.topic.header.generation);
             }
         } else {
+            var active_path: ?[]const u8 = null;
+            var session: ?broker_mod.Session = null;
+            defer {
+                if (session) |*open| open.deinit();
+            }
             for (self.registered.items) |registration| {
                 const path = registration.broker_path orelse continue;
-                const client = broker_mod.Client.init(path);
-                _ = client.unregisterTopic(registration.topic) catch false;
+                if (active_path == null or !std.mem.eql(u8, active_path.?, path)) {
+                    if (session) |*open| {
+                        open.deinit();
+                        session = null;
+                    }
+                    active_path = path;
+                    session = broker_mod.Session.connect(path) catch null;
+                }
+                if (session) |*open| _ = open.unregisterTopic(registration.topic) catch false;
             }
         }
         for (self.topics.items) |topic| topic.deinit();
@@ -140,8 +152,9 @@ pub const Participant = struct {
             return self.createTopic(local);
         };
         try self.registered.ensureUnusedCapacity(self.allocator, 1);
-        const client = broker_mod.Client.init(broker_path);
-        if (try client.openTopicBounded(self.allocator, name, config.qos, config.max_mapping_bytes)) |existing| {
+        var session = broker_mod.Session.connect(broker_path) catch return error.InvalidPath;
+        defer session.deinit();
+        if (try session.openTopicBounded(self.allocator, name, config.qos, config.max_mapping_bytes)) |existing| {
             errdefer existing.deinit();
             try self.topics.append(self.allocator, existing);
             return existing;
@@ -150,14 +163,14 @@ pub const Participant = struct {
         var local = config;
         local.name = name;
         const created = try self.createTopic(local);
-        client.registerTopic(created) catch |err| switch (err) {
+        session.registerTopic(created) catch |err| switch (err) {
             error.AlreadyRegistered => {
                 self.destroyTopic(created);
                 // Another participant won the creation race. Wait until its
                 // broker registration becomes visible and attach it.
                 var attempt: usize = 0;
                 while (attempt < 100) : (attempt += 1) {
-                    if (try client.openTopicBounded(self.allocator, name, config.qos, config.max_mapping_bytes)) |existing| {
+                    if (try session.openTopicBounded(self.allocator, name, config.qos, config.max_mapping_bytes)) |existing| {
                         errdefer existing.deinit();
                         try self.topics.append(self.allocator, existing);
                         return existing;
@@ -180,10 +193,22 @@ pub const Participant = struct {
     /// heartbeating.
     pub fn heartbeat(self: *Participant) void {
         if (self.registry_dir != null) return; // pid liveness replaces TTL
+        var active_path: ?[]const u8 = null;
+        var session: ?broker_mod.Session = null;
+        defer {
+            if (session) |*open| open.deinit();
+        }
         for (self.registered.items) |registration| {
             const broker_path = registration.broker_path orelse continue;
-            const client = broker_mod.Client.init(broker_path);
-            _ = client.heartbeatTopic(registration.topic) catch false;
+            if (active_path == null or !std.mem.eql(u8, active_path.?, broker_path)) {
+                if (session) |*open| {
+                    open.deinit();
+                    session = null;
+                }
+                active_path = broker_path;
+                session = broker_mod.Session.connect(broker_path) catch null;
+            }
+            if (session) |*open| _ = open.heartbeatTopic(registration.topic) catch false;
         }
     }
 

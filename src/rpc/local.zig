@@ -363,10 +363,11 @@ pub const Server = struct {
     /// creating server should call this; opening servers attach instead.
     pub fn register(self: *Server, broker_path: []const u8) !void {
         if (self.registered) return error.AlreadyRegistered;
-        const client = broker_mod.Client.init(broker_path);
-        try client.registerTopic(self.request_topic);
-        client.registerTopic(self.reply_topic) catch |err| {
-            _ = client.unregisterTopic(self.request_topic) catch {};
+        var session = try broker_mod.Session.connect(broker_path);
+        defer session.deinit();
+        try session.registerTopic(self.request_topic);
+        session.registerTopic(self.reply_topic) catch |err| {
+            _ = session.unregisterTopic(self.request_topic) catch {};
             return err;
         };
         self.broker_path = broker_path;
@@ -376,17 +377,21 @@ pub const Server = struct {
     /// Refresh the broker TTL for this server's topics.
     pub fn heartbeat(self: *Server) void {
         const path = self.broker_path orelse return;
-        const client = broker_mod.Client.init(path);
-        _ = client.heartbeatTopic(self.request_topic) catch false;
-        _ = client.heartbeatTopic(self.reply_topic) catch false;
+        var session = broker_mod.Session.connect(path) catch return;
+        defer session.deinit();
+        _ = session.heartbeatTopic(self.request_topic) catch false;
+        _ = session.heartbeatTopic(self.reply_topic) catch false;
     }
 
     pub fn deinit(self: *Server) void {
         if (self.registered) {
             if (self.broker_path) |path| {
-                const client = broker_mod.Client.init(path);
-                _ = client.unregisterTopic(self.request_topic) catch false;
-                _ = client.unregisterTopic(self.reply_topic) catch false;
+                if (broker_mod.Session.connect(path)) |connected| {
+                    var session = connected;
+                    defer session.deinit();
+                    _ = session.unregisterTopic(self.request_topic) catch false;
+                    _ = session.unregisterTopic(self.reply_topic) catch false;
+                } else |_| {}
             }
         }
         if (self.owns_registry) {
@@ -527,9 +532,10 @@ pub const Server = struct {
         const request_name = try std.fmt.bufPrint(request_name_buf[0..], "{s}/request", .{descriptor.name});
         const reply_name = try std.fmt.bufPrint(reply_name_buf[0..], "{s}/reply", .{descriptor.name});
 
-        const client = broker_mod.Client.init(broker_path);
-        var request_offer = (try client.lookup(request_name)) orelse return error.ServiceNotFound;
-        var reply_offer = (try client.lookup(reply_name)) orelse {
+        var session = try broker_mod.Session.connect(broker_path);
+        defer session.deinit();
+        var request_offer = (try session.lookup(request_name)) orelse return error.ServiceNotFound;
+        var reply_offer = (try session.lookup(reply_name)) orelse {
             request_offer.close();
             return error.ServiceNotFound;
         };
@@ -790,9 +796,10 @@ pub const Client = struct {
         const request_name = try std.fmt.bufPrint(request_name_buf[0..], "{s}/request", .{service_name});
         const reply_name = try std.fmt.bufPrint(reply_name_buf[0..], "{s}/reply", .{service_name});
 
-        const client = broker_mod.Client.init(broker_path);
-        var request_offer = (try client.lookup(request_name)) orelse return error.ServiceNotFound;
-        var reply_offer = (try client.lookup(reply_name)) orelse {
+        var session = try broker_mod.Session.connect(broker_path);
+        defer session.deinit();
+        var request_offer = (try session.lookup(request_name)) orelse return error.ServiceNotFound;
+        var reply_offer = (try session.lookup(reply_name)) orelse {
             request_offer.close();
             return error.ServiceNotFound;
         };
