@@ -347,10 +347,13 @@ pub const Topic = struct {
     /// topics disable it: their generations live in a contiguous array, so
     /// validation never reads the block header.
     prefetch_block_headers: bool = false,
-    /// Local pollable wakeup. Present for topics created in this process;
-    /// attached topics fall back to the shared-memory futex word until
-    /// cross-process eventfd passing is implemented.
+    /// Pollable wakeup. Present for topics created in this process and for
+    /// attached topics that adopted a peer wake fd via `attachWithWakeFds`.
+    /// Shared topics without a passed wake fd fall back to the futex word.
     wake_event: ?wakeup.EventFd = null,
+    /// True when `wake_event` was adopted from (or exported to) a peer over
+    /// UDS, so local waiters may poll it even after the topic is shared.
+    wake_shared: bool = false,
     /// Fan-out topic: every subscriber has its own ring and receives every
     /// sample. `max_subscribers` is one for the legacy single-queue layout.
     fanout: bool = false,
@@ -431,6 +434,7 @@ pub const Topic = struct {
         topic.implicit_direct = null;
         topic.implicit_mutex = .unlocked;
         topic.wake_event = null;
+        topic.wake_shared = false;
         topic.direct = direct;
         topic.cached_ring = cached_ring;
         topic.compact_ring = compact_ring;
@@ -531,6 +535,7 @@ pub const Topic = struct {
         topic.implicit_direct = null;
         topic.implicit_mutex = .unlocked;
         topic.wake_event = null;
+        topic.wake_shared = false;
         topic.segment = segment;
         topic.header = topic.segment.header;
         topic.direct = topic.header.flags & abi.Flags.direct != 0;
@@ -568,8 +573,31 @@ pub const Topic = struct {
         wake_fd: std.posix.fd_t,
         qos: qos_mod.Qos,
     ) Error!*Topic {
+        const wake_fds = [_]std.posix.fd_t{wake_fd};
+        return attachWithWakeFds(allocator, fd, &wake_fds, qos);
+    }
+
+    /// Attach to a segment and adopt the peer's wake descriptor(s) received
+    /// over UDS: one eventfd on Linux, or a read/write pipe pair on macOS.
+    /// The topic takes ownership of `fd` and `wake_fds` on success.
+    pub fn attachWithWakeFds(
+        allocator: std.mem.Allocator,
+        fd: std.posix.fd_t,
+        wake_fds: []const std.posix.fd_t,
+        qos: qos_mod.Qos,
+    ) Error!*Topic {
         const topic = try attach(allocator, fd, qos);
-        topic.wake_event = .{ .fd = wake_fd };
+        errdefer topic.deinit();
+        if (builtin.os.tag == .linux) {
+            if (wake_fds.len != 1) return error.InvalidWakeFds;
+            topic.wake_event = .{ .fd = wake_fds[0], .write_fd = wake_fds[0] };
+        } else if (builtin.os.tag == .macos) {
+            if (wake_fds.len != 2) return error.InvalidWakeFds;
+            topic.wake_event = .{ .fd = wake_fds[0], .write_fd = wake_fds[1] };
+        } else {
+            return error.UnsupportedPlatform;
+        }
+        topic.wake_shared = true;
         return topic;
     }
 
@@ -769,11 +797,22 @@ pub const Topic = struct {
         return !self.livelinessAlive(lease);
     }
 
-    /// Pollable local wakeup fd, when this topic was created in-process.
-    /// Attached topics return null and use the shared futex word instead.
+    /// Pollable wakeup fd. Present for topics created in-process and for
+    /// attached topics that adopted a peer wake fd over UDS.
     pub fn wakeFd(self: *const Topic) ?std.posix.fd_t {
         if (self.wake_event) |event| return event.fd;
         return null;
+    }
+
+    /// Return the wake descriptor(s) a peer needs to signal this topic: one
+    /// eventfd on Linux, or the read and write pipe ends on macOS. Transfer
+    /// them over UDS `SCM_RIGHTS` and attach with `attachWithWakeFds`.
+    pub fn exportWakeFds(self: *const Topic, out: *[2]std.posix.fd_t) ?usize {
+        const wake = self.wake_event orelse return null;
+        out[0] = wake.fd;
+        if (builtin.os.tag == .linux or wake.write_fd == wake.fd or wake.write_fd < 0) return 1;
+        out[1] = wake.write_fd;
+        return 2;
     }
 
     /// Current futex wake sequence. It advances only when a remote futex
@@ -788,7 +827,7 @@ pub const Topic = struct {
     /// publish. Direct callers must ensure a publish cannot land between their
     /// `take()` and this call.
     pub fn waitEvent(self: *Topic, timeout_ns: ?u64) Error!bool {
-        if (self.wake_event != null) {
+        if (self.wake_event != null and (!self.isShared() or self.wake_shared)) {
             const header = self.header;
             _ = header.waiters.fetchAdd(abi.local_waiter_increment, .acq_rel);
             defer _ = header.waiters.fetchSub(abi.local_waiter_increment, .acq_rel);
@@ -2556,7 +2595,7 @@ pub const Subscriber = struct {
     pub fn takeBlocking(self: *Subscriber, timeout_ns: ?u64) Error!?Received {
         const topic = self.topic;
         const header = topic.header;
-        const local = topic.wake_event != null and !topic.isShared();
+        const local = topic.wake_event != null and (!topic.isShared() or topic.wake_shared);
 
         // Register before the first queue check. A publisher that runs before
         // registration is visible to `take`; one that runs afterwards sees the

@@ -34,7 +34,6 @@ pub const Error = error{
     WaitFailed,
     WaitSetFull,
     OutOfMemory,
-    InvalidWakeFds,
 } || wakeup.Error;
 
 pub const EventId = u6;

@@ -606,6 +606,61 @@ test "integration: event wake fd crosses UDS SCM_RIGHTS and wakes poll" {
     try std.testing.expectEqual(@as(c_int, 0), waitFor(pid));
 }
 
+test "integration: topic wake fd crosses UDS SCM_RIGHTS" {
+    if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    var topic = try Topic.create(std.testing.allocator, .{
+        .name = "it-topic-wake",
+        .block_size = 256,
+        .block_count = 8,
+        .ring_capacity = 4,
+    });
+    defer topic.deinit();
+
+    var pair = try control.socketPair();
+    const pid = std.c.fork();
+    if (pid < 0) {
+        pair[0].close();
+        pair[1].close();
+        return error.ForkFailed;
+    }
+    if (pid == 0) {
+        pair[0].close();
+        defer pair[1].close();
+        var offer = pair[1].receiveOffer() catch std.c._exit(80);
+        defer offer.close();
+        var wake_set = pair[1].receiveFdOffers() catch std.c._exit(81);
+        defer wake_set.close();
+        const child_topic = Topic.attachWithWakeFds(
+            std.heap.c_allocator,
+            offer.fd,
+            wake_set.fdSlice(),
+            .{},
+        ) catch std.c._exit(82);
+        offer.fd = -1;
+        wake_set.fd_count = 0;
+        defer child_topic.deinit();
+        var subscriber = child_topic.subscriber();
+        commz.platform.sleepNanos(20 * std.time.ns_per_ms);
+        var received = (subscriber.takeBlocking(1_000_000_000) catch std.c._exit(83)) orelse std.c._exit(84);
+        const ok = received.payload.len == 5 and std.mem.eql(u8, received.payload, "wake!");
+        received.release();
+        std.c._exit(if (ok) 0 else 85);
+    }
+
+    pair[1].close();
+    defer pair[0].close();
+
+    var wake_fds: [2]posix.fd_t = undefined;
+    const wake_count = topic.exportWakeFds(&wake_fds) orelse return error.MissingWakeFd;
+    const offer = try offerFor(topic);
+    try pair[0].sendOffer(offer, topic.segmentFd());
+    try pair[0].sendFdOffers("topic/wake", control.FdKind.eventfd, wake_fds[0..wake_count]);
+    commz.platform.sleepNanos(60 * std.time.ns_per_ms);
+    var publisher = topic.publisher();
+    try std.testing.expectEqual(commz.shm.PublishResult.published, try publisher.publishSlice("wake!"));
+    try std.testing.expectEqual(@as(c_int, 0), waitFor(pid));
+}
+
 test "integration: four forked producers publish into one MPMC ring" {
     const producers = 4;
     const per_producer = 64;

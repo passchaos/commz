@@ -14,6 +14,7 @@ pub const Error = error{
     SignalFailed,
     DrainFailed,
     PollFailed,
+    InvalidWakeFds,
 };
 
 pub const EventFd = struct {
