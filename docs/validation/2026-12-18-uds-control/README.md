@@ -13,7 +13,8 @@ This evidence covers the Unix-domain control plane and local discovery broker:
   poll retry on a full buffer, total deadlines, EINTR handling, batch send.
 - Discovery broker poll event loop, persistent `BrokerSession`, O(1) name
   index, batched list replies, lazy TTL purge and slow partial-client timeout.
-- Event wake fd transfer over UDS and polling shared wake fds in a `WaitSet`.
+- Event and topic wake fd transfer over UDS, polling shared wake fds in a
+  `WaitSet`, and eventfd wakeup of a cross-process blocking subscriber.
 - RPC/participant reuse of broker sessions for multi-topic operations.
 
 It does **not** cover network discovery, cross-machine transport, or a UDS
@@ -43,7 +44,7 @@ zig build uds-bench-build -j2
 
 - `packages/ipc`: 163 pass, 1 skip (164 total).
 - `packages/discovery`: 19 pass (19 total).
-- Root `zig build test`: 67 pass, 1 skip (68 total), including 13 integration
+- Root `zig build test`: 68 pass, 1 skip (69 total), including 14 integration
   tests (1 skipped hardware test) and 1 Cap'n Proto RPC test.
 - `zig build fuzz`: 4 pass (4 total).
 
@@ -54,7 +55,8 @@ Coverage added or extended:
   socket round trip, stale regular-file path protection.
 - `test/integration.zig`: hostile descriptor counts, truncated descriptor
   batches (`max_fds + 1`), multi-descriptor wrapper cleanup, UDS event wake fd
-  transfer into a forked child and `WaitSet` poll.
+  transfer into a forked child and `WaitSet` poll, and UDS topic wake fd
+  transfer waking a cross-process blocking subscriber.
 - `packages/discovery/src/broker.zig`: persistent session reuse, slow partial
   client isolation, batched list replies (> one chunk), TTL purge, fan-out
   history and auto-connect.

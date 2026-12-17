@@ -78,10 +78,10 @@ language-specific layout and no cross-machine wire format.
 - `ipc/waitword` is the shared 32-bit wait/wake abstraction: Linux futex,
   macOS Darwin ulock, and a bounded sleep fallback for other platforms. Topics
   and events both use it.
-- `ipc/event` can export its wake eventfd/pipe fds over UDS
-  (`Event.exportWakeFds`/`Event.adoptWakeFds`); a cross-process `WaitSet` polls
-  adopted wake fds, while shared events without a passed wake fd fall back to
-  bounded wait slices.
+- `ipc/event` and `ipc/shm/topic` can export their wake eventfd/pipe fds over
+  UDS (`exportWakeFds`/`adoptWakeFds` or `attachWithWakeFds`); a cross-process
+  `WaitSet` or blocking subscriber polls adopted wake fds, while shared
+  objects without a passed wake fd fall back to bounded wait slices/futex.
 - Segment records carry creator QoS so attached publishers use the same
   history/overflow/durability policy.
 - `discovery/broker` is a local UDS broker that stores registered segment fds

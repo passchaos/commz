@@ -114,7 +114,7 @@ Deferred:
 | `ipc/shm/segment` | implemented | `memfd_create` + `mmap(MAP_SHARED)` on Linux, `shm_open` on macOS, attach-by-fd, pidfd/`kill(pid,0)` owner liveness, stale reclaim preserving shared state, exact layout revalidation |
 | `ipc/shm/allocator` | implemented | Bounded allocator with a compact flat free list for volatile topics (8-byte SPSC entries, 16-byte MPMC sequence ring, no block-header write on publish), a contiguous flat SPSC generation array (MPMC keeps per-block headers to avoid false sharing), direct single-block handoff without a claim store, batch alloc/release, refcount + generation use-after-free guard, optional statistics counters |
 | `ipc/shm/ring` | implemented | Bounded Vyukov MPMC ring with 64-byte slots, inline payloads up to 32 B, reservation-based batch push/pop, a CAS-free SPSC fast path, and a compact cached SPSC mode that packs two handles per slot |
-| `ipc/shm/topic` | partial | loan/publish/take/release, direct single-block handoff (`spsc` + one block), compact cached SPSC ring (two handles per slot when no timestamp is consumed), inline small-message path, batch publish/take/release, overflow policies, keep-last depth, best-effort degradation, timeout/deadline take with Linux futex and macOS ulock cross-process wakeup, local eventfd/pipe wakeup, waiter-counted wake syscalls, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting, fan-out membership epochs, in-flight detach guards and persisted per-subscriber overflow; cross-process eventfd passing and zio adapter deferred |
+| `ipc/shm/topic` | partial | loan/publish/take/release, direct single-block handoff (`spsc` + one block), compact cached SPSC ring (two handles per slot when no timestamp is consumed), inline small-message path, batch publish/take/release, overflow policies, keep-last depth, best-effort degradation, timeout/deadline take with Linux futex and macOS ulock cross-process wakeup, local eventfd/pipe wakeup, cross-process topic wake fds passed over UDS, waiter-counted wake syscalls, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting, fan-out membership epochs, in-flight detach guards and persisted per-subscriber overflow; automatic broker wake-fd propagation and zio adapter deferred |
 | `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS` (up to 8 descriptors per `fd_offer`), versioned records, split-record reassembly, blocking fast path + poll-driven `Reader` with total deadlines, batch send, Linux abstract sockets, stale-path socket-type check, QoS propagation and descriptor-leak resistance |
 | `ipc/wakeup` | implemented | eventfd/pipe adapter with signal/drain/poll; wake descriptors can be exported/adopted over UDS `SCM_RIGHTS` for cross-process poll |
 | `ipc/event` | partial | Event IDs, notifier/listener and wait-set with Linux futex and macOS Darwin ulock cross-process wakeups; same-process wait-sets poll eventfd/pipe, shared events with UDS-passed wake fds poll those fds, other shared wait-sets use bounded wait slices |
@@ -189,9 +189,10 @@ These modules are retained for later work but are not in `src/root.zig`, not in
   wakeups. Topics created in-process also own an eventfd (`Topic.wakeFd()`), so
   subscribers can wait in a `poll`/`epoll` loop via `Topic.waitEvent()`.
   Publishers only signal when a matching waiter is registered, which keeps the
-  active ping-pong path syscall-free. Event wake descriptors can be transferred
-  over UDS with `Event.exportWakeFds`/`Event.adoptWakeFds` and polled by a
-  cross-process `WaitSet`; automatic `Topic.wakeFd` transfer is not wired yet.
+  active ping-pong path syscall-free. Event and topic wake descriptors can be
+  transferred over UDS with `exportWakeFds`/`attachWithWakeFds` and polled by a
+  cross-process waiter/`WaitSet`; automatic broker wake-fd propagation is not
+  wired yet.
 - **Batch:** `Publisher.loanBatch`/`publishBatch` allocate and enqueue multiple
   block samples with one free-list CAS and one ring-head update;
   `Subscriber.takeBatch`/`Received.releaseBatch` pop/release multiple samples,
@@ -384,8 +385,8 @@ The combined quick gate in tools/verify.sh covers:
   retention, persisted per-subscriber overflow and late-joiner history.
 - Eventfd signal/drain/poll, event notifier/listener and wait-set, local
   publish wakeup, Linux futex wakeup and macOS Darwin ulock cross-process
-  wakeup, and cross-process event wake fd passing over UDS into a polling
-  wait-set.
+  wakeup, and cross-process event/topic wake fd passing over UDS into a
+  polling wait path.
 - Zero-allocation assertion for the publish/take/release hot path.
 - UDS control records, split-record reassembly, `SCM_RIGHTS` transfer,
   multi-descriptor `fd_offer` up to the protocol limit, truncated-descriptor
