@@ -395,6 +395,25 @@ test "integration: truncated descriptor batches do not leak fds" {
     try std.testing.expectEqual(baseline, countOpenFds());
 }
 
+test "integration: multi-descriptor receive wrapper closes descriptors" {
+    const baseline = countOpenFds();
+    var iteration: usize = 0;
+    while (iteration < 32) : (iteration += 1) {
+        var pair = try control.socketPair();
+        defer pair[0].close();
+        defer pair[1].close();
+
+        const fd_a = try createTestFd("commz-multi-a");
+        defer _ = std.c.close(fd_a);
+        const fd_b = try createTestFd("commz-multi-b");
+        defer _ = std.c.close(fd_b);
+
+        try pair[0].sendFdOffers("multi", control.FdKind.generic, &.{ fd_a, fd_b });
+        try std.testing.expectError(error.TooManyDescriptors, pair[1].receive());
+    }
+    try std.testing.expectEqual(baseline, countOpenFds());
+}
+
 test "integration: descriptor without record and record without descriptor are rejected" {
     const baseline = countOpenFds();
     {
