@@ -1,0 +1,21 @@
+=== run 1 ===
+commz UDS control-plane benchmark (CPUs 2/4)
+uds pair             iterations=    30000 avg=  18632ns p50=  15769ns p99=  29797ns p999=  900733ns min=  7667ns max= 5638066ns ops/s=  53.671K
+uds pair-fd          iterations=    30000 avg=  19127ns p50=  18101ns p99=  25870ns p999=  196201ns min= 14601ns max= 4016246ns ops/s=  52.282K
+uds connect          iterations=     7500 avg=  32406ns p50=  22981ns p99= 219386ns p999= 1519747ns min= 15769ns max=12400781ns ops/s=  30.858K
+uds broker-heartbeat iterations=     7500 avg=  29687ns p50=  23296ns p99= 188257ns p999=  824697ns min= 15898ns max= 3373973ns ops/s=  33.685K
+uds broker-lookup    iterations=     7500 avg=  29138ns p50=  24806ns p99=  71908ns p999= 1239545ns min= 21065ns max= 3543684ns ops/s=  34.319K
+=== run 2 ===
+commz UDS control-plane benchmark (CPUs 2/4)
+uds pair             iterations=    30000 avg=  18241ns p50=  16194ns p99=  21324ns p999=  188425ns min=  8027ns max= 5541808ns ops/s=  54.822K
+uds pair-fd          iterations=    30000 avg=  18522ns p50=  18158ns p99=  23963ns p999=   61556ns min= 15167ns max= 1118731ns ops/s=  53.990K
+uds connect          iterations=     7500 avg=  18358ns p50=  16555ns p99=  27176ns p999=  318618ns min= 13259ns max= 1617033ns ops/s=  54.472K
+uds broker-heartbeat iterations=     7500 avg=  28342ns p50=  24019ns p99=  54323ns p999= 1109944ns min= 16028ns max= 3148919ns ops/s=  35.283K
+uds broker-lookup    iterations=     7500 avg=  34033ns p50=  25276ns p99= 168618ns p999= 1803318ns min= 20675ns max= 5515956ns ops/s=  29.383K
+=== run 3 ===
+commz UDS control-plane benchmark (CPUs 2/4)
+uds pair             iterations=    30000 avg=  16605ns p50=  16260ns p99=  26556ns p999=  197785ns min=  7787ns max= 1797282ns ops/s=  60.223K
+uds pair-fd          iterations=    30000 avg=  19380ns p50=  18026ns p99=  25184ns p999=  194860ns min= 14064ns max= 4061616ns ops/s=  51.600K
+uds connect          iterations=     7500 avg=  26649ns p50=  23898ns p99=  40842ns p999=  680947ns min= 16231ns max= 1751839ns ops/s=  37.525K
+uds broker-heartbeat iterations=     7500 avg=  25736ns p50=  24480ns p99=  42685ns p999=  449422ns min= 16314ns max=  688318ns ops/s=  38.856K
+uds broker-lookup    iterations=     7500 avg=  28813ns p50=  24537ns p99=  45288ns p999= 1338064ns min= 19916ns max= 3363215ns ops/s=  34.707K

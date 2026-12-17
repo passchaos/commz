@@ -20,6 +20,7 @@ is `zig build test`.
 | 2026-11-03 | NVML | `2026-11-03-device-nvml/README.md` |
 | 2026-11-07 | IPC performance (Linux) | `2026-11-07-ipc-performance/README.md` |
 | 2026-11-15 | macOS vs iceoryx2 | `2026-11-15-macos-iceoryx2/README.md` |
+| 2026-12-18 | UDS control plane | `2026-12-18-uds-control/README.md` |
 
 ## Deferred / archived evidence
 

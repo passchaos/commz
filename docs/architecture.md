@@ -66,17 +66,31 @@ language-specific layout and no cross-machine wire format.
 ## Control plane and discovery
 
 - `ipc/control` carries fixed-size versioned records over UDS `SOCK_STREAM`.
-  One descriptor may travel with a record via `SCM_RIGHTS`. Records are
-  reassembled across partial reads, sent with `MSG_NOSIGNAL`/`SO_NOSIGPIPE`,
-  and sockets have bounded send/receive timeouts.
+  A segment record carries one memfd and a generic `fd_offer` carries up to 8
+  descriptors via `SCM_RIGHTS`. Records are reassembled across partial reads,
+  sent nonblocking with `MSG_NOSIGNAL`/`SO_NOSIGPIPE` and a bounded `poll` wait
+  on a full send buffer, and validated before any descriptor is handed out.
+  The blocking receive fast path uses one `recvmsg`; `Reader` provides a
+  nonblocking/poll path for multi-client servers, total deadlines, and
+  deterministic cleanup of truncated descriptors. Linux abstract sockets are
+  supported through `Server.initAbstract`/`connectAbstract`; stale path
+  replacement checks that the path is a socket before unlinking it.
 - `ipc/waitword` is the shared 32-bit wait/wake abstraction: Linux futex,
   macOS Darwin ulock, and a bounded sleep fallback for other platforms. Topics
   and events both use it.
+- `ipc/event` can export its wake eventfd/pipe fds over UDS
+  (`Event.exportWakeFds`/`Event.adoptWakeFds`); a cross-process `WaitSet` polls
+  adopted wake fds, while shared events without a passed wake fd fall back to
+  bounded wait slices.
 - Segment records carry creator QoS so attached publishers use the same
   history/overflow/durability policy.
 - `discovery/broker` is a local UDS broker that stores registered segment fds
-  and metadata. `discovery/fs_registry` is a daemonless alternative: metadata
-  files plus named `shm_open` segments and pid-liveness reaping.
+  and metadata. Its poll event loop serves persistent client connections
+  concurrently, keeps lookup/unregister O(1) through a name index, batches
+  list replies, and retires partial records from slow clients. `BrokerSession`
+  reuses one connection across operations. `discovery/fs_registry` is a
+  daemonless alternative: metadata files plus named `shm_open` segments and
+  pid-liveness reaping.
 - `local/participant` composes topic ownership with either backend and
   unregisters on `deinit`/`destroyTopic`.
 
@@ -109,10 +123,12 @@ These are known and intentionally not hidden:
 - `core/endpoint.zig` is a descriptor scaffold; it is not wired into the
   participant lifecycle.
 - `ipc/event.zig` supports Linux futex and macOS Darwin ulock cross-process
-  wakeups. Same-process wait-sets poll eventfd/pipe; a shared wait-set uses
-  bounded wait slices because a single cross-process pollable fd is deferred.
-- The broker serves one connection at a time, with socket timeouts as the
-  mitigation; a thread/poll-per-connection broker is future work.
+  wakeups. Same-process wait-sets poll eventfd/pipe; shared wait-sets poll
+  wake fds passed over UDS, otherwise they use bounded wait slices.
+- The broker's poll event loop prioritizes concurrent/persistent clients;
+  one-shot request latency is a few microseconds higher than the old blocking
+  single-connection loop, while `BrokerSession` removes the per-request
+  connect/accept cost for repeated operations.
 - Fan-out currently uses per-subscriber queues. A broadcast ring with
   per-subscriber cursors is a possible performance experiment.
 - MPMC free-list sharding is a possible performance experiment; batch APIs

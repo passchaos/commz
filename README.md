@@ -5,9 +5,9 @@ repository is split into focused packages under `packages/`; `src/` composes
 them behind one backend-selecting API:
 
 - shared-memory topics with loan/publish/take/release, n:m fan-out subscriber slots, late-joiner history, user headers and payload alignment;
-- Unix-domain control plane with `SCM_RIGHTS` fd passing, generic descriptor offers (DMA-BUF/CUDA/eventfd) and peer credentials;
+- Unix-domain control plane with `SCM_RIGHTS` fd passing (multi-fd `fd_offer` up to 8 descriptors), Linux abstract sockets, batch send, blocking fast path plus poll-driven reader, generic descriptor offers (DMA-BUF/CUDA/eventfd) and peer credentials;
 - minimal request/reply RPC over IPC topics;
-- local discovery: daemonless filesystem registry with named `shm_open` segments, optional UDS broker, auto-connect by name, `Participant.createOrOpenTopic`, dynamic RPC `Server.open`/`Client.open` (broker or daemonless filesystem registry) with multi-server work sharing, and `commz-cli`/`commz-broker` tools;
+- local discovery: daemonless filesystem registry with named `shm_open` segments, optional poll-driven UDS broker with persistent sessions, auto-connect by name, `Participant.createOrOpenTopic`, dynamic RPC `Server.open`/`Client.open` (broker or daemonless filesystem registry) with multi-server work sharing, and `commz-cli`/`commz-broker` tools;
 - single-host device memory (DMA-BUF, CUDA IPC, topology, NVML).
 
 Platforms: Linux is the primary target. macOS is supported through
@@ -115,14 +115,14 @@ Deferred:
 | `ipc/shm/allocator` | implemented | Bounded allocator with a compact flat free list for volatile topics (8-byte SPSC entries, 16-byte MPMC sequence ring, no block-header write on publish), a contiguous flat SPSC generation array (MPMC keeps per-block headers to avoid false sharing), direct single-block handoff without a claim store, batch alloc/release, refcount + generation use-after-free guard, optional statistics counters |
 | `ipc/shm/ring` | implemented | Bounded Vyukov MPMC ring with 64-byte slots, inline payloads up to 32 B, reservation-based batch push/pop, a CAS-free SPSC fast path, and a compact cached SPSC mode that packs two handles per slot |
 | `ipc/shm/topic` | partial | loan/publish/take/release, direct single-block handoff (`spsc` + one block), compact cached SPSC ring (two handles per slot when no timestamp is consumed), inline small-message path, batch publish/take/release, overflow policies, keep-last depth, best-effort degradation, timeout/deadline take with Linux futex and macOS ulock cross-process wakeup, local eventfd/pipe wakeup, waiter-counted wake syscalls, lifespan expiry, transient-local latch, automatic/manual liveliness and deadline reporting, fan-out membership epochs, in-flight detach guards and persisted per-subscriber overflow; cross-process eventfd passing and zio adapter deferred |
-| `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS`, versioned records, split-record reassembly, socket timeouts, QoS propagation and descriptor-leak resistance |
-| `ipc/wakeup` | implemented | eventfd/pipe adapter with signal/drain/poll for same-process event loops; cross-process fd passing deferred |
-| `ipc/event` | partial | Event IDs, notifier/listener and wait-set with Linux futex and macOS Darwin ulock cross-process wakeups; same-process wait-sets poll eventfd/pipe, shared wait-sets use bounded wait slices; cross-process eventfd passing deferred |
+| `ipc/control` | implemented | Unix-domain control plane with `SCM_RIGHTS` (up to 8 descriptors per `fd_offer`), versioned records, split-record reassembly, blocking fast path + poll-driven `Reader` with total deadlines, batch send, Linux abstract sockets, stale-path socket-type check, QoS propagation and descriptor-leak resistance |
+| `ipc/wakeup` | implemented | eventfd/pipe adapter with signal/drain/poll; wake descriptors can be exported/adopted over UDS `SCM_RIGHTS` for cross-process poll |
+| `ipc/event` | partial | Event IDs, notifier/listener and wait-set with Linux futex and macOS Darwin ulock cross-process wakeups; same-process wait-sets poll eventfd/pipe, shared events with UDS-passed wake fds poll those fds, other shared wait-sets use bounded wait slices |
 | `local/participant` | partial | Local topic ownership, broker/filesystem-registry `createOrOpenTopic`, heartbeat and deinit/destroy unregister; no cross-process participant registry |
 | `ipc/core/endpoint` | scaffolded | Endpoint descriptor and reader/writer classification only; not wired into the participant lifecycle |
 | `ipc/core/service` | partial | Canonical service/method/config descriptors shared by `commz.rpc`; local transport lives in `rpc/local.zig` |
 | `ipc/core/qos` | partial | Policy values, overflow, history depth, best-effort, lifespan, transient-local durability, deadline-missed take, automatic publish liveliness + manual heartbeat/lease expiry; no background liveliness timers |
-| `discovery/local` | partial | Local registry, UDS broker with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, durable metadata snapshots, daemonless filesystem registry listing; live owners re-register descriptors after restart |
+| `discovery/local` | partial | Local registry, poll-driven UDS broker (persistent sessions, O(1) name index, batched list replies, slow-client isolation) with `SCM_RIGHTS` fd transfer, heartbeat/TTL purge, durable metadata snapshots, daemonless filesystem registry listing; live owners re-register descriptors after restart |
 | `rpc` | partial | Local request/reply, deadline, streamed reply chunks, one-way requests, spin-wait, zero-copy request loan and reply view, direct reply loan (`loanFinal`), fan-out reply topic for multiple clients, raw/Cap'n Proto payload validation; FlatBuffers and cancel/capability/protobuf/Parquet/Arrow/gRPC deferred |
 | `device` | partial | DMA-BUF, CUDA alloc/copy/IPC/cross-process, synthetic topology, NVML GPU probe; NCCL/NVSHMEM/GPUDirect deferred |
 | `dds` | partial | `packages/ddsz` RTPS/DDS with ROS 2 interop; same-host user data can use a `packages/ipc` shared-memory fast path |
@@ -160,7 +160,13 @@ These modules are retained for later work but are not in `src/root.zig`, not in
 
 - **Control plane:** Unix-domain sockets carry only fixed-size, versioned
   `ControlMessage` records. A `memfd` segment descriptor is transferred with
-  `SCM_RIGHTS`; the receiver validates the record before mapping.
+  `SCM_RIGHTS`; the receiver validates the record before mapping. A generic
+  `fd_offer` carries up to 8 descriptors in one record. Sends are
+  nonblocking (`MSG_DONTWAIT`) with a bounded `poll` wait only on a full send
+  buffer; the blocking receive fast path uses one `recvmsg` and falls back to
+  `poll` only for partial records. Linux abstract sockets are supported via
+  `Server.initAbstract`/`connectAbstract`; stale path replacement refuses to
+  unlink a non-socket file.
 - **Data plane:** one `memfd` mapped `MAP_SHARED`. The segment header contains
   layout, counters and atomics. Blocks are fixed-stride and never contain host
   pointers.
@@ -183,8 +189,9 @@ These modules are retained for later work but are not in `src/root.zig`, not in
   wakeups. Topics created in-process also own an eventfd (`Topic.wakeFd()`), so
   subscribers can wait in a `poll`/`epoll` loop via `Topic.waitEvent()`.
   Publishers only signal when a matching waiter is registered, which keeps the
-  active ping-pong path syscall-free. Cross-process eventfd passing over
-  `SCM_RIGHTS` is deferred.
+  active ping-pong path syscall-free. Event wake descriptors can be transferred
+  over UDS with `Event.exportWakeFds`/`Event.adoptWakeFds` and polled by a
+  cross-process `WaitSet`; automatic `Topic.wakeFd` transfer is not wired yet.
 - **Batch:** `Publisher.loanBatch`/`publishBatch` allocate and enqueue multiple
   block samples with one free-list CAS and one ring-head update;
   `Subscriber.takeBatch`/`Received.releaseBatch` pop/release multiple samples,
@@ -281,14 +288,23 @@ protobuf/Parquet/Arrow codecs are deferred. `src/rpc/grpc.zig`,
 ## Local discovery (partial)
 
 - `discovery.registry.Registry` is the in-process name/metadata registry.
-- `discovery.broker.Broker` serves a Unix-domain socket and stores registered
-  segment descriptors, including the memfd. `lookup` returns the descriptor with
-  `SCM_RIGHTS`, so the caller can attach the topic directly.
-- `discovery.broker.Client` provides `registerTopic`, `lookup`, `unregister`,
-  `heartbeat` and `shutdown`. Registration is rejected when the name already
-  exists; unregister closes the stored descriptor.
-- `Broker.runWithTtl`/`serveOnceWithTtl` purge entries whose last
-  registration/heartbeat is older than the TTL and close their descriptors.
+- `discovery.broker.Broker` serves a Unix-domain socket through a single-threaded
+  poll event loop. It stores registered segment descriptors, including the
+  memfd; `lookup` returns the descriptor with `SCM_RIGHTS`, so the caller can
+  attach the topic directly. Lookup/unregister use an O(1) name index, list
+  replies are batched, persistent connections may carry multiple requests, and
+  partial records from a slow client are isolated and retired after a bounded
+  timeout.
+- `discovery.broker.Client` provides one-shot `registerTopic`, `lookup`,
+  `unregister`, `heartbeat`, `list` and `shutdown`; `Client.openSession()` /
+  `discovery.broker.Session` reuse one connection for repeated operations.
+  Registration is rejected when the name already exists; unregister closes the
+  stored descriptor. RPC server/client and participant heartbeat paths reuse a
+  session for multi-topic operations.
+- `Broker.run`/`runWithTtl` use the poll event loop; `serveOnce`/
+  `serveOnceWithTtl` remain single-connection helpers for tests and embedding.
+  Expired registrations are purged lazily when the TTL deadline passes, without
+  scanning every entry on each request.
 - `discovery.persist` saves/loads registry metadata snapshots with a bounded
   binary format. Descriptors/fds are not persisted; a loaded snapshot is
   metadata-only and must be re-registered by a live owner.
@@ -368,16 +384,20 @@ The combined quick gate in tools/verify.sh covers:
   retention, persisted per-subscriber overflow and late-joiner history.
 - Eventfd signal/drain/poll, event notifier/listener and wait-set, local
   publish wakeup, Linux futex wakeup and macOS Darwin ulock cross-process
-  wakeup.
+  wakeup, and cross-process event wake fd passing over UDS into a polling
+  wait-set.
 - Zero-allocation assertion for the publish/take/release hot path.
 - UDS control records, split-record reassembly, `SCM_RIGHTS` transfer,
-  fd-leak resistance, live/stale socket paths.
+  multi-descriptor `fd_offer` up to the protocol limit, truncated-descriptor
+  cleanup, Linux abstract sockets, stale non-socket path protection and
+  live/stale socket paths.
 - Forked-child attach, cross-process publish/take, four-producer MPMC stress,
   crashed-owner reclaim.
 - Minimal RPC unary/deadline/codec paths, malformed/oversized requests and
   multiple clients sharing a fan-out reply topic.
 - Generated `cpz` typed unary round trips.
-- Broker heartbeat refresh and TTL purge of expired registrations; registry
+- Broker heartbeat refresh and TTL purge of expired registrations, persistent
+  session reuse, batched list replies, slow partial-client isolation; registry
   metadata snapshots.
 - DMA-BUF `SCM_RIGHTS` transfer, CUDA allocation/copy/handle and cross-process
   open via `execve`.
@@ -398,6 +418,7 @@ zig build bench
 ./zig-out/bin/commz-ipc-bench --payload 64 --iterations 2000000 --warmup 10000
 ./zig-out/bin/commz-ipc-bench --throughput --payload 64 --iterations 2000000
 ./zig-out/bin/commz-ipc-bench --processes --payload 64 --iterations 500000 --warmup 1000
+zig build uds-bench -- --iterations 30000 --warmup 1000
 ```
 
 The default benchmark is a two-thread, zero-copy ping-pong over two topics,
@@ -408,6 +429,13 @@ queue, so the ring is not touched and each hop transfers one cache line instead
 of two. It reports round-trip and one-way latency (avg/p50/p99/p999) plus
 throughput. `--throughput` runs a one-producer/one-consumer throughput test;
 `--processes` runs the same ping-pong across a fork + `SCM_RIGHTS` boundary.
+
+`commz-uds-bench` measures the UDS control plane and discovery broker:
+persistent socket-pair ping-pong (`pair`, `pair-fd`), one-shot
+connect/accept/reply (`connect`), one-shot broker requests (`broker-*`) and
+persistent `BrokerSession` requests (`session-*`). Baseline/final numbers and
+host caveats are recorded in `bench/README.md` and
+`docs/validation/2026-12-18-uds-control/README.md`.
 
 On the 2026-11-08 validation host (i9-13900K, powersave, CPUs 2/4, shared with
 other builds), with `--total-timing` (total-loop timing, the same convention as

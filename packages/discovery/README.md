@@ -3,7 +3,9 @@
 Local single-host service discovery built on `packages/ipc`:
 
 - in-process registry of topics and metadata;
-- Unix-domain broker with descriptor and fd transfer, heartbeat and TTL purge;
+- Unix-domain broker with a poll event loop, persistent `Session`
+  connections, O(1) name lookup, batched list replies, descriptor/fd transfer,
+  heartbeat and lazy TTL purge;
 - durable metadata snapshots;
 - daemonless filesystem registry with named `shm_open` segments and pid
   liveness reaping.

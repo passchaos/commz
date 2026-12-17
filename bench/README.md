@@ -453,3 +453,55 @@ session. The iceoryx2 macOS benchmark needed its affinity/priority calls
 removed because its own affinity path panics on 18-core macOS. See
 `docs/validation/2026-11-15-macos-iceoryx2/README.md` for commands, raw samples
 and caveats.
+
+## UDS control-plane benchmark (2026-12-18)
+
+`commz-uds-bench` measures the Unix-domain control plane and the discovery
+broker. `zig build uds-bench-build` always builds ReleaseFast dependencies
+(even without `-Doptimize=ReleaseFast`), so a plain `zig build uds-bench` is
+not measuring a Debug package.
+
+```sh
+zig build uds-bench -- --iterations 30000 --warmup 1000
+zig build uds-bench -- --mode pair-fd --iterations 30000 --warmup 1000
+zig build uds-bench -- --mode broker-session-heartbeat --iterations 30000 --warmup 1000
+```
+
+Modes:
+
+- `pair`: two-thread persistent `socketpair` ping-pong (one heartbeat record).
+- `pair-fd`: the same exchange with one `SCM_RIGHTS` descriptor per direction.
+- `connect`: one-shot `Server`/`connect` + request/reply + close per iteration.
+- `broker-heartbeat` / `broker-lookup`: one-shot `BrokerClient` request
+  through the poll-driven broker.
+- `broker-session-heartbeat` / `broker-session-lookup`: the same requests over
+  one persistent `BrokerSession`.
+
+Host: aarch64 Linux, 14 logical CPUs (benchmark affinity CPUs 2/4), performance
+governor, shared host with load average ~18 during the runs. Three runs per
+configuration; the tables report the median of the three runs. Absolute
+numbers are noisy on this host; compare shapes measured in the same session.
+
+Baseline (commit `9fa1475`, before the UDS optimization) vs final:
+
+| Mode | baseline p50 | final p50 | final avg | note |
+| --- | ---: | ---: | ---: | --- |
+| `pair` | 16.2 µs | 15.5 µs | 16.4 µs | one syscall send fast path |
+| `pair-fd` | 18.1 µs | 18.4 µs | 18.9 µs | `SCM_RIGHTS` cost dominates |
+| `connect` | 23.0 µs | 22.4 µs | 27.8 µs | roughly flat on this noisy host |
+| `broker-heartbeat` (one-shot) | 24.0 µs | 26.4 µs | 32.6 µs | poll event loop tradeoff |
+| `broker-lookup` (one-shot) | 24.8 µs | 27.6 µs | 32.9 µs | poll event loop tradeoff |
+| `broker-session-heartbeat` | n/a | 15.4 µs | 17.6 µs | persistent session |
+| `broker-session-lookup` | n/a | 17.0 µs | 18.4 µs | persistent session |
+
+The event loop keeps a persistent connection open and handles concurrent
+clients, which adds one `poll` + one nonblocking `recvmsg` to one-shot requests
+(the old broker accepted one connection and served one blocking request). For
+repeated operations, `BrokerSession` removes connect/accept/close from every
+request: in the final runs it is ~40% lower p50 than the one-shot broker path
+and ~34% lower than the baseline one-shot broker. The broker also batches list
+replies and isolates slow partial-record clients, which the one-shot latency
+table does not show.
+
+Raw baseline/final runs and validation commands:
+`docs/validation/2026-12-18-uds-control/README.md`.
