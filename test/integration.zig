@@ -344,14 +344,48 @@ test "integration: hostile descriptor counts do not leak fds" {
 
         var message = control.ControlMessage{};
         message.kind = @intFromEnum(control.Kind.heartbeat);
-        message.fd_count = 2; // declares more descriptors than are allowed
+        message.fd_count = 2; // non-fd record with descriptors attached
         @memcpy(message.name[0..7], "leak-me");
         try rawSendWithFds(pair[0].fd, message, &.{ fd_a, fd_b });
-        // Linux fits both descriptors in the single-fd control buffer and
-        // rejects the record during validation; Darwin truncates the control
-        // message first. Both paths must reject without leaking descriptors.
+        // The record itself is invalid for a non-fd kind. The receiver must
+        // reject it and close both descriptors.
         var rejected = false;
         if (pair[1].receive()) |_| {
+            return error.ExpectedReject;
+        } else |err| {
+            rejected = err == error.UnexpectedDescriptor or err == error.TooManyDescriptors or err == error.ControlTruncated;
+        }
+        try std.testing.expect(rejected);
+    }
+    try std.testing.expectEqual(baseline, countOpenFds());
+}
+
+test "integration: truncated descriptor batches do not leak fds" {
+    const baseline = countOpenFds();
+    var iteration: usize = 0;
+    while (iteration < 64) : (iteration += 1) {
+        var pair = try control.socketPair();
+        defer pair[0].close();
+        defer pair[1].close();
+
+        var fds: [control.max_fds + 1]posix.fd_t = undefined;
+        var created: usize = 0;
+        defer {
+            for (fds[0..created]) |fd| _ = std.c.close(fd);
+        }
+        for (&fds) |*fd| {
+            fd.* = try createTestFd("commz-leak-many");
+            created += 1;
+        }
+
+        var message = control.ControlMessage{};
+        message.kind = @intFromEnum(control.Kind.fd_offer);
+        message.fd_count = @intCast(fds.len);
+        message.fd_kind = control.FdKind.generic;
+        @memcpy(message.name[0..7], "too-mny");
+        try rawSendWithFds(pair[0].fd, message, &fds);
+        var rejected = false;
+        if (pair[1].receiveFds()) |_| {
             return error.ExpectedReject;
         } else |err| {
             rejected = err == error.TooManyDescriptors or err == error.ControlTruncated;

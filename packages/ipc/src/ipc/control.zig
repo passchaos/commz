@@ -10,10 +10,17 @@ const builtin = @import("builtin");
 const posix = std.posix;
 const abi = @import("../abi.zig");
 const qos_mod = @import("../core/qos.zig");
+const platform = @import("../platform.zig");
 
 pub const magic: u32 = 0x434D_5A43; // "CMZC"
 pub const version: u16 = 2;
 pub const max_path_len: usize = 107;
+/// Maximum descriptors carried by one `SCM_RIGHTS` control message. The
+/// receive buffer is sized for this many so a hostile sender cannot force
+/// `MSG_CTRUNC` until it exceeds the protocol limit.
+pub const max_fds: usize = 8;
+/// Default total receive/send budget for blocking control operations.
+pub const default_timeout_ns: u64 = 5 * std.time.ns_per_s;
 
 pub const Kind = enum(u16) {
     offer_segment = 1,
@@ -127,10 +134,15 @@ pub const ControlMessage = extern struct {
     }
 
     pub fn initFdOffer(name: []const u8, fd_kind: u32) !ControlMessage {
+        return initFdOffers(name, fd_kind, 1);
+    }
+
+    pub fn initFdOffers(name: []const u8, fd_kind: u32, fd_count: usize) !ControlMessage {
         if (name.len == 0 or name.len > abi.max_name_len) return error.InvalidName;
+        if (fd_count == 0 or fd_count > max_fds) return error.InvalidFdCount;
         var message = ControlMessage{};
         message.kind = @intFromEnum(Kind.fd_offer);
-        message.fd_count = 1;
+        message.fd_count = @intCast(fd_count);
         message.fd_kind = fd_kind;
         @memcpy(message.name[0..name.len], name);
         return message;
@@ -195,7 +207,7 @@ pub const ControlMessage = extern struct {
         if (self.magic != magic) return error.InvalidMagic;
         if (self.version != version) return error.VersionMismatch;
         const kind = std.enums.fromInt(Kind, self.kind) orelse return error.InvalidKind;
-        if (self.fd_count > 1) return error.TooManyDescriptors;
+        if (self.fd_count > max_fds) return error.TooManyDescriptors;
 
         // Control records that do not carry segment metadata may use an empty
         // name; all segment records require one.
@@ -203,7 +215,6 @@ pub const ControlMessage = extern struct {
             .offer_segment, .register, .lookup_reply => true,
             else => false,
         };
-        const carries_fd = carries_segment or kind == .fd_offer;
         const needs_name = carries_segment or kind == .lookup or kind == .unregister or kind == .fd_offer;
         if (needs_name and self.nameSlice().len == 0) return error.InvalidName;
 
@@ -211,8 +222,16 @@ pub const ControlMessage = extern struct {
             if (self.fd_count != 0) return error.UnexpectedDescriptor;
             return;
         }
-        if (carries_fd and self.fd_count != 1) return error.MissingDescriptor;
-        if (!carries_fd and self.fd_count != 0) return error.UnexpectedDescriptor;
+        if (carries_segment) {
+            // A segment record carries exactly one memfd. Generic fd offers
+            // use `fd_offer` and may carry up to `max_fds` descriptors.
+            if (self.fd_count == 0) return error.MissingDescriptor;
+            if (self.fd_count != 1) return error.TooManyDescriptors;
+        } else if (kind == .fd_offer) {
+            if (self.fd_count == 0) return error.MissingDescriptor;
+        } else if (self.fd_count != 0) {
+            return error.UnexpectedDescriptor;
+        }
         if (carries_segment) {
             const layout = abi.Layout.compute(
                 self.block_size,
@@ -243,22 +262,69 @@ pub const Offer = struct {
     }
 
     pub fn close(self: *Offer) void {
-        _ = std.c.close(self.fd);
-        self.fd = -1;
+        if (self.fd >= 0) {
+            _ = std.c.close(self.fd);
+            self.fd = -1;
+        }
+    }
+};
+
+/// A received control record and its owned descriptors.
+pub const Record = struct {
+    message: ControlMessage,
+    fds: [max_fds]posix.fd_t = [_]posix.fd_t{-1} ** max_fds,
+    fd_count: usize = 0,
+
+    pub fn fdSlice(self: *const Record) []const posix.fd_t {
+        return self.fds[0..self.fd_count];
+    }
+
+    pub fn firstFd(self: *const Record) ?posix.fd_t {
+        return if (self.fd_count > 0) self.fds[0] else null;
+    }
+
+    pub fn close(self: *Record) void {
+        for (self.fds[0..self.fd_count]) |fd| {
+            if (fd >= 0) _ = std.c.close(fd);
+        }
+        self.fd_count = 0;
+    }
+};
+
+/// A multi-descriptor `fd_offer` received from a peer.
+pub const FdOfferSet = struct {
+    message: ControlMessage,
+    fds: [max_fds]posix.fd_t = [_]posix.fd_t{-1} ** max_fds,
+    fd_count: usize = 0,
+
+    pub fn name(self: *const FdOfferSet) []const u8 {
+        return self.message.nameSlice();
+    }
+
+    pub fn fdKind(self: *const FdOfferSet) u32 {
+        return self.message.fd_kind;
+    }
+
+    pub fn fdSlice(self: *const FdOfferSet) []const posix.fd_t {
+        return self.fds[0..self.fd_count];
+    }
+
+    pub fn close(self: *FdOfferSet) void {
+        for (self.fds[0..self.fd_count]) |fd| {
+            if (fd >= 0) _ = std.c.close(fd);
+        }
+        self.fd_count = 0;
     }
 };
 
 const cmsg_align = @alignOf(std.posix.system.cmsghdr);
 const cmsg_data_offset = std.mem.alignForward(usize, @sizeOf(std.posix.system.cmsghdr), cmsg_align);
-/// Accept a bounded number of descriptors in the receive buffer so a hostile
-/// sender that attaches too many descriptors does not trigger `MSG_CTRUNC`
-/// (Darwin can leave the truncated descriptors installed in the fd table).
-/// The protocol accepts exactly one; the extra slots exist only so they can
-/// be closed deterministically.
-const max_control_fds = 8;
+/// Receive buffer sized for the protocol maximum so a hostile sender cannot
+/// force `MSG_CTRUNC` until it exceeds `max_fds`. Truncated descriptors are
+/// parsed and closed before the error is returned.
 const cmsg_space = std.mem.alignForward(
     usize,
-    cmsg_data_offset + max_control_fds * @sizeOf(posix.fd_t),
+    cmsg_data_offset + max_fds * @sizeOf(posix.fd_t),
     cmsg_align,
 );
 
@@ -302,9 +368,13 @@ fn configureSocket(fd: posix.fd_t) void {
 }
 
 fn unixStreamSocket() !posix.fd_t {
-    const fd = std.c.socket(posix.AF.UNIX, posix.SOCK.STREAM, 0);
+    const socket_type: u32 = if (builtin.os.tag == .linux)
+        posix.SOCK.STREAM | posix.SOCK.CLOEXEC
+    else
+        posix.SOCK.STREAM;
+    const fd = std.c.socket(posix.AF.UNIX, socket_type, 0);
     if (fd < 0) return error.SocketFailed;
-    setCloexec(fd);
+    if (builtin.os.tag != .linux) setCloexec(fd);
     configureSocket(fd);
     return fd;
 }
@@ -339,25 +409,50 @@ pub const Connection = struct {
         }
     }
 
-    /// Send one control record, optionally attaching one descriptor. A stream
-    /// socket may accept a partial record, so keep sending until the whole
-    /// fixed-size record is written; the descriptor is attached only to the
-    /// first chunk.
-    pub fn send(self: *Connection, message: ControlMessage, descriptor: ?posix.fd_t) !void {
+    fn sendFlags() u32 {
+        return if (builtin.os.tag == .linux) std.posix.system.MSG.NOSIGNAL else 0;
+    }
+
+    fn sendBytes(self: *Connection, bytes: []const u8) !void {
+        const flags = sendFlags();
+        var sent: usize = 0;
+        while (sent < bytes.len) {
+            const written = std.c.send(self.fd, @ptrCast(bytes.ptr + sent), bytes.len - sent, flags);
+            if (written < 0) {
+                switch (posix.errno(written)) {
+                    .INTR => continue,
+                    .AGAIN, .TIMEDOUT => return error.Timeout,
+                    .PIPE, .CONNRESET, .NOTCONN => return error.ConnectionClosed,
+                    else => return error.SendFailed,
+                }
+            }
+            if (written == 0) return error.ConnectionClosed;
+            sent += @intCast(written);
+        }
+    }
+
+    /// Send one control record with zero or more attached descriptors. The
+    /// descriptors travel on the first chunk via one `SCM_RIGHTS` cmsg; a
+    /// stream socket may split the record, so keep writing until complete.
+    pub fn sendFds(self: *Connection, message: ControlMessage, fds: []const posix.fd_t) !void {
+        if (fds.len > max_fds) return error.TooManyDescriptors;
+        if (fds.len == 0) return self.sendBytes(std.mem.asBytes(&message));
+
         var control: [cmsg_space]u8 align(cmsg_align) = undefined;
-        if (descriptor) |fd| {
-            @memset(&control, 0);
-            const cmsg: *std.posix.system.cmsghdr = @ptrCast(@alignCast(&control));
-            cmsg.* = .{
-                .len = cmsg_data_offset + @sizeOf(posix.fd_t),
-                .level = std.posix.system.SOL.SOCKET,
-                .type = std.posix.system.SCM.RIGHTS,
-            };
-            const fd_bytes: *posix.fd_t = @ptrCast(@alignCast(control[cmsg_data_offset..].ptr));
-            fd_bytes.* = fd;
+        @memset(&control, 0);
+        const cmsg_len = cmsg_data_offset + fds.len * @sizeOf(posix.fd_t);
+        const cmsg: *std.posix.system.cmsghdr = @ptrCast(@alignCast(&control));
+        cmsg.* = .{
+            .len = @intCast(cmsg_len),
+            .level = std.posix.system.SOL.SOCKET,
+            .type = std.posix.system.SCM.RIGHTS,
+        };
+        for (fds, 0..) |fd, index| {
+            const slot: *posix.fd_t = @ptrCast(@alignCast(control[cmsg_data_offset + index * @sizeOf(posix.fd_t) ..].ptr));
+            slot.* = fd;
         }
 
-        const send_flags: u32 = if (builtin.os.tag == .linux) std.posix.system.MSG.NOSIGNAL else 0;
+        const flags = sendFlags();
         const total = @sizeOf(ControlMessage);
         const message_bytes: [*]const u8 = @ptrCast(&message);
         var sent: usize = 0;
@@ -372,123 +467,119 @@ pub const Connection = struct {
                 .namelen = 0,
                 .iov = &iovec,
                 .iovlen = iovec.len,
-                .control = null,
-                .controllen = 0,
+                .control = if (first) &control else null,
+                .controllen = if (first) cmsg_len else 0,
                 .flags = 0,
             };
-            if (first and descriptor != null) {
-                header.control = &control;
-                header.controllen = cmsg_data_offset + @sizeOf(posix.fd_t);
+            const written = std.c.sendmsg(self.fd, &header, flags);
+            if (written < 0) {
+                switch (posix.errno(written)) {
+                    .INTR => continue,
+                    .AGAIN, .TIMEDOUT => return error.Timeout,
+                    .PIPE, .CONNRESET, .NOTCONN => return error.ConnectionClosed,
+                    else => return error.SendFailed,
+                }
             }
-            const written = std.c.sendmsg(self.fd, &header, send_flags);
-            if (written <= 0) return error.SendFailed;
+            if (written == 0) return error.ConnectionClosed;
             sent += @intCast(written);
             first = false;
         }
     }
 
-    /// Receive one control record. A stream socket may split a record across
-    /// reads, so accumulate bytes until the fixed-size record is complete; the
-    /// descriptor is parsed from the first chunk. Any received descriptor is
-    /// returned even if the record itself fails validation; callers must close
-    /// it on error.
-    pub fn receive(self: *Connection) !struct { message: ControlMessage, fd: ?posix.fd_t } {
-        var buffer: [@sizeOf(ControlMessage)]u8 align(8) = undefined;
-        var control: [cmsg_space]u8 align(cmsg_align) = undefined;
-        @memset(&control, 0);
-
-        const cmsg_cloexec: u32 = if (builtin.os.tag == .linux) std.posix.system.MSG.CMSG_CLOEXEC else 0;
-        const total = @sizeOf(ControlMessage);
-        var received_bytes: usize = 0;
-        var received_fd: ?posix.fd_t = null;
-        var first = true;
-        while (received_bytes < total) {
-            var iovec = [_]posix.iovec{.{
-                .base = buffer[received_bytes..].ptr,
-                .len = total - received_bytes,
-            }};
-            var header: std.posix.system.msghdr = .{
-                .name = null,
-                .namelen = 0,
-                .iov = &iovec,
-                .iovlen = iovec.len,
-                .control = if (first) &control else null,
-                .controllen = if (first) control.len else 0,
-                .flags = 0,
-            };
-            const received = std.c.recvmsg(self.fd, &header, cmsg_cloexec);
-            if (received <= 0) {
-                if (received_fd) |fd| _ = std.c.close(fd);
-                return error.ReceiveFailed;
-            }
-            if (header.flags & std.posix.system.MSG.CTRUNC != 0) {
-                if (received_fd) |fd| _ = std.c.close(fd);
-                return error.ControlTruncated;
-            }
-            if (first) {
-                var offset: usize = 0;
-                while (offset + @sizeOf(std.posix.system.cmsghdr) <= header.controllen) {
-                    const cmsg: *const std.posix.system.cmsghdr = @ptrCast(@alignCast(control[offset..].ptr));
-                    if (cmsg.len < @sizeOf(std.posix.system.cmsghdr) or offset + cmsg.len > header.controllen) {
-                        if (received_fd) |fd| _ = std.c.close(fd);
-                        return error.MalformedControlMessage;
-                    }
-                    if (cmsg.level == std.posix.system.SOL.SOCKET and cmsg.type == std.posix.system.SCM.RIGHTS) {
-                        const payload_bytes = cmsg.len - cmsg_data_offset;
-                        if (payload_bytes < @sizeOf(posix.fd_t) or payload_bytes % @sizeOf(posix.fd_t) != 0) {
-                            if (received_fd) |fd| _ = std.c.close(fd);
-                            return error.MalformedControlMessage;
-                        }
-                        const fd_count = payload_bytes / @sizeOf(posix.fd_t);
-                        var index: usize = 0;
-                        while (index < fd_count) : (index += 1) {
-                            const slot: *const posix.fd_t = @ptrCast(@alignCast(control[offset + cmsg_data_offset + index * @sizeOf(posix.fd_t) ..].ptr));
-                            if (received_fd == null and index == 0) {
-                                received_fd = slot.*;
-                            } else {
-                                // Extra descriptors are never accepted; close
-                                // them so a hostile sender cannot leak our fd
-                                // table.
-                                _ = std.c.close(slot.*);
-                            }
-                        }
-                    }
-                    offset += std.mem.alignForward(usize, cmsg.len, cmsg_align);
-                }
-                first = false;
-            }
-            received_bytes += @intCast(received);
+    /// Send one control record, optionally attaching one descriptor.
+    pub fn send(self: *Connection, message: ControlMessage, descriptor: ?posix.fd_t) !void {
+        if (descriptor) |fd| {
+            const fds = [_]posix.fd_t{fd};
+            return self.sendFds(message, &fds);
         }
-
-        const message: ControlMessage = std.mem.bytesToValue(ControlMessage, buffer[0..total]);
-        message.validate() catch |err| {
-            if (received_fd) |fd| _ = std.c.close(fd);
-            return err;
-        };
-        if (message.fd_count == 0 and received_fd != null) {
-            _ = std.c.close(received_fd.?);
-            return error.UnexpectedDescriptor;
-        }
-        if (message.fd_count == 1 and received_fd == null) return error.MissingDescriptor;
-
-        return .{ .message = message, .fd = received_fd };
+        return self.sendFds(message, &.{});
     }
 
-    /// Send an arbitrary descriptor with a name and a kind tag. The receiver
-    /// must use `receiveFdOffer`; the descriptor is duplicated into the peer
+    /// Send several descriptor-free records with one syscall per chunk.
+    pub fn sendBatch(self: *Connection, messages: []const ControlMessage) !void {
+        const chunk_records = 16;
+        var buffer: [chunk_records * @sizeOf(ControlMessage)]u8 = undefined;
+        var index: usize = 0;
+        while (index < messages.len) {
+            const count = @min(chunk_records, messages.len - index);
+            var offset: usize = 0;
+            for (messages[index .. index + count]) |message| {
+                @memcpy(buffer[offset .. offset + @sizeOf(ControlMessage)], std.mem.asBytes(&message));
+                offset += @sizeOf(ControlMessage);
+            }
+            try self.sendBytes(buffer[0..offset]);
+            index += count;
+        }
+    }
+
+    /// Receive one control record and at most one descriptor. Multi-descriptor
+    /// records must be received with `receiveFds`/`receiveFdOffers`; this
+    /// wrapper rejects and closes them instead of leaking descriptors.
+    pub fn receive(self: *Connection) !struct { message: ControlMessage, fd: ?posix.fd_t } {
+        var record = try self.receiveFds();
+        defer record.close();
+        if (record.fd_count > 1) return error.TooManyDescriptors;
+        const single: ?posix.fd_t = if (record.fd_count == 1) record.fds[0] else null;
+        if (record.fd_count == 1) record.fd_count = 0;
+        return .{ .message = record.message, .fd = single };
+    }
+
+    /// Receive one control record and all descriptors it carries.
+    pub fn receiveFds(self: *Connection) !Record {
+        return self.receiveFdsTimeout(default_timeout_ns);
+    }
+
+    /// Receive one control record with a total deadline.
+    pub fn receiveFdsTimeout(self: *Connection, timeout_ns: u64) !Record {
+        var reader = Reader{};
+        defer reader.reset();
+        const timeout = if (timeout_ns == 0) default_timeout_ns else timeout_ns;
+        return reader.read(self, timeout);
+    }
+
+    /// Send arbitrary descriptors with a name and a kind tag. The receiver
+    /// must use `receiveFdOffers`; descriptors are duplicated into the peer
     /// process by `SCM_RIGHTS`.
     pub fn sendFdOffer(self: *Connection, name: []const u8, fd_kind: u32, descriptor: posix.fd_t) !void {
-        const message = try ControlMessage.initFdOffer(name, fd_kind);
-        try self.send(message, descriptor);
+        const fds = [_]posix.fd_t{descriptor};
+        return self.sendFdOffers(name, fd_kind, &fds);
+    }
+
+    /// Send up to `max_fds` descriptors in one `fd_offer` record.
+    pub fn sendFdOffers(self: *Connection, name: []const u8, fd_kind: u32, fds: []const posix.fd_t) !void {
+        const message = try ControlMessage.initFdOffers(name, fd_kind, fds.len);
+        try self.sendFds(message, fds);
     }
 
     /// Receive an `fd_offer`. The caller owns the returned descriptor.
     pub fn receiveFdOffer(self: *Connection) !Offer {
         const result = try self.receive();
-        const kind = std.enums.fromInt(Kind, result.message.kind) orelse return error.InvalidKind;
-        if (kind != .fd_offer) return error.InvalidKind;
+        const kind = std.enums.fromInt(Kind, result.message.kind) orelse {
+            if (result.fd) |fd| _ = std.c.close(fd);
+            return error.InvalidKind;
+        };
+        if (kind != .fd_offer) {
+            if (result.fd) |fd| _ = std.c.close(fd);
+            return error.InvalidKind;
+        }
         const fd = result.fd orelse return error.MissingDescriptor;
         return .{ .message = result.message, .fd = fd };
+    }
+
+    /// Receive an `fd_offer` carrying one or more descriptors.
+    pub fn receiveFdOffers(self: *Connection) !FdOfferSet {
+        var record = try self.receiveFds();
+        defer record.close();
+        const kind = std.enums.fromInt(Kind, record.message.kind) orelse return error.InvalidKind;
+        if (kind != .fd_offer) return error.InvalidKind;
+        if (record.fd_count == 0) return error.MissingDescriptor;
+        const set = FdOfferSet{
+            .message = record.message,
+            .fds = record.fds,
+            .fd_count = record.fd_count,
+        };
+        record.fd_count = 0; // ownership transferred to the returned set
+        return set;
     }
 
     pub fn sendOffer(self: *Connection, message: ControlMessage, descriptor: posix.fd_t) !void {
@@ -510,49 +601,297 @@ pub const Connection = struct {
             if (result.fd) |fd| _ = std.c.close(fd);
             return error.NotAnOffer;
         }
-        return .{ .message = result.message, .fd = result.fd.? };
+        const fd = result.fd orelse return error.MissingDescriptor;
+        return .{ .message = result.message, .fd = fd };
     }
 };
+
+/// Incremental record reader for nonblocking/poll-driven servers.
+///
+/// A stream socket may split one fixed-size record across reads, and a peer
+/// may send one byte every few seconds. `tryRead` never blocks; `read` waits
+/// with a single total deadline and closes any descriptors collected on
+/// timeout or error.
+pub const Reader = struct {
+    buffer: [@sizeOf(ControlMessage)]u8 align(8) = undefined,
+    bytes: usize = 0,
+    fds: [max_fds]posix.fd_t = [_]posix.fd_t{-1} ** max_fds,
+    fd_count: usize = 0,
+    cmsg_parsed: bool = false,
+
+    pub fn reset(self: *Reader) void {
+        for (self.fds[0..self.fd_count]) |fd| {
+            if (fd >= 0) _ = std.c.close(fd);
+        }
+        self.bytes = 0;
+        self.fd_count = 0;
+        self.cmsg_parsed = false;
+    }
+
+    /// Read one complete record if available; returns null on `EAGAIN`.
+    pub fn tryRead(self: *Reader, connection: *const Connection) !?Record {
+        const total = @sizeOf(ControlMessage);
+        while (self.bytes < total) {
+            var control: [cmsg_space]u8 align(cmsg_align) = undefined;
+            const parse_control = !self.cmsg_parsed;
+            if (parse_control) @memset(&control, 0);
+            var iovec = [_]posix.iovec{.{
+                .base = self.buffer[self.bytes..].ptr,
+                .len = total - self.bytes,
+            }};
+            var header: std.posix.system.msghdr = .{
+                .name = null,
+                .namelen = 0,
+                .iov = &iovec,
+                .iovlen = iovec.len,
+                .control = if (parse_control) &control else null,
+                .controllen = if (parse_control) control.len else 0,
+                .flags = 0,
+            };
+            const recv_flags: u32 = std.posix.system.MSG.DONTWAIT |
+                (if (builtin.os.tag == .linux) std.posix.system.MSG.CMSG_CLOEXEC else 0);
+            const received = std.c.recvmsg(connection.fd, &header, recv_flags);
+            if (received < 0) {
+                switch (posix.errno(received)) {
+                    .INTR => continue,
+                    .AGAIN => return null,
+                    .PIPE, .CONNRESET, .NOTCONN => {
+                        self.reset();
+                        return error.ConnectionClosed;
+                    },
+                    else => {
+                        self.reset();
+                        return error.ReceiveFailed;
+                    },
+                }
+            }
+            if (received == 0) {
+                self.reset();
+                return error.ConnectionClosed;
+            }
+            if (parse_control) {
+                const truncated = header.flags & std.posix.system.MSG.CTRUNC != 0;
+                self.parseControl(control[0..], header.controllen) catch |err| {
+                    self.reset();
+                    return err;
+                };
+                self.cmsg_parsed = true;
+                if (truncated) {
+                    self.reset();
+                    return error.ControlTruncated;
+                }
+            }
+            self.bytes += @intCast(received);
+        }
+
+        const message: ControlMessage = std.mem.bytesToValue(ControlMessage, self.buffer[0..total]);
+        message.validate() catch |err| {
+            self.reset();
+            return err;
+        };
+        if (message.fd_count == 0) {
+            if (self.fd_count != 0) {
+                self.reset();
+                return error.UnexpectedDescriptor;
+            }
+        } else {
+            if (self.fd_count == 0) {
+                self.reset();
+                return error.MissingDescriptor;
+            }
+            if (self.fd_count > message.fd_count) {
+                self.reset();
+                return error.TooManyDescriptors;
+            }
+            if (self.fd_count < message.fd_count) {
+                self.reset();
+                return error.MissingDescriptor;
+            }
+        }
+        const record = Record{
+            .message = message,
+            .fds = self.fds,
+            .fd_count = self.fd_count,
+        };
+        self.bytes = 0;
+        self.fd_count = 0;
+        self.cmsg_parsed = false;
+        return record;
+    }
+
+    fn parseControl(self: *Reader, control: []const u8, controllen: usize) !void {
+        const limit = @min(controllen, control.len);
+        var offset: usize = 0;
+        while (offset + @sizeOf(std.posix.system.cmsghdr) <= limit) {
+            const cmsg: *const std.posix.system.cmsghdr = @ptrCast(@alignCast(control[offset..].ptr));
+            if (cmsg.len < @sizeOf(std.posix.system.cmsghdr) or cmsg.len > limit - offset) {
+                return error.MalformedControlMessage;
+            }
+            if (cmsg.level == std.posix.system.SOL.SOCKET and cmsg.type == std.posix.system.SCM.RIGHTS) {
+                if (cmsg.len < cmsg_data_offset) return error.MalformedControlMessage;
+                const payload_bytes = cmsg.len - cmsg_data_offset;
+                if (payload_bytes < @sizeOf(posix.fd_t) or payload_bytes % @sizeOf(posix.fd_t) != 0) {
+                    return error.MalformedControlMessage;
+                }
+                const count = payload_bytes / @sizeOf(posix.fd_t);
+                var index: usize = 0;
+                while (index < count) : (index += 1) {
+                    const slot: *const posix.fd_t = @ptrCast(@alignCast(control[offset + cmsg_data_offset + index * @sizeOf(posix.fd_t) ..].ptr));
+                    const fd = slot.*;
+                    if (fd < 0) continue;
+                    if (builtin.os.tag != .linux) setCloexec(fd);
+                    if (self.fd_count < max_fds) {
+                        self.fds[self.fd_count] = fd;
+                        self.fd_count += 1;
+                    } else {
+                        _ = std.c.close(fd);
+                    }
+                }
+            }
+            offset += std.mem.alignForward(usize, cmsg.len, cmsg_align);
+        }
+    }
+
+    /// Read one complete record, waiting up to `timeout_ns` in total (null
+    /// waits indefinitely). The wait uses `poll` only when data is not already
+    /// available, so the common ready path stays at one `recvmsg` syscall.
+    pub fn read(self: *Reader, connection: *const Connection, timeout_ns: ?u64) !Record {
+        const deadline: ?u64 = if (timeout_ns) |timeout| platform.monotonicNanos() +| timeout else null;
+        while (true) {
+            if (try self.tryRead(connection)) |record| return record;
+            var wait_ms: c_int = -1;
+            if (deadline) |limit| {
+                const now = platform.monotonicNanos();
+                if (now >= limit) {
+                    self.reset();
+                    return error.Timeout;
+                }
+                const left_ns = limit - now;
+                const left_ms = (left_ns + std.time.ns_per_ms - 1) / std.time.ns_per_ms;
+                wait_ms = @intCast(@min(left_ms, @as(u64, std.math.maxInt(c_int))));
+            }
+            var poll_fds = [_]posix.pollfd{.{
+                .fd = connection.fd,
+                .events = posix.POLL.IN,
+                .revents = 0,
+            }};
+            const ready = posix.poll(&poll_fds, wait_ms) catch |err| {
+                self.reset();
+                return err;
+            };
+            if (ready == 0) {
+                self.reset();
+                return error.Timeout;
+            }
+            if (poll_fds[0].revents & (posix.POLL.IN | posix.POLL.HUP | posix.POLL.ERR | posix.POLL.NVAL) == 0) {
+                self.reset();
+                return error.ReceiveFailed;
+            }
+        }
+    }
+};
+
+const Address = struct {
+    storage: std.posix.system.sockaddr.un,
+    len: posix.socklen_t,
+    abstract: bool,
+
+    fn filesystem(path: []const u8) !Address {
+        if (builtin.os.tag == .windows) return error.UnsupportedPlatform;
+        if (path.len == 0 or path.len > max_path_len) return error.InvalidPath;
+        var address = Address{
+            .storage = .{ .path = undefined },
+            .len = @sizeOf(std.posix.system.sockaddr.un),
+            .abstract = false,
+        };
+        @memset(&address.storage.path, 0);
+        @memcpy(address.storage.path[0..path.len], path);
+        return address;
+    }
+
+    fn abstractName(name: []const u8) !Address {
+        if (builtin.os.tag != .linux) return error.UnsupportedPlatform;
+        if (name.len == 0 or name.len > max_path_len) return error.InvalidPath;
+        var address = Address{
+            .storage = .{ .path = undefined },
+            .len = 0,
+            .abstract = true,
+        };
+        @memset(&address.storage.path, 0);
+        address.storage.path[0] = 0;
+        @memcpy(address.storage.path[1 .. 1 + name.len], name);
+        address.len = @intCast(@offsetOf(std.posix.system.sockaddr.un, "path") + 1 + name.len);
+        return address;
+    }
+};
+
+/// A stale filesystem socket may be unlinked before rebinding, but a regular
+/// file or directory at the same path must never be removed.
+fn pathIsSocket(path_z: [*:0]const u8) bool {
+    if (builtin.os.tag == .linux) {
+        var statx_buf: std.os.linux.Statx = undefined;
+        const rc = std.os.linux.statx(
+            std.os.linux.AT.FDCWD,
+            path_z,
+            std.os.linux.AT.SYMLINK_NOFOLLOW,
+            .{ .TYPE = true },
+            &statx_buf,
+        );
+        if (std.os.linux.errno(rc) != .SUCCESS) return false;
+        return std.os.linux.S.ISSOCK(statx_buf.mode);
+    }
+    if (builtin.os.tag == .windows) return false;
+    var stat_buf: std.c.Stat = undefined;
+    if (std.c.fstatat(std.c.AT.FDCWD, path_z, &stat_buf, std.c.AT.SYMLINK_NOFOLLOW) != 0) return false;
+    return std.c.S.ISSOCK(stat_buf.mode);
+}
 
 pub const Server = struct {
     fd: posix.fd_t,
     path: [max_path_len + 1]u8,
     path_len: usize,
+    abstract: bool = false,
 
     pub fn init(path: []const u8) !Server {
-        if (builtin.os.tag == .windows) return error.UnsupportedPlatform;
-        if (path.len == 0 or path.len > max_path_len) return error.InvalidPath;
+        const address = try Address.filesystem(path);
+        return initAddress(path, false, address);
+    }
 
+    /// Linux abstract-namespace socket: no filesystem entry, no unlink on
+    /// close, and the name disappears when the last fd closes.
+    pub fn initAbstract(name: []const u8) !Server {
+        const address = try Address.abstractName(name);
+        return initAddress(name, true, address);
+    }
+
+    fn initAddress(name: []const u8, abstract: bool, address: Address) !Server {
         var server = Server{
             .fd = -1,
             .path = [_]u8{0} ** (max_path_len + 1),
-            .path_len = path.len,
+            .path_len = name.len,
+            .abstract = abstract,
         };
-        @memcpy(server.path[0..path.len], path);
-        server.path[path.len] = 0;
+        @memcpy(server.path[0..name.len], name);
+        server.path[name.len] = 0;
 
         const fd = unixStreamSocket() catch return error.SocketFailed;
         errdefer _ = std.c.close(fd);
 
-        var address: std.posix.system.sockaddr.un = .{ .path = undefined };
-        @memset(&address.path, 0);
-        @memcpy(address.path[0..path.len], path);
+        const bind_rc = std.c.bind(fd, @ptrCast(&address.storage), address.len);
+        if (bind_rc == 0) return finalizeServer(fd, &server);
+        if (posix.errno(bind_rc) != .ADDRINUSE) return error.BindFailed;
+        if (abstract) return error.AddressInUse;
 
-        const bind_rc = std.c.bind(fd, @ptrCast(&address), @sizeOf(std.posix.system.sockaddr.un));
-        if (bind_rc != 0) {
-            // If another server is live, refuse instead of hijacking its path.
-            // A connection-refused result means the path is a stale socket.
-            if (std.posix.errno(bind_rc) == .ADDRINUSE) {
-                var probe = connect(path) catch {
-                    _ = std.c.unlink(@ptrCast(&server.path));
-                    if (std.c.bind(fd, @ptrCast(&address), @sizeOf(std.posix.system.sockaddr.un)) != 0) {
-                        return error.BindFailed;
-                    }
-                    return finalizeServer(fd, &server);
-                };
-                probe.close();
-                return error.AddressInUse;
-            }
+        // If another server is live, refuse instead of hijacking its path.
+        // A connection-refused result means the path is a stale socket.
+        if (connect(name)) |connected| {
+            var probe = connected;
+            probe.close();
+            return error.AddressInUse;
+        } else |_| {}
+        if (!pathIsSocket(@ptrCast(&server.path))) return error.PathNotSocket;
+        _ = std.c.unlink(@ptrCast(&server.path));
+        if (std.c.bind(fd, @ptrCast(&address.storage), address.len) != 0) {
             return error.BindFailed;
         }
         return finalizeServer(fd, &server);
@@ -560,7 +899,7 @@ pub const Server = struct {
 
     fn finalizeServer(fd: posix.fd_t, server: *Server) !Server {
         if (std.c.listen(fd, 128) != 0) {
-            _ = std.c.unlink(@ptrCast(&server.path));
+            if (!server.abstract) _ = std.c.unlink(@ptrCast(&server.path));
             return error.ListenFailed;
         }
         server.fd = fd;
@@ -572,7 +911,7 @@ pub const Server = struct {
             _ = std.c.close(self.fd);
             self.fd = -1;
         }
-        _ = std.c.unlink(@ptrCast(&self.path));
+        if (!self.abstract) _ = std.c.unlink(@ptrCast(&self.path));
     }
 
     pub fn accept(self: *Server) !Connection {
@@ -590,16 +929,19 @@ pub const Server = struct {
 };
 
 pub fn connect(path: []const u8) !Connection {
-    if (builtin.os.tag == .windows) return error.UnsupportedPlatform;
-    if (path.len == 0 or path.len > max_path_len) return error.InvalidPath;
+    const address = try Address.filesystem(path);
+    return connectAddress(address);
+}
 
+pub fn connectAbstract(name: []const u8) !Connection {
+    const address = try Address.abstractName(name);
+    return connectAddress(address);
+}
+
+fn connectAddress(address: Address) !Connection {
     const fd = try unixStreamSocket();
     errdefer _ = std.c.close(fd);
-
-    var address: std.posix.system.sockaddr.un = .{ .path = undefined };
-    @memset(&address.path, 0);
-    @memcpy(address.path[0..path.len], path);
-    if (std.c.connect(fd, @ptrCast(&address), @sizeOf(std.posix.system.sockaddr.un)) != 0) {
+    if (std.c.connect(fd, @ptrCast(&address.storage), address.len) != 0) {
         return error.ConnectFailed;
     }
     return .{ .fd = fd };
@@ -607,11 +949,17 @@ pub fn connect(path: []const u8) !Connection {
 
 pub fn socketPair() ![2]Connection {
     var fds: [2]posix.fd_t = undefined;
-    if (std.c.socketpair(posix.AF.UNIX, posix.SOCK.STREAM, 0, &fds) != 0) {
+    const socket_type: u32 = if (builtin.os.tag == .linux)
+        posix.SOCK.STREAM | posix.SOCK.CLOEXEC
+    else
+        posix.SOCK.STREAM;
+    if (std.c.socketpair(posix.AF.UNIX, socket_type, 0, &fds) != 0) {
         return error.SocketPairFailed;
     }
-    setCloexec(fds[0]);
-    setCloexec(fds[1]);
+    if (builtin.os.tag != .linux) {
+        setCloexec(fds[0]);
+        setCloexec(fds[1]);
+    }
     configureSocket(fds[0]);
     configureSocket(fds[1]);
     return .{ .{ .fd = fds[0] }, .{ .fd = fds[1] } };
@@ -633,8 +981,12 @@ test "control: message validation rejects hostile records" {
     try std.testing.expectError(error.InvalidKind, bad_kind.validate());
 
     var too_many = good;
-    too_many.fd_count = 2;
+    too_many.fd_count = max_fds + 1;
     try std.testing.expectError(error.TooManyDescriptors, too_many.validate());
+
+    var unexpected_fd = good;
+    unexpected_fd.fd_count = 2;
+    try std.testing.expectError(error.UnexpectedDescriptor, unexpected_fd.validate());
 
     var missing_fd = good;
     missing_fd.kind = @intFromEnum(Kind.offer_segment);
@@ -742,15 +1094,165 @@ test "control: peer credentials identify the socket peer" {
     try std.testing.expectEqual(@as(u32, @intCast(std.c.getuid())), cred.uid);
 }
 
-test "control: fd offer validation requires exactly one descriptor" {
+test "control: fd offer validation bounds descriptor count" {
     var message = try ControlMessage.initFdOffer("fd/test", FdKind.generic);
     try message.validate();
     message.fd_count = 0;
     try std.testing.expectError(error.MissingDescriptor, message.validate());
     message.fd_count = 2;
+    try message.validate();
+    message.fd_count = max_fds + 1;
     try std.testing.expectError(error.TooManyDescriptors, message.validate());
+    try std.testing.expectError(error.InvalidFdCount, ControlMessage.initFdOffers("fd/test", FdKind.generic, 0));
+    try std.testing.expectError(error.InvalidFdCount, ControlMessage.initFdOffers("fd/test", FdKind.generic, max_fds + 1));
 
     var plain = ControlMessage.initControl(.heartbeat);
     plain.fd_count = 1;
     try std.testing.expectError(error.UnexpectedDescriptor, plain.validate());
+}
+
+const TempFile = struct {
+    fd: posix.fd_t,
+    path: [:0]u8,
+};
+
+fn createTempFile(name: []const u8, payload: []const u8) !TempFile {
+    const allocator = std.testing.allocator;
+    const raw_path = try std.fmt.allocPrint(allocator, "/tmp/{s}-{d}-{x}", .{ name, std.c.getpid(), platform.randomU32() });
+    defer allocator.free(raw_path);
+    const path = try allocator.dupeZ(u8, raw_path);
+    const flags: std.c.O = .{ .ACCMODE = .RDWR, .CREAT = true, .TRUNC = true, .CLOEXEC = true };
+    const fd = std.c.open(path.ptr, flags, @as(c_uint, 0o600));
+    if (fd < 0) {
+        allocator.free(path);
+        return error.CreateFailed;
+    }
+    if (std.c.pwrite(fd, payload.ptr, payload.len, 0) != @as(isize, @intCast(payload.len))) {
+        _ = std.c.close(fd);
+        _ = std.c.unlink(path.ptr);
+        allocator.free(path);
+        return error.WriteFailed;
+    }
+    return .{ .fd = fd, .path = path };
+}
+
+test "control: multi-descriptor fd offer round trip" {
+    var pair = try socketPair();
+    defer {
+        pair[0].close();
+        pair[1].close();
+    }
+
+    const payloads = [_][]const u8{ "one", "two", "three" };
+    var files: [payloads.len]TempFile = undefined;
+    var created: usize = 0;
+    defer {
+        for (files[0..created]) |file| {
+            _ = std.c.close(file.fd);
+            _ = std.c.unlink(file.path.ptr);
+            std.testing.allocator.free(file.path);
+        }
+    }
+    var fds: [payloads.len]posix.fd_t = undefined;
+    for (payloads, 0..) |payload, index| {
+        files[created] = try createTempFile("commz-multi-fd", payload);
+        fds[index] = files[created].fd;
+        created += 1;
+    }
+
+    try pair[0].sendFdOffers("multi/fds", FdKind.generic, &fds);
+    var set = try pair[1].receiveFdOffers();
+    defer set.close();
+    try std.testing.expectEqualStrings("multi/fds", set.name());
+    try std.testing.expectEqual(FdKind.generic, set.fdKind());
+    try std.testing.expectEqual(@as(usize, 3), set.fd_count);
+    for (payloads, 0..) |payload, index| {
+        var buffer: [16]u8 = undefined;
+        const read_count = std.c.pread(set.fds[index], &buffer, payload.len, 0);
+        try std.testing.expectEqual(@as(isize, @intCast(payload.len)), read_count);
+        try std.testing.expectEqualStrings(payload, buffer[0..payload.len]);
+    }
+
+    // The single-fd wrapper must reject multi-fd records and close them.
+    try pair[0].sendFdOffers("multi/fds", FdKind.generic, fds[0..2]);
+    try std.testing.expectError(error.TooManyDescriptors, pair[1].receive());
+}
+
+test "control: sendBatch writes records in order" {
+    var pair = try socketPair();
+    defer {
+        pair[0].close();
+        pair[1].close();
+    }
+    var messages: [3]ControlMessage = undefined;
+    for (&messages, 0..) |*message, index| {
+        message.* = ControlMessage.initControl(.heartbeat);
+        const name = std.fmt.bufPrint(message.name[0..], "batch-{d}", .{index}) catch unreachable;
+        _ = name;
+    }
+    try pair[0].sendBatch(&messages);
+    for (0..messages.len) |index| {
+        const result = try pair[1].receive();
+        if (result.fd) |fd| _ = std.c.close(fd);
+        var expected: [16]u8 = undefined;
+        const expected_name = std.fmt.bufPrint(expected[0..], "batch-{d}", .{index}) catch unreachable;
+        try std.testing.expectEqualStrings(expected_name, result.message.nameSlice());
+    }
+}
+
+test "control: nonblocking reader preserves a partial record" {
+    var pair = try socketPair();
+    defer {
+        pair[0].close();
+        pair[1].close();
+    }
+    var message = ControlMessage.initControl(.heartbeat);
+    @memcpy(message.name[0..5], "chunk");
+    const bytes = std.mem.asBytes(&message);
+    const split = 11;
+    if (std.c.write(pair[0].fd, bytes[0..split].ptr, split) != @as(isize, @intCast(split))) {
+        return error.WriteFailed;
+    }
+    var reader = Reader{};
+    defer reader.reset();
+    try std.testing.expect((try reader.tryRead(&pair[1])) == null);
+    const rest = bytes.len - split;
+    if (std.c.write(pair[0].fd, bytes[split..].ptr, rest) != @as(isize, @intCast(rest))) {
+        return error.WriteFailed;
+    }
+    var record = (try reader.tryRead(&pair[1])) orelse return error.MissingRecord;
+    defer record.close();
+    try std.testing.expectEqualStrings("chunk", record.message.nameSlice());
+}
+
+test "control: abstract socket round trip" {
+    if (comptime builtin.os.tag != .linux) return error.SkipZigTest;
+    var name_buf: [64]u8 = undefined;
+    const name = try std.fmt.bufPrint(&name_buf, "commz-abstract-{d}-{x}", .{ std.c.getpid(), platform.randomU32() });
+    var server = try Server.initAbstract(name);
+    defer server.deinit();
+    var client = try connectAbstract(name);
+    defer client.close();
+    var accepted = try server.accept();
+    defer accepted.close();
+
+    var message = ControlMessage.initControl(.heartbeat);
+    @memcpy(message.name[0..7], "abs-msg");
+    try client.send(message, null);
+    const result = try accepted.receive();
+    try std.testing.expectEqualStrings("abs-msg", result.message.nameSlice());
+}
+
+test "control: stale path replacement refuses a regular file" {
+    if (comptime builtin.os.tag == .windows) return error.SkipZigTest;
+    const file = try createTempFile("commz-not-socket", "keep");
+    defer {
+        _ = std.c.close(file.fd);
+        _ = std.c.unlink(file.path.ptr);
+        std.testing.allocator.free(file.path);
+    }
+    try std.testing.expectError(error.PathNotSocket, Server.init(file.path));
+    var buffer: [4]u8 = undefined;
+    try std.testing.expectEqual(@as(isize, 4), std.c.pread(file.fd, &buffer, buffer.len, 0));
+    try std.testing.expectEqualStrings("keep", &buffer);
 }

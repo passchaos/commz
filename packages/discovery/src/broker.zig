@@ -25,6 +25,9 @@ pub const Error = error{
     InvalidName,
     SendFailed,
     ShortWrite,
+    Timeout,
+    ConnectionClosed,
+    TooManyDescriptors,
 };
 
 const Entry = struct {
