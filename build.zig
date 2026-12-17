@@ -135,14 +135,33 @@ pub fn build(b: *std.Build) void {
 
     // The benchmark is always built optimized so `zig build bench` produces
     // meaningful latency numbers without extra flags. When the CLI already
-    // selected ReleaseFast the existing library module is reused; otherwise a
-    // dedicated ReleaseFast module is built, because reusing `commz` would
-    // make a plain `zig build bench` run a Debug library and silently inflate
-    // every number.
+    // selected ReleaseFast the existing library modules are reused; otherwise
+    // dedicated ReleaseFast dependencies are built too, because reusing Debug
+    // package modules would silently inflate every number.
     const bench_commz = if (optimize == .ReleaseFast)
         commz
     else blk: {
         const bench_cpz_dep = b.dependency("cpz", .{
+            .target = target,
+            .optimize = .ReleaseFast,
+        });
+        const bench_ipc_dep = b.dependency("ipc", .{
+            .target = target,
+            .optimize = .ReleaseFast,
+        });
+        const bench_discovery_dep = b.dependency("discovery", .{
+            .target = target,
+            .optimize = .ReleaseFast,
+        });
+        const bench_device_dep = b.dependency("device", .{
+            .target = target,
+            .optimize = .ReleaseFast,
+        });
+        const bench_ddsz_dep = b.dependency("ddsz", .{
+            .target = target,
+            .optimize = .ReleaseFast,
+        });
+        const bench_ros2_dep = b.dependency("ros2_client", .{
             .target = target,
             .optimize = .ReleaseFast,
         });
@@ -153,11 +172,11 @@ pub fn build(b: *std.Build) void {
             .link_libc = true,
             .imports = &.{
                 .{ .name = "cpz", .module = bench_cpz_dep.module("cpz") },
-                .{ .name = "ipc", .module = ipc_dep.module("ipc") },
-                .{ .name = "discovery", .module = discovery_dep.module("discovery") },
-                .{ .name = "device", .module = device_dep.module("device") },
-                .{ .name = "ddsz", .module = ddsz_dep.module("ddsz") },
-                .{ .name = "ros2_client", .module = ros2_dep.module("ros2_client") },
+                .{ .name = "ipc", .module = bench_ipc_dep.module("ipc") },
+                .{ .name = "discovery", .module = bench_discovery_dep.module("discovery") },
+                .{ .name = "device", .module = bench_device_dep.module("device") },
+                .{ .name = "ddsz", .module = bench_ddsz_dep.module("ddsz") },
+                .{ .name = "ros2_client", .module = bench_ros2_dep.module("ros2_client") },
             },
         });
     };

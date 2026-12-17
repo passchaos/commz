@@ -11,6 +11,7 @@ pub const fs_registry = @import("fs_registry.zig");
 pub const Registry = registry.Registry;
 pub const Broker = broker.Broker;
 pub const BrokerClient = broker.Client;
+pub const BrokerSession = broker.Session;
 
 test {
     std.testing.refAllDecls(@This());

@@ -249,6 +249,52 @@ fn runBroker(allocator: std.mem.Allocator, iterations: usize, warmup: usize, loo
     report(if (lookup) "broker-lookup" else "broker-heartbeat", latencies);
 }
 
+fn runBrokerSession(allocator: std.mem.Allocator, iterations: usize, warmup: usize, lookup: bool) !void {
+    var path_buf: [108]u8 = undefined;
+    const path = try std.fmt.bufPrint(path_buf[0..], "/tmp/commz-uds-session-{d}.sock", .{std.c.getpid()});
+    const broker = try commz.discovery.Broker.init(std.heap.c_allocator, path);
+    defer broker.deinit();
+
+    var topic = try commz.shm.Topic.create(allocator, .{
+        .name = "uds-bench",
+        .block_size = 256,
+        .block_count = 8,
+        .ring_capacity = 4,
+    });
+    defer topic.deinit();
+
+    const pid = std.c.fork();
+    if (pid < 0) return error.ForkFailed;
+    if (pid == 0) {
+        broker.run() catch std.c._exit(1);
+        std.c._exit(0);
+    }
+
+    var session = try commz.discovery.BrokerSession.connect(path);
+    defer session.deinit();
+    try session.registerTopic(topic);
+    const latencies = try allocator.alloc(u64, iterations);
+    defer allocator.free(latencies);
+    const total = warmup + iterations;
+    var i: usize = 0;
+    while (i < total) : (i += 1) {
+        const start = platform.monotonicNanos();
+        if (lookup) {
+            var offer = (try session.lookup("uds-bench")) orelse return error.MissingTopic;
+            offer.close();
+        } else {
+            if (!try session.heartbeat("uds-bench")) return error.MissingTopic;
+        }
+        if (i >= warmup) latencies[i - warmup] = platform.monotonicNanos() - start;
+    }
+    _ = try session.unregister("uds-bench");
+    try session.shutdown();
+    var status: c_int = 0;
+    _ = std.c.waitpid(pid, &status, 0);
+    if (status != 0) return error.ChildFailed;
+    report(if (lookup) "session-lookup" else "session-heartbeat", latencies);
+}
+
 pub fn main(init: std.process.Init.Minimal) !void {
     const allocator = std.heap.page_allocator;
     var mode: []const u8 = "all";
@@ -272,7 +318,7 @@ pub fn main(init: std.process.Init.Minimal) !void {
             cpu_base = try std.fmt.parseInt(u32, value, 10);
         } else if (std.mem.eql(u8, arg, "--help") or std.mem.eql(u8, arg, "-h")) {
             std.debug.print(
-                "usage: commz-uds-bench [--mode all|pair|pair-fd|connect|broker-heartbeat|broker-lookup] [--iterations N] [--warmup N] [--cpu-base N]\n",
+                "usage: commz-uds-bench [--mode all|pair|pair-fd|connect|broker-heartbeat|broker-lookup|broker-session-heartbeat|broker-session-lookup] [--iterations N] [--warmup N] [--cpu-base N]\n",
                 .{},
             );
             return;
@@ -288,6 +334,8 @@ pub fn main(init: std.process.Init.Minimal) !void {
         try runConnect(allocator, iterations / 4, warmup / 4 + 1);
         try runBroker(allocator, iterations / 4, warmup / 4 + 1, false);
         try runBroker(allocator, iterations / 4, warmup / 4 + 1, true);
+        try runBrokerSession(allocator, iterations / 4, warmup / 4 + 1, false);
+        try runBrokerSession(allocator, iterations / 4, warmup / 4 + 1, true);
     } else if (std.mem.eql(u8, mode, "pair")) {
         try runPair(allocator, iterations, warmup, false);
     } else if (std.mem.eql(u8, mode, "pair-fd")) {
@@ -298,6 +346,10 @@ pub fn main(init: std.process.Init.Minimal) !void {
         try runBroker(allocator, iterations, warmup, false);
     } else if (std.mem.eql(u8, mode, "broker-lookup")) {
         try runBroker(allocator, iterations, warmup, true);
+    } else if (std.mem.eql(u8, mode, "broker-session-heartbeat")) {
+        try runBrokerSession(allocator, iterations, warmup, false);
+    } else if (std.mem.eql(u8, mode, "broker-session-lookup")) {
+        try runBrokerSession(allocator, iterations, warmup, true);
     } else {
         return error.UnknownMode;
     }
