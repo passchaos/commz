@@ -401,6 +401,10 @@ fn peerCredLinux(fd: posix.fd_t) !PeerCred {
 
 pub const Connection = struct {
     fd: posix.fd_t,
+    /// Send with `MSG_DONTWAIT` so a stalled peer cannot block a poll-driven
+    /// server. No socket-level `fcntl` is needed; receive always uses
+    /// `MSG_DONTWAIT` in `Reader.tryRead`.
+    nonblocking: bool = false,
 
     pub fn close(self: *Connection) void {
         if (self.fd >= 0) {
@@ -409,12 +413,18 @@ pub const Connection = struct {
         }
     }
 
-    fn sendFlags() u32 {
-        return if (builtin.os.tag == .linux) std.posix.system.MSG.NOSIGNAL else 0;
+    pub fn setNonBlocking(self: *Connection) void {
+        self.nonblocking = true;
+    }
+
+    fn sendFlags(self: *const Connection) u32 {
+        var flags: u32 = if (builtin.os.tag == .linux) std.posix.system.MSG.NOSIGNAL else 0;
+        if (self.nonblocking) flags |= std.posix.system.MSG.DONTWAIT;
+        return flags;
     }
 
     fn sendBytes(self: *Connection, bytes: []const u8) !void {
-        const flags = sendFlags();
+        const flags = self.sendFlags();
         var sent: usize = 0;
         while (sent < bytes.len) {
             const written = std.c.send(self.fd, @ptrCast(bytes.ptr + sent), bytes.len - sent, flags);
@@ -452,7 +462,7 @@ pub const Connection = struct {
             slot.* = fd;
         }
 
-        const flags = sendFlags();
+        const flags = self.sendFlags();
         const total = @sizeOf(ControlMessage);
         const message_bytes: [*]const u8 = @ptrCast(&message);
         var sent: usize = 0;
@@ -632,58 +642,75 @@ pub const Reader = struct {
     pub fn tryRead(self: *Reader, connection: *const Connection) !?Record {
         const total = @sizeOf(ControlMessage);
         while (self.bytes < total) {
-            var control: [cmsg_space]u8 align(cmsg_align) = undefined;
-            const parse_control = !self.cmsg_parsed;
-            if (parse_control) @memset(&control, 0);
-            var iovec = [_]posix.iovec{.{
-                .base = self.buffer[self.bytes..].ptr,
-                .len = total - self.bytes,
-            }};
-            var header: std.posix.system.msghdr = .{
-                .name = null,
-                .namelen = 0,
-                .iov = &iovec,
-                .iovlen = iovec.len,
-                .control = if (parse_control) &control else null,
-                .controllen = if (parse_control) control.len else 0,
-                .flags = 0,
+            self.readSome(connection, true) catch |err| switch (err) {
+                error.Interrupted => continue,
+                error.WouldBlock => return null,
+                else => return err,
             };
-            const recv_flags: u32 = std.posix.system.MSG.DONTWAIT |
-                (if (builtin.os.tag == .linux) std.posix.system.MSG.CMSG_CLOEXEC else 0);
-            const received = std.c.recvmsg(connection.fd, &header, recv_flags);
-            if (received < 0) {
-                switch (posix.errno(received)) {
-                    .INTR => continue,
-                    .AGAIN => return null,
-                    .PIPE, .CONNRESET, .NOTCONN => {
-                        self.reset();
-                        return error.ConnectionClosed;
-                    },
-                    else => {
-                        self.reset();
-                        return error.ReceiveFailed;
-                    },
-                }
-            }
-            if (received == 0) {
-                self.reset();
-                return error.ConnectionClosed;
-            }
-            if (parse_control) {
-                const truncated = header.flags & std.posix.system.MSG.CTRUNC != 0;
-                self.parseControl(control[0..], header.controllen) catch |err| {
-                    self.reset();
-                    return err;
-                };
-                self.cmsg_parsed = true;
-                if (truncated) {
-                    self.reset();
-                    return error.ControlTruncated;
-                }
-            }
-            self.bytes += @intCast(received);
         }
+        return try self.finishRecord();
+    }
 
+    fn readSome(self: *Reader, connection: *const Connection, nonblocking: bool) !void {
+        const total = @sizeOf(ControlMessage);
+        var control: [cmsg_space]u8 align(cmsg_align) = undefined;
+        const parse_control = !self.cmsg_parsed;
+        if (parse_control) @memset(&control, 0);
+        var iovec = [_]posix.iovec{.{
+            .base = self.buffer[self.bytes..].ptr,
+            .len = total - self.bytes,
+        }};
+        var header: std.posix.system.msghdr = .{
+            .name = null,
+            .namelen = 0,
+            .iov = &iovec,
+            .iovlen = iovec.len,
+            .control = if (parse_control) &control else null,
+            .controllen = if (parse_control) control.len else 0,
+            .flags = 0,
+        };
+        var recv_flags: u32 = if (builtin.os.tag == .linux) std.posix.system.MSG.CMSG_CLOEXEC else 0;
+        if (nonblocking) recv_flags |= std.posix.system.MSG.DONTWAIT;
+        const received = std.c.recvmsg(connection.fd, &header, recv_flags);
+        if (received < 0) {
+            switch (posix.errno(received)) {
+                .INTR => return error.Interrupted,
+                .AGAIN => {
+                    if (nonblocking) return error.WouldBlock;
+                    self.reset();
+                    return error.Timeout;
+                },
+                .PIPE, .CONNRESET, .NOTCONN => {
+                    self.reset();
+                    return error.ConnectionClosed;
+                },
+                else => {
+                    self.reset();
+                    return error.ReceiveFailed;
+                },
+            }
+        }
+        if (received == 0) {
+            self.reset();
+            return error.ConnectionClosed;
+        }
+        if (parse_control) {
+            const truncated = header.flags & std.posix.system.MSG.CTRUNC != 0;
+            self.parseControl(control[0..], header.controllen) catch |err| {
+                self.reset();
+                return err;
+            };
+            self.cmsg_parsed = true;
+            if (truncated) {
+                self.reset();
+                return error.ControlTruncated;
+            }
+        }
+        self.bytes += @intCast(received);
+    }
+
+    fn finishRecord(self: *Reader) !Record {
+        const total = @sizeOf(ControlMessage);
         const message: ControlMessage = std.mem.bytesToValue(ControlMessage, self.buffer[0..total]);
         message.validate() catch |err| {
             self.reset();
@@ -752,10 +779,63 @@ pub const Reader = struct {
         }
     }
 
+    /// Blocking path for ordinary request/reply callers. The first chunk uses
+    /// one blocking `recvmsg` (the kernel wakes directly, no extra poll); once
+    /// a partial record is buffered, the remaining chunks use `poll` with a
+    /// total deadline so a byte-at-a-time peer cannot hold the reader forever.
+    pub fn readBlocking(self: *Reader, connection: *const Connection) !Record {
+        const total = @sizeOf(ControlMessage);
+        const deadline = platform.monotonicNanos() +| default_timeout_ns;
+        while (self.bytes < total) {
+            if (self.bytes == 0) {
+                self.readSome(connection, false) catch |err| switch (err) {
+                    error.Interrupted => continue,
+                    else => return err,
+                };
+                continue;
+            }
+            self.readSome(connection, true) catch |err| switch (err) {
+                error.Interrupted => continue,
+                error.WouldBlock => {
+                    const now = platform.monotonicNanos();
+                    if (now >= deadline) {
+                        self.reset();
+                        return error.Timeout;
+                    }
+                    const left_ns = deadline - now;
+                    const left_ms = (left_ns + std.time.ns_per_ms - 1) / std.time.ns_per_ms;
+                    const wait_ms: c_int = @intCast(@min(left_ms, @as(u64, std.math.maxInt(c_int))));
+                    var poll_fds = [_]posix.pollfd{.{
+                        .fd = connection.fd,
+                        .events = posix.POLL.IN,
+                        .revents = 0,
+                    }};
+                    const ready = posix.poll(&poll_fds, wait_ms) catch |poll_err| {
+                        self.reset();
+                        return poll_err;
+                    };
+                    if (ready == 0) {
+                        self.reset();
+                        return error.Timeout;
+                    }
+                    if (poll_fds[0].revents & (posix.POLL.IN | posix.POLL.HUP | posix.POLL.ERR | posix.POLL.NVAL) == 0) {
+                        self.reset();
+                        return error.ReceiveFailed;
+                    }
+                },
+                else => return err,
+            };
+        }
+        return self.finishRecord();
+    }
+
     /// Read one complete record, waiting up to `timeout_ns` in total (null
-    /// waits indefinitely). The wait uses `poll` only when data is not already
-    /// available, so the common ready path stays at one `recvmsg` syscall.
+    /// waits indefinitely). The default timeout uses the blocking first-read
+    /// fast path; custom timeouts fall back to nonblocking + `poll`.
     pub fn read(self: *Reader, connection: *const Connection, timeout_ns: ?u64) !Record {
+        if (timeout_ns) |timeout| {
+            if (timeout == default_timeout_ns) return self.readBlocking(connection);
+        }
         const deadline: ?u64 = if (timeout_ns) |timeout| platform.monotonicNanos() +| timeout else null;
         while (true) {
             if (try self.tryRead(connection)) |record| return record;
