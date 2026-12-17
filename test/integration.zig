@@ -555,6 +555,57 @@ test "integration: DMA-BUF descriptor crosses SCM_RIGHTS into a child" {
     try std.testing.expectEqual(@as(c_int, 0), waitFor(pid));
 }
 
+test "integration: event wake fd crosses UDS SCM_RIGHTS and wakes poll" {
+    if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+    const event_mod = commz.ipc.event;
+    const event = try event_mod.Event.create(std.testing.allocator, "it-event-wake");
+    defer event.deinit();
+
+    var pair = try control.socketPair();
+    const pid = std.c.fork();
+    if (pid < 0) {
+        pair[0].close();
+        pair[1].close();
+        return error.ForkFailed;
+    }
+    if (pid == 0) {
+        pair[0].close();
+        defer pair[1].close();
+        var state_offer = pair[1].receiveFdOffer() catch std.c._exit(70);
+        defer state_offer.close();
+        var wake_set = pair[1].receiveFdOffers() catch std.c._exit(71);
+        defer wake_set.close();
+        const child_event = event_mod.Event.attachWithWake(
+            std.heap.c_allocator,
+            state_offer.fd,
+            wake_set.fdSlice(),
+        ) catch std.c._exit(72);
+        state_offer.fd = -1;
+        wake_set.fd_count = 0;
+        defer child_event.deinit();
+        commz.platform.sleepNanos(20 * std.time.ns_per_ms);
+        var notifier = child_event.notifier();
+        notifier.notify(11) catch std.c._exit(73);
+        std.c._exit(0);
+    }
+
+    pair[1].close();
+    defer pair[0].close();
+
+    var wake_fds: [2]posix.fd_t = undefined;
+    const wake_count = event.exportWakeFds(&wake_fds) orelse return error.MissingWakeFd;
+    try pair[0].sendFdOffer("event/state", control.FdKind.generic, event.fd);
+    try pair[0].sendFdOffers("event/wake", control.FdKind.eventfd, wake_fds[0..wake_count]);
+
+    try std.testing.expect(event.wakeFd() != null);
+    var set = event_mod.WaitSet{};
+    try set.add(event.listener());
+    const ready = try set.wait(1_000_000_000);
+    try std.testing.expectEqual(@as(u64, 1), ready);
+    try std.testing.expectEqual(@as(u64, 1 << 11), set.pending[0]);
+    try std.testing.expectEqual(@as(c_int, 0), waitFor(pid));
+}
+
 test "integration: four forked producers publish into one MPMC ring" {
     const producers = 4;
     const per_producer = 64;

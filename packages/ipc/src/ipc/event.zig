@@ -34,6 +34,7 @@ pub const Error = error{
     WaitFailed,
     WaitSetFull,
     OutOfMemory,
+    InvalidWakeFds,
 } || wakeup.Error;
 
 pub const EventId = u6;
@@ -95,6 +96,10 @@ pub const Event = struct {
     memory: []align(std.heap.page_size_min) u8,
     state: *EventState,
     wake_event: ?wakeup.EventFd = null,
+    /// True when `wake_event` was adopted from a peer (via UDS `SCM_RIGHTS`)
+    /// and is shared across processes. Local-only wake fds are not used for
+    /// shared events because remote notifiers cannot signal them.
+    wake_shared: bool = false,
     owns_fd: bool = true,
 
     pub fn create(allocator: std.mem.Allocator, name: []const u8) Error!*Event {
@@ -155,6 +160,47 @@ pub const Event = struct {
         return event;
     }
 
+    /// Attach shared event state and adopt the peer's wake descriptor(s)
+    /// received over `SCM_RIGHTS` (one eventfd on Linux, a read/write pipe pair
+    /// on macOS). The event owns `wake_fds` on success.
+    pub fn attachWithWake(allocator: std.mem.Allocator, fd: posix.fd_t, wake_fds: []const posix.fd_t) Error!*Event {
+        const event = try attach(allocator, fd);
+        errdefer event.deinit();
+        try event.adoptWakeFds(wake_fds);
+        return event;
+    }
+
+    /// Return the wake descriptor(s) a peer needs to signal/poll this event:
+    /// one eventfd on Linux, or the read and write ends of the pipe on macOS.
+    /// The caller must transfer them over `SCM_RIGHTS` before closing. Marks
+    /// the wake descriptor as shared so local wait-sets keep polling it.
+    pub fn exportWakeFds(self: *Event, out: *[2]posix.fd_t) ?usize {
+        const wake = self.wake_event orelse return null;
+        out[0] = wake.fd;
+        self.wake_shared = true;
+        if (builtin.os.tag == .linux or wake.write_fd == wake.fd or wake.write_fd < 0) return 1;
+        out[1] = wake.write_fd;
+        return 2;
+    }
+
+    /// Adopt wake descriptors received over `SCM_RIGHTS`. Linux expects one
+    /// eventfd; macOS expects the read and write ends of a pipe. Ownership
+    /// transfers to the event on success.
+    pub fn adoptWakeFds(self: *Event, wake_fds: []const posix.fd_t) Error!void {
+        if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.UnsupportedPlatform;
+        var adopted: wakeup.EventFd = undefined;
+        if (builtin.os.tag == .linux) {
+            if (wake_fds.len != 1) return error.InvalidWakeFds;
+            adopted = .{ .fd = wake_fds[0], .write_fd = wake_fds[0] };
+        } else {
+            if (wake_fds.len != 2) return error.InvalidWakeFds;
+            adopted = .{ .fd = wake_fds[0], .write_fd = wake_fds[1] };
+        }
+        if (self.wake_event) |*old| old.deinit();
+        self.wake_event = adopted;
+        self.wake_shared = true;
+    }
+
     pub fn deinit(self: *Event) void {
         if (self.wake_event) |*event| event.deinit();
         posix.munmap(self.memory);
@@ -178,10 +224,11 @@ pub const Event = struct {
         return .{ .event = self };
     }
 
-    /// Pollable fd for same-process wait-sets. Attached/shared events return
-    /// null because the eventfd/pipe is process-local.
+    /// Pollable fd for wait-sets. Same-process events expose their local
+    /// eventfd/pipe; shared events expose it only after `adoptWakeFds` adopted
+    /// a descriptor passed over UDS, so a remote notifier can wake `poll`.
     pub fn wakeFd(self: *const Event) ?posix.fd_t {
-        if (self.isShared()) return null;
+        if (self.isShared() and !self.wake_shared) return null;
         if (self.wake_event) |event| return event.fd;
         return null;
     }
