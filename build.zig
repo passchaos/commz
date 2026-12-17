@@ -181,6 +181,26 @@ pub fn build(b: *std.Build) void {
     const bench_step = b.step("bench", "Run the local IPC latency/throughput benchmark");
     bench_step.dependOn(&run_bench.step);
 
+    const uds_bench = b.addExecutable(.{
+        .name = "commz-uds-bench",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("bench/uds_bench.zig"),
+            .target = target,
+            .optimize = .ReleaseFast,
+            .imports = &.{
+                .{ .name = "commz", .module = bench_commz },
+            },
+        }),
+    });
+    const install_uds_bench = b.addInstallArtifact(uds_bench, .{});
+    b.getInstallStep().dependOn(&install_uds_bench.step);
+    const uds_bench_build = b.step("uds-bench-build", "Build and install the UDS control-plane benchmark");
+    uds_bench_build.dependOn(&install_uds_bench.step);
+    const run_uds_bench = b.addRunArtifact(uds_bench);
+    if (b.args) |args| run_uds_bench.addArgs(args);
+    const uds_bench_step = b.step("uds-bench", "Run the UDS control-plane benchmark");
+    uds_bench_step.dependOn(&run_uds_bench.step);
+
     const demo = b.addExecutable(.{
         .name = "commz-ipc-demo",
         .root_module = b.createModule(.{
