@@ -1020,7 +1020,7 @@ pub const Server = struct {
         if (!self.abstract) _ = std.c.unlink(@ptrCast(&self.path));
     }
 
-    pub fn accept(self: *Server) !Connection {
+    fn acceptFd(self: *Server) !posix.fd_t {
         const fd = if (builtin.os.tag == .linux) blk: {
             while (true) {
                 const client = std.c.accept4(self.fd, null, null, posix.SOCK.CLOEXEC);
@@ -1036,8 +1036,22 @@ pub const Server = struct {
             }
         };
         if (fd < 0) return error.AcceptFailed;
+        return fd;
+    }
+
+    pub fn accept(self: *Server) !Connection {
+        const fd = try self.acceptFd();
         configureSocket(fd);
         return .{ .fd = fd };
+    }
+
+    /// Accept a connection for a poll-driven server. On Linux no socket
+    /// timeouts are installed: receives use `MSG_DONTWAIT` and sends use
+    /// `MSG_DONTWAIT`, so the accept path saves the `setsockopt` syscalls.
+    pub fn acceptNonBlocking(self: *Server) !Connection {
+        const fd = try self.acceptFd();
+        if (builtin.os.tag != .linux) configureSocket(fd);
+        return .{ .fd = fd, .nonblocking = true };
     }
 };
 

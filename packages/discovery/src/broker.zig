@@ -173,11 +173,10 @@ pub const Broker = struct {
             const existing_count = clients.items.len;
             var shutdown_requested = false;
             if (can_accept and poll_fds[0].revents & posix.POLL.IN != 0) {
-                if (self.server.accept()) |accepted| {
-                    var connection = accepted;
-                    connection.setNonBlocking();
+                if (self.server.acceptNonBlocking()) |connection| {
                     clients.append(self.allocator, .{ .connection = connection }) catch {
-                        connection.close();
+                        var closed = connection;
+                        closed.close();
                     };
                     if (clients.items.len > existing_count) {
                         const new_client = &clients.items[clients.items.len - 1];
